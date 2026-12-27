@@ -44,15 +44,6 @@ final class LaneStripTidyFramesTests: XCTestCase {
                 if i == 0 { out += rows("compact \(Int(w))x\(Int(h))", width: p.steps.width, T: p.steps.height) }
             }
         }
-        // the Mini's two variants
-        for (w, h) in [(375.0, 708.0), (393.0, 760.0), (430.0, 840.0), (320.0, 520.0), (402.0, 620.0)] { for v in EuclideousPhoneVariant.allCases {
-            let L = euclideousPhoneLayout(size: CGSize(width: w, height: h), variant: v)
-            for (i, s) in L.strips.enumerated() {
-                let p = euclideousPhoneStripParts(s, variant: v)
-                out.append("phone \(Int(w))x\(Int(h)) \(v) lane \(i): strip \(r(s)) edit \(r(p.edit)) hit \(r(p.editHit)) riff \(r(p.playRiff)) steps \(r(p.steps)) count \(r(p.count)) stack \(r(p.playStack))")
-                if i == 0 { out += rows("phone \(Int(w))x\(Int(h)) \(v)", width: p.steps.width, T: p.steps.height) }
-            }
-        } }
         // the Controller's LANES
         for (w, h) in [(364.0, 380.0), (560.0, 520.0), (300.0, 300.0)] { for lane in [nil, 0, 3] as [Int?] { for drum in [false, true] {
             let A = EuclideousLanesAlone(size: CGSize(width: w, height: h), lane: lane, drum: drum)
@@ -67,9 +58,9 @@ final class LaneStripTidyFramesTests: XCTestCase {
         try (Self.lines().joined(separator: "\n") + "\n").write(to: Self.file, atomically: true, encoding: .utf8)
     }
     func testEveryFrameIsWhereItWas() throws {
-        let pinned = try String(contentsOf: Self.file, encoding: .utf8).split(separator: "\n").map(String.init), now = Self.lines()
+        let pinned = try String(contentsOf: Self.file, encoding: .utf8).split(separator: "\n").map(String.init).filter { !$0.hasPrefix("phone ") }, now = Self.lines()   // (the Minis' strips have a layout of their own since FOURFOLD MINIS, 2026-12-27: `PhoneLayoutTests`)
         XCTAssertEqual(now.count, pinned.count, "the number of pinned frames")
         for (a, b) in zip(now, pinned) where a != b { XCTFail("moved: \(a)\n   was: \(b)") }
-        XCTAssertEqual(pinned.count, 567, "the pin as it was captured")
+        XCTAssertEqual(pinned.count, 377, "the pin as it was captured")
     }
 }

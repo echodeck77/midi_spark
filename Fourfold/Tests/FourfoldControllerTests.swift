@@ -299,7 +299,7 @@ final class FourfoldControllerTests: XCTestCase {
     /// Every lane's card and every pop-up over one is whole in the least it asks for, and in everything larger that a side gives it; and a little less breaks something, so that nothing asks for more than it needs.
     func testEveryLanesCardIsWholeInTheLeastItAsksFor() {
         typealias L = EuclideousLanesAlone
-        let m = L.cardMin; XCTAssertEqual(m, CGSize(width: EuclideousPhoneMetrics.bodyMinW, height: EuclideousPhoneMetrics.bodyMinH), "the Mini's own, found by its sweep")
+        let m = L.cardMin; XCTAssertEqual(m, CGSize(width: 348, height: 226), "the first Mini's own, found by its sweep")
         for w in stride(from: m.width, through: 660, by: 4) { for h in stride(from: m.height, through: L.cardMaxH, by: 2) {
             let b = CGSize(width: w, height: h); XCTAssertEqual(melodicLaneTabsNotWhole(b), [], "\(w) \u{00D7} \(h)"); XCTAssertEqual(drumLaneTabsNotWhole(b), [], "\(w) \u{00D7} \(h) drum")
         } }

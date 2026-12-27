@@ -1,6 +1,7 @@
 #!/bin/bash
-# FOURFOLD MINI (ferry 2026-12-25, §1, §2.6, §10) — the REAL extension under a real host on an iPhone simulator: listed by itself, loaded out of process, its page at sizes a host may give, played, saved and opened again, and given a DRUM session.
+# FOURFOLD MINI (ferry 2026-12-25, §1, §2.6, §10) — the REAL extension under a real host on an iPhone simulator: listed by itself, loaded out of process, its page at sizes a host may give, played, saved and opened again, and given a session of the other mode.
 #   SIM=<a simulator's id or name> bash Scripts/fourfold-harness/mini-host.sh      default: iPhone 17      NOBUILD=1: use what is built already      APP=<FourfoldMini.app>: use that one
+#   PRODUCT=FourfoldMiniDrums bash Scripts/fourfold-harness/mini-host.sh          the same for Mini Drums
 #   PRODUCT=Fourfold SIM=<an iPad's> bash Scripts/fourfold-harness/mini-host.sh    Fourfold's own plug-in: its page while nothing plays, and nothing else (2026-12-26): its window opened eight times, and the song moved four times with it open. Its pictures: build/mini-host-fourfold
 #   DRAG=1 PRODUCT=Fourfold SIM=<…> bash Scripts/fourfold-harness/mini-host.sh     the same host held open for a finger (FourfoldHeldCellUITests/testAKitDragInAHostKeepsItsValue, 2026-12-26): a value dragged in the plug-in's window as another app comes forward. DRAG=5: five times
 # Prints the MHOST lines and exits 1 on any failure. LOOK at the pictures, build/mini-host/<n>-….png (again/ and redrawn/ hold a stopped page, each time drawn twice: the last four after the song was moved with the window open, the others as the window opened; the script compares those). The host is mini-host/Host.swift; AUM on a phone decides (Docs/euclideous-device-verification-debt.md). It takes both apps away again.
@@ -8,6 +9,7 @@ set -e
 cd "$(dirname "$0")/../.."
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 PRODUCT=${PRODUCT:-FourfoldMini}; N=8; WHAT="MINI IN A HOST"; DIR=mini-host; IOS="iPhone 17"
+[ "$PRODUCT" = FourfoldMiniDrums ] && { WHAT="MINI DRUMS IN A HOST"; DIR=mini-host-drums; }
 [ "$PRODUCT" = Fourfold ] && { N=12; WHAT="FOURFOLD IN A HOST"; DIR=mini-host-fourfold; IOS="iPad Pro 11-inch"; }
 OUT="${OUT:-$PWD/build/$DIR}"; mkdir -p "$OUT/again" "$OUT/redrawn"; rm -f "${OUT:?}/again"/*.png "${OUT:?}/redrawn"/*.png
 UDID=$(xcrun simctl list devices available | grep -m1 -F "${SIM:-$IOS}" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')

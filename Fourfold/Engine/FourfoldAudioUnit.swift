@@ -1480,6 +1480,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
             $0.normalizeEuclidFromAtLoad()                       // EUCLID FROM ferry (2026-11-22, §3.2)
             $0.normalizeGridChanceAtLoad()                       // GRID CHANCE (2026-11-22, §1.2)
             if kitFollows { $0.stampNewSessionGates(); fourfoldFitNewSession(&$0) }           // GATE ABS | REL AND OFF §1.4: NEW only — a factory preset stays AS SAVED
+            fourfoldTakeIn(&$0)                                  // FOURFOLD MINIS §8.3, §9.3 (nothing in Fourfold)
             $0.euclideousMidiInChannelMask = keepMidiInMask
             $0.ignoreAllNotesOff = keepIgnoreAllNotesOff
             $0.busChannels = keepBusChannels
@@ -1527,7 +1528,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         dispatchPrecondition(condition: .onQueue(.main))
         applyFactoryDocument(named: name)
         let p = AUAudioUnitPreset(); p.name = name
-        p.number = Self.factoryPresetBuilders.firstIndex(where: { $0.name == name }) ?? 0   // factory ⇒ non-negative
+        p.number = EuclideousPresets.number(of: name) ?? 0   // factory ⇒ non-negative
         willChangeValue(forKey: "currentPreset"); _currentPreset = p; didChangeValue(forKey: "currentPreset")
     }
 
@@ -1582,6 +1583,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
             $0.euclideousSameNoteGuard = keepSameNoteGuard
             $0.minNoteMs = keepMinNote
             $0.reelView = keepReelView
+            fourfoldTakeIn(&$0)              // FOURFOLD MINIS §8.3, §9.3 (nothing in Fourfold)
         }
         clearPendingBuild()                  // K2: drop the outgoing session's stale BUILD pending (the preset carries its own)
         currentPresetName = PresetStore.sanitize(name)
@@ -1625,6 +1627,10 @@ public class FourfoldAudioUnit: AUAudioUnit {
     }
 
     // MARK: standard AUv3 user-preset API (§ host compliance) — the host's own preset menu drives these
+    /// FOURFOLD MINIS §1.5: a Mini's page draws itself at any size, so it takes every one a host offers. Fourfold leaves the answer to the system, as it always has.
+    public override func supportedViewConfigurations(_ availableViewConfigurations: [AUAudioUnitViewConfiguration]) -> IndexSet {
+        FourfoldProduct.current.isMini ? IndexSet(availableViewConfigurations.indices) : super.supportedViewConfigurations(availableViewConfigurations)
+    }
     public override var supportsUserPresets: Bool { true }
     public override var userPresets: [AUAudioUnitPreset] {
         PresetStore.list().enumerated().map { i, name in
@@ -1632,7 +1638,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         }
     }
     public override var factoryPresets: [AUAudioUnitPreset]? {                          // §3 read-only, non-negative numbers
-        Self.factoryPresetBuilders.enumerated().map { i, fp in let p = AUAudioUnitPreset(); p.name = fp.name; p.number = i; return p }
+        Self.factoryPresetBuilders.map { fp in let p = AUAudioUnitPreset(); p.name = fp.name; p.number = EuclideousPresets.number(of: fp.name) ?? 0; return p }
     }
     public override var currentPreset: AUAudioUnitPreset? {
         get { _currentPreset }
@@ -1718,7 +1724,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     private func refuseDrumSession(_ data: Data) {
         dispatchPrecondition(condition: .onQueue(.main))
         let now = encodeDocument
-        keepUnreadableState(data, kind: .document, holdInPlace: unreadableHold.map { $0.bytes(savingOver: now) != nil } ?? (untouchedDocument == now))
+        keepUnreadableState(data, kind: .document, holdInPlace: unreadableHold.map { !$0.shown && $0.bytes(savingOver: now) != nil } ?? (untouchedDocument == now))
         unreadableNotice?.drum = .session
     }
     /// The new session this instance opened with, for as long as it is on screen unchanged; kept only by a product that refuses sessions (nil in Fourfold).
@@ -1804,11 +1810,13 @@ public class FourfoldAudioUnit: AUAudioUnit {
             doc.normalizeRiffSourcesAtLoad()     // RIFF SOURCE ferry (2026-11-22, §8.2): a self/loop riff-source becomes OWN
             doc.normalizeEuclidFromAtLoad()      // EUCLID FROM ferry (2026-11-22, §3.2): a self/loop FROM becomes none
             doc.normalizeGridChanceAtLoad()      // GRID CHANCE (2026-11-22, §1.2): a session that breaks "one axis per grid" keeps the rank array, resets the other
+            let takenIn = fourfoldTakeIn(&doc)   // FOURFOLD MINIS §8.3, §9.3 (nothing in Fourfold)
             let applyRestoredDocument = { [weak self] in
                 guard let self else { return }
                 self.previewDiscardForLoad()
                 self.document = doc
                 self.unreadableHold = nil  // KEEP UNREADABLE STATE: a session that did load ends any earlier hold
+                defer { if takenIn { self.unreadableHold = UnreadableStateHold(data: data, against: self.encodeDocument, shown: true) } }   // FOURFOLD MINIS §8.3: a host saves its session by itself, so until the user changes something it gets the session as it came
                 self.clearPendingBuild()   // CR-10/K2: the loaded doc carries its OWN BUILD state (via consume*) — drop the outgoing session's stale pending so the next save doesn't re-encode it over the restored doc
                 self.kernel.flushVoices()  // audit B3: flush like every other load path — a mid-play host session restore must not strand the outgoing document's voices
                 self.composeOffPage(replaced: true)   // SOUND FOLLOWS THE DOCUMENT: the restored lanes sound with the window closed (this republishes)
@@ -1914,9 +1922,9 @@ public class FourfoldAudioUnit: AUAudioUnit {
     }
 
     public override var internalRenderBlock: AUInternalRenderBlock {
-        let kernel = self.kernel
+        let kernel = self.kernel, takesInput = FourfoldFeatures.current.input
         return { _, timestamp, frameCount, _, outputData, realtimeEventListHead, _ in
-            kernel.render(timestamp: timestamp, frameCount: frameCount, events: realtimeEventListHead)
+            kernel.render(timestamp: timestamp, frameCount: frameCount, events: takesInput ? realtimeEventListHead : nil)   // FOURFOLD MINIS §8.4: in a Mini nothing that arrives reaches the engine (the list has nothing else the kernel reads: the host's parameters come through the tree)
             // Silent audio output (aumi convention).
             let abl = UnsafeMutableAudioBufferListPointer(outputData)
             for buffer in abl {

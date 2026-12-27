@@ -12,6 +12,7 @@ struct EuclideousPlayAsRowsLayout: Equatable {
     static let tile: CGFloat = 26, tileGap: CGFloat = 3          // §A2.2: 26 pt TALL tiles, 3 apart (amend 3 §C1.3 widens them to fill; height stays 26)
     static let bassSwitchW: CGFloat = 30, bassPillW: CGFloat = 44
 
+    var rowHeight: CGFloat = Self.rowH              // a row's own height: `rowH`, and more in a Mini whose box has room to spare
     var content: CGRect = .zero
     var ranks: CGRect = .zero                       // the RANKS row
     var rankLabel: CGRect = .zero                   // amend 3 §C1.1: the RANKS button in the label column
@@ -29,24 +30,27 @@ struct EuclideousPlayAsRowsLayout: Equatable {
 
 /// §A10: the NOTES tab's seven row frames. No × mode (Amendment 1 §A2.4), so nothing is hidden and every row is present. `fits` is false only if the seven rows overflow `contentAreaH` (the page scales rather than reflows, so at
 /// the reference they fit; the flag is for reporting).
-func euclideousPlayAsRowsLayout(contentAreaH: CGFloat, fullWidth: CGFloat) -> EuclideousPlayAsRowsLayout {
+/// `grow` (FOURFOLD MINIS §6.8): height to spare goes to the rows, seven tenths of it, and to the gaps between them. Fourfold's rows stay 28, 5 apart, at every size.
+func euclideousPlayAsRowsLayout(contentAreaH: CGFloat, fullWidth: CGFloat, grow: Bool = FourfoldProduct.current.isMini) -> EuclideousPlayAsRowsLayout {
     typealias L = EuclideousPlayAsRowsLayout
+    let spare = grow ? max(0, contentAreaH - 7 * L.rowH - 6 * L.gap) : 0
+    let rowH = L.rowH + 0.7 * spare / 7, gap = L.gap + 0.3 * spare / 6, tileH = L.tile + rowH - L.rowH
     let w = max(1, fullWidth)
-    var out = EuclideousPlayAsRowsLayout(content: CGRect(x: 0, y: 0, width: w, height: contentAreaH))
+    var out = EuclideousPlayAsRowsLayout(rowHeight: rowH, content: CGRect(x: 0, y: 0, width: w, height: contentAreaH))
 
     // RANKS row (amend 3 §C1): the RANKS button in the label column, then eight tiles that FILL to the row's end (no REPEAT). Tiles 26 TALL, centred; width grows to fill, gap 3 unchanged.
-    out.ranks = CGRect(x: 0, y: 0, width: w, height: L.rowH)
-    out.rankLabel = CGRect(x: 0, y: 0, width: L.labelW, height: L.rowH)
+    out.ranks = CGRect(x: 0, y: 0, width: w, height: rowH)
+    out.rankLabel = CGRect(x: 0, y: 0, width: L.labelW, height: rowH)
     let tilesX = L.labelW + L.subGap
-    let tileY = (L.rowH - L.tile) / 2
+    let tileY = (rowH - tileH) / 2
     let tileW = max(1, (w - tilesX - CGFloat(7) * L.tileGap) / 8)   // §C1.3: fill from the label column to w
     var tiles: [CGRect] = []
-    for i in 0..<8 { tiles.append(CGRect(x: tilesX + CGFloat(i) * (tileW + L.tileGap), y: tileY, width: tileW, height: L.tile)) }
+    for i in 0..<8 { tiles.append(CGRect(x: tilesX + CGFloat(i) * (tileW + L.tileGap), y: tileY, width: tileW, height: tileH)) }
     out.rankTiles = tiles
 
     // The six rows below, 28 tall, 5 apart.
-    var y: CGFloat = L.rowH
-    func nextRow() -> CGRect { y += L.gap; let r = CGRect(x: 0, y: y, width: w, height: L.rowH); y += L.rowH; return r }
+    var y: CGFloat = rowH
+    func nextRow() -> CGRect { y += gap; let r = CGRect(x: 0, y: y, width: w, height: rowH); y += rowH; return r }
     out.whenRow = nextRow(); out.orderRow = nextRow(); out.voicesRow = nextRow()
     out.spreadRow = nextRow(); out.bassRow = nextRow(); out.emitRow = nextRow()
     out.fits = (7 * L.rowH + 6 * L.gap) <= contentAreaH + 0.5

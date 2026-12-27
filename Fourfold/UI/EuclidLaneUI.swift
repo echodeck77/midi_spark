@@ -178,8 +178,8 @@ struct EuclidLaneBox: View {
     var lockOutline: Bool = false
     /// TAB STRIP ferry (2026-10-29) §6.2: a locked lane's badge (34 × 34, `EuclideousLockBadge`) sits between the comet strip and the SOLO tile, sp4 either side; the strip ends sp4 before it. nil (every other caller / lane) ⇒ the row is unchanged.
     var lockBadge: AnyView? = nil
-    /// FOURFOLD MINI §5.2 (2026-12-25): where the riff's rail starts. 0 (every Fourfold caller): PLAY RIFF's leading edge, as the button is as tall as the row; a TALL phone strip has the edit button up there, so its rail starts at the steps.
-    var riffRailX: CGFloat = 0
+    /// FOURFOLD MINIS §5.3: how much further in the steps start than `gap` after PLAY RIFF (0: every Fourfold caller).
+    var stepsIn: CGFloat = 0
     /// LANE STRIP TIDY (ferry 2026-12-26) §3: the ground this strip sits on. Set ⇒ the tidy rails: "lane 42 %", opaque on that ground, RIFF's from PLAY RIFF's inner edge to the last step's far edge and STACK's from the first
     /// step's near edge to PLAY STACK's inner edge, where each meets its button's own band. nil (every other caller) ⇒ the rails as built.
     var tidyGround: EuclideousRGB? = nil
@@ -193,7 +193,7 @@ struct EuclidLaneBox: View {
         let lockPull = gap - EuclideousLockBadge.gap
         let lockReserve: CGFloat = (soloButton != nil && lockBadge != nil) ? (gap + EuclideousLockBadge.size - 2 * lockPull) : 0
         let badgeReserve: CGFloat = soloButton != nil ? (gap + soloButtonWidth + lockReserve) : (stepCountBadge == nil ? 0 : (gap + stepCountBadgeWidth))
-        let leadReserve: CGFloat = compact ? EuclideousLaneCardMetrics.playButtonW + EuclideousLaneCardMetrics.columnGap : 64   // PLAY RIFF and g
+        let leadReserve: CGFloat = compact ? EuclideousLaneCardMetrics.playButtonW + EuclideousLaneCardMetrics.columnGap + stepsIn : 64   // PLAY RIFF and g
         let bar = EuclidCometBar(pulses: patternOverride.map { $0.filter { $0 }.count } ?? line.pulses,
                            steps: patternOverride?.count ?? line.steps,
                            rotate: patternOverride != nil ? 0 : line.rotate,
@@ -210,7 +210,7 @@ struct EuclidLaneBox: View {
                            onAllRotateDelta: onAllRotateDelta, onAllHitsDelta: onAllHitsDelta, onDragState: onDragState, onTapStep: onTapStep, padApart: compact)
         HStack(spacing: gap) {   // PLAY BUTTONS AMENDMENT 1 §A1.3: g between every item of the top row
             if let leadTile {
-                leadTile   // §4.2: PLAY RIFF never dims
+                leadTile.padding(.trailing, stepsIn)   // §4.2: PLAY RIFF never dims
             } else {
                 playButton(on: on)
                     .opacity(soloDim ? EuclideousLaneDimStyle.opacity : 1)
@@ -250,9 +250,9 @@ struct EuclidLaneBox: View {
                 let drumRails = (strip?.drum ?? false) && tidyGround == nil
                 let riffRailOn = drumRails ? (strip?.playDrumOn ?? false) : (strip?.riffPartOn ?? false)
                 let stackRailOn = drumRails ? (strip?.playSwapOn ?? false) : (strip?.notesPartOn ?? false)
-                // LANE STRIP TIDY 3.1: square ended, in the row's own dimmed colour, between the buttons (a TALL phone strip's riff rail starts where it did: PLAY RIFF is under the edit button there).
+                // LANE STRIP TIDY 3.1: square ended, in the row's own dimmed colour, between the buttons.
                 let rail: Color = tidyGround.map { Color(tidy: LaneStripTidy.railPair(lane: idx, ground: $0)) } ?? accent   // 8.3: fill in light
-                let riffX = tidyGround == nil || riffRailX > 0 ? riffRailX : leadReserve - gap
+                let riffX = tidyGround == nil ? 0 : leadReserve - gap - stepsIn
                 let stackEnd = tidyGround != nil && soloButton != nil ? width - soloButtonWidth : width
                 ZStack(alignment: .topLeading) {
                     rail.frame(width: max(0, width - badgeReserve - riffX), height: railH)             // riff: top edge

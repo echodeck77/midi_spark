@@ -115,7 +115,7 @@ struct EuclideousRailsView: View {
     /// One segment, exactly 8 tall: the chevron and the glow are an overlay / background so neither can change the segment's layout size.
     @ViewBuilder private func segment(_ seg: EuclideousRailSegment, lane: Int, flare: Double) -> some View {
         let c = laneColour(lane)
-        let r: CGFloat = EuclideousRiffPanelMetrics.railH / 2
+        let r: CGFloat = layout.railH / 2
         switch seg.look {
         case .notPlayed:
             RoundedRectangle(cornerRadius: r).strokeBorder(Color.fourfoldOverlay(S.notPlayedRing), lineWidth: 1).opacity(seg.opacity)

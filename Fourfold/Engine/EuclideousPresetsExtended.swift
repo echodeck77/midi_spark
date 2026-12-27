@@ -15,8 +15,19 @@ extension EuclideousPresets {
 
     /// Every factory preset the AU offers: the 22, then the 41. Order is the host's preset numbering — append only.
     static let roster: [(name: String, make: () -> PluginState)] = all + extended
-    /// FOURFOLD MINI §2.5 — the ones a product lists: without DRUM, the 22 and the 28 melodic. They come first in the roster, so each keeps the number it has in Fourfold.
-    static func listed(_ features: FourfoldFeatures = .current) -> [(name: String, make: () -> PluginState)] { !features.drumMode ? all + extendedMelodic : features.melodicMode ? roster : extendedDrum }
+    /// FOURFOLD MINIS §9.5 — the ones a product lists. A Mini's are those of its mode that use nothing it hides and sound the same in it as in Fourfold with no keys held (`run.sh --mini-presets` measures both).
+    static func listed(_ features: FourfoldFeatures = .current) -> [(name: String, make: () -> PluginState)] {
+        if features.melodicMode && features.drumMode { return roster }
+        return (features.drumMode ? extendedDrum : all + extendedMelodic).filter { !notInAMini.contains($0.name) }
+    }
+    /// The number a host stores for a preset: its place in Fourfold's roster, in every product.
+    static func number(of name: String) -> Int? { roster.firstIndex { $0.name == name } }
+    /// Left out of the Minis' lists: these use something in the ferry's 2.4…
+    static let notInAMini: Set<String> = [
+        "EUCLID FOLLOW", "ALT OCTAVE BARS", "ALT ECHO OUTPUT", "RATCH ROLLS", "CC RIFF FILTER", "CC HIT RAMP", "DRUM RATCH HATS",
+        // …and these sound different when every lane plays chord grid 1 alone (`--mini-presets`, 2026-12-27: "DIFFERS")
+        "PARALLEL FIFTH", "SCALE WALK", "EUCLID OFFSETS", "CHORD 4 AGAINST 3", "MIDI SOLO LANE",
+    ]
 
     static let extendedMelodic: [(name: String, make: () -> PluginState)] = [
         ("EUCLID OFFSETS", euclidOffsets), ("EUCLID POLYMETER", euclidPolymeter), ("EUCLID FOLLOW", euclidFollow),

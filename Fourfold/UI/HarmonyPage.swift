@@ -45,8 +45,8 @@ struct EuclideousHarmonyPage: View {
     let onEditChordSet: (Int, @escaping (inout MachineParams) -> Void) -> Void
     let onSetPlan: (SourcePlan) -> Void
     let onClose: () -> Void
-    /// FOURFOLD MINI §7.2: which of the phone's three parts is open; nil is Fourfold's page, all in one.
-    var phoneTab: Binding<EuclideousPhoneHarmonyTab>? = nil
+    /// FOURFOLD MINIS §7: the part of it a Mini's box shows, at the box's view; nil is Fourfold's page.
+    var phone: EuclideousPhoneHarmonyPart? = nil
 
     private static let space = "euclideousHarmonyPage"
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -54,19 +54,19 @@ struct EuclideousHarmonyPage: View {
     // DRAW (Paul 2026-11-21): the chord grids paint on drag like the riff grid — one overlay owns the gesture; this tracks the last cell it touched (so a drag edits each cell once) and, in COLOUR mode, the on/off value the first cell toggled to (then painted across the rest).
     @State private var chordDragLastCell: (col: Int, row: Int)? = nil
     @State private var chordDragColourVal: Int? = nil
-    private var P: EuclideousPhoneHarmonyLayout { euclideousPhoneHarmonyLayout(page: size, scaleCount: ScaleType.allCases.count) }
-    private var L: EuclideousHarmonyLayout { phoneTab != nil ? P.sections : euclideousHarmonyLayout(block: size, scaleCount: ScaleType.allCases.count) }   // DRUM KIT ferry §5.1: HARMONY has no drum section any more
+    private var L: EuclideousHarmonyLayout { euclideousHarmonyLayout(block: size, scaleCount: ScaleType.allCases.count) }   // DRUM KIT ferry §5.1: HARMONY has no drum section any more
     private var rootPc: Int { ((keyRoot % 12) + 12) % 12 }
     private var minorKey: Bool { euclideousScaleIsMinor(keyType.intervals) }
     private var flat: Bool { euclideousKeyIsFlat(rootPc, scaleType: keyType) }
 
-    var body: some View {
+    var body: some View { if let part = phone { phoneBody(part) } else { page } }
+    private var page: some View {
         let L = self.L
         return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 12).fill(Color(h: 0x1A1C21))
                 .overlay(RoundedRectangle(cornerRadius: 12).inset(by: 0.5).stroke(Color(h: 0x2E3138), lineWidth: 1))   // 4.1
             do {   // DRUM KIT ferry §5.1: no all-drum page — HARMONY is always the key / scale / CHORDS / PICK / MIDI IN page
-                if let tab = phoneTab { phoneSections(tab.wrappedValue) } else {
+                do {
                     ZStack(alignment: .topLeading) {
                         titleRow(L)
                         rootRow(L)
@@ -81,7 +81,6 @@ struct EuclideousHarmonyPage: View {
                     .offset(x: L.content.minX, y: L.content.minY)
                 }
                 if popover != .none { catcher }
-                if let tab = phoneTab { phoneTopRow(tab) }   // over the catcher: a tap on a part, or on the close button, works while a popover is open
                 popoverView(L)
             }
         }
@@ -91,7 +90,7 @@ struct EuclideousHarmonyPage: View {
         .onPreferenceChange(HarmonyAnchorKey.self) { anchors = $0 }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Harmony")
-        .accessibilityAddTraits(phoneTab == nil ? .isModal : [])   // PHONE §7.1: the header above it stays in use; the page itself hides what is under it
+        .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape) { if popover != .none { popover = .none } else { onClose() } }
         .onAppear { UIAccessibility.post(notification: .screenChanged, argument: nil) }
     }
@@ -142,43 +141,6 @@ struct EuclideousHarmonyPage: View {
         .buttonStyle(.plain).accessibilityLabel("Close harmony").accessibilitySortPriority(101)
     }
 
-    // MARK: FOURFOLD MINI §7.2 — the phone's three parts
-    /// The segmented control, with the close button at the end of its row. Changing the part closes a popover: it belongs to the part it opened on.
-    private func phoneTopRow(_ tab: Binding<EuclideousPhoneHarmonyTab>) -> AnyView {
-        let P = self.P, c = P.sections.content, close = P.sections.closeTarget
-        return AnyView(ZStack(alignment: .topLeading) {
-            EuclideousPhoneTabRow(size: P.tabs.size, columns: EuclideousPhoneHarmonyTab.allCases.count, tabs: EuclideousPhoneHarmonyTab.allCases.map { t in
-                .init(label: t.label, spoken: t.spoken, selected: tab.wrappedValue == t) { popover = .none; tab.wrappedValue = t }
-            })
-            .offset(x: P.tabs.minX, y: P.tabs.minY).accessibilitySortPriority(100.5)
-            closeButton.offset(x: close.minX, y: close.minY)
-        }
-        .frame(width: c.width, height: P.tabs.height, alignment: .topLeading)
-        .offset(x: c.minX, y: c.minY))
-    }
-    /// The built sections, in the part they belong to.
-    private func phoneSections(_ tab: EuclideousPhoneHarmonyTab) -> AnyView {
-        let P = self.P, L = P.sections
-        return AnyView(ZStack(alignment: .topLeading) {
-            if let set = tab.grid {
-                chordsHeading(L)
-                column(set, L).id(set)
-            } else {
-                keyTitle.frame(width: L.titleRow.width, height: L.titleRow.height, alignment: .leading).offset(x: L.titleRow.minX, y: L.titleRow.minY)
-                ForEach(0..<P.rootRows.count, id: \.self) { r in
-                    HStack(spacing: EuclideousHarmonyMetrics.rootKeyGap) { ForEach(0..<6, id: \.self) { rootKey(6 * r + $0, width: L.rootKeyW) } }
-                        .frame(width: P.rootRows[r].width, height: P.rootRows[r].height, alignment: .leading).offset(x: P.rootRows[r].minX, y: P.rootRows[r].minY)
-                        .accessibilityElement(children: .contain).accessibilitySortPriority(90 - Double(r))
-                }
-                scaleRows(L)
-                pickStrip(L)
-                midiStrip(L)
-            }
-        }
-        .frame(width: L.content.width, height: L.content.height, alignment: .topLeading)
-        .offset(x: L.content.minX, y: L.content.minY))
-    }
-
     // MARK: 5.2 root keys
     private static let noteNames = ["C", "C\u{266F}", "D", "D\u{266F}", "E", "F", "F\u{266F}", "G", "G\u{266F}", "A", "A\u{266F}", "B"]
     private static let isSharp = [false, true, false, true, false, false, true, false, true, false, true, false]
@@ -189,7 +151,7 @@ struct EuclideousHarmonyPage: View {
         .frame(width: L.rootRow.width, height: L.rootRow.height, alignment: .leading).offset(x: L.rootRow.minX, y: L.rootRow.minY)
         .accessibilityElement(children: .contain).accessibilitySortPriority(90)
     }
-    private func rootKey(_ pc: Int, width: CGFloat) -> some View {
+    private func rootKey(_ pc: Int, width: CGFloat, height: CGFloat = EuclideousHarmonyMetrics.rootH) -> some View {
         let selected = pc == rootPc
         let sharp = Self.isSharp[pc]
         let inScale = keyType.intervals.contains(((pc - rootPc) + 12) % 12)
@@ -209,7 +171,7 @@ struct EuclideousHarmonyPage: View {
                 Text(Self.noteNames[pc]).font(mono(13)).foregroundColor(ink).padding(.bottom, 8)
             }
         }
-        .frame(width: width, height: EuclideousHarmonyMetrics.rootH)
+        .frame(width: width, height: height)
         .contentShape(Rectangle()).onTapGesture { onSetKeyRoot(pc) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Self.noteNames[pc] + (inScale ? ", in scale" : ""))   // 7.2: a scale tone says so, the selected root included
@@ -234,12 +196,12 @@ struct EuclideousHarmonyPage: View {
         .offset(x: L.scaleRows[0].minX, y: L.scaleRows[0].minY)
         .accessibilityElement(children: .contain).accessibilitySortPriority(80)
     }
-    private func scaleChip(_ t: ScaleType, width: CGFloat) -> some View {
+    private func scaleChip(_ t: ScaleType, width: CGFloat, height: CGFloat = EuclideousHarmonyMetrics.scaleH, font: CGFloat = 7.5) -> some View {
         let selected = keyType == t
-        return Text(t.label).font(mono(7.5)).tracking(0.02 * 7.5).lineLimit(1).truncationMode(.tail)
+        return Text(t.label).font(mono(font)).tracking(0.02 * font).lineLimit(1).truncationMode(.tail)
             .foregroundColor(selected ? Color(h: 0x0D0F14) : Color(h: 0xAAB0BA))
             .padding(.horizontal, 2)
-            .frame(width: width, height: EuclideousHarmonyMetrics.scaleH)
+            .frame(width: width, height: height)
             .background(RoundedRectangle(cornerRadius: EuclideousHarmonyMetrics.scaleRadius).fill(selected ? Color(h: 0xDFE3EA) : Color(h: 0x24262C)))
             .contentShape(Rectangle()).onTapGesture { onSetKeyType(t) }
             .accessibilityElement(children: .ignore).accessibilityLabel(t.label)
@@ -312,8 +274,8 @@ struct EuclideousHarmonyPage: View {
         let pill = harmonyPill(cfg)
         let open = popover == .pill(set)
         return HStack(spacing: 6) {
-            if phoneTab == nil { Text("\(set + 1)").font(mono(15)).foregroundColor(Color(h: 0xF2F4F7)).frame(width: 18, alignment: .leading).layoutPriority(2) }   // PHONE: the part's name above says it, and the pill needs the room
-            HStack(spacing: phoneTab == nil ? 6 : 4) {
+            Text("\(set + 1)").font(mono(15)).foregroundColor(Color(h: 0xF2F4F7)).frame(width: 18, alignment: .leading).layoutPriority(2)
+            HStack(spacing: 6) {
                 ForEach(lanesOnGrid(set), id: \.self) { i in
                     RoundedRectangle(cornerRadius: 2).fill(Color(h: laneHex[min(3, i)])).frame(width: 8, height: 8)
                 }
@@ -332,7 +294,7 @@ struct EuclideousHarmonyPage: View {
                 Text("\(steps)").font(mono(12)).foregroundColor(Color(h: 0xF2F4F7))
                 Text("STEPS").font(mono(8)).foregroundColor(Color(h: 0x8A909A))
             }
-            .frame(width: phoneTab == nil ? 42 : 44).lineLimit(1)   // "16 STEPS" is 42.6 wide
+            .frame(width: 42).lineLimit(1)
             .accessibilityElement(children: .ignore).accessibilityLabel("Steps").accessibilityValue("\(steps)")
             stepButton("+", disabled: steps >= 16, spoken: "More steps") { onEditChordSet(set) { $0.chordsSteps = min(16, steps + 1) } }
         }
@@ -487,6 +449,139 @@ struct EuclideousHarmonyPage: View {
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { onEditChordSet(set) { p in var a = p.chordsDegreesResolved16(); if c < a.count { a[c] = deg }; p.chordsDegrees = a } }
         }
+    }
+
+    // MARK: FOURFOLD MINIS §7 — CHORDS and the key panel, in a Mini's box
+
+    private func phoneBody(_ part: EuclideousPhoneHarmonyPart) -> AnyView {
+        AnyView(ZStack(alignment: .topLeading) {
+            switch part {
+            case .chords:
+                phoneChords
+                if popover != .none { catcher; phonePopover }
+            case .key: phoneKeys
+            }
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .coordinateSpace(name: Self.space)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: popover)
+        .onPreferenceChange(HarmonyAnchorKey.self) { anchors = $0 }
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(.escape) { popover = .none })
+    }
+
+    /// 7.1–7.6: grid 1 on RIFF's frame, with its own setters and its own gesture (a tap sets one cell, a drag draws).
+    private var phoneChords: AnyView {
+        let cfg = chordSets.first ?? MachineParams(), C = euclideousPhoneChords(view: size, steps: cfg.chordsStepsResolved)
+        let degrees = cfg.chordsDegreesResolved16(), colours = cfg.chordsColoursResolved16(), minor = minorKey
+        let names = (0..<C.steps).map { euclideousChordHeaderName(column: $0, degrees: degrees, colours: colours, steps: C.steps, keyRoot: keyRoot, keyType: keyType).name }
+        return AnyView(ZStack(alignment: .topLeading) {
+            ForEach(0..<EuclideousPhoneChordsLayout.rows, id: \.self) { r in
+                let f = C.label(r)
+                Text(phoneRowLabel(r)).font(mono(10)).foregroundColor(Color(h: 0xAAB0BA)).lineLimit(1)
+                    .frame(width: f.width, height: f.height, alignment: .leading).offset(x: f.minX, y: f.minY).accessibilityHidden(true)
+            }
+            TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !playing)) { tl in
+                let on = playing ? playingColumn(0, beatAt(tl.date)) : -1
+                ZStack(alignment: .topLeading) {
+                    ForEach(0..<C.steps, id: \.self) { c in
+                        let shown = euclideousPhoneChordRow(degree: degrees[c], minorKey: minor)
+                        ForEach(0..<EuclideousPhoneChordsLayout.rows, id: \.self) { r in
+                            let f = C.cell(c, r)
+                            phoneChordCell(c, r, C, borrowed: shown?.row == r ? shown?.borrowed : nil, name: names[c], playing: c == on).offset(x: f.minX, y: f.minY)
+                        }
+                    }
+                }
+                .frame(width: size.width, height: C.gridH, alignment: .topLeading)
+            }
+            Color.clear.frame(width: size.width, height: C.gridH).contentShape(Rectangle())
+                .modifier(EuclideousHoldDrag(onChanged: { g in
+                    guard let at = C.cell(at: g.location), at.column != chordDragLastCell?.col || at.row != chordDragLastCell?.row else { return }
+                    chordDragLastCell = (at.column, at.row)
+                    onEditChordSet(0) { euclideousPhoneSetChord(&$0, column: at.column, row: at.row) }
+                }, onEnd: { _ in chordDragLastCell = nil }))
+                .accessibilityHidden(true)
+            phoneTimeTile(cfg, size: C.time.size).offset(x: C.time.minX, y: C.time.minY)
+            phoneStepsTile(C.steps, size: C.stepsTile.size).offset(x: C.stepsTile.minX, y: C.stepsTile.minY)
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading))
+    }
+    private func phoneRowLabel(_ row: Int) -> String { euclideousChordsRowLabel(row: row == 7 ? 11 : row, scaleTones: keyType.intervals, minorKey: minorKey) }
+
+    /// 7.4, 7.6. `borrowed`: nil, the cell is unlit; true, its chord is a borrowed one standing on this row.
+    private func phoneChordCell(_ c: Int, _ row: Int, _ C: EuclideousPhoneChordsLayout, borrowed: Bool?, name: String, playing: Bool) -> AnyView {
+        let _ = FourfoldStackProbe.note()
+        let shape = RoundedRectangle(cornerRadius: 4), lit = Color(h: playing ? 0xD6CBFB : 0xB9A8FF), text = row == 7 || !C.nameFits(name) ? "" : name
+        return AnyView(ZStack {
+            if let b = borrowed {
+                if b { shape.strokeBorder(lit, lineWidth: 1.5) } else { shape.fill(row == 7 ? Color(h: 0x5C626C) : lit) }
+                Text(text).font(mono(C.nameSize)).foregroundColor(b ? lit : Color(h: 0x0D0F14)).lineLimit(1).fixedSize()
+                if playing { shape.strokeBorder(Color(h: 0xF2F4F7), lineWidth: 1.5) }
+            } else {
+                shape.fill(Color(h: playing ? 0x2E3138 : 0x22242A))
+            }
+        }
+        .frame(width: C.cellW, height: C.rowH)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Column \(c + 1), \(phoneRowLabel(row))")
+        .accessibilityValue(borrowed == true ? euclideousChordNameSpoken(name) : borrowed == false ? "selected" : "not selected")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onEditChordSet(0) { euclideousPhoneSetChord(&$0, column: c, row: row) } })
+    }
+
+    // 7.5 the foot
+    private func phoneTimeTile(_ cfg: MachineParams, size: CGSize) -> AnyView {
+        let pill = harmonyPill(cfg), open = popover == .pill(0)
+        return AnyView(HStack(spacing: 6) {
+            pillText(pill.advanceUnit, 0xF2F4F7)
+            if let l = pill.advanceLane { laneSquare(l) }
+            pillText(pill.advanceValue, 0xAAB0BA)
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.down").font(.system(size: 10, weight: .medium)).foregroundColor(Color(h: FourfoldStyle.label)).rotationEffect(.degrees(open ? 180 : 0)).fixedSize()
+        }
+        .padding(.horizontal, 10).frame(width: size.width, height: size.height)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color(h: open ? 0x2A2D34 : 0x24262C)))
+        .overlay(open ? RoundedRectangle(cornerRadius: 6).inset(by: 0.5).stroke(Color(h: 0x5C626C), lineWidth: 1) : nil)
+        .contentShape(Rectangle())
+        .harmonyAnchor("pill0", space: Self.space)
+        .onTapGesture { togglePill(0) }
+        .accessibilityElement(children: .ignore).accessibilityLabel("Timing").accessibilityValue(pill.spoken + (open ? ", expanded" : ", collapsed")).accessibilityAddTraits(.isButton))
+    }
+    private func phoneStepsTile(_ steps: Int, size: CGSize) -> AnyView {
+        func button(_ glyph: String, off: Bool, spoken: String, to n: Int) -> some View {
+            Text(glyph).font(.system(size: 13)).foregroundColor(Color(h: off ? 0x4A4E57 : 0xAAB0BA)).frame(width: EuclideousPhoneChordsLayout.target, height: size.height).contentShape(Rectangle())
+                .onTapGesture { if !off { onEditChordSet(0) { $0.chordsSteps = n } } }
+                .accessibilityElement(children: .ignore).accessibilityLabel(spoken).accessibilityAddTraits(.isButton)
+        }
+        return AnyView(HStack(spacing: 0) {
+            button("\u{2212}", off: steps <= 1, spoken: "Fewer steps", to: max(1, steps - 1))
+            HStack(alignment: .lastTextBaseline, spacing: 3) {
+                Text("\(steps)").font(mono(12)).foregroundColor(Color(h: 0xF2F4F7))
+                Text("STEPS").font(mono(8)).foregroundColor(Color(h: 0x8A909A))
+            }
+            .lineLimit(1).frame(maxWidth: .infinity)
+            .accessibilityElement(children: .ignore).accessibilityLabel("Steps").accessibilityValue("\(steps)")
+            button("+", off: steps >= 16, spoken: "More steps", to: min(16, steps + 1))
+        }
+        .frame(width: size.width, height: size.height).background(RoundedRectangle(cornerRadius: 6).fill(Color(h: 0x24262C))))
+    }
+    /// The pill's own pop-over, inside the view: its bottom edge 6 above the foot.
+    private var phonePopover: AnyView {
+        let w = min(400, size.width), foot = euclideousPhoneChords(view: size, steps: 1).time.minY
+        return AnyView(popoverSurface { pillPopoverContent(0, innerW: w - 2 * EuclideousHarmonyMetrics.popoverPad) }
+            .frame(width: w, height: euclideousHarmonyPopoverHeight, alignment: .topLeading)
+            .offset(y: max(0, foot - 6 - euclideousHarmonyPopoverHeight))
+            .accessibilityElement(children: .contain).accessibilityLabel("Advance and restart").accessibilitySortPriority(110))
+    }
+
+    /// 7.7, 7.8: HARMONY's roots and scales, seven-note scales only.
+    private var phoneKeys: AnyView {
+        let K = euclideousPhoneKeyLayout(view: size)
+        return AnyView(ZStack(alignment: .topLeading) {
+            ForEach(0..<12, id: \.self) { pc in rootKey(pc, width: K.roots[pc].width, height: K.roots[pc].height).offset(x: K.roots[pc].minX, y: K.roots[pc].minY).accessibilitySortPriority(50 - Double(pc)) }
+            ForEach(0..<euclideousPhoneScales.count, id: \.self) { i in scaleChip(euclideousPhoneScales[i], width: K.scales[i].width, height: K.scales[i].height, font: 10).offset(x: K.scales[i].minX, y: K.scales[i].minY).accessibilitySortPriority(20 - Double(i)) }
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading))
     }
 
     // MARK: 5.10 the bottom band
@@ -692,7 +787,7 @@ struct EuclideousHarmonyPage: View {
     private func restartRow(_ set: Int, _ R: EuclideousHarmonyPopoverRows) -> some View {
         let cfg = chordSets[min(set, max(0, chordSets.count - 1))]
         let on = cfg.restartOnResolved, unit = cfg.restartUnitResolved
-        let squareW = phoneTab == nil ? R.squareW : euclideousPhoneHarmonyRestartSquareW(innerW: R.innerW)
+        let squareW = R.squareW
         return HStack(spacing: 0) {
             Text("RESTART").font(mono(7.5)).tracking(0.1 * 7.5).foregroundColor(Color(h: 0x8A909A)).lineLimit(1).frame(width: R.labelW, alignment: .leading)
             Spacer().frame(width: 4)
@@ -726,7 +821,7 @@ struct EuclideousHarmonyPage: View {
         return HStack(spacing: 0) {
             Text("HONOUR").font(mono(7.5)).tracking(0.1 * 7.5).foregroundColor(Color(h: 0x8A909A)).lineLimit(1).frame(width: R.labelW, alignment: .leading)
             Spacer().frame(width: 4)
-            Text(phoneTab == nil ? "step on ALL resets" : "ALL RESETS").font(mono(7.5)).foregroundColor(Color(h: on ? 0xBFC4CC : 0x6A6F78)).lineLimit(1).minimumScaleFactor(0.7)
+            Text(phone == nil ? "step on ALL resets" : "ALL RESETS").font(mono(7.5)).foregroundColor(Color(h: on ? 0xBFC4CC : 0x6A6F78)).lineLimit(1).minimumScaleFactor(0.7)
             Spacer(minLength: 0)
             restartSwitch(on: on) { onEditChordSet(set) { $0.honourRestarts = on ? nil : true } }   // nil (off) ⇒ insulated, byte-identical
         }
@@ -800,10 +895,6 @@ struct EuclideousHarmonyHeaderButton: View {
     let fallbackStep: Int      // §5.2: 0 full · 1 name hidden · 2 icon hidden
     var hideLamp: Bool = false      // HEADER FULL NAMES (Paul 2026-12-11): the landscape trim step before COMPRESSED — the MIDI lamp + ROOT readout go, the chord stays
     var compressed: Bool = false   // DRUM MASTERS (Paul 2026-12-04): drop the chord-grid tokens + the MIDI lamp/readout (keep the key + chevron) to reclaim header width for a mixed project's four masters. The reserved width (`headerButtonLayoutWidth(compressed:)`) matches.
-    // FOURFOLD MINI §4.1/§4.3 (2026-12-25): the phone's header gives the button a slot to fill (nil: it hugs its contents, as built). `euclideousPhoneStatusFit` has picked what is shown in it; a key too long for it is cut at the scale's name.
-    var slot: CGFloat? = nil
-    var chevron: Bool = true
-    var sidePad: CGFloat = EuclideousHeaderStatusMetrics.pad
     let open: Bool
     let onTap: () -> Void
 
@@ -811,11 +902,8 @@ struct EuclideousHarmonyHeaderButton: View {
     var body: some View {
         HStack(spacing: 0) {
             do {   // DRUM KIT ferry §5.2: no drum template segment, no all-drum value
-                let key = Text(parts.keyLabel).font(mono(M.keySize)).tracking(M.keyTracking * M.keySize).foregroundColor(Color(h: 0xF2F4F7))
-                if slot != nil { key.lineLimit(1).truncationMode(.tail).frame(maxWidth: M.keyWidth(parts.keyLabel), alignment: .leading).layoutPriority(1) } else {
-                key.lineLimit(1).fixedSize()   // §4.3 key 11 pt heavy, 0.08 em, always in full (HEADER FULL NAMES 2026-12-11: never truncated)
+                Text(parts.keyLabel).font(mono(M.keySize)).tracking(M.keyTracking * M.keySize).foregroundColor(Color(h: 0xF2F4F7)).lineLimit(1).fixedSize()   // §4.3 key 11 pt heavy, 0.08 em, always in full (HEADER FULL NAMES 2026-12-11: never truncated)
                     .frame(width: M.keyWidth(parts.keyLabel), alignment: .leading)   // the measured-advance width (it was 0.6 em, which cut "F LYDIAN" to "F LYDI…")
-                }
                 if !compressed {   // DRUM MASTERS (Paul 2026-12-04): COMPRESSED shows only the key + chevron — the tokens and the MIDI lamp are dropped so the four masters fit on one row.
                     ForEach(Array(parts.tokens.enumerated()), id: \.offset) { i, tok in
                         if i == 0 { divider } else { Spacer().frame(width: M.tokenGap) }   // §2.2 divider before the first token, sp10 between tokens
@@ -828,18 +916,14 @@ struct EuclideousHarmonyHeaderButton: View {
                     }
                 }
             }
-            if slot != nil { Spacer(minLength: 0) }
-            if chevron {
             Spacer().frame(width: M.sp6)
             Image(systemName: "chevron.down").font(.system(size: 10, weight: .medium)).foregroundColor(Color(h: FourfoldStyle.label)).rotationEffect(.degrees(open ? 180 : 0)).fixedSize().accessibilityHidden(true)
-            }
         }
-        .padding(.horizontal, sidePad)
-        .frame(width: slot, height: 32)
+        .padding(.horizontal, M.pad)
+        .frame(height: 32)
         // STYLE PASS 1 §5.4: fill control, no border (was #2A2D34); the OPEN outline is a state stroke and stays (§2.6).
         .background(RoundedRectangle(cornerRadius: 8).fill(Color(h: FourfoldStyle.control)))
         .overlay(open ? RoundedRectangle(cornerRadius: 8).strokeBorder(Color(h: FourfoldStyle.selectedFill), lineWidth: 1.5) : nil)
-        .frame(height: slot == nil ? nil : EuclideousPhoneMetrics.headerH)   // the phone's row is the target's height; the look stays 32
         .contentShape(Rectangle()).onTapGesture(perform: onTap)
         .accessibilityElement(children: .ignore).accessibilityLabel("Harmony")
         .accessibilityValue(euclideousHeaderVoiceOver(parts: parts, keySpoken: euclideousKeySpokenName(root: keyRoot, type: keyType), running: running, t: t) + (open ? ", expanded" : ", collapsed"))
@@ -872,5 +956,41 @@ struct EuclideousHarmonyHeaderButton: View {
     }
     private func readoutView(_ text: String) -> some View {   // §4.8: 22 wide, 11 pt heavy
         Text(text).font(mono(11)).foregroundColor(t != 0 ? Color(h: 0xF2F4F7) : Color(h: 0x5C626C)).frame(width: M.readoutW).accessibilityHidden(true)
+    }
+}
+
+// MARK: - FOURFOLD MINIS §4.5: the key button
+
+/// The key in full, a divider, the chord playing now, a chevron; in STRIP the next chord too. It fills the slot the header gives it. No grid number and no lamp.
+struct EuclideousPhoneKeyButton: View {
+    let parts: EuclideousHeaderParts
+    let slot: CGSize
+    let fit: EuclideousPhoneKeyFit
+    let chordW: CGFloat                      // the widest name the progression holds, so nothing moves as it plays
+    let keySpoken: String
+    let open: Bool
+    let onTap: () -> Void
+    private typealias M = EuclideousHeaderStatusMetrics
+    var body: some View {
+        let tok = parts.tokens.first
+        return HStack(spacing: 0) {
+            Text(parts.keyLabel).font(mono(M.keySize)).tracking(M.keyTracking * M.keySize).foregroundColor(Color(h: 0xF2F4F7)).lineLimit(1).fixedSize()
+            if fit.chord, let t = tok {
+                RoundedRectangle(cornerRadius: 0.5).fill(Color(h: 0x3A3E47)).frame(width: M.dividerW, height: M.dividerH).padding(.horizontal, EuclideousPhoneKeyFit.divider)
+                Text(t.name).font(mono(M.nameSize)).foregroundColor(Color(h: t.live ? 0xD6CBFB : 0xAAB0BA)).lineLimit(1).fixedSize().frame(width: chordW, alignment: .leading)
+                if fit.next { Text("\u{203A} " + t.nextName).font(mono(M.nextSize, .semibold)).foregroundColor(Color(h: 0x5C626C)).lineLimit(1).fixedSize().padding(.leading, M.sp6) }
+            }
+            Spacer(minLength: 0)
+            if fit.chevron { Image(systemName: "chevron.down").font(.system(size: 10, weight: .medium)).foregroundColor(Color(h: FourfoldStyle.label)).rotationEffect(.degrees(open ? 180 : 0)).fixedSize() }
+        }
+        .padding(.horizontal, fit.pad)
+        .frame(width: slot.width, height: 32)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color(h: FourfoldStyle.control)))
+        .overlay(open ? RoundedRectangle(cornerRadius: 8).strokeBorder(Color(h: FourfoldStyle.selectedFill), lineWidth: 1.5) : nil)
+        .frame(width: slot.width, height: slot.height)
+        .contentShape(Rectangle()).onTapGesture(perform: onTap)
+        .accessibilityElement(children: .ignore).accessibilityLabel("Key")
+        .accessibilityValue(keySpoken + (tok.map { ", " + euclideousChordNameSpoken($0.name) } ?? "") + (open ? ", expanded" : ", collapsed"))
+        .accessibilityAddTraits(.isButton)
     }
 }

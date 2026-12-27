@@ -13,8 +13,11 @@
 #   sh Scripts/fourfold-harness/run.sh --golden   # the sound oracle: default doc + every factory preset, 32 bars each, a hash of every MIDI byte (diff against golden.txt after an engine change)
 #   sh Scripts/fourfold-harness/run.sh --golden --frames 64   # the same documents asked for in buffers of 64 (256, 1024 …): no baseline is kept, compare with another commit's run at the same size
 #   sh Scripts/fourfold-harness/run.sh --golden --octaves-keep   # the same with MIDI IN OCTAVES forced to KEEP (the pre-2026-11-01 sound): diff against golden-keep.txt — the proof that KEEP is byte-for-byte what the engine always did
-#   MINI=1 sh Scripts/fourfold-harness/run.sh …   # FOURFOLD MINI (2026-12-25): the same run through the Mini's build (`FOURFOLD_MINI_MELODIC`; MINI=drums: Mini Drums, `FOURFOLD_MINI_DRUMS`), in its own folder, build/fourfold-harness-mini-melodic or -drums. `--golden` must give golden.txt line for line (the engine is
-#                                                 #   the same, DRUM documents included, though the Mini lists and opens none); `--mini` checks what the Mini's audio unit lists, opens, refuses and writes back (Harness/MiniChecks.swift; run it both ways)
+#   MINI=melodic|drums sh Scripts/fourfold-harness/run.sh …   # FOURFOLD MINIS (2026-12-27): the same run through that Mini's build, in its own folder, build/fourfold-harness-mini-melodic or -drums
+#   sh Scripts/fourfold-harness/run.sh --mini [--as=melodic|drums]   # what the audio unit lists, opens, refuses, sounds and writes back (Harness/MiniChecks.swift). `--as=`: Fourfold playing each document as that Mini takes it in.
+#                                                 #   Run Fourfold's `--as=<mode>` first, then `MINI=<mode> … --mini`: the Mini's notes and saved bytes are compared with it
+#   sh Scripts/fourfold-harness/run.sh --mini-presets   # §9.5: which factory presets sound the same as a Mini takes them in as they do in Fourfold with no keys held
+#   bash Scripts/fourfold-harness/mini-golden.sh  # test 2: every golden document in each Mini against Fourfold
 # The harness compiles Fourfold/Engine + Fourfold/UI + Fourfold/Shared + Fourfold/Controller — the folders the extension does, but for its view controller. Output: build/fourfold-harness/ (gitignored).
 set -e
 cd "$(dirname "$0")/../.."
@@ -22,6 +25,7 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 CONFIG=${CONFIG:-Debug}
 [ -z "$MINI" ] || [ "$MINI" = drums ] || MINI=melodic
 OUT="$PWD/build/fourfold-harness${MINI:+-mini-$MINI}"; mkdir -p "$OUT"
+AS=$(printf '%s\n' "$@" | sed -n 's/^--as=//p')
 rm -f "$OUT/golden.txt" "$OUT/console.log" "$OUT/alloc.txt"   # never diff a stale result against the baseline
 SIM=${SIM:-iPad Pro 11-inch}   # SIM="iPad Air 11-inch" … picks another simulator (one another session is not using), as in soak.sh
 UDID=$(xcrun simctl list devices available | grep -m1 "$SIM" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
@@ -164,17 +168,24 @@ if [ "$1" = "--restore" ]; then
   grep -aq "^RESTORE CHECKS: PASS" "$OUT/restore.txt" && exit 0 || { echo "RESTORE CHECKS: FAIL (or did not finish)"; exit 1; }
 fi
 if [ "$1" = "--mini" ]; then
-  # FOURFOLD MINI §9 tests 4 and 11 on the REAL audio unit with no page (Harness/MiniChecks.swift): through Fourfold's build, then with MINI=1; the two runs' saved bytes are compared by the second
-  for i in $(seq 1 900); do grep -aqE "^MINI CHECKS|Fatal error" "$OUT/console.log" && break; sleep 1; done
+  # FOURFOLD MINIS §12 tests 2, 3, 4, 6 and 14 on the REAL audio unit with no page (Harness/MiniChecks.swift)
+  R="$OUT/mini${AS:+-as-$AS}.txt"; rm -f "$R"
+  for i in $(seq 1 3000); do grep -aqE "^MINI CHECKS|Fatal error" "$OUT/console.log" && break; sleep 1; done
   grep -a "Fatal error" "$OUT/console.log" || true
-  grep -a "^MINI" "$OUT/console.log" | tee "$OUT/mini.txt"
-  grep -aq "^MINI CHECKS: PASS" "$OUT/mini.txt" || { echo "MINI CHECKS: FAIL (or did not finish)"; exit 1; }
-  F="$PWD/build/fourfold-harness/mini.txt"
-  if [ -n "$MINI" ] && [ -f "$F" ]; then
-    grep "^MINI DOC" "$F" > "$OUT/mini-docs-fourfold.txt"; grep "^MINI DOC" "$OUT/mini.txt" > "$OUT/mini-docs-mini.txt"
-    if diff "$OUT/mini-docs-fourfold.txt" "$OUT/mini-docs-mini.txt" > "$OUT/mini.diff"; then echo "SAME IN BOTH PRODUCTS: $(grep -c . "$OUT/mini-docs-mini.txt") documents — notes and saved bytes"
+  grep -a "^MINI" "$OUT/console.log" | tee "$R"
+  grep -aq "^MINI CHECKS: PASS" "$R" || { echo "MINI CHECKS: FAIL (or did not finish)"; exit 1; }
+  if [ -n "$MINI" ]; then
+    F="$PWD/build/fourfold-harness/mini-as-$MINI.txt"
+    [ -f "$F" ] || { echo "nothing to compare with: run  sh Scripts/fourfold-harness/run.sh --mini --as=$MINI  first"; exit 1; }
+    grep "^MINI DOC" "$F" > "$OUT/mini-docs-fourfold.txt"; grep "^MINI DOC" "$R" > "$OUT/mini-docs-mini.txt"
+    if [ -s "$OUT/mini-docs-mini.txt" ] && diff "$OUT/mini-docs-fourfold.txt" "$OUT/mini-docs-mini.txt" > "$OUT/mini.diff"; then echo "SAME IN BOTH PRODUCTS: $(grep -c . "$OUT/mini-docs-mini.txt") documents, notes and saved bytes"
     else echo "THE TWO PRODUCTS DIFFER: see $OUT/mini.diff"; exit 1; fi
   fi
+  exit 0
+fi
+if [ "$1" = "--mini-presets" ]; then
+  for i in $(seq 1 2700); do grep -aqE "^MINI PRESETS DONE|Fatal error" "$OUT/console.log" && break; sleep 1; done
+  grep -a "^MINI PRESET\|Fatal error" "$OUT/console.log" | tee "$OUT/mini-presets.txt"; grep -aq "^MINI PRESETS DONE" "$OUT/mini-presets.txt" || { echo "MINI PRESETS: did not finish"; exit 1; }
   exit 0
 fi
 if [ "$1" = "--alloc" ]; then

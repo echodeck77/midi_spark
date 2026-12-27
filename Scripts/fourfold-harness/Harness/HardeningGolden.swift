@@ -98,7 +98,7 @@ extension Host {
                 playing = false; for _ in 0..<8 { render(480) }
                 release([60, 64, 67])
                 writeEventGolden("HARDENING", doc.name)
-                fputs("GOLDEN HARDENING \(doc.name): events=\(eventCount) hash=\(String(hash, radix: 16))\n", stderr)
+                fputs("GOLDEN HARDENING \(doc.name): events=\(eventCount) hash=\(String(hash, radix: 16))\(miniTail)\n", stderr)
                 all = (all ^ hash) &* 0x100000001b3; total += eventCount
                 DispatchQueue.main.async { step(i + 1) }
             }

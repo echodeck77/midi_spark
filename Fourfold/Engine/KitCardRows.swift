@@ -64,10 +64,11 @@ struct EuclideousKitCardLayout: Equatable {
 }
 
 /// §3.1 — the rows' frames for a body `width × height`. `subOptions` = the selected ON unit shows sub-options (MISSES / PASSES).
-func euclideousKitCardLayout(width W: CGFloat, height H: CGFloat, subOptions: Bool) -> EuclideousKitCardLayout {
+/// `grow` (FOURFOLD MINIS §6.8): a taller body scales every row up by one factor, type as it is. Fourfold's rows stay as built, the height left below them.
+func euclideousKitCardLayout(width W: CGFloat, height H: CGFloat, subOptions: Bool, grow: Bool = FourfoldProduct.current.isMini) -> EuclideousKitCardLayout {
     typealias M = EuclideousKitCardMetrics
     var L = EuclideousKitCardLayout()
-    let k = H < M.naturalHeight ? max(0, H) / M.naturalHeight : 1
+    let k = H < M.naturalHeight || grow ? max(0, H) / M.naturalHeight : 1
     L.scale = k
     var y: CGFloat = 0
     for h in M.rowH { L.rows.append(CGRect(x: 0, y: y, width: W, height: h * k)); y += h * k }

@@ -1,5 +1,6 @@
 //  Host.swift — the host of `Scripts/fourfold-harness/mini-host.sh` (FOURFOLD MINI, ferry 2026-12-25, §1, §2.6 and §10). A real host on an iPhone simulator, as `two-plugins/Host.swift` is on an iPad's: it knows nothing of Fourfold's code, finds the
-//  Mini in the system's list, loads it out of process as AUM does, shows its page at sizes a host may give, plays it, saves it, opens it again, and hands it a DRUM session. Only AUM on a phone can say how it is there.
+//  Mini in the system's list, loads it out of process as AUM does, shows its page at sizes a host may give, plays it, saves it, opens it again, and hands it a session of the other mode. Only AUM on a phone can say how it is there.
+//  FOURFOLD MINIS (2026-12-27): `PRODUCT=FourfoldMiniDrums` hosts Mini Drums the same way.
 //  With `PRODUCT=Fourfold` it hosts Fourfold's own plug-in on an iPad simulator, for its page while nothing plays alone: windows opened then, and a song moved then (`two-plugins.sh` hosts it for the rest).
 
 import AVFoundation
@@ -61,7 +62,7 @@ final class Player {
 
 @main final class Host: UIResponder, UIApplicationDelegate {
     var window: UIWindow?, checks = 0, fails = 0
-    let fourfold = ProcessInfo.processInfo.environment["HOST_PRODUCT"] == "Fourfold"
+    let fourfold = ProcessInfo.processInfo.environment["HOST_PRODUCT"] == "Fourfold", drums = ProcessInfo.processInfo.environment["HOST_PRODUCT"] == "FourfoldMiniDrums"
     let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0], key = "com.paulbarrett.fourfold.document"
 
     func application(_ a: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
@@ -80,7 +81,7 @@ final class Player {
         for _ in 0..<100 where !FileManager.default.fileExists(atPath: documents.appendingPathComponent(name).path) { await wait(0.1) }
     }
     func load(_ state: [String: Any]? = nil) async throws -> AUAudioUnit {
-        let ours = AudioComponentDescription(componentType: code("aumi"), componentSubType: code(fourfold ? "Frfd" : "Frfm"), componentManufacturer: code("PBrt"), componentFlags: 0, componentFlagsMask: 0)
+        let ours = AudioComponentDescription(componentType: code("aumi"), componentSubType: code(fourfold ? "Frfd" : drums ? "Frfk" : "Frfm"), componentManufacturer: code("PBrt"), componentFlags: 0, componentFlagsMask: 0)
         let au = try await AUAudioUnit.instantiate(with: ours, options: .loadOutOfProcess)
         if let state { au.fullState = state }
         return au
@@ -154,19 +155,22 @@ final class Player {
             check(player.ons[0] > 0 && player.held == 0 && player.errors == 0, "it played between the windows (\(player.ons[0]) notes, \(player.errors) failed renders) and nothing is left sounding (\(player.held) held)"); player.end(); await wait(0.3); return
         }
         let list = ours().map { "\(letters($0.audioComponentDescription.componentType)) \(letters($0.audioComponentDescription.componentSubType)) \($0.manufacturerName): \($0.name)" }
-        check(list == ["aumi Frfm Paul Barrett: Fourfold Mini Melodic Sequencer"], "the system lists one plug-in: \(list)")
+        check(list == ["aumi \(drums ? "Frfk" : "Frfm") Paul Barrett: Fourfold Mini \(drums ? "Drums" : "Melodic")"], "the system lists one plug-in: \(list)")
 
         let au = try await load(), player = try Player(au)
         check(au.midiOutputNames == ["All", "Out_A", "Out_B", "Out_C", "Out_D"], "Fourfold's five outputs: \(au.midiOutputNames)")
         check(au.parameterTree?.allParameters.count == 72, "Fourfold's 72 host parameters (\(au.parameterTree?.allParameters.count ?? 0))")
         let factory = au.factoryPresets ?? []
-        check(factory.map { $0.number } == Array(0..<50) && factory.first?.name == "CHORD ARP" && factory.last?.name == "CC HIT RAMP", "50 factory presets under Fourfold's numbers: \(factory.count), \(factory.first?.name ?? "none") to \(factory.last?.name ?? "none")")
+let numbers = factory.map { $0.number }, own = drums ? 50..<63 : 0..<50
+        check(!factory.isEmpty && numbers == numbers.sorted() && numbers.allSatisfy(own.contains), "\(factory.count) factory presets, all of its mode, under Fourfold's numbers: \(zip(numbers, factory).map { "\($0) \($1.name)" }.joined(separator: ", "))")
+        let offered = [(402.0, 712.0), (844, 320), (1194, 270), (320, 200), (1366, 1024)].map { AUAudioUnitViewConfiguration(width: $0.0, height: $0.1, hostHasController: false) }
+        check(au.supportedViewConfigurations(offered) == IndexSet(offered.indices), "it takes every size a host offers: \(au.supportedViewConfigurations(offered).count) of \(offered.count)")
 
         guard let vc = await open(au) else { check(false, "the plug-in has no window"); return }
         for _ in 0..<20 where vc.preferredContentSize == .zero { await wait(0.1) }
         check(vc.preferredContentSize == CGSize(width: 402, height: 712), "it asks for a window of 402 × 712 (\(vc.preferredContentSize))")
         let w = window!.bounds.width
-        for (name, width, height) in [("1-window-tall", w, 710), ("2-window-short", w, 620), ("3-window-lower", w, 480), ("4-window-wide", 844, 320), ("5-window-ipad", 700, 720)] as [(String, CGFloat, CGFloat)] { place(vc, width, height); await picture(name) }
+        for (name, width, height) in [("1-window-tall", w, 710), ("2-window-short", w, 620), ("3-window-lower", w, 480), ("4-window-side", 844, 330), ("5-window-strip", 1194, 270)] as [(String, CGFloat, CGFloat)] { place(vc, width, height); await picture(name) }
         place(vc, w, min(710, window!.bounds.height - window!.safeAreaInsets.top - window!.safeAreaInsets.bottom))
 
         player.play(true); await wait(4.6); await picture("6-playing"); player.play(false); await wait(1.2)
@@ -179,19 +183,19 @@ final class Player {
         let sizes = [CGSize(width: w, height: 620), CGSize(width: w, height: 710)]
         await openWhileStopped(au, player, times: 4, sizes: sizes); await moveWhileStopped(au, player, first: 5, sizes: sizes)
 
-        au.currentPreset = factory[4]; await wait(0.5)
+        au.currentPreset = factory[min(4, factory.count - 1)]; await wait(0.5)
         guard let saved = au.fullState, let bytes = saved[key] as? Data else { check(false, "nothing to save"); return }
         let second = try await load(saved)
         for _ in 0..<20 where fields(document(second)) != fields(bytes) { await wait(0.1) }      // a plug-in takes a session in on its main thread, a moment after the host gave it
-        check(fields(document(second)) != nil && fields(document(second)) == fields(bytes), "saved with \(factory[4].name) on and opened in a second instance: the same document (\(bytes.count) bytes)")
+        check(fields(document(second)) != nil && fields(document(second)) == fields(bytes), "saved with a factory preset on and opened in a second instance: the same document (\(bytes.count) bytes)")
 
-        // A DRUM session as Fourfold saves one: this session's document with its lanes on DRUM.
+        // A session of the other mode as Fourfold saves one: this session's document with its lanes on it.
         guard var d = try JSONSerialization.jsonObject(with: bytes) as? [String: Any], let lanes = d["euclideousLines"] as? [[String: Any]] else { check(false, "the document isn't what this host knows"); return }
-        d["euclideousLines"] = lanes.map { l in var l = l; l["laneMode"] = "DRUM"; return l }
+        d["euclideousLines"] = lanes.map { l in var l = l; l["laneMode"] = drums ? "MELODIC" : "DRUM"; return l }
         var drum = saved; drum[key] = try JSONSerialization.data(withJSONObject: d, options: [.sortedKeys])
         let refused = try await load(drum), other = try Player(refused)
-        if let page = await open(refused) { place(page, w, 620); await picture("8-drum-session"); close(page) } else { check(false, "no window for the DRUM session") }
-        check(document(refused) == drum[key] as? Data, "a DRUM session isn't opened, and the host gets its own data back when it saves")
+        if let page = await open(refused) { place(page, w, 620); await picture("8-other-mode"); close(page) } else { check(false, "no window for the session of the other mode") }
+        check(document(refused) == drum[key] as? Data, "a session of the other mode isn't opened, and the host gets its own data back when it saves")
         other.play(true); await wait(2.5); other.play(false); await wait(1); check(other.held == 0, "a new session is in its place and plays (\(other.ons[0]) notes)")
         player.end(); other.end(); await wait(0.3)
     }

@@ -1121,6 +1121,8 @@ struct EuclideousPage: View {
     /// PAGE HEIGHT (2026-12-24) §2.1: the ONE size the page is laid out for, from the root view (`fourfoldPageViewSize`). The size class, the scale and
     /// every frame come from `fourfoldPageSizing` of this value; the page's own `GeometryReader` is no longer read for a size.
     var pageViewSize: CGSize = .zero
+    /// FOURFOLD MINIS §3.1: which sides of that view have a safe-area inset beyond them, and whether this is the app, whose transport row the page leaves room for. Only a Mini's layout asks.
+    var pageInsetLeading = false, pageInsetTrailing = false, pageInApp = false
     /// false (the standalone Fourfold app): hides the settings sheet's "WHEN THE HOST STOPS" row — the app's own transport is the clock.
     var showsHostStopBehavior: Bool = true
     /// FOURFOLD CONTROLLER (Paul 2026-12-25): this page is only a part of itself, in another window (nil: the whole page): one of its grids (`gridAlone`), or its lanes (`lanesAlone`).
@@ -1190,10 +1192,11 @@ struct EuclideousPage: View {
     @State private var gridLane = 0
     @StateObject private var fillV2Memo = EuclideousFillV2RollMemo()   // FILL TAB V2 §3.7: the roll row's per-bar prediction cache (recomputed on a key change — a setting, a bar line, a cycle move — never per frame)
     /// PAGE HEIGHT §2.1: the page's sizing for this pass, the one place it is worked out.
-    private var pageSizing: FourfoldPageSizing { fourfoldPageSizing(view: pageViewSize, bottomInset: pageBottomInset, compactMode: euclideousCompactMode) }
+    private var pageSizing: FourfoldPageSizing { fourfoldPageSizing(view: pageViewSize, bottomInset: pageBottomInset, compactMode: euclideousCompactMode, insetLeading: pageInsetLeading, insetTrailing: pageInsetTrailing, app: pageInApp) }
     /// LANE STRIP CLARITY §1.1: the page's scale-to-fit factor, for the strip's on-screen slim decision. (It was a kept copy in @State until PAGE HEIGHT §2.1.)
     private var pageFitScale: CGFloat { alone == nil ? pageSizing.fit.scale : 1 }
-    private var onPhone: Bool { pageSizing.sizeClass == .phone }   // FOURFOLD MINI §3.1: PHONE is the Mini's class, never Fourfold's
+    private var onPhone: Bool { FourfoldProduct.current.isMini }   // FOURFOLD MINIS §3.1: a Mini's page is `.phone` at every size, Fourfold's never
+    private var phoneLayout: EuclideousPhoneLayout { pageSizing.phone ?? euclideousPhoneLayout(EuclideousPhoneRoom(size: EuclideousPhoneMetrics.minSize(.upright, app: false))) }
     /// One lane's card stands in a box of its own, without the lane's row over it in the same card: on the Mini's page, and in the lanes alone on a Controller.
     private var laneBoxed: Bool { onPhone || alone != nil }
     // Scrub ferry (2026-11-16) §1.1: the three GLOBAL ribbon holds (0 = none, 1-8), ephemeral UI state → the kernel live words via `onScrubHolds`. Not saved/undone.
@@ -2285,7 +2288,7 @@ struct EuclideousPage: View {
                         canonEntry: canonEntry, onSetCanonEntry: onSetCanonEntry,
                         phone: onPhone
                     )
-                    .padding(.horizontal, sheet.minX)
+                    .padding(.leading, sheet.minX).padding(.trailing, onPhone ? 0 : sheet.minX)
                     .zIndex(5)
                 }
                 // HELP (2026-12-03): the header ?'s web-view overlay — the SAME non-modal placement as the settings sheet (framed below the header, one overlay at a time).
@@ -2974,8 +2977,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         }
     }
     /// HEADER STATUS ferry (2026-11-15): the button that toggles HARMONY — content-hugging, showing the KEY, a token per in-use chord grid (icon + playing column + name), the MIDI lamp and ROOT transpose. The §7 pure functions decide the parts.
-    /// `slot` (FOURFOLD MINI §4.1): the width the phone's header gives it, and what fits in it.
-    private func headerSourceButton(fallbackStep: Int, hideLamp: Bool = false, compressed: Bool = false, slot: (width: CGFloat, fit: EuclideousPhoneStatusFit)? = nil) -> some View {
+    private func headerSourceButton(fallbackStep: Int, hideLamp: Bool = false, compressed: Bool = false) -> some View {
         let g1 = chordSets.count > 0 ? chordSets[0] : MachineParams()
         let g2 = chordSets.count > 1 ? chordSets[1] : MachineParams()
         let g1deg = g1.chordsDegreesResolved16(), g1col = g1.chordsColoursResolved16(), g1steps = g1.chordsStepsResolved
@@ -3005,7 +3007,6 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                                                grid2: gs2, grid2Degrees: g2deg, grid2Colours: g2col, grid2Steps: g2steps, midiInUse: midiInUse, midiLit: midiLit, rootInUse: rootInUse, t: t)
             EuclideousHarmonyHeaderButton(parts: parts, keyRoot: keyRoot, keyType: keyType, grid1Degrees: g1deg, grid1Steps: g1steps, grid2Degrees: g2deg, grid2Steps: g2steps,
                                           running: running, t: t, fallbackStep: fallbackStep, hideLamp: hideLamp, compressed: compressed,
-                                          slot: slot?.width, chevron: slot?.fit.chevron ?? true, sidePad: slot?.fit.pad ?? EuclideousHeaderStatusMetrics.pad,
                                           open: harmonyOpen, onTap: { if harmonyOpen { closeHarmony() } else { openHarmony() } })
         }
         .onChange(of: sourceStatus.midiNoteOnCount) { _ in headerLampAt = Date().timeIntervalSinceReferenceDate }
@@ -3041,8 +3042,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     }
     // HEADER v2 §3.3/§3.4: a global PLAY-part MASTER — a gate across every lane. Triangle · "PLAY"/part-name · a 2×2 lane-pip grid.
     // An `AnyView`-returning leaf (the 1 MB extension-stack rule). The pips show which lanes' OWN part is on (state, not activity).
-    /// `phone` (FOURFOLD MINI §4.1, 2026-12-25): the same button 44 × 44, over the strips' PLAY column: the triangle and the pips on one line, the name under them at the PLAY buttons' sizes.
-    private func headerMasterButton(isNotes: Bool, drum: Bool = false, phone: Bool = false) -> AnyView {
+    /// `phone` (FOURFOLD MINIS §4.2, §4.3): the width a Mini's header gives it. The triangle with the four pips in one row beside it, over the name, in the 44 above the strips' PLAY buttons.
+    private func headerMasterButton(isNotes: Bool, drum: Bool = false, phone: CGFloat? = nil) -> AnyView {
         // DRUM MASTERS (Paul 2026-12-03): one button builder for all four masters. `drum` picks the pair (false = RIFF/STACK on
         // riffMaster/stackMaster, true = DRUM/SWAP on drumMaster/swapMaster); `isNotes` picks the second of each (STACK / SWAP).
         let on = drum ? (isNotes ? swapMaster : drumMaster) : (isNotes ? stackMaster : riffMaster)
@@ -3069,13 +3070,17 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             HStack(spacing: 2) { headerMasterPip(pips[0], lane: 0); headerMasterPip(pips[1], lane: 1) }
             HStack(spacing: 2) { headerMasterPip(pips[2], lane: 2); headerMasterPip(pips[3], lane: 3) }
         }
-        let face: AnyView = phone ? AnyView(
-            VStack(spacing: 4) {
-                HStack(spacing: 5) { Image(systemName: "play.fill").font(.system(size: 11, weight: .semibold)).foregroundColor(nameC); four }
+        let face: AnyView = phone.map { w in AnyView(
+            VStack(spacing: 5) {
+                HStack(spacing: 3) {
+                    Image(systemName: "play.fill").font(.system(size: 9, weight: .semibold)).foregroundColor(nameC)
+                    HStack(spacing: 1.5) { ForEach(0..<4, id: \.self) { headerMasterPip(pips[$0], lane: $0, side: 5) } }
+                }
                 Text(name).font(.system(size: isNotes ? 9 : 10, weight: .heavy, design: .monospaced)).tracking(isNotes ? 0.45 : 0.8).foregroundColor(nameC).lineLimit(1)
             }
             .frame(width: EuclideousPhoneMetrics.masterW, height: EuclideousPhoneMetrics.headerH)
-        ) : AnyView(
+            .frame(width: w, alignment: isNotes ? .leading : .trailing)
+        ) } ?? AnyView(
             HStack(spacing: 0) {
                 // Paul 2026-11-20: the word "PLAY" is gone — the play glyph already says it, and its second label line was the main source of the cramping. The part name is now ONE bigger line, vertically centred, and the icon is the system play glyph (filled when on, grey when off).
                 Image(systemName: "play.fill").font(.system(size: 12, weight: .semibold)).foregroundColor(on ? Color(hex: 0xF2F4F7) : Color(hex: 0x8A909A))
@@ -3107,13 +3112,13 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             .accessibilityAddTraits(.isButton)
         )
     }
-    private func headerMasterPip(_ look: EuclideousMasterPip, lane: Int) -> some View {   // §3.4: filled in the lane's colour (100 % / 30 %) or an outline (45 %); hidden from VoiceOver (§10.5)
+    private func headerMasterPip(_ look: EuclideousMasterPip, lane: Int, side: CGFloat = 7) -> some View {   // §3.4: filled in the lane's colour (100 % / 30 %) or an outline (45 %); hidden from VoiceOver (§10.5)
         let c = lane100(laneAccents[lane % laneAccents.count])
         // Paul 2026-11-20: the four pips shrank 9 → 7; a no-ranks STACK lane draws EMPTY (a clear 7×7 spacer, keeping the 2×2 layout) so it reads as not enabled.
         switch look {
-        case .filled(let o): return AnyView(RoundedRectangle(cornerRadius: 2).fill(c.opacity(o)).frame(width: 7, height: 7))
-        case .outline: return AnyView(RoundedRectangle(cornerRadius: 2).strokeBorder(c.opacity(0.45), lineWidth: 1.2).frame(width: 7, height: 7))
-        case .empty: return AnyView(Color.clear.frame(width: 7, height: 7))
+        case .filled(let o): return AnyView(RoundedRectangle(cornerRadius: 2).fill(c.opacity(o)).frame(width: side, height: side))
+        case .outline: return AnyView(RoundedRectangle(cornerRadius: 2).strokeBorder(c.opacity(0.45), lineWidth: 1.2).frame(width: side, height: side))
+        case .empty: return AnyView(Color.clear.frame(width: side, height: side))
         }
     }
     /// HEADER MODE (Paul 2026-12-06): the session's MELODIC | DRUM switch — the lane strip's segmented look, 96 × 24 (the masters' height).
@@ -3183,6 +3188,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             .background(presetsOpen ? RoundedRectangle(cornerRadius: 8).fill(Color(hex: FourfoldStyle.selectedFill)).frame(width: 32, height: 32) : nil)   // FOURFOLD MINI: LOAD leaves the header in sight, so its button shows it is open, as the gear does
             .frame(width: target, height: HM.rowH).contentShape(Rectangle())
             .onTapGesture {
+                if onPhone { phoneBox.closeKey() }                                                    // FOURFOLD MINIS §7.9
                 if presetsOpen { onClosePresets(); return }
                 settingsOpen = false; harmonyOpen = false; helpOpen = false; onOpenPresets()   // §2.1: opening it closes the other overlays first
             }
@@ -3195,6 +3201,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             .animation(.easeInOut(duration: 0.15), value: settingsOpen)
             .frame(width: target, height: HM.rowH).contentShape(Rectangle())
             .onTapGesture {
+                if onPhone { phoneBox.closeKey() }
                 if !settingsOpen { closeAllOtherOverlays() }
                 settingsOpen.toggle()
             }
@@ -3311,13 +3318,13 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func chordsPageNextColumn(set: Int, beat: Double) -> Int {
         euclideousChordNextColumn(chordsPageConfig(set), beat: beat, schedule: chordsPageSchedule(set), barBeats: clock.beatsPerBar, origin: clock.sceneChords[set])
     }
-    private func harmonyPageView(size: CGSize) -> some View {
+    private func harmonyPageView(size: CGSize, phone: EuclideousPhoneHarmonyPart? = nil) -> some View {
         EuclideousHarmonyPage(size: size, keyRoot: keyRoot, keyType: keyType, plan: sourcePlan, heldNotes: sourceStatus.midiNotes, midiPlaying: sourceStatus.midiPlaying,
                               lines: lines, chordSets: chordSets, laneHex: [0xF25959, 0x59BFF2, 0xF2BF40, 0x8CD973], playing: clock.playing && viewAppeared,
                               playingColumn: { set, beat in chordsPagePlayingColumn(set: set, beat: beat) }, beatAt: { walkTagBeat(at: $0) },
                               rows: $harmonyRows, popover: $harmonyPopover, pickOctave: $pickEditorOctave,
                               onSetKeyRoot: onSetKeyRoot, onSetKeyType: onSetKeyType, onEditChordSet: onEditChordSet, onSetPlan: onSetSourcePlan,
-                              onClose: { closeHarmony() }, phoneTab: onPhone ? $phoneBox.harmony : nil)
+                              onClose: { closeHarmony() }, phone: phone)
     }
     /// SEQ v2 §2: the editor, at the size of the lane cards' block.
     private var seqModeOpen: Bool { seqEditor.open && fourfoldScenesEnabled && fourfoldSeqEnabled }
@@ -3333,7 +3340,6 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func openHarmony() {
         guard FourfoldFeatures.current.harmony else { return }   // FOURFOLD MINIS §2.4
         closeAllOtherOverlays()
-        if onPhone { settingsOpen = false }   // FOURFOLD MINI §7.1: one page at a time (on Fourfold's page the settings card stays over HARMONY)
         harmonyRows = .chords; harmonyPopover = .none; harmonyOpen = true
     }
     private func closeHarmony() { harmonyOpen = false; harmonyPopover = .none }
@@ -3671,7 +3677,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         // `stripPlan` the strip below draws (so tile and strip cannot disagree) — the tiles' tick closures only map the
         // newest note-on onto it. nil while stopped (the chip only shows while playing, §4.6).
         let chipFeed: EuclideousMixStripFeed? = clock.playing ? mixStripFeed(idx, plan: stripPlan) : nil
-        EuclidLaneBox(idx: idx, line: line, width: innerWidth, height: tall ? EuclideousPhoneMetrics.stripH - 2 * EuclideousPhoneMetrics.stripPad : tileH ?? cometRowH, accent: accent,
+        EuclidLaneBox(idx: idx, line: line, width: innerWidth, height: tileH ?? cometRowH, accent: accent,
                       // WHOLE-CARD OUTLINE (ferry §1.4): `selected` here used to draw EuclidLaneBox's own
                       // border/fill around just this row (the step-bar area) — always `false` now; the
                       // selection indicator moved to a single outline around the ENTIRE card below.
@@ -3715,8 +3721,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                       // LANE SOLO (2026-10-21, §1): the step-count box's slot — same 44 × 44 frame, so the strip doesn't move — now holds the SOLO button. `stepCountBadge` (and its parameter) stay, unused here (§1.3): the
                       // step count is still on the RHYTHM tab's STEPS stepper and in the strip's boxes. `soloDim` is "this lane is solo-silenced": its play button and strip dim; the button never does.
                       // PLAY RIFF / PLAY STACK ferry (2026-11-07): the play tile → PLAY RIFF (lead), the SOLO tile's slot → PLAY STACK — same 44 × 44 frames, so the comet strip and lock badge don't move. Lane PLAY / lane SOLO leave the card (MIX keeps the strip play + per-part solo).
-                      soloButton: tall ? phoneStripColumn(idx, isNotes: true, feed: chipFeed) : partPlayButton(idx, isNotes: true, feed: chipFeed, soloOnHold: true, tile: CGSize(width: EuclideousLaneCardMetrics.playButtonW, height: tileH ?? cometRowH), ground: ground), soloButtonWidth: stepCountBadgeTotalWidth, soloDim: soloDimContent,
-                      leadTile: tall ? phoneStripColumn(idx, isNotes: false, feed: chipFeed) : partPlayButton(idx, isNotes: false, feed: chipFeed, soloOnHold: true, tile: CGSize(width: EuclideousLaneCardMetrics.playButtonW, height: tileH ?? cometRowH), ground: ground),   // MOMENTARY PART SOLO (Paul 2026-12-03): hold PLAY RIFF / PLAY STACK (and the drum PLAY DRUM / PLAY SWAP) to solo that part while held
+                      soloButton: tall ? phoneStripColumn(idx, isNotes: true, height: tileH ?? cometRowH, feed: chipFeed) : partPlayButton(idx, isNotes: true, feed: chipFeed, soloOnHold: true, tile: CGSize(width: EuclideousLaneCardMetrics.playButtonW, height: tileH ?? cometRowH), ground: ground), soloButtonWidth: stepCountBadgeTotalWidth, soloDim: soloDimContent,
+                      leadTile: tall ? phoneStripColumn(idx, isNotes: false, height: tileH ?? cometRowH, feed: chipFeed) : partPlayButton(idx, isNotes: false, feed: chipFeed, soloOnHold: true, tile: CGSize(width: EuclideousLaneCardMetrics.playButtonW, height: tileH ?? cometRowH), ground: ground),   // MOMENTARY PART SOLO (Paul 2026-12-03): hold PLAY RIFF / PLAY STACK (and the drum PLAY DRUM / PLAY SWAP) to solo that part while held
                       // §4.1: both parts off → the comet strip greys (42 %) and keeps walking; one part on → no dim
                       partsOffDim: euclideousMixLayerIsOff(line, notes: false) && euclideousMixLayerIsOff(line, notes: true),
                       // EXACT DIMENSIONS (2026-10-13 ferry): zero self-padding, 6pt spacing, the CHIP+
@@ -3739,7 +3745,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                       mutedAt: cardMuteCells == 0xFFFF ? nil : { b in !euclideousLaneAudible(beat: lanesMusicalBeat(real: b), cells16: cardMuteCells, unitBeats: cardMuteUnit) },
                       lockOutline: lockOn(idx, .cometStrip),
                       lockBadge: lockBadgeView(idx),   // TAB STRIP §6.2: a locked lane's badge sits before SOLO, the strip ending sp4 before it
-                      riffRailX: tall ? EuclideousPhoneMetrics.columnW + EuclideousPhoneMetrics.stripInner : 0,
+                      stepsIn: onPhone ? EuclideousPhoneMetrics.toSteps - EuclideousLaneCardMetrics.columnGap : 0,
                       tidyGround: ground)   // LANE STRIP TIDY §3
     }
 
@@ -8491,14 +8497,14 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         return ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
                 ranksTilesRow(idx, line, accent, lay: lay)                                   // §A2: the eight tiles + the REPEAT button
-                notesRowAt(lay.whenRow, fullWidth) { whenRiffRow(idx, line, accent, width: fullWidth) }
-                notesRowAt(lay.orderRow, fullWidth) { notesChainRow(idx, line, kind: .order, accent: accent, width: fullWidth) }
+                notesRowAt(lay.whenRow, fullWidth) { whenRiffRow(idx, line, accent, width: fullWidth, rowH: lay.rowHeight) }
+                notesRowAt(lay.orderRow, fullWidth) { notesChainRow(idx, line, kind: .order, accent: accent, width: fullWidth, rowH: lay.rowHeight) }
                 // INPUTS MODE §5.4: on a DRUM lane VOICES / SPREAD / BASS dim + inert (every rank is the one drum note — voicing / spread / bass can't apply). KIT lanes keep them.
                 let drumDim = line.laneModeResolved == .drum
-                notesRowAt(lay.voicesRow, fullWidth) { notesChainRow(idx, line, kind: .voices, accent: accent, width: fullWidth).opacity(drumDim ? EuclideousLaneDimStyle.opacity : 1).allowsHitTesting(!drumDim) }
-                notesRowAt(lay.spreadRow, fullWidth) { notesChainRow(idx, line, kind: .spread, accent: accent, width: fullWidth).opacity(drumDim ? EuclideousLaneDimStyle.opacity : 1).allowsHitTesting(!drumDim) }
-                notesRowAt(lay.bassRow, fullWidth) { bassRow(idx, line, accent, width: fullWidth).opacity(drumDim ? EuclideousLaneDimStyle.opacity : 1).allowsHitTesting(!drumDim) }
-                notesRowAt(lay.emitRow, fullWidth) { emitOctRow(idx, line, accent, width: fullWidth) }
+                notesRowAt(lay.voicesRow, fullWidth) { notesChainRow(idx, line, kind: .voices, accent: accent, width: fullWidth, rowH: lay.rowHeight).opacity(drumDim ? EuclideousLaneDimStyle.opacity : 1).allowsHitTesting(!drumDim) }
+                notesRowAt(lay.spreadRow, fullWidth) { notesChainRow(idx, line, kind: .spread, accent: accent, width: fullWidth, rowH: lay.rowHeight).opacity(drumDim ? EuclideousLaneDimStyle.opacity : 1).allowsHitTesting(!drumDim) }
+                notesRowAt(lay.bassRow, fullWidth) { bassRow(idx, line, accent, width: fullWidth, rowH: lay.rowHeight).opacity(drumDim ? EuclideousLaneDimStyle.opacity : 1).allowsHitTesting(!drumDim) }
+                notesRowAt(lay.emitRow, fullWidth) { emitOctRow(idx, line, accent, width: fullWidth, rowH: lay.rowHeight) }
             }
             .opacity(bodyOpacity)
             .animation(.easeInOut(duration: 0.15), value: bodyOpacity)   // §A9.1 eased both ways
@@ -8918,7 +8924,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     // MARK: - PLAY AS ROWS — WHEN RIFF (reused controls), BASS, EMIT+OCT
 
     /// §A7 / amend 3 §C4.2: WHEN RIFF — PLAYS and RESTS are TWO INDEPENDENT toggles (not a segmented control: they are two flags, `notesWhen` bits 0/1, and both-on is the default, so a segmented control read as a broken either/or). Each a 23-tall tile, 4 apart, lit from its own flag; a tap toggles its own bit (keeping ≥1 on — the model forces 0 ⇒ both). Then CHANCE right-aligned. The lane-lock dashed indicator is kept.
-    private func whenRiffRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, width: CGFloat) -> some View {
+    private func whenRiffRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, width: CGFloat, rowH: CGFloat = EuclideousPlayAsRowsLayout.rowH) -> some View {
         // STACK WHEN ferry (2026-11-22, §1): the row is WHEN · NOTE · REST · GAP, then FIRST set apart (10 pt). Four equal tiles fill from the 55 pt label to the card's right inset; CHANCE is gone (§1.6/§4).
         let plays = line.notesPlaysResolved, rests = line.notesRestsResolved
         let gaps = line.notesGapsResolved, first = line.notesFirstResolved
@@ -8926,44 +8932,44 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         return HStack(spacing: 0) {
             riffRowLabel("WHEN", "RIFF").frame(width: EuclideousPlayAsRowsLayout.labelW).accessibilityHidden(true)
             Spacer().frame(width: 4)
-            whenToggle("NOTE", on: plays, accent: accent, width: tileW, spoken: "Note", lockOutline: lockOn(idx, .notesWhen)) { guard !(plays && !rests) else { return }; edit(idx) { $0.notesWhen = $0.notesWhenResolved ^ 0b01 } }
+            whenToggle("NOTE", on: plays, accent: accent, width: tileW, spoken: "Note", lockOutline: lockOn(idx, .notesWhen), height: rowH - 5) { guard !(plays && !rests) else { return }; edit(idx) { $0.notesWhen = $0.notesWhenResolved ^ 0b01 } }
             Spacer().frame(width: 4)
-            whenToggle("REST", on: rests, accent: accent, width: tileW, spoken: "Rest", lockOutline: lockOn(idx, .notesWhen)) { guard !(rests && !plays) else { return }; edit(idx) { $0.notesWhen = $0.notesWhenResolved ^ 0b10 } }
+            whenToggle("REST", on: rests, accent: accent, width: tileW, spoken: "Rest", lockOutline: lockOn(idx, .notesWhen), height: rowH - 5) { guard !(rests && !plays) else { return }; edit(idx) { $0.notesWhen = $0.notesWhenResolved ^ 0b10 } }
             Spacer().frame(width: 4)
-            whenToggle("GAP", on: gaps, accent: accent, width: tileW, spoken: "Gap", lockOutline: false) { edit(idx) { $0.notesGaps = $0.notesGapsResolved ? nil : true } }
+            whenToggle("GAP", on: gaps, accent: accent, width: tileW, spoken: "Gap", lockOutline: false, height: rowH - 5) { edit(idx) { $0.notesGaps = $0.notesGapsResolved ? nil : true } }
             Spacer().frame(width: 10)   // §1.2: FIRST is set apart, 10 to the right of GAP
-            whenToggle("FIRST", on: first, accent: accent, width: tileW, spoken: "First", lockOutline: false) { edit(idx) { $0.notesFirst = $0.notesFirstResolved ? nil : true } }
+            whenToggle("FIRST", on: first, accent: accent, width: tileW, spoken: "First", lockOutline: false, height: rowH - 5) { edit(idx) { $0.notesFirst = $0.notesFirstResolved ? nil : true } }
         }
-        .frame(width: width, height: 28, alignment: .leading)
+        .frame(width: width, height: rowH, alignment: .leading)
         .accessibilityElement(children: .contain).accessibilityLabel("When")
     }
     /// §1.3: one WHEN toggle — on = A1.1 (lane100 fill, #1B1D22 label), off = A1.2 (#24262C fill, #8D939D label); radius 4, `width` × 23.
-    private func whenToggle(_ label: String, on: Bool, accent: Color, width: CGFloat, spoken: String, lockOutline: Bool, action: @escaping () -> Void) -> some View {
+    private func whenToggle(_ label: String, on: Bool, accent: Color, width: CGFloat, spoken: String, lockOutline: Bool, height: CGFloat = 23, action: @escaping () -> Void) -> some View {
         Text(label).font(.system(size: 11, weight: .heavy, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.7)
             .foregroundColor(Color(hex: on ? 0x1B1D22 : 0x8D939D))
-            .frame(width: width, height: 23)
+            .frame(width: width, height: height)
             .background(RoundedRectangle(cornerRadius: 4).fill(on ? lane100(accent) : Color(hex: 0x24262C)))
             .modifier(EuclideousLockOutline(on: lockOutline, accent: accent))
             .contentShape(Rectangle()).onTapGesture(perform: action)
             .accessibilityElement(children: .ignore).accessibilityLabel(spoken).accessibilityValue(on ? "on" : "off").accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
     /// §A8: BASS — the row switch, then HOLD | FIRST as a segmented control. Switch on ⇒ the chosen choice is A1.1; switch off ⇒ A1.4 (no 42 % dim), the other unfilled; taps on the choices set the mode whether on or off.
-    private func bassRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, width: CGFloat) -> some View {
+    private func bassRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, width: CGFloat, rowH: CGFloat = EuclideousPlayAsRowsLayout.rowH) -> some View {
         let on = line.notesBassOnResolved, mode = line.notesBassModeResolved
         return HStack(spacing: 6) {
             Text("BASS").font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key)).frame(width: EuclideousPlayAsRowsLayout.labelW, alignment: .leading).accessibilityHidden(true)
             EuclideousRowSwitchPill(on: on, accent: lane100(accent))
-                .contentShape(Rectangle()).frame(width: 44, height: 28).onTapGesture { edit(idx) { $0.notesBassOn = on ? nil : true } }
+                .contentShape(Rectangle()).frame(width: 44, height: rowH).onTapGesture { edit(idx) { $0.notesBassOn = on ? nil : true } }
                 .accessibilityLabel("Bass").accessibilityValue(on ? "on" : "off").accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
             HStack(spacing: 1.5) {
                 notesSegment("HOLD", selected: mode == .hold, switchedOn: on, accent: accent, spoken: "Hold") { edit(idx) { $0.notesBassMode = .hold } }
                 notesSegment("FIRST", selected: mode == .first, switchedOn: on, accent: accent, spoken: "First") { edit(idx) { $0.notesBassMode = .first } }
             }
-            .padding(1.5).frame(width: 130, height: 26)
+            .padding(1.5).frame(width: 130, height: rowH - 2)
             .background(RoundedRectangle(cornerRadius: 4).fill(Color(hex: 0x24262C)))
             Spacer(minLength: 0)
         }
-        .frame(width: width, height: 28, alignment: .leading)
+        .frame(width: width, height: rowH, alignment: .leading)
         .accessibilityElement(children: .contain).accessibilityLabel("Bass")
     }
     /// §A7/§A8: one segment of a PLAYS|RESTS or HOLD|FIRST control — coloured by the one rule (A1.1 selected+on, A1.4 selected+off, no fill + #8D939D unselected).
@@ -8977,13 +8983,13 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             .accessibilityElement(children: .ignore).accessibilityLabel(spoken).accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
     /// EMIT + OCT: the four NOTES output toggles (left) and the octave boxes (right) — the pre-ferry controls, unchanged.
-    private func emitOctRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, width: CGFloat) -> some View {
+    private func emitOctRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, width: CGFloat, rowH: CGFloat = EuclideousPlayAsRowsLayout.rowH) -> some View {
         HStack(spacing: 4) {
             partOutputToggles(idx, accent: accent, mask: line.notesOutMaskResolved(lane: idx), label: "Notes output") { l, o in euclideousPartOutToggle(&l, lane: idx, notes: true, output: o) }   // POOL OUTPUTS §1.7: the one write
             Spacer(minLength: 0)
             partOctaveBoxes(idx, oct: euclideousPartOctShown(line, notes: true), label: "Notes octave") { l, n in euclideousPartOctWrite(&l, notes: true, octave: n) }
         }
-        .frame(width: width, height: 28, alignment: .leading)
+        .frame(width: width, height: rowH, alignment: .leading)
         .accessibilityElement(children: .contain).accessibilityLabel("Notes output and octave")
     }
 
@@ -9019,7 +9025,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
 
     /// §A4: the label, the chips (value + hits, "›" between) with the + button, then (ORDER only) the SHIFT badge at the right. Chips share the free width with tail-truncation so they never overspill (§A4.2); the + and badge are fixed,
     /// always inside the card (§A4.4). Only the chip playing now wears a lane outline (§A4.1).
-    private func notesChainRow(_ idx: Int, _ line: EuclidLine, kind: EuclideousChainKind, accent: Color, width: CGFloat) -> some View {
+    private func notesChainRow(_ idx: Int, _ line: EuclidLine, kind: EuclideousChainKind, accent: Color, width: CGFloat, rowH: CGFloat = EuclideousPlayAsRowsLayout.rowH) -> some View {
         let label = kind == .order ? "ORDER" : kind == .voices ? "VOICES" : "SPREAD"
         let chips = notesChainChips(line, kind)
         let n = chips.count, multi = n >= 2
@@ -9035,41 +9041,41 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             Text(label).font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key)).frame(width: EuclideousPlayAsRowsLayout.labelW, alignment: .leading).accessibilityHidden(true)
             ForEach(Array(chips.enumerated()), id: \.offset) { i, chip in
                 if i > 0 { Text("\u{203A}").font(.system(size: 12, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0x4A4E57)).accessibilityHidden(true) }   // §A4.2 "›" (THEN dropped)
-                notesChainChipView(idx, kind: kind, chip: i, count: n, name: chip.name, hits: chip.hits, multi: multi, playing: euclideousNotesChipOutlined(chipIndex: i, activeChip: active, playing: clock.playing), maxWidth: perChip, accent: accent)
+                notesChainChipView(idx, kind: kind, chip: i, count: n, name: chip.name, hits: chip.hits, multi: multi, playing: euclideousNotesChipOutlined(chipIndex: i, activeChip: active, playing: clock.playing), maxWidth: perChip, accent: accent, height: rowH - 5)
             }
-            if showPlus { notesChainAddButton(idx, kind: kind, accent: accent) }
+            if showPlus { notesChainAddButton(idx, kind: kind, accent: accent, height: rowH - 5) }
             Spacer(minLength: 4)
-            if shiftShown { notesShiftBadge(idx, line, active: active, accent: accent).frame(width: shiftW) }
+            if shiftShown { notesShiftBadge(idx, line, active: active, accent: accent, height: rowH - 5).frame(width: shiftW) }
         }
-        .frame(width: width, height: 28, alignment: .leading)
+        .frame(width: width, height: rowH, alignment: .leading)
         .accessibilityElement(children: .contain).accessibilityLabel(label)
     }
     /// §A4.1: a chip — value + (with 2+ chips) hits, no stepper, A1.2 fill, #E6E8EC value; a lane outline only while playing. A tap opens its pop-up.
-    private func notesChainChipView(_ idx: Int, kind: EuclideousChainKind, chip i: Int, count: Int, name: String, hits: Int, multi: Bool, playing: Bool, maxWidth: CGFloat, accent: Color) -> some View {
+    private func notesChainChipView(_ idx: Int, kind: EuclideousChainKind, chip i: Int, count: Int, name: String, hits: Int, multi: Bool, playing: Bool, maxWidth: CGFloat, accent: Color, height: CGFloat = 23) -> some View {
         HStack(spacing: 4) {
             Text(name).font(.system(size: 11, weight: .heavy, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.7).truncationMode(.tail).foregroundColor(Color(hex: 0xE6E8EC))
             if multi { Text("\(hits)").font(.system(size: 9, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0x7D828B)) }   // §A4.1 hits only with 2+ chips
         }
-        .padding(.horizontal, 7).frame(height: 23).frame(maxWidth: maxWidth)
+        .padding(.horizontal, 7).frame(height: height).frame(maxWidth: maxWidth)
         .background(RoundedRectangle(cornerRadius: 4).fill(Color(hex: 0x24262C)))                                   // §A4.1 A1.2 fill
         .overlay(RoundedRectangle(cornerRadius: 4).stroke(lane100(accent), lineWidth: playing ? 1 : 0))             // §A1.3/§A4.1 outline only while playing
         .contentShape(Rectangle()).onTapGesture { closeAllOtherOverlays(); notesChainPopup = NotesChainPopupTarget(lane: idx, kind: kind, chip: i) }
         .accessibilityElement(children: .ignore).accessibilityLabel("\(chainSpoken(kind)), \(i + 1) of \(count), \(name)" + (multi ? ", \(hits) hits" : "")).accessibilityAddTraits(.isButton)   // §A11.2
     }
-    private func notesChainAddButton(_ idx: Int, kind: EuclideousChainKind, accent: Color) -> some View {
+    private func notesChainAddButton(_ idx: Int, kind: EuclideousChainKind, accent: Color, height: CGFloat = 23) -> some View {
         Text("+").font(.system(size: 15, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0x8D939D))
-            .frame(width: 23, height: 23)
+            .frame(width: 23, height: height)
             .background(RoundedRectangle(cornerRadius: 4).strokeBorder(Color(hex: 0x3A3D44), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))   // §A4.4 dashed
             .contentShape(Rectangle()).onTapGesture { let n = notesChainAdd(idx, kind); closeAllOtherOverlays(); notesChainPopup = NotesChainPopupTarget(lane: idx, kind: kind, chip: n) }
             .accessibilityElement(children: .ignore).accessibilityLabel("Add to \(chainSpoken(kind))").accessibilityAddTraits(.isButton)
     }
     /// §A6: the SHIFT badge at the ORDER row's right — shown only while start ≠ 0 or drift is on; "SHIFT n" (+ "· +d"). A tap opens the ORDER pop-up for the playing chip (the first while stopped). 42 % while the current ORDER chip is SHUFFLE.
-    private func notesShiftBadge(_ idx: Int, _ line: EuclidLine, active: Int, accent: Color) -> some View {
+    private func notesShiftBadge(_ idx: Int, _ line: EuclidLine, active: Int, accent: Color, height: CGFloat = 23) -> some View {
         let curChip = active >= 0 ? active : 0
         let shuffle = euclideousRowsOrderValue(line.notesOrderChain, curChip) == .shuffle
         let text = euclideousShiftValueText(start: line.notesShiftStartResolved, driftOn: line.notesDriftOnResolved, step: line.notesDriftStepResolved)
         return Text("SHIFT \(text)").font(.system(size: 9, weight: .heavy, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.7).truncationMode(.tail).foregroundColor(Color(hex: 0xAAB0BA))
-            .frame(maxWidth: .infinity).frame(height: 23)
+            .frame(maxWidth: .infinity).frame(height: height)
             .background(RoundedRectangle(cornerRadius: 4).fill(Color(hex: 0x24262C)))   // §A6.1 A1.2 fill
             .opacity(shuffle ? 0.42 : 1)
             .contentShape(Rectangle()).onTapGesture { closeAllOtherOverlays(); notesChainPopup = NotesChainPopupTarget(lane: idx, kind: .order, chip: curChip) }   // §A6.3 opens the ORDER pop-up
@@ -11466,7 +11472,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let litCount = line.drumPoolLitResolved(lane: idx, template: laneKitTemplate(idx)).filter { $0 }.count
         func pos(_ r: CGRect, _ v: AnyView) -> AnyView { AnyView(v.frame(width: r.width, height: r.height).position(x: r.midX, y: r.midY)) }
         return ZStack(alignment: .topLeading) {
-            pos(L.switchFrame, kitSwitch(idx, line))
+            pos(L.switchFrame, kitSwitch(idx, line, height: max(EuclideousKitCardMetrics.segH, L.switchFrame.height)))
             pos(L.rows[1], kitOnRow(idx, line, L)).opacity(dim)
             pos(L.rows[2], kitBoxesRow(idx, line, L)).opacity(dim)
             pos(L.rows[3], kitPatternRow(idx, line, fullWidth: fullWidth, height: L.rows[3].height))   // §7.3: the 42 % is baked into the Canvas colours
@@ -11500,11 +11506,11 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         switch i { case .hex(let h): return Color(hex: h); case .lane(let o): return lane100(accent).opacity(o); case .clear: return .clear }
     }
     /// §4 SWAP | LAYER — tap the unlit segment ⇒ the second drum on in that mode; tap the lit one ⇒ off (neither lit, mode kept). One undo step per tap.
-    private func kitSwitch(_ idx: Int, _ line: EuclidLine) -> AnyView {
+    private func kitSwitch(_ idx: Int, _ line: EuclidLine, height: CGFloat) -> AnyView {
         let on = line.swapOnResolved, mode = line.swapModeResolved
         let sel: Int? = on ? (mode == .swap ? 0 : 1) : nil
         let ax = euclideousKitSwitchSpoken(on: on, layer: mode == .layer)
-        return AnyView(kitSegments(["SWAP", "LAYER"], selected: sel, height: EuclideousKitCardMetrics.segH, spoken: ["Swap", "Layer"]) { i in
+        return AnyView(kitSegments(["SWAP", "LAYER"], selected: sel, height: height, spoken: ["Swap", "Layer"]) { i in
             let m: EuclideousSwapMode = i == 0 ? .swap : .layer
             let lit = on && mode == m
             editStep(idx, true) { l in if lit { l.swapOn = false } else { l.swapOn = true; l.swapMode = m } }
@@ -13153,7 +13159,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func riffChanceEditor(box: CGSize) -> some View {
         let L = euclideousRiffPanelLayout(box: box)
         let pad = EuclideousRiffPanelMetrics.padding
-        let railsH = EuclideousRiffPanelMetrics.railsH
+        let railsH = L.railsH
         let rankLadder = CGRect(x: pad, y: L.gridTop, width: L.labelW, height: L.gridSize.height)
         // POSITION picker / inert dim over the RAILS (lane numbers) — one box per rail column (amendment 1, A1/A3: no title, the rails are the position ladder).
         let colLadder = CGRect(x: L.firstColumnX, y: L.railsTop - 4, width: L.gridSize.width, height: railsH + 4)
@@ -13285,17 +13291,18 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         return VStack(alignment: .leading, spacing: 0) {
             if showTabRow { riffTopRow(layout) } else if tabRowRoom { riffTopRoom(layout.tabRowH) }   // includes the tab-to-grid gap · COMPACT §3.2: omitted (the one 6-tab row drives selection)
             HStack(spacing: sp4) {
-                riffNoteLabelColumn(cellH: cellH, labelW: layout.labelW)
+                riffNoteLabelColumn(cellH: cellH, labelW: layout.labelW, gap: layout.rowGap)
                 // DRAGGABLE (see `riffDragLastCell`'s own doc comment above): the matrix VStack carries no
                 // gesture of its own anymore — a single clear overlay, sized to its EXACT pixel footprint,
                 // sits on top and owns the one gesture for the whole grid, matching `sliderLane`'s own
                 // established "one gesture over the whole lane" shape.
-                let gridW = cellW * CGFloat(n) + sp4 * CGFloat(max(0, n - 1))
-                let gridH = cellH * 8 + sp4 * 7
+                let colGap = layout.colGap, rowGap = layout.rowGap   // 4 and 4; a Mini's are 3
+                let gridW = cellW * CGFloat(n) + colGap * CGFloat(max(0, n - 1))
+                let gridH = cellH * 8 + rowGap * 7
                 ZStack(alignment: .topLeading) {
-                    VStack(spacing: sp4) {
+                    VStack(spacing: rowGap) {
                         ForEach((1...8).reversed(), id: \.self) { rank in
-                            HStack(spacing: sp4) {
+                            HStack(spacing: colGap) {
                                 ForEach(0..<n, id: \.self) { col in
                                     riffGridCell(col: col, rank: rank, ranks: ranks, cellW: cellW, cellH: cellH, n: n, arrows: arrowsNow)
                                         // GRID CHANCE §5.3: cells draw at 35 % under the sliders (arrows/dots in the overlay stay full). Otherwise the held-ribbon fade (2026-11-17).
@@ -13310,8 +13317,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                         .contentShape(Rectangle())
                         .allowsHitTesting(!riffChanceOpen)   // GRID CHANCE §7.1: cell edits off while the chance editor is open
                         .modifier(EuclideousHoldDrag(onChanged: { g in
-                            let col = max(0, min(n - 1, Int(g.location.x / max(1, cellW + sp4))))
-                            let rankRow = max(0, min(7, Int(g.location.y / max(1, cellH + sp4))))
+                            let col = max(0, min(n - 1, Int(g.location.x / max(1, cellW + colGap))))
+                            let rankRow = max(0, min(7, Int(g.location.y / max(1, cellH + rowGap))))
                             let rank = 8 - rankRow
                             guard (col, rank) != (riffDragLastCell?.col ?? -1, riffDragLastCell?.row ?? -1) else { return }
                             riffSetRank(col: col, rank: rank, n: n, toggle: riffDragLastCell == nil)
@@ -13331,17 +13338,17 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     }
                 }
             }
-            Color.clear.frame(height: EuclideousRiffPanelMetrics.gridToRails)
+            Color.clear.frame(height: layout.gridToRails)
             // The four lane rails draw in `riffPanelOverlay`; here, in the rails' own place after the grid (VoiceOver §7.3: the tabs, the grid, then rails 1 to 4), each is ONE static
             // element carrying its label.
-            VStack(spacing: EuclideousRiffPanelMetrics.railGap) {
+            VStack(spacing: layout.railGap) {
                 ForEach(0..<4, id: \.self) { i in
-                    Color.clear.frame(height: EuclideousRiffPanelMetrics.railH)
+                    Color.clear.frame(height: layout.railH)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(railLabels[i])
                 }
             }
-            .frame(height: EuclideousRiffPanelMetrics.railsH)
+            .frame(height: layout.railsH)
         }
         .padding(sp8)
         .frame(width: box.width, height: box.height, alignment: .topLeading)
@@ -13475,7 +13482,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             ForEach(EuclideousVelGateHalf.allCases, id: \.rawValue) { h in
                 VStack(spacing: 0) {
                     ForEach(0..<4, id: \.self) { i in
-                        Color.clear.frame(width: L.gridW, height: M.footerH / 4)
+                        Color.clear.frame(width: L.gridW, height: L.footerH / 4)
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(velGateFooterSpoken(i, half: h))
                     }
@@ -13516,7 +13523,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         return VStack(alignment: .leading, spacing: 0) {
             if showTabRow { riffTopRow(layout) } else if tabRowRoom { riffTopRoom(layout.tabRowH) }   // includes the tab-to-grid gap · COMPACT §3.2: omitted (the one 6-tab row drives selection)
             HStack(spacing: sp4) {
-                riffNoteLabelColumn(cellH: cellH, labelW: layout.labelW)
+                riffNoteLabelColumn(cellH: cellH, labelW: layout.labelW, gap: layout.rowGap)
                 ZStack(alignment: .topLeading) {
                     EuclideousPolyGridView(riff: polyRiff, layout: layout)
                     polyCellAccessibility(layout: layout, arrows: arrowsNow, pool: pool)
@@ -13534,15 +13541,15 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     }
                 }
             }
-            Color.clear.frame(height: EuclideousRiffPanelMetrics.gridToRails)
-            VStack(spacing: EuclideousRiffPanelMetrics.railGap) {
+            Color.clear.frame(height: layout.gridToRails)
+            VStack(spacing: layout.railGap) {
                 ForEach(0..<4, id: \.self) { i in
-                    Color.clear.frame(height: EuclideousRiffPanelMetrics.railH)
+                    Color.clear.frame(height: layout.railH)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(railLabels[i])
                 }
             }
-            .frame(height: EuclideousRiffPanelMetrics.railsH)
+            .frame(height: layout.railsH)
         }
         .padding(sp8)
         .frame(width: box.width, height: box.height, alignment: .topLeading)
@@ -13856,7 +13863,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             let x = layout.columnLeft(c0) - EuclideousScrubMetrics.columnRectOutset
             let w = layout.cellW + EuclideousScrubMetrics.columnRectOutset * 2
             let yTop = layout.railTop(0) - EuclideousScrubMetrics.columnRectOutset
-            let yBot = layout.railTop(3) + EuclideousRiffPanelMetrics.railH + EuclideousScrubMetrics.columnRectOutset
+            let yBot = layout.railTop(3) + layout.railH + EuclideousScrubMetrics.columnRectOutset
             RoundedRectangle(cornerRadius: EuclideousScrubMetrics.columnRectRadius)
                 .strokeBorder(ink.opacity(EuclideousScrubMetrics.markOpacity), lineWidth: EuclideousScrubMetrics.markStroke)
                 .frame(width: max(0, w), height: max(0, yBot - yTop)).offset(x: x, y: yTop)
@@ -13866,7 +13873,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             let x = layout.columnLeft(a0) - EuclideousScrubMetrics.columnRectOutset
             let xr = layout.columnLeft(b0) + layout.cellW + EuclideousScrubMetrics.columnRectOutset
             let yTop = layout.railTop(0) - EuclideousScrubMetrics.columnRectOutset
-            let yBot = layout.railTop(3) + EuclideousRiffPanelMetrics.railH + EuclideousScrubMetrics.columnRectOutset
+            let yBot = layout.railTop(3) + layout.railH + EuclideousScrubMetrics.columnRectOutset
             RoundedRectangle(cornerRadius: EuclideousScrubMetrics.columnRectRadius)
                 .strokeBorder(ink.opacity(EuclideousScrubMetrics.markOpacity), lineWidth: EuclideousScrubMetrics.markStroke)
                 .frame(width: max(0, xr - x), height: max(0, yBot - yTop)).offset(x: x, y: yTop)
@@ -13903,8 +13910,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     }
     /// POOL ferry 6.2: the note-label column is a column of eight rank chips (rank 1 at the bottom, each in its row's frame) naming the PICKED lane's pool, with the lit bar on the ranks that lane struck on its last hit. A leaf: it observes the status
     /// feed itself, so the page is not re-run for it. (The label's old per-strike glow from any lane is gone — the lit bar is the picked lane's.)
-    private func riffNoteLabelColumn(cellH: CGFloat, labelW: CGFloat) -> some View {
-        RiffGridRankAxisView(cellH: cellH, labelW: labelW, gap: sp4, tuttiRanks: euclideousHeldRibbonMask(riffRankHold))   // 2026-11-09 (Paul): rank numbers only; HELD RIBBON HIGHLIGHT (2026-11-17): a held rank fades the other rank boxes
+    private func riffNoteLabelColumn(cellH: CGFloat, labelW: CGFloat, gap: CGFloat) -> some View {
+        RiffGridRankAxisView(cellH: cellH, labelW: labelW, gap: gap, tuttiRanks: euclideousHeldRibbonMask(riffRankHold))   // 2026-11-09 (Paul): rank numbers only; HELD RIBBON HIGHLIGHT (2026-11-17): a held rank fades the other rank boxes
     }
     /// POOL ferry 6.3: the riff panel's top row — the lane picker in a leading blank as wide as the label column (the MONO | POLY control starts at the grid's left edge), then the control. A tap anywhere in the blank steps to the next
     /// lane (1 → 2 → 3 → 4 → 1); the blank reaches down over the gap under the row, where the 2 × 2 dots sit.
@@ -14029,8 +14036,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             }
             .frame(height: L.tabRowH + EuclideousRiffPanelMetrics.tabToGrid, alignment: .top)
             }
-            HStack(spacing: sp4) {
-                Color.clear.frame(width: L.labelW, height: L.headerH)
+            HStack(spacing: L.colGap) {
+                Color.clear.frame(width: L.labelW, height: L.headerH).padding(.trailing, EuclideousRiffPanelMetrics.labelGap - L.colGap)
                 ForEach(0..<4, id: \.self) { lane in
                     EuclideousStackHeaderView(lane: lane, accent: lane100(laneAccents[lane % laneAccents.count]), size: CGSize(width: L.colW, height: L.headerH), fontSize: onPhone ? OutGridStyle.headerSize : L.headerFontSize)
                         .accessibilityElement(children: .ignore).accessibilityLabel("Lane \(lane + 1)").accessibilityAddTraits(.isHeader)
@@ -14044,11 +14051,11 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 let ghost = (0..<4).map { riffGhost($0, beat: beat) }   // STACK GRID RIFF ARROW §1: the current chip each lane's riff reads now (the arrow), one plan per lane per frame
                 VStack(spacing: L.rowGap) {
                     ForEach(0..<rows.count, id: \.self) { r in
-                        HStack(spacing: sp4) {
+                        HStack(spacing: L.colGap) {
                             // §6.3: the stack axis is the second rank axis — fade unmarked ranks (row r is rank 8−r, bit 7−r) while any rank is marked.
                             let heldMask = euclideousHeldRibbonMask(stackRankHold)   // HELD RIBBON HIGHLIGHT (2026-11-17): the stack ribbon's held rank keeps its row, the rest fade
                             let axisFade: Double = (heldMask != 0 && (heldMask >> UInt8(7 - r)) & 1 == 0) ? EuclideousRibbonSettingsMetrics.unmarkedFade : 1
-                            stackAxisChip(rows[r], size: CGSize(width: L.labelW, height: L.rowH)).opacity(axisFade)
+                            stackAxisChip(rows[r], size: CGSize(width: L.labelW, height: L.rowH)).opacity(axisFade).padding(.trailing, EuclideousRiffPanelMetrics.labelGap - L.colGap)
                             ForEach(0..<4, id: \.self) { lane in
                                 stackCell(rows[r], lane: lane, size: CGSize(width: L.colW, height: L.rowH), fontSize: L.cellFontSize, beat: beat, playing: clock.playing, ghost: ghost[lane], names: stackNames[r][lane])
                                     .opacity(stackChanceOpen && stackChanceAxis != .none ? GCUI.cellDim : 1)   // GRID CHANCE §5.3: cells at 35 % under the sliders
@@ -15157,25 +15164,24 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     }
 }
 
-// MARK: - PHONE: Fourfold Mini's page (FOURFOLD MINI MELODIC SEQUENCER 1, 2026-12-25, `Docs/ferry-mini-melodic.md`)
+// MARK: - The Minis' page (FOURFOLD MINIS, 2026-12-27, `Docs/ferry-minis.md`)
 
-/// §3–§6: the header, four lane strips and one box. Every frame is `euclideousPhoneLayout`'s and everything drawn is a view the page already has: the strips are COMPACT's, the box shows the grids or one lane's card body. Fourfold
-/// never comes here (`fourfoldPageSizing` gives PHONE to the Mini alone).
+/// §3–§7: the header, four lane strips and one box, UPRIGHT, SIDE or STRIP. Every frame is `euclideousPhoneLayout`'s and everything drawn is a view the page already has. Fourfold never comes here (`fourfoldPageSizing` gives `.phone` to
+/// a Mini alone). The transport row over it is the app's (`FourfoldAppView`), at the same layout's frame.
 private extension EuclideousPage {
     typealias PM = EuclideousPhoneMetrics
 
     func phoneBody(_ size: CGSize) -> some View {
-        let L = euclideousPhoneLayout(size: size), chance = riffChanceOpen || stackChanceOpen
-        let covered = harmonyOpen || settingsOpen || presetsOpen   // §7.1: a page fills everything below the header, so VoiceOver mustn't find the lanes and the box under it
+        let L = phoneLayout, chance = riffChanceOpen || stackChanceOpen, covered = settingsOpen || presetsOpen   // §10.2: a page over the box, and in UPRIGHT over the lanes too
         return ZStack(alignment: .topLeading) {
-            EuclideousStackBreak { AnyView(phoneHeader(L)) }.accessibilitySortPriority(2)   // §8.1: after the app's transport row (3), before the lanes and the box
+            EuclideousStackBreak { AnyView(phoneHeader(L)) }.accessibilitySortPriority(3)   // §11.1: after the app's transport row, before the lanes and the box
             // RIFF's source picker closes on a tap outside the lanes and the box, as on Fourfold's page
             if riffSourcePickerLane != nil {
                 Color.clear.contentShape(Rectangle()).frame(width: size.width, height: size.height)
                     .onTapGesture { withAnimation(.easeInOut(duration: 0.12)) { riffSourcePickerLane = nil } }
                     .accessibilityHidden(true)
             }
-            EuclideousStackBreak { AnyView(phoneLanesPanel(L)) }.offset(x: L.lanesPanel.minX, y: L.lanesPanel.minY).accessibilityHidden(covered)
+            EuclideousStackBreak { AnyView(phoneLanesPanel(L)) }.offset(x: L.lanesPanel.minX, y: L.lanesPanel.minY).accessibilityHidden(covered && L.shape == .upright).accessibilitySortPriority(2)
             EuclideousStackBreak { AnyView(phoneBoxView(L)) }.offset(x: L.box.minX, y: L.box.minY).zIndex(chance ? 8 : 0).accessibilityHidden(covered)
             // the % editor closes on a tap anywhere outside its grid
             if chance {
@@ -15183,7 +15189,6 @@ private extension EuclideousPage {
                     .onTapGesture { closeGridChanceAll() }
                     .accessibilityHidden(true).zIndex(7)
             }
-            if harmonyOpen { EuclideousStackBreak { AnyView(harmonyPageView(size: L.page.size)) }.offset(x: L.page.minX, y: L.page.minY).zIndex(6) }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .onChange(of: lockOverlayMask) { new in lockOverlaysAre(new) }
@@ -15191,18 +15196,44 @@ private extension EuclideousPage {
 
     // MARK: §4 the header
 
-    /// §4.1: PLAY RIFF · undo · redo · the status button · LOAD · settings · PLAY STACK, the masters over the strips' PLAY columns.
     func phoneHeader(_ L: EuclideousPhoneLayout) -> some View {
-        let fit = euclideousPhoneStatusFit(slot: L.status.width, widths: EuclideousHeaderNotesTrim.allCases.map { headerButtonLayoutWidth(trim: $0) })
-        return ZStack(alignment: .topLeading) {
-            headerMasterButton(isNotes: false, drum: sessionDrum, phone: true).offset(x: L.riffMaster.minX, y: L.riffMaster.minY)
+        ZStack(alignment: .topLeading) {
+            headerMasterButton(isNotes: false, drum: sessionDrum, phone: L.riffMaster.width).offset(x: L.riffMaster.minX, y: L.riffMaster.minY)
             headerUndoButton(target: L.undo.width).offset(x: L.undo.minX, y: L.undo.minY)
             headerRedoButton(target: L.redo.width).offset(x: L.redo.minX, y: L.redo.minY)
-            if !sessionDrum { headerSourceButton(fallbackStep: fit.trim == .full ? 0 : 1, hideLamp: fit.trim == .noLamp, compressed: fit.trim == .keyOnly, slot: (L.status.width, fit)).offset(x: L.status.minX, y: L.status.minY) }
+            if L.key != .zero { phoneKeyButton(L).offset(x: L.key.minX, y: L.key.minY) }
             headerPresetsButton(target: L.load.width).offset(x: L.load.minX, y: L.load.minY)
             headerSettingsButton(target: L.settings.width).offset(x: L.settings.minX, y: L.settings.minY)
-            headerMasterButton(isNotes: true, drum: sessionDrum, phone: true).offset(x: L.stackMaster.minX, y: L.stackMaster.minY)
+            headerMasterButton(isNotes: true, drum: sessionDrum, phone: L.stackMaster.width).offset(x: L.stackMaster.minX, y: L.stackMaster.minY)
         }
+    }
+
+    /// §4.5: the key, and grid 1's chord as Fourfold's header has it. What fits is decided from the longest name the progression holds.
+    func phoneKeyButton(_ L: EuclideousPhoneLayout) -> AnyView {
+        typealias M = EuclideousHeaderStatusMetrics
+        let set = chordSets.first ?? MachineParams(), degrees = set.chordsDegreesResolved16(), colours = set.chordsColoursResolved16(), steps = set.chordsStepsResolved, running = clock.playing
+        let reads = (0..<4).map { $0 < lines.count && !lines[$0].euclideousFixedLane && lines[$0].poolChordsOn }
+        let longest = (0..<max(1, steps)).map { euclideousChordHeaderName(column: $0, degrees: degrees, colours: colours, steps: steps, keyRoot: keyRoot, keyType: keyType).name.count }.max() ?? 0
+        let chordW = M.statusTextWidth(longest, size: M.nameSize)
+        let fit = euclideousPhoneKeyFit(slot: L.key.width, keyW: M.keyWidth(euclideousKeyLabel(root: keyRoot, type: keyType)), chordW: chordW, nextW: M.statusTextWidth(longest + 2, size: M.nextSize), shape: L.shape)
+        return AnyView(TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !running || !viewAppeared)) { tl in
+            let beat = walkTagBeat(at: tl.date)
+            let g = euclideousGridStatus(laneOnGrid: reads, laneReading: reads, running: running, column: chordsPagePlayingColumn(set: 0, beat: beat), nextColumn: chordsPageNextColumn(set: 0, beat: beat))
+            EuclideousPhoneKeyButton(parts: euclideousHeaderStatus(keyRoot: keyRoot, keyType: keyType, grid1: g, grid1Degrees: degrees, grid1Colours: colours, grid1Steps: steps, grid2: EuclideousGridStatus(), grid2Degrees: [], grid2Colours: [], grid2Steps: 1,
+                                                                   midiInUse: false, midiLit: false, rootInUse: false, t: 0),
+                                     slot: L.key.size, fit: fit, chordW: chordW, keySpoken: euclideousKeySpokenName(root: keyRoot, type: keyType), open: phoneBox.key, onTap: phoneTapKey)
+        })
+    }
+    /// §7.7, §7.9: opens the key panel in the box, or closes it onto what was there. An open page goes first.
+    func phoneTapKey() {
+        let covered = settingsOpen || presetsOpen
+        closeAllOtherOverlays(); closeTabScopedPickers(); closeGridChanceAll(); settingsOpen = false; riffDragLastCell = nil
+        if !(covered && phoneBox.key) { phoneBox.tapKey() }
+        phoneAnnounceBox()
+    }
+    /// §11.2, after what the button itself says.
+    func phoneAnnounceBox() {
+        UIAccessibility.post(notification: .announcement, argument: NSAttributedString(string: phoneBox.spoken, attributes: [.accessibilitySpeechQueueAnnouncement: true]))
     }
 
     // MARK: §5 the lanes panel
@@ -15211,7 +15242,7 @@ private extension EuclideousPage {
         ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: PM.panelRadius).fill(Color.fourfoldThemed(dark: FourfoldStyle.Tone.lanesPanel.dark, light: FourfoldStyle.Tone.lanesPanel.light))   // §5.1
             ForEach(0..<4, id: \.self) { i in
-                phoneLaneStrip(i, size: L.strips[i].size, variant: L.variant).offset(x: L.strips[i].minX - L.lanesPanel.minX, y: L.strips[i].minY - L.lanesPanel.minY)
+                phoneLaneStrip(i, size: L.strips[i].size, variant: L.variant).offset(x: L.strips[i].minX - L.lanesPanel.minX, y: L.strips[i].minY - L.lanesPanel.minY).accessibilitySortPriority(4 - Double(i))
             }
         }
         .frame(width: L.lanesPanel.width, height: L.lanesPanel.height, alignment: .topLeading)
@@ -15220,17 +15251,16 @@ private extension EuclideousPage {
 
     /// §5.2–§5.7: one strip. The built row (PLAY RIFF | steps | PLAY STACK) does everything it does on a card; the edit button is the strip's own, over it.
     func phoneLaneStrip(_ idx: Int, size: CGSize, variant: EuclideousPhoneVariant) -> some View {
-        let p = euclideousPhoneStripParts(CGRect(origin: .zero, size: size), variant: variant), accent = lane100(laneAccents[idx % laneAccents.count]), on = phoneBox.lane == idx
-        let tall = variant == .tall, rowH = tall ? p.steps.height : EuclideousLaneCardMetrics.cometRowH
-        let left = tall ? p.edit.minX : p.playRiff.minX, rowW = max(1, p.playStack.maxX - left), ground = RoundedRectangle(cornerRadius: PM.stripRadius)
+        let p = euclideousPhoneStripParts(CGRect(origin: .zero, size: size), variant: variant), accent = lane100(laneAccents[idx % laneAccents.count]), on = phoneBox.edited == idx
+        let tall = variant == .tall, row = CGRect(x: p.playRiff.minX, y: p.steps.minY, width: max(1, p.playStack.maxX - p.playRiff.minX), height: p.steps.height), ground = RoundedRectangle(cornerRadius: PM.stripRadius)
         return ZStack(alignment: .topLeading) {
-            if on {   // §5.6: COMPACT's selected look
+            if on {   // §5.6
                 ground.fill(LinearGradient(gradient: Gradient(stops: [.init(color: accent.lane(.wash, dark: 0.18), location: 0), .init(color: Color(hex: 0x1D1E22), location: 0.55)]), startPoint: .leading, endPoint: .trailing))
                 ground.strokeBorder(accent.lane(.ink, dark: 0.55), lineWidth: 1)
             } else {
                 ground.fill(Color(hex: 0x1D1E22))
             }
-            compactStripRow(idx, innerWidth: rowW, tall: tall).frame(width: rowW, height: rowH).offset(x: left, y: (size.height - rowH) / 2)
+            compactStripRow(idx, innerWidth: row.width, tall: tall, tileH: row.height).frame(width: row.width, height: row.height).offset(x: row.minX, y: row.minY)
             if !tall { phoneEditLook(idx, size: p.edit.size).offset(x: p.edit.minX, y: p.edit.minY) }   // TALL draws it in the row's column, so that it grows with the row under a finger
             Color.clear.contentShape(Rectangle()).frame(width: p.editHit.width, height: p.editHit.height)
                 .onTapGesture { phoneTapEdit(idx) }
@@ -15243,69 +15273,77 @@ private extension EuclideousPage {
 
     /// §5.5: the lane's number on a button of its own.
     func phoneEditLook(_ idx: Int, size: CGSize) -> some View {
-        let accent = lane100(laneAccents[idx % laneAccents.count]), on = phoneBox.lane == idx
+        let accent = lane100(laneAccents[idx % laneAccents.count]), on = phoneBox.edited == idx
         return Text("\(idx + 1)").font(.system(size: 12, weight: .heavy, design: .monospaced)).foregroundColor(on ? Color(hex: 0x111214) : accent)
             .frame(width: size.width, height: size.height)
-            .background(RoundedRectangle(cornerRadius: 7).fill(on ? accent : Color(hex: 0x25272C)))
+            .background(RoundedRectangle(cornerRadius: 7).fill(on ? accent : Color(hex: 0x2A2D34)))
             .accessibilityHidden(true)
     }
 
-    /// §5.2: a TALL strip's columns, the edit button over PLAY RIFF and the count over PLAY STACK.
-    func phoneStripColumn(_ idx: Int, isNotes: Bool, feed: EuclideousMixStripFeed?) -> AnyView {
-        let playH = PM.stripH - 2 * PM.stripPad - PM.columnTopH - PM.columnGap, count = euclideousPhoneCount(lane: idx, lines: lines)
+    /// §5.3: a TALL strip's columns: PLAY RIFF over the edit button, the count over PLAY STACK. The PLAY buttons take what the strip has to spare.
+    func phoneStripColumn(_ idx: Int, isNotes: Bool, height: CGFloat, feed: EuclideousMixStripFeed?) -> AnyView {
+        let play = partPlayButton(idx, isNotes: isNotes, feed: feed, soloOnHold: true, tile: CGSize(width: PM.columnW, height: max(1, height - PM.smallH - PM.columnGap)), ground: LaneStripTidy.compactGround)
+        let count = euclideousPhoneCount(lane: idx, lines: lines)
         return AnyView(VStack(spacing: PM.columnGap) {
             if isNotes {
-                Text(count.text).font(.system(size: 10, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0xAAB0BA)).lineLimit(1)   // §5.3
-                    .frame(width: PM.columnW, height: PM.columnTopH)
+                Text(count.text).font(.system(size: 10, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0xAAB0BA)).lineLimit(1)   // §5.8
+                    .frame(width: PM.columnW, height: PM.smallH)
                     .accessibilityElement(children: .ignore).accessibilityLabel(count.spoken)
+                play
             } else {
-                phoneEditLook(idx, size: CGSize(width: PM.columnW, height: PM.columnTopH))
+                play
+                phoneEditLook(idx, size: CGSize(width: PM.columnW, height: PM.smallH))
             }
-            partPlayButton(idx, isNotes: isNotes, feed: feed, soloOnHold: true, tile: CGSize(width: PM.columnW, height: playH), ground: LaneStripTidy.compactGround)
         })
     }
 
-    /// §6.2: shows the lane, or goes back to GRIDS. What a tab change closes closes here too.
+    /// §6.4: shows the lane, or goes back to the grids. What a tab change closes closes here too, and a page over the box: then the tap shows the lane.
     func phoneTapEdit(_ idx: Int) {
-        closeTabScopedPickers(); closeGridChanceAll(); riffDragLastCell = nil
-        phoneBox.tapEdit(idx)
-        UIAccessibility.post(notification: .announcement, argument: NSAttributedString(string: phoneBox.spoken, attributes: [.accessibilitySpeechQueueAnnouncement: true]))   // §8.3, after what the button itself says
+        let covered = settingsOpen || presetsOpen
+        closeTabScopedPickers(); closeGridChanceAll(); riffDragLastCell = nil; harmonyPopover = .none
+        if covered { closeAllOtherOverlays(); settingsOpen = false }
+        if !(covered && phoneBox.edited == idx) { phoneBox.tapEdit(idx) }
+        phoneAnnounceBox()
     }
 
     // MARK: §6 the box
 
     func phoneBoxView(_ L: EuclideousPhoneLayout) -> some View {
-        let o = L.box.origin, ground = RoundedRectangle(cornerRadius: PM.boxRadius), card = Color(hex: FourfoldStyle.card), lane = phoneBox.lane
+        let o = L.box.origin, ground = RoundedRectangle(cornerRadius: PM.boxRadius), lane = phoneBox.edited, v = L.view
         return ZStack(alignment: .topLeading) {
-            if let n = lane {
-                // §6.4: the lane's 2 pt line along the top inner edge
-                ground.fill(card)
-                ZStack { ground.fill(lane100(laneAccents[n % laneAccents.count])); ground.fill(card).offset(y: PM.laneLine) }
-                    .mask(alignment: .top) { Rectangle().frame(height: PM.boxRadius + PM.laneLine) }   // the top alone: under the card's soft edge the colour would show round the bottom corners
-                EuclideousStackBreak { AnyView(phoneLaneBody(n, size: L.laneBody.size)) }.offset(x: L.laneBody.minX - o.x, y: L.laneBody.minY - o.y)
-                EuclideousStackBreak { AnyView(phoneLaneTabs(n, size: L.laneTabs.size)) }.offset(x: L.laneTabs.minX - o.x, y: L.laneTabs.minY - o.y).accessibilitySortPriority(1)
+            ground.fill(Color(hex: FourfoldStyle.card))
+            if phoneBox.key {
+                EuclideousStackBreak { AnyView(harmonyPageView(size: v.size, phone: .key)) }.offset(x: v.minX - o.x, y: v.minY - o.y)
+            } else if let n = lane {
+                Rectangle().fill(lane100(laneAccents[n % laneAccents.count])).frame(width: max(1, L.box.width - 2 * PM.boxRadius), height: PM.laneLine).offset(x: PM.boxRadius).accessibilityHidden(true)   // §6.6
+                EuclideousStackBreak { AnyView(phoneLaneBody(n, size: v.size)) }.offset(x: v.minX - o.x, y: v.minY - o.y)
             } else {
-                ground.fill(card)
                 EuclideousStackBreak { AnyView(phoneGridView(L)) }
-                EuclideousStackBreak { AnyView(phoneGridTabs(L.gridTabs.size)) }.offset(x: L.gridTabs.minX - o.x, y: L.gridTabs.minY - o.y).accessibilitySortPriority(1)
             }
+            // §6.2, over the grid: a grid's panel is laid out larger than the view, and its tab row's room is under these
+            EuclideousStackBreak { AnyView(phoneTabs(L)) }.offset(x: L.tabs.minX - o.x, y: L.tabs.minY - o.y).accessibilitySortPriority(1)
         }
         .frame(width: L.box.width, height: L.box.height, alignment: .topLeading)
-        .overlay(alignment: .top) { if let n = lane, n < lines.count, euclideousLaneHasNoInput(lines[n]) { noInputFlag(top: L.laneBody.minY - o.y + 2) } }
+        .overlay(alignment: .top) { if let n = lane, n < lines.count, euclideousLaneHasNoInput(lines[n]) { noInputFlag(top: v.minY - o.y + 2) } }
         .clipShape(ground)
-        .accessibilityElement(children: .contain).accessibilityLabel(phoneBox.spoken)   // §8.3
+        .accessibilityElement(children: .contain).accessibilityLabel(phoneBox.spoken)   // §11.2
     }
 
-    /// The grid in view: the panel's own tab for the three grids, so that whatever moves it moves the row too.
-    var phoneGrid: EuclideousPhoneGrid { phoneBox.grid == .out ? .out : (EuclideousPhoneGrid.list(drum: sessionDrum).first { $0.panelTab == riffPanelTab } ?? (sessionDrum ? .stack : .riff)) }
+    /// The grid in view: the panel's own tab for its three, so that whatever moves it moves the row too.
+    var phoneGrid: EuclideousPhoneGrid {
+        let grids = EuclideousPhoneGrid.list(drum: sessionDrum)
+        if phoneBox.grid.panelTab == nil, grids.contains(phoneBox.grid) { return phoneBox.grid }
+        return grids.first { $0.panelTab == riffPanelTab } ?? grids[0]
+    }
 
-    /// §6.3: the selected grid at the whole frame. The panel it belongs to is laid out larger and moved up and left (`euclideousPhoneGridPanel`), so its padding and its own tab row's room are out of sight; its ground is the box's colour.
+    /// §6.7: the selected grid at the view's frame. The panel it belongs to is laid out larger and moved up and left (`euclideousPhoneGridPanel`), so its padding and its own tab row's room are out of sight; its ground is the box's colour.
     func phoneGridView(_ L: EuclideousPhoneLayout) -> some View {
-        let g = phoneGrid, P = euclideousPhoneGridPanel(view: L.gridView.size, g)
+        let g = phoneGrid, P = euclideousPhoneGridPanel(view: L.view.size, g)
         return ZStack(alignment: .topLeading) {
-            if g == .out {
-                sequencerPanel(maxWidth: P.size.width, maxHeight: P.size.height, fxAvailable: true, portrait: false, showTabRow: false)
-            } else {
+            switch g {
+            case .chords: harmonyPageView(size: P.size, phone: .chords)
+            case .out: sequencerPanel(maxWidth: P.size.width, maxHeight: P.size.height, fxAvailable: true, portrait: false, showTabRow: false)
+            default:
                 riffGridView(box: P.size, showTabRow: false, tabRowRoom: true)
                     .frame(width: P.size.width, height: P.size.height)
                     .overlay(alignment: .topLeading) { gridChanceOverlay(box: P.size) }
@@ -15315,23 +15353,25 @@ private extension EuclideousPage {
             }
         }
         .frame(width: P.size.width, height: P.size.height, alignment: .topLeading)
-        .offset(x: L.gridView.minX - L.box.minX + P.offset.x, y: L.gridView.minY - L.box.minY + P.offset.y)
+        .offset(x: L.view.minX - L.box.minX + P.offset.x, y: L.view.minY - L.box.minY + P.offset.y)
     }
 
-    /// §6.6: the lane's card body for the shared tab. RESETS has the ALL row along its bottom edge where there is room (`euclideousPhoneResets`). On a Controller it is the lanes' card (`lanesAlone`).
+    /// §6.8: the lane's card body for the shared tab. RESETS has the ALL row where there is room (`euclideousPhoneResets`): over the card in a Mini, along its bottom edge on a Controller, whose lanes' card this is too (`lanesAlone`).
     func phoneLaneBody(_ idx: Int, size: CGSize) -> some View {
         let line = idx < lines.count ? lines[idx] : EuclidLine(noteSel: .all), tab = frontLaneTab
         let dim = soloSilenced(idx) || (laneTabPart(tab).map { partOnlySilenced(idx, part: $0) } ?? false)
-        let all: CGRect? = {
+        let resets: EuclideousPhoneResets? = {
             guard pageTab == .resets else { return nil }
             let r = euclideousRestartSettings(line: line, lane: idx), open: EuclideousResetsStripSide? = { if case let .lane(l, r, _) = resetsStripOpen, l == idx { return r ? .rhythm : .melody }; return nil }()
-            return euclideousPhoneResets(body: size, rhythmActive: r.rhythmActive, melodyActive: r.melodyActive, withRhythm: r.withRhythm, openStrip: open).allRow
+            return euclideousPhoneResets(body: size, rhythmActive: r.rhythmActive, melodyActive: r.melodyActive, withRhythm: r.withRhythm, openStrip: open, allOnTop: onPhone)
         }()
+        let y = resets?.cardY ?? 0
         return ZStack(alignment: .topLeading) {
-            EuclideousStackBreak { AnyView(tabContent(idx, line, tab, laneAccents[idx % laneAccents.count], contentAreaH: size.height, fullWidth: size.width)) }
+            EuclideousStackBreak { AnyView(tabContent(idx, line, tab, laneAccents[idx % laneAccents.count], contentAreaH: size.height - y, fullWidth: size.width)) }
+                .offset(y: y)
                 .opacity(dim ? EuclideousLaneDimStyle.opacity : 1)
                 .animation(.easeInOut(duration: EuclideousLaneDimStyle.easeSeconds), value: dim)
-            if let all {
+            if let all = resets?.allRow {
                 EuclideousStackBreak { AnyView(EuclideousAllRowView(chain: euclideousAllChain, rect: all, barBeats: clock.beatsPerBar,
                                                                     beatAt: { lanesMusicalBeat(real: walkTagBeat(at: $0)) - fourfoldSceneStartBar(clock.sceneStart, barBeats: clock.beatsPerBar) * clock.beatsPerBar }, running: clock.playing && viewAppeared, reduceMotion: reduceMotion,
                                                                     onSet: { onSetAllChain($0) },
@@ -15341,39 +15381,41 @@ private extension EuclideousPage {
         .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 
-    // MARK: §6.3–§6.5 the box's tabs
+    // MARK: §6.2, §6.3 the box's tabs
 
-    func phoneGridTabs(_ size: CGSize) -> some View {
-        let grids = EuclideousPhoneGrid.list(drum: sessionDrum)
-        return EuclideousPhoneTabRow(size: size, columns: grids.count, tabs: grids.map { g in
-            .init(label: g.label(drum: sessionDrum), spoken: g.spoken(drum: sessionDrum), selected: phoneGrid == g, hold: g == .riff ? { riffTabMenuLane = 0 } : nil) {   // the built row's long press: RIFF's menu
-                ribbonSettingsOpen = false; closeGridChanceAll(); riffDragLastCell = nil   // …and what its taps close
-                phoneBox.grid = g
-                if let t = g.panelTab { riffPanelTab = t } else { sequencerTab = .out }
+    /// The lane's tabs or the grids'. While the key panel is open they are those of what it covers, none is selected, and a tap on any shows it (§7.7, §7.9).
+    func phoneTabs(_ L: EuclideousPhoneLayout) -> some View {
+        typealias T = EuclideousPhoneTabMetrics
+        let key = phoneBox.key, lane = phoneBox.lane, font = T.font(lane: lane != nil, L.shape)
+        let tabs: [EuclideousPhoneTabRow.Tab] = lane != nil
+            ? euclideousLaneStripOrder(drum: sessionDrum).map { t in
+                .init(label: t.label(drum: sessionDrum), spoken: t.spokenName(drum: sessionDrum), selected: !key && pageTab == t) {   // the name alone: the built strip's words are about all four lanes ("Stack, all off"), and this one is one lane's
+                    guard key || pageTab != t else { return }
+                    phoneBox.closeKey(); closeTabScopedPickers(); flipFrom = nil; cardFlipStart = nil; pageTab = t   // §6.4: one tab for all four lanes; one body on screen, so no card turns over
+                }
             }
-        })
+            : EuclideousPhoneGrid.list(drum: sessionDrum).map { g in
+                .init(label: g.label(drum: sessionDrum), spoken: g.spoken(drum: sessionDrum), selected: !key && phoneGrid == g, hold: g == .riff ? { riffTabMenuLane = 0 } : nil) {   // the built row's long press: RIFF's menu
+                    ribbonSettingsOpen = false; closeGridChanceAll(); riffDragLastCell = nil; harmonyPopover = .none   // …and what its taps close
+                    phoneBox.tapGrid(g)
+                    if let t = g.panelTab { riffPanelTab = t } else if g == .out { sequencerTab = .out }
+                }
+            }
+        let cells = euclideousPhoneTabs(size: L.tabs.size, words: tabs.map(\.label), lane: lane != nil, shape: L.shape)
+        let fill = lane.map { lane100(laneAccents[$0 % laneAccents.count]) } ?? Color(hex: FourfoldStyle.selectedFill), ink = lane == nil ? Color(hex: FourfoldStyle.selectedInk) : Color(hex: 0x111214)
+        return EuclideousPhoneTabRow(size: L.tabs.size, frames: cells, font: font, radius: T.radius, tileRadius: T.tileRadius, fill: fill, ink: ink, tabs: tabs)
+            .accessibilityLabel(lane == nil ? "Grids" : euclideousLaneStripGroupLabel)
     }
 
-    /// §6.4: the shared tab in two rows. §6.5: the selected one in the lane's colour.
-    func phoneLaneTabs(_ idx: Int, size: CGSize) -> some View {
-        EuclideousPhoneTabRow(size: size, columns: 5, rows: 2, fill: lane100(laneAccents[idx % laneAccents.count]), ink: Color(hex: 0x111214), tabs: euclideousLaneStripOrder(drum: sessionDrum).map { t in
-            .init(label: t.label(drum: sessionDrum), spoken: t.spokenName(drum: sessionDrum), selected: pageTab == t) {   // the name alone: the built strip's words are about all four lanes ("Stack, all off"), and this one is one lane's
-                guard pageTab != t else { return }
-                closeTabScopedPickers(); flipFrom = nil; cardFlipStart = nil; pageTab = t   // §6.7: one tab for all four lanes; one body on screen, so no card turns over
-            }
-        })
-        .accessibilityLabel(euclideousLaneStripGroupLabel)
-    }
+    // MARK: §6.8, §10.2 where the page's overlays go
 
-    // MARK: §6.6, §7.1 where the page's overlays go
-
-    /// A lane's pop-up (PLAY AS, RIFF's menu) is centred on the page; on the phone's page, on the box.
-    func popupArea(_ box: CGSize) -> CGRect { onPhone ? euclideousPhoneLayout(size: box).box : CGRect(origin: .zero, size: box) }
-    /// The page whose lane cards RANKS and ORDER / VOICES / SPREAD stand on; on the phone's page all four are the box's one lane.
-    func popupPage(_ box: CGSize) -> EuclideousPageLayout { onPhone ? euclideousPhonePopupPage(body: euclideousPhoneLayout(size: box).laneBody, size: box) : pageGeometry(box).page }
-    /// Where settings goes: below the header. On Fourfold's page the card hangs 8 under this top edge, as tall as it needs; the phone's is the whole of it (§7.1).
+    /// A lane's pop-up (PLAY AS, RIFF's menu) is centred on the page; in a Mini, on the box.
+    func popupArea(_ box: CGSize) -> CGRect { onPhone ? phoneLayout.box : CGRect(origin: .zero, size: box) }
+    /// The page whose lane cards RANKS and ORDER / VOICES / SPREAD stand on; in a Mini all four are the box's one lane.
+    func popupPage(_ box: CGSize) -> EuclideousPageLayout { onPhone ? euclideousPhonePopupPage(body: phoneLayout.view, size: box) : pageGeometry(box).page }
+    /// Where settings goes. On Fourfold's page the card hangs 8 under this top edge, as tall as it needs; a Mini's is the whole of it.
     func settingsArea(_ box: CGSize) -> CGRect {
-        if onPhone { return euclideousPhoneLayout(size: box).page }
+        if onPhone { return phoneLayout.page }
         let g = pageGeometry(box)
         return CGRect(x: sp16, y: HM.topMargin + g.hdr.height, width: g.containerW, height: max(1, box.height - HM.topMargin - g.hdr.height))
     }

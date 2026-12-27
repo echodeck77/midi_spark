@@ -107,11 +107,11 @@ extension EuclideousPolyMetrics {
 }
 /// The riff panel's inside in POLY: the MONO layout's rows, rails and label column with sixteen narrower columns (2 pt apart) — and cells as TALL as their rows (MONO caps a cell's height at its width to keep it square, which at
 /// 16 columns would shrink the grid to 70 % of the panel).
-func euclideousPolyPanelLayout(box: CGSize) -> EuclideousRiffPanelLayout {
-    var l = euclideousRiffPanelLayout(box: box)
+func euclideousPolyPanelLayout(box: CGSize, phone: Bool = FourfoldProduct.current.isMini) -> EuclideousRiffPanelLayout {
+    var l = euclideousRiffPanelLayout(box: box, phone: phone)
     l.columns = EuclideousPolyMetrics.columns
     l.colGap = EuclideousPolyMetrics.colGap
-    l.cellW = euclideousPolyCellW(maxWidth: box.width)
+    l.cellW = phone ? max(1, (box.width - 2 * EuclideousRiffPanelMetrics.padding - l.labelW - EuclideousRiffPanelMetrics.labelGap - l.colGap * CGFloat(l.columns - 1)) / CGFloat(l.columns)) : euclideousPolyCellW(maxWidth: box.width)
     l.cellH = max(1, l.rowH)
     return l
 }
@@ -119,6 +119,6 @@ func euclideousPolyPanelLayout(box: CGSize) -> EuclideousRiffPanelLayout {
 /// Where a touch at `point` (in the grid's own coordinates, 0,0 = its top-left) lands: the column and rank, clamped to the grid.
 func euclideousPolyCellAt(_ point: CGPoint, layout l: EuclideousRiffPanelLayout) -> (col: Int, rank: Int) {
     let col = Int((point.x / max(1, l.cellW + l.colGap)).rounded(.down))
-    let row = Int((point.y / max(1, l.cellH + EuclideousRiffPanelMetrics.rowGap)).rounded(.down))
+    let row = Int((point.y / max(1, l.cellH + l.rowGap)).rounded(.down))
     return (max(0, min(l.columns - 1, col)), 8 - max(0, min(7, row)))
 }

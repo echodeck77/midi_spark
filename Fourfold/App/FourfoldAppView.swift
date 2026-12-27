@@ -20,7 +20,7 @@ struct FourfoldAppView: View {
     private let text = Color.fourfoldThemed(red: 0.949, green: 0.957, blue: 0.969)
     private let dim = Color.fourfoldThemed(red: 0.541, green: 0.565, blue: 0.604)
     private let accent = Color.fourfoldThemed(red: 0.31, green: 0.82, blue: 0.91)
-    /// FOURFOLD MINI §3.3: the Mini's row is slim, and one ground runs behind it and the page.
+    /// FOURFOLD MINIS §3.2, §4.7: a Mini's page keeps room for the transport row, which is drawn over it, and one ground runs behind both.
     private let phone = FourfoldProduct.current.isMini
     private let pageGround = Color.fourfoldThemed(red: 0.05, green: 0.055, blue: 0.07)   // `EuclideousPage`'s own
     @State private var tempoDrag: (start: CGPoint, tempo: Double, moved: CGSize)? = nil
@@ -29,8 +29,9 @@ struct FourfoldAppView: View {
     var body: some View {
         ZStack(alignment: .top) {
             (phone ? pageGround : bg).ignoresSafeArea()
+            if phone { phoneWindow } else {
             VStack(spacing: 0) {
-                if phone { phoneTransportBar } else { transportBar }
+                transportBar
                 if let au = model.engine?.au {
                     #if DEBUG
                     if FourfoldPageHeightTestView.requested { FourfoldPageHeightTestView(au: au).ignoresSafeArea(.keyboard) } else {
@@ -45,13 +46,13 @@ struct FourfoldAppView: View {
                     Spacer()
                 }
             }
+            }
         }
         // A best-effort ask that the window not shrink below the plugin's own preferred size. Apple's docs call `sizeRestrictions` "a preference, not a guarantee" (it can still let the
         // window go smaller, and on some iPadOS versions resets to 0), so the page itself stays live and interactive at whatever size it is given (the old "RESIZE TO CONTINUE" fallback was removed).
         .onAppear {
             if let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
-                typealias M = EuclideousPhoneMetrics
-                scene.sizeRestrictions?.minimumSize = phone ? CGSize(width: M.minW, height: M.pad + M.transportH + M.minH(.short)) : CGSize(width: 760, height: 480)
+                scene.sizeRestrictions?.minimumSize = phone ? EuclideousPhoneMetrics.minSize(.upright, app: true) : CGSize(width: 760, height: 480)
             }
         }
         .onChange(of: scenePhase) { phase in visibility.onScreen = (phase == .active); if phase != .active { model.saveState() } }
@@ -75,8 +76,8 @@ struct FourfoldAppView: View {
             // HEADER v2 §6.2: separate ▶ and ■. ▶ starts (does nothing while playing); ■ stops while playing, and while
             // stopped returns to bar 1 beat 1 + silences every output. sp4 between them.
             HStack(spacing: 4) {
-                playButton
-                stopButton
+                playButton()
+                stopButton()
             }
 
             HStack(spacing: 4) {
@@ -94,7 +95,7 @@ struct FourfoldAppView: View {
                 .tint(accent).frame(maxWidth: 260)
                 .accessibilityHidden(true)
 
-            bluetoothButton
+            bluetoothButton()
 
             #if FOURFOLD_LINK
             linkButton
@@ -111,21 +112,24 @@ struct FourfoldAppView: View {
         .background(panel.opacity(0.6))
     }
 
-    private var playButton: some View {
+    /// `slot` (FOURFOLD MINIS §4.7): what a finger gets of a button in a Mini's row; nil: the button as drawn, Fourfold's.
+    private func playButton(_ slot: CGSize? = nil) -> some View {
         Button { if !model.playing { model.togglePlaying() } } label: {
             Image(systemName: "play.fill").font(.system(size: 18))
                 .foregroundColor(model.playing ? bg : accent)
-                .frame(width: 52, height: 40)
+                .frame(width: slot?.width ?? 52, height: 40)
                 .background(RoundedRectangle(cornerRadius: 8).fill(model.playing ? accent : Color.fourfoldThemed(red: 0.137, green: 0.149, blue: 0.176)))   // playing: cyan/bg triangle · stopped: #23262D/#AAB0BA
+                .modifier(PhoneTransportSlot(slot: slot))
         }
         .accessibilityLabel("Play")
     }
-    private var stopButton: some View {
+    private func stopButton(_ slot: CGSize? = nil) -> some View {
         Button { if model.playing { model.togglePlaying() } else { model.returnToStart() } } label: {
             Image(systemName: "stop.fill").font(.system(size: 18))
                 .foregroundColor(model.playing ? Color.fourfoldThemed(red: 0.874, green: 0.890, blue: 0.918) : dim)   // #DFE3EA playing · #8A909A stopped
-                .frame(width: 52, height: 40)
+                .frame(width: slot?.width ?? 52, height: 40)
                 .background(RoundedRectangle(cornerRadius: 8).fill(Color.fourfoldThemed(red: 0.137, green: 0.149, blue: 0.176)))   // always #23262D
+                .modifier(PhoneTransportSlot(slot: slot))
         }
         .accessibilityLabel(model.playing ? "Stop" : "Return to start")
     }
@@ -136,37 +140,59 @@ struct FourfoldAppView: View {
         }
     }
 
-    /// FOURFOLD MINI §3.3 (Paul 2026-12-25: one slim row, no slider): the same controls in one 44 pt line, every frame from `euclideousPhoneTransport`. A drag on the tempo changes it; − and + step as ever.
-    private var phoneTransportBar: some View {
-        GeometryReader { geo in
-            let t = euclideousPhoneTransport(width: geo.size.width), group = t.minus.union(t.plus)
+    /// UI-test seam, Debug builds only: `--as-plug-in` shows the page as a host's window has it, with no transport row (STRIP is a plug-in's alone). With `--window-size=`.
+    private static let asPlugIn: Bool = {
+        #if DEBUG
+        return ProcessInfo.processInfo.arguments.contains("--as-plug-in")
+        #else
+        return false
+        #endif
+    }()
+    /// FOURFOLD MINIS §3: the page fills the window, and the row lies at its place in the page's own layout, at the page's scale. A reader that ignores the keyboard, as the page's does.
+    @ViewBuilder private var phoneWindow: some View {
+        if let au = model.engine?.au {
             ZStack(alignment: .topLeading) {
-                playButton.offset(x: t.play.minX, y: t.play.minY)
-                stopButton.offset(x: t.stop.minX, y: t.stop.minY)
-                ZStack(alignment: .topLeading) {
-                    stepButton("minus") { model.stepTempo(up: false) }.offset(y: t.minus.minY)
-                    tempoReadout
-                        .frame(width: t.tempo.width, height: t.tempo.height).contentShape(Rectangle())
-                        .modifier(EuclideousHoldDrag(minimum: 4, onChanged: dragTempo, onEnd: { _ in tempoDrag = nil }))
-                        .offset(x: t.tempo.minX - group.minX)
-                    stepButton("plus") { model.stepTempo(up: true) }.offset(x: t.plus.minX - group.minX, y: t.plus.minY)
+                FourfoldRootView(au: au, internalTransport: !Self.asPlugIn, visibility: visibility)
+                if !Self.asPlugIn { GeometryReader { geo in
+                    let bottom = geo.safeAreaInsets.bottom
+                    if let L = fourfoldPageSizing(view: fourfoldPageViewSize(safeSize: geo.size, bottomInset: bottom), bottomInset: bottom, compactMode: .off,
+                                                  insetLeading: geo.safeAreaInsets.leading > 0, insetTrailing: geo.safeAreaInsets.trailing > 0, app: true).phone {
+                        phoneTransportBar(L.transport.size).scaleEffect(L.scale, anchor: .topLeading).offset(x: L.transport.minX * L.scale, y: L.transport.minY * L.scale)
+                    }
                 }
-                .frame(width: group.width, height: t.tempo.height, alignment: .topLeading)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Tempo, \(fourfoldTempoText(model.tempo)) beats per minute")
-                .accessibilityAdjustableAction { dir in model.stepTempo(up: dir == .increment) }
-                .offset(x: group.minX)
-                bluetoothButton.offset(x: t.bluetooth.minX, y: t.bluetooth.minY)
-                TimelineView(.periodic(from: .now, by: 0.1)) { _ in positionReadout(width: t.position.width) }
-                    .frame(width: t.position.width, height: t.position.height)
-                    .offset(x: t.position.minX)
+                .ignoresSafeArea(.keyboard)
+                .accessibilitySortPriority(3) }   // §11.1: first, then the page
             }
-            .frame(width: max(geo.size.width, EuclideousPhoneMetrics.minW), height: EuclideousPhoneMetrics.transportH, alignment: .topLeading)
-            .scaleEffect(t.scale, anchor: .topLeading)
+            .modifier(FourfoldTestWindowSize())
+        } else {
+            Text(model.launchError ?? "NO ENGINE").font(.system(size: 12, weight: .bold, design: .monospaced)).foregroundColor(dim).frame(maxHeight: .infinity)
         }
-        .frame(height: EuclideousPhoneMetrics.transportH)
-        .padding(.top, EuclideousPhoneMetrics.pad)
-        .accessibilitySortPriority(3)   // §8.1: first, then the page's header (2)
+    }
+    /// §4.7: the same controls in one 44 pt line, every frame from `euclideousPhoneTransport`. A drag on the tempo changes it; − and + step as ever.
+    private func phoneTransportBar(_ size: CGSize) -> some View {
+        let t = euclideousPhoneTransport(width: size.width), group = t.minus.union(t.plus)
+        return ZStack(alignment: .topLeading) {
+            playButton(t.play.size).offset(x: t.play.minX)
+            stopButton(t.stop.size).offset(x: t.stop.minX)
+            ZStack(alignment: .topLeading) {
+                stepButton("minus", slot: t.minus.size) { model.stepTempo(up: false) }
+                tempoReadout
+                    .frame(width: t.tempo.width, height: t.tempo.height).contentShape(Rectangle())
+                    .modifier(EuclideousHoldDrag(minimum: 4, onChanged: dragTempo, onEnd: { _ in tempoDrag = nil }))
+                    .offset(x: t.tempo.minX - group.minX)
+                stepButton("plus", slot: t.plus.size) { model.stepTempo(up: true) }.offset(x: t.plus.minX - group.minX)
+            }
+            .frame(width: group.width, height: t.tempo.height, alignment: .topLeading)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Tempo, \(fourfoldTempoText(model.tempo)) beats per minute")
+            .accessibilityAdjustableAction { dir in model.stepTempo(up: dir == .increment) }
+            .offset(x: group.minX)
+            bluetoothButton(t.bluetooth.size).offset(x: t.bluetooth.minX)
+            TimelineView(.periodic(from: .now, by: 0.1)) { _ in positionReadout(width: t.position.width) }
+                .frame(width: t.position.width, height: t.position.height)
+                .offset(x: t.position.minX)
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
     /// One finger, one drag: a new place to start from is a new drag, so a drag the system took away leaves nothing behind. The first movement is where it counts from, not a jump.
     private func dragTempo(_ g: DragGesture.Value) {
@@ -221,11 +247,12 @@ struct FourfoldAppView: View {
     #endif
 
     /// Opens Apple's Bluetooth MIDI pairing screen (a sheet, in a navigation bar with Done — the way CoreAudioKit wants it shown).
-    private var bluetoothButton: some View {
+    private func bluetoothButton(_ slot: CGSize? = nil) -> some View {
         Button { showBluetooth = true } label: {
             Image(systemName: "antenna.radiowaves.left.and.right").font(.system(size: 14, weight: .bold)).foregroundColor(dim)
-                .frame(width: 44, height: 36)
+                .frame(width: slot?.width ?? 44, height: 36)
                 .background(RoundedRectangle(cornerRadius: 8).fill(panel))
+                .modifier(PhoneTransportSlot(slot: slot))
         }
         .accessibilityLabel("Bluetooth MIDI devices")
         .accessibilityHint("Opens the screen for pairing a Bluetooth MIDI keyboard or controller.")
@@ -239,14 +266,21 @@ struct FourfoldAppView: View {
         }
     }
 
-    private func stepButton(_ symbol: String, _ action: @escaping () -> Void) -> some View {
+    private func stepButton(_ symbol: String, slot: CGSize? = nil, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 13, weight: .bold)).foregroundColor(text)
                 .frame(width: 36, height: 36)
                 .background(RoundedRectangle(cornerRadius: 8).fill(panel))
+                .modifier(PhoneTransportSlot(slot: slot))
         }
         .accessibilityHidden(true)
     }
+}
+
+/// A button's look centred in what a finger gets of it. nil: as drawn.
+private struct PhoneTransportSlot: ViewModifier {
+    let slot: CGSize?
+    @ViewBuilder func body(content: Content) -> some View { if let s = slot { content.frame(width: s.width, height: s.height).contentShape(Rectangle()) } else { content } }
 }
 
 /// UI-test seam: the launch argument `--window-size=480x320` frames the page to that size, as a small host window would. It does nothing without the argument.

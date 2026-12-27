@@ -111,7 +111,11 @@ enum LaneStripTidy {
     /// 8.4: the playing hit's glow has no strength in light (in dark it is as built: the painter draws the card's own lane colour).
     static let lightGlowOpacity = 0.0
     /// 5.5 and 8.5: a rest is rest cell B in light; under the playhead #B9BEC8.
-    static func restPair(atPlayhead: Bool) -> Pair { atPlayhead ? Pair(dark: hex(restAtPlayhead), light: lightRestAtPlayhead) : Pair(dark: hex(rest), light: FourfoldStyle.Tone.restB.light) }
+    /// FOURFOLD MINIS 5.7: on a Mini's strip a rest is white at 7.5 %, and at 20 % under the playhead (#212329 all but disappears on that fill). Light: as built.
+    static func restPair(atPlayhead: Bool, mini: Bool = FourfoldProduct.current.isMini) -> Pair {
+        let built = atPlayhead ? Pair(dark: hex(restAtPlayhead), light: lightRestAtPlayhead) : Pair(dark: hex(rest), light: FourfoldStyle.Tone.restB.light)
+        return mini ? Pair(dark: 0xFFFFFF, light: built.light, darkAlpha: atPlayhead ? 0.20 : 0.075) : built
+    }
     /// 6.5, 8.5 and 8.6: a rank mark — at rest #0D0F14 at 50 % (light: the lane's ink at 72 %); sounding #FFFFFF (light: the sounding token). `dim` multiplies a resting mark (a withheld note's 42 %).
     static func markPair(lane: Int, sounding: Bool, dim: Double = 1) -> Pair {
         sounding ? Pair(dark: hex(markSounding), light: FourfoldStyle.Tone.sounding.light)

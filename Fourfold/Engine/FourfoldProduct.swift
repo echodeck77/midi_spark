@@ -77,10 +77,29 @@ func fourfoldOpens(_ d: PluginState, features: FourfoldFeatures = .current) -> B
     return features.drumMode ? d.euclideousLinesResolved.allSatisfy { $0.laneModeResolved == .drum } : !fourfoldDocumentIsDrum(d)
 }
 
-/// A new session in this product: Fourfold's own, and in Mini Drums what the header's DRUM switch makes of it. `d` is `makeInit()` with the load normalisers run.
+/// §8.3, §9.3: what a Mini changes in a document as it opens it — in memory: no undo step, and the file is as it was unless the user saves over it. Every road a document arrives by ends here, after the load normalisers (a locked
+/// lane is already at its locked state by then). In Fourfold it does nothing. Everything else a Mini hides plays as saved and is saved back unchanged (§9.2). Returns whether anything changed; run again, nothing does.
+@discardableResult func fourfoldTakeIn(_ d: inout PluginState, features: FourfoldFeatures = .current) -> Bool {
+    var changed = false
+    if !features.input, features.melodicMode {      // §8.1: every lane plays chord grid 1 and nothing else
+        var ls = d.euclideousLinesResolved
+        for i in ls.indices where ls[i].poolSrcMaskResolved != euclideousPoolSrcChords1 { ls[i].poolSrcMask = euclideousPoolSrcChords1; changed = true }
+        if changed { d.euclideousLines = ls }
+    }
+    if !features.randomAndLock, d.euclideousLocksResolved.contains(where: { $0.isLocked }) {      // a lock would snap an edit back
+        d.euclideousLocks = d.euclideousLocksResolved.map { EuclideousLaneLock(on: nil, grid: $0.grid, state: nil) }; changed = true
+    }
+    if !features.scenes {
+        if d.fourfoldSceneRevert != nil { d.fourfoldSceneRevert = nil; changed = true }      // …and so would REVERT
+        if d.fourfoldSeqOn != nil { d.fourfoldSeqOn = nil; changed = true }                  // …and a sequence
+    }
+    return changed
+}
+
+/// A new session in this product: Fourfold's own; in Mini Melodic with every lane on chord grid 1 alone, in Mini Drums what the header's DRUM switch makes of it. `d` is `makeInit()` with the load normalisers run.
 func fourfoldFitNewSession(_ d: inout PluginState, features: FourfoldFeatures = .current) {
-    guard !features.melodicMode else { return }
-    d.euclideousLines = euclideousSetSessionMode(d.euclideousLinesResolved, drum: true)
+    if !features.melodicMode { d.euclideousLines = euclideousSetSessionMode(d.euclideousLinesResolved, drum: true) }
+    fourfoldTakeIn(&d, features: features)      // §8.2
 }
 
 /// The scene a REVERT returns to, for the scene clock: the active one — except, in a product with one mode, a scene of the other (captured in Fourfold before the session's mode was turned), which would

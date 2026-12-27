@@ -1,11 +1,11 @@
 //  PhoneLayoutTests.swift
-//  FOURFOLD MINI (ferry 2026-12-25, `Docs/ferry-mini-melodic.md`) §9 tests 5, 6, 7 and 9, and the pure half of 8: the PHONE page's frames (`PhoneLayout.swift`), swept with every lane tab's and every grid's own layout
-//  function. The sweeps find TALL's and SHORT's smallest sizes by themselves and compare them with the ones the page uses. The printed lines (PHONE …) are the tables in `Docs/mini-melodic-findings.md`.
+//  FOURFOLD MINIS (ferry 2026-12-27, `Docs/ferry-minis.md`) §12 tests 7, 8 (its pure half), 9, 10, 11, 12 and 15: the Minis' page (`PhoneLayout.swift`), swept with every lane tab's and every grid's own layout function. The printed lines
+//  (MINIS …) are the report's tables.
 
 import XCTest
 
 /// The MELODIC lane tabs that are not whole in a body of this size, asked of the views' own layout functions. (The Controller's cards are drawn by the same views: `FourfoldControllerTests`.)
-func melodicLaneTabsNotWhole(_ b: CGSize) -> [String] {
+func melodicLaneTabsNotWhole(_ b: CGSize, grow: Bool = false) -> [String] {
     let eps: CGFloat = 0.001
     func inside(_ a: CGRect, _ b: CGRect) -> Bool { b.insetBy(dx: -eps, dy: -eps).contains(a) }
     let area = CGRect(origin: .zero, size: b)
@@ -14,9 +14,9 @@ func melodicLaneTabsNotWhole(_ b: CGSize) -> [String] {
     if !pool.fits || !pool.rowFrames(width: b.width).allSatisfy({ inside($0, area) }) || row.shrinks.contains(where: { $0.hasPrefix("boxes") }) { out.append("POOL") }
     let e = euclideousEuclidTabLayout(W: b.width, H: b.height)
     if !e.floors.isEmpty || !inside(e.groupTile(2, y: e.rowCY), area) { out.append("EUCLID") }
-    let r = euclideousRiffTabLayout(contentAreaH: b.height, fullWidth: b.width)
+    let r = euclideousRiffTabLayout(contentAreaH: b.height, fullWidth: b.width, grow: grow)
     if r.underFloor || r.outputRowTop + r.outputRowHeight > b.height + eps { out.append("RIFF") }
-    let s = euclideousPlayAsRowsLayout(contentAreaH: b.height, fullWidth: b.width)
+    let s = euclideousPlayAsRowsLayout(contentAreaH: b.height, fullWidth: b.width, grow: grow)
     if !inside(s.emitRow, area) { out.append("STACK") }
     let v = euclideousVelTabV2Layout(width: b.width, height: b.height)
     if !v.allFrames.allSatisfy({ inside($0, area) }) || v.gridCells.contains(where: { $0.height < 24 }) { out.append("VELOCITY") }
@@ -29,7 +29,7 @@ func melodicLaneTabsNotWhole(_ b: CGSize) -> [String] {
         }
         if out.last == "RESETS" { break }
     }
-    let fill = euclideousFillTabV2Layout(box: b, loop: 16)
+    let fill = euclideousFillTabV2Layout(box: b, loop: 16, grow: grow)
     if fill.rowH < EuclideousFillV2Metrics.rowMinH - eps || fill.rollH < EuclideousFillV2Metrics.rollMinH - eps || ![fill.swell, fill.roll, fill.chance, fill.brk, fill.land].allSatisfy({ inside($0, area) }) { out.append("FILL") }
     let alt = euclideousAltCardLayout(size: b)
     if alt.appliedCase == .cantFit || !inside(alt.stack.panel, area) || !inside(alt.stack.octBoxes, area) { out.append("ALT") }
@@ -41,249 +41,293 @@ final class PhoneLayoutTests: XCTestCase {
     private let eps: CGFloat = 0.001
     private func f(_ v: CGFloat) -> String { let r = (v * 100).rounded() / 100; return r == r.rounded() ? "\(Int(r))" : "\(r)" }
     private func inside(_ a: CGRect, _ b: CGRect) -> Bool { b.insetBy(dx: -eps, dy: -eps).contains(a) }
+    private func room(_ w: CGFloat, _ h: CGFloat, top: CGFloat = 0, bottom: CGFloat = 0, side: CGFloat = 0, app: Bool, key: Bool = true) -> EuclideousPhoneRoom {
+        EuclideousPhoneRoom(size: CGSize(width: w - 2 * side, height: h - top - bottom), insetLeading: side > 0, insetTrailing: side > 0, app: app, key: key)
+    }
+
+    /// Test 7's sizes. The insets are iPhones': on its side a phone keeps the notch's width clear left and right, and 20 below.
+    private struct Case { var name: String, room: EuclideousPhoneRoom, shape: EuclideousPhoneShape }
+    private static let phones: [(w: CGFloat, h: CGFloat, top: CGFloat, bottom: CGFloat)] = [(375, 667, 20, 0), (375, 812, 50, 34), (390, 844, 47, 34), (393, 852, 59, 34), (402, 874, 62, 34), (420, 912, 68, 34), (440, 956, 62, 34)]
+    private static let pads: [(CGFloat, CGFloat)] = [(744, 1133), (834, 1194), (1194, 834), (1366, 1024)]
+    private static let windows: [(CGFloat, CGFloat)] = [(1194, 270), (1080, 270), (834, 270), (1194, 335), (402, 712), (600, 270), (1194, 400)]
+    private func cases() -> [Case] {
+        var out: [Case] = []
+        for key in [true, false] { for app in [true, false] {
+            let who = "\(key ? "melodic" : "drums") \(app ? "app" : "plug-in")"
+            for p in Self.phones {
+                out.append(Case(name: "\(who) \(f(p.w)) × \(f(p.h))", room: room(p.w, p.h, top: p.top, bottom: p.bottom, app: app, key: key), shape: .upright))
+                let notch = p.h > 700
+                out.append(Case(name: "\(who) \(f(p.h)) × \(f(p.w))", room: room(p.h, p.w, bottom: notch ? 20 : 0, side: notch ? p.top : 0, app: app, key: key), shape: .side))
+            }
+            for (w, h) in Self.pads { out.append(Case(name: "\(who) \(f(w)) × \(f(h))", room: room(w, h, top: 24, bottom: 20, app: app, key: key), shape: h > w ? .upright : .side)) }
+            if !app { for (w, h) in Self.windows { out.append(Case(name: "\(who) window \(f(w)) × \(f(h))", room: room(w, h, app: false, key: key), shape: h > w ? .upright : [1194, 1080, 834].contains(w) && h < 320 ? .strip : .side)) } }
+        } }
+        return out
+    }
 
     // MARK: is a view whole at a size? (asked of the views' own layout functions)
 
-    private func brokenTabs(_ b: CGSize) -> [String] { melodicLaneTabsNotWhole(b) }
-    /// The grids that are not whole in a view of this size, drawn as the page draws them (`euclideousPhoneGridPanel`).
+    /// The grids that are not whole in a view of this size, or whose rows are under Fourfold's 24.
     private func brokenGrids(_ v: CGSize) -> [String] {
         let area = CGRect(origin: .zero, size: v)
         var out: [String] = []
-        for g in EuclideousPhoneGrid.allCases {
+        for g in [EuclideousPhoneGrid.chords, .riff, .stack, .velocityGate, .out] {
             let p = euclideousPhoneGridPanel(view: v, g)
             func drawn(_ r: CGRect) -> CGRect { r.offsetBy(dx: p.offset.x, dy: p.offset.y) }
             switch g {
+            case .chords:
+                for n in [1, 5, 8, 10, 11, 16] {
+                    let c = euclideousPhoneChords(view: v, steps: n), low = c.cell(n - 1, 7)
+                    if c.rowH < 24 - eps || !inside(low, area) || abs(low.maxX - v.width) > eps || low.maxY > c.time.minY + eps || !inside(c.time, area) || !inside(c.stepsTile, area) { out.append("CHORDS \(n)") }
+                }
             case .riff:
-                let l = euclideousRiffPanelLayout(box: p.size)
-                let last = l.railSegmentFrame(lane: 3, column: 7), first = l.cellFrame(column: 0, rank: 8)
-                if l.belowFloor || l.tabRowH != EuclideousRiffPanelMetrics.tabRowH || l.cellW < EuclideousRiffPanelMetrics.minCellW || !inside(drawn(last), area) || !inside(drawn(first), area) { out.append("RIFF grid") }
+                let l = euclideousPhoneRiffPanel(box: p.size)
+                if l.rowH < 24 - eps || !inside(drawn(l.railSegmentFrame(lane: 3, column: 7)), area) || !inside(drawn(l.cellFrame(column: 0, rank: 8)), area) { out.append("RIFF") }
             case .stack:
-                let l = euclideousStackGridLayout(box: p.size, phone: true)   // its rows no shorter than the riff grid's shortest
-                if l.rowH < EuclideousRiffPanelMetrics.minRowH || !inside(drawn(l.cell(row: l.rowCount - 1, lane: 3)), area) || !inside(drawn(l.header(0)), area) { out.append("STACK grid") }
+                let l = euclideousStackGridLayout(box: p.size, phone: true)
+                if l.rowH < 24 - eps || !inside(drawn(l.cell(row: l.rowCount - 1, lane: 3)), area) || !inside(drawn(l.header(0)), area) { out.append("STACK") }
             case .velocityGate:
-                let l = euclideousVelGatePanelLayout(box: p.size)
-                if l.cellH < 15 || !inside(drawn(l.cellFrame(.vel, column: 0, row: 4)), area) || drawn(CGRect(x: 0, y: 0, width: 1, height: l.contentBottom)).maxY > v.height + eps { out.append("VEL/GATE grid") }
+                let l = euclideousPhoneVelGatePanel(box: p.size)
+                if l.cellH < 24 - eps || !inside(drawn(l.cellFrame(.vel, column: 0, row: 4)), area) || drawn(CGRect(x: 0, y: 0, width: 1, height: l.contentBottom)).maxY > v.height + eps { out.append("VEL/GATE") }
             case .out:
                 let l = outGridFrames(panel: p.size, tabRow: false)
-                if l.buttonW < OutGridFrames.minButton.width || l.rowH < OutGridFrames.minButton.height || abs(l.size.width - v.width) > eps || abs(l.size.height - v.height) > eps { out.append("OUT grid") }
+                if l.buttonW < OutGridFrames.minButton.width || l.rowH < OutGridFrames.minButton.height || abs(l.size.width - v.width) > eps || abs(l.size.height - v.height) > eps { out.append("OUT") }
             }
         }
         return out
     }
-    private func broken(_ size: CGSize, _ v: EuclideousPhoneVariant?) -> [String] {
-        let l = euclideousPhoneLayout(size: size, variant: v)
-        return brokenTabs(l.laneBody.size) + brokenGrids(l.gridView.size)
+
+    // MARK: test 7 — 3.10's table
+
+    func testTheThreeDrawnSizes() {
+        func r(_ a: CGRect, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, dx: CGFloat = 0, dy: CGFloat = 0, _ n: String) {
+            for (g, e) in zip([a.minX + dx, a.minY + dy, a.width, a.height], [x, y, w, h]) { XCTAssertEqual(g, e, accuracy: 0.05, n) }
+        }
+        func row(_ L: EuclideousPhoneLayout) -> CGRect { L.header.reduce(L.header[0]) { $0.union($1) } }
+        func step(_ L: EuclideousPhoneLayout) -> CGFloat { (euclideousPhoneStripParts(L.strips[0], variant: L.variant).steps.width - 15 * 2) / 16 }
+        func grids(_ L: EuclideousPhoneLayout, riff: (CGFloat, CGFloat), stack: (CGFloat, CGFloat), vel: (CGFloat, CGFloat), out: (CGFloat, CGFloat), _ n: String) {
+            func size(_ g: EuclideousPhoneGrid) -> CGSize { euclideousPhoneGridPanel(view: L.view.size, g).size }
+            let c = euclideousPhoneChords(view: L.view.size, steps: 8), a = euclideousPhoneRiffPanel(box: size(.riff)), s = euclideousStackGridLayout(box: size(.stack), phone: true), v = euclideousPhoneVelGatePanel(box: size(.velocityGate)), o = outGridFrames(panel: size(.out), tabRow: false)
+            for (g, e) in [(c.cellW, riff.0), (c.rowH, riff.1), (a.cellW, riff.0), (a.rowH, riff.1), (s.colW, stack.0), (s.rowH, stack.1), (v.riff.cellW, vel.0), (v.cellH, vel.1), (o.buttonW, out.0), (o.rowH, out.1)] { XCTAssertEqual(g, e, accuracy: 0.08, n) }
+            print("MINIS grids \(n): CHORDS, RIFF \(f(a.cellW)) × \(f(a.rowH)); STACK \(f(s.colW)) × \(f(s.rowH)); VEL and GATE \(f(v.riff.cellW)) × \(f(v.cellH)); OUT \(f(o.buttonW)) × \(f(o.rowH))")
+        }
+        let U = euclideousPhoneLayout(room(402, 874, top: 62, bottom: 34, app: true)); XCTAssertEqual(U.shape, .upright); XCTAssertEqual(U.variant, .tall); XCTAssertEqual(U.scale, 1)
+        r(U.transport, 6, 68, 390, 44, dy: 62, "transport"); r(row(U), 6, 118, 390, 44, dy: 62, "header"); r(U.lanesPanel, 6, 168, 390, 313, dy: 62, "lanes"); r(U.box, 6, 487, 390, 347, dy: 62, "box")
+        XCTAssertEqual(U.strips[0].height, 74); XCTAssertEqual(step(U), 15.6, accuracy: 0.05); XCTAssertEqual(U.view.size, CGSize(width: 378, height: 289)); XCTAssertEqual(U.key.width, 120, accuracy: 0.5)
+        XCTAssertEqual([U.riffMaster.width, U.undo.width, U.redo.width, U.load.width, U.settings.width, U.stackMaster.width], [51, 36, 36, 36, 36, 51])
+        grids(U, riff: (39.6, 28), stack: (82.3, 30.6), vel: (39.6, 28), out: (39.5, 61.3), "UPRIGHT")
+        let S = euclideousPhoneLayout(room(874, 402, top: 20, bottom: 20, side: 62, app: true)); XCTAssertEqual(S.shape, .side); XCTAssertEqual(S.variant, .short); XCTAssertEqual(S.scale, 1)
+        r(S.transport, 62, 26, 372, 44, dx: 62, dy: 20, "transport"); r(row(S), 62, 76, 372, 44, dx: 62, dy: 20, "header"); r(S.lanesPanel, 62, 126, 372, 250, dx: 62, dy: 20, "lanes"); r(S.box, 440, 26, 372, 350, dx: 62, dy: 20, "box")
+        XCTAssertEqual(S.strips[0].height, 57.75, accuracy: eps); XCTAssertEqual(step(S), 12.7, accuracy: 0.05); XCTAssertEqual(S.view.size, CGSize(width: 360, height: 292)); XCTAssertEqual(S.key.width, 114, accuracy: 0.5)
+        XCTAssertEqual([S.settings.width, S.riffMaster.width, S.undo.width, S.load.width, S.stackMaster.width], [30, 44, 36, 36, 52])
+        grids(S, riff: (37.4, 28.4), stack: (77.8, 31), vel: (37.4, 28.4), out: (37.3, 62), "SIDE")
+        let T = euclideousPhoneLayout(room(1194, 270, app: false)); XCTAssertEqual(T.shape, .strip); XCTAssertEqual(T.scale, 1); XCTAssertEqual(T.transport, .zero)
+        r(row(T), 4, 4, 600, 44, "header"); r(T.lanesPanel, 4, 52, 600, 214, "lanes"); r(T.box, 608, 4, 582, 262, "box")
+        XCTAssertEqual(T.strips[0].height, 49.25, accuracy: eps); XCTAssertEqual(step(T), 27.1, accuracy: 0.05); XCTAssertEqual(T.view.size, CGSize(width: 480, height: 250)); XCTAssertEqual(T.key.width, 320, accuracy: 0.5)
+        XCTAssertEqual([T.settings.width, T.riffMaster.width, T.undo.width, T.load.width, T.stackMaster.width], [29, 44, 44, 44, 51])
+        grids(T, riff: (52.4, 24.3), stack: (107.8, 25.8), vel: (52.4, 24.1), out: (52.3, 51.5), "STRIP")
     }
 
-    // MARK: §3.4 / §9 test 9 — the smallest sizes
+    // MARK: test 7 — every size
 
-    /// The sweep: at each variant, the smallest page height and the smallest width at which nothing is broken. They are the numbers the page switches and scales by.
-    func testTheSweepFindsTheMinimums() {
-        for v in EuclideousPhoneVariant.allCases {
-            let h = stride(from: CGFloat(500), through: 900, by: 1).first { broken(CGSize(width: 402, height: $0), v).isEmpty }
-            XCTAssertEqual(h, M.minH(v), "\(v): the smallest whole height")
-            print("PHONE min height \(v): page \(f(M.minH(v))), usable screen in the app \(f(M.minH(v) + M.pad + M.transportH)); one point less breaks: \(broken(CGSize(width: 402, height: M.minH(v) - 1), v).joined(separator: ", "))")
-        }
-        let w = stride(from: CGFloat(300), through: 440, by: 1).first { broken(CGSize(width: $0, height: 760), .tall).isEmpty }
-        XCTAssertEqual(w, M.minW, "the smallest whole width")
-        XCTAssertEqual(M.minW, M.bodyMinW + 2 * M.boxPad + 2 * M.pad)
-        print("PHONE min width: \(f(M.minW)); one point less breaks: \(broken(CGSize(width: M.minW - 1, height: 760), .tall).joined(separator: ", "))")
-        XCTAssertEqual(M.minH(.tall), 708); XCTAssertEqual(M.minH(.short), 614); XCTAssertEqual(M.gridMinH, 269); XCTAssertEqual(M.bodyMinH, 226); XCTAssertEqual(M.boxMinH, 327)
-    }
-
-    /// Each lane tab's and each grid's own smallest height at 375 wide, for the report's table.
-    func testEachViewsOwnMinimum() {
-        let w = euclideousPhoneLayout(size: CGSize(width: 375, height: 708)).laneBody.width
-        XCTAssertEqual(w, 351)
-        for tab in ["POOL", "EUCLID", "RIFF", "STACK", "VELOCITY", "GATE", "RESETS", "FILL", "ALT"] {
-            let h = stride(from: CGFloat(100), through: 400, by: 1).first { !brokenTabs(CGSize(width: w, height: $0)).contains(tab) }
-            XCTAssertNotNil(h, tab); XCTAssertLessThanOrEqual(h ?? 999, M.bodyMinH, tab)
-            print("PHONE tab \(tab): whole from \(f(h ?? -1)) tall at \(f(w)) wide")
-        }
-        for g in ["RIFF grid", "STACK grid", "VEL/GATE grid", "OUT grid"] {
-            let h = stride(from: CGFloat(100), through: 400, by: 1).first { !brokenGrids(CGSize(width: w, height: $0)).contains(g) }
-            XCTAssertNotNil(h, g); XCTAssertLessThanOrEqual(h ?? 999, M.gridMinH, g)
-            print("PHONE \(g): whole from \(f(h ?? -1)) tall at \(f(w)) wide")
-        }
-        // the one thing that is smaller than on Fourfold's card: POOL's output discs, by the row's own rule (28 where the row is 352 wide)
-        XCTAssertEqual(euclideousPoolOutRowLayout(width: 351, height: 44).disc, 27); XCTAssertEqual(euclideousPoolOutRowLayout(width: 352, height: 44).disc, 28)
-    }
-
-    /// §6.3: both grids' % buttons are whole and Fourfold's size, in the corner their grid leaves free, and the % editor's LANE band is STACK's header row.
-    func testThePercentButtonsAreWhole() {
-        for v in [CGSize(width: 348, height: 269), CGSize(width: 378, height: 289), CGSize(width: 416, height: 371)] {
-            let area = CGRect(origin: .zero, size: v), full = CGSize(width: v.width + 16, height: 313)
-            let r = euclideousPhoneGridPanel(view: v, .riff), s = euclideousPhoneGridPanel(view: v, .stack)
-            let riff = euclideousRiffChanceToggleRect(box: r.size).offsetBy(dx: r.offset.x, dy: r.offset.y), stack = euclideousStackChanceToggleRect(box: s.size, phone: true).offsetBy(dx: s.offset.x, dy: s.offset.y)
-            XCTAssertTrue(inside(riff, area)); XCTAssertTrue(inside(stack, area))
-            XCTAssertEqual(riff.size, euclideousRiffChanceToggleRect(box: full).size); XCTAssertEqual(stack.size, euclideousStackChanceToggleRect(box: full).size)
-            XCTAssertEqual(riff.maxY, v.height, accuracy: eps); XCTAssertEqual(stack.origin, .zero)
-            let L = euclideousStackGridLayout(box: s.size, phone: true), band = euclideousStackChanceLaneBand(box: s.size, phone: true)
-            for lane in 0..<4 {
-                let h = L.header(lane), seg = band.segments[lane]
-                XCTAssertEqual(h.minY, stack.minY - s.offset.y); XCTAssertEqual(h.height, stack.height); XCTAssertTrue(inside(seg, h)); XCTAssertFalse(h.offsetBy(dx: s.offset.x, dy: s.offset.y).intersects(stack))
-                XCTAssertEqual(L.cell(row: 0, lane: lane).minY - h.maxY, 4); XCTAssertEqual(L.cell(row: 7, lane: lane).maxY + s.offset.y, v.height, accuracy: eps)
-            }
-        }
-    }
-
-    // MARK: §9 test 5 — every size
-
-    private static let widths: [CGFloat] = [375, 390, 393, 402, 430, 440], heights: [CGFloat] = [667, 812, 844, 852, 874, 932, 956]
-    /// What iPhones of that height keep clear above and below (portrait).
-    private static func insets(_ h: CGFloat) -> (top: CGFloat, bottom: CGFloat) { switch h { case ...667: return (20, 0); case ...812: return (50, 34); case ...844: return (47, 34); case 852, 932: return (59, 34); default: return (62, 34) } }
-    /// Sizes a host may give the plug-in. AUM's own could not be measured here (finding (l)); these are guesses at small, usual, wide and full-screen windows.
-    private static let hosts: [CGSize] = [CGSize(width: 402, height: 700), CGSize(width: 402, height: 640), CGSize(width: 390, height: 560), CGSize(width: 375, height: 480), CGSize(width: 320, height: 568), CGSize(width: 390, height: 300),
-                                          CGSize(width: 844, height: 390), CGSize(width: 932, height: 430), CGSize(width: 667, height: 375), CGSize(width: 768, height: 1024)]
-
-    private func check(_ L: EuclideousPhoneLayout, _ name: String) {
-        let page = CGRect(origin: .zero, size: L.size), body = page.insetBy(dx: M.pad, dy: M.pad)
-        // §3.3: the header, the lanes panel and the box, 6 apart and 6 from the edges
-        for r in L.header { XCTAssertTrue(inside(r, body), "\(name): header \(r)"); XCTAssertEqual(r.height, 44) }
-        XCTAssertEqual(L.lanesPanel.minY, M.pad + 44 + 6); XCTAssertEqual(L.box.minY - L.lanesPanel.maxY, 6, accuracy: eps); XCTAssertEqual(L.box.maxY, L.size.height - 6, accuracy: eps)
-        XCTAssertEqual(L.box.minX, 6); XCTAssertEqual(L.box.maxX, L.size.width - 6, accuracy: eps); XCTAssertEqual(L.lanesPanel.width, L.box.width)
-        // §4.1: left to right, 4 apart, the status button taking the rest
-        for (a, b) in zip(L.header, L.header.dropFirst()) { XCTAssertEqual(b.minX - a.maxX, 4, accuracy: eps, "\(name): the header's gaps") }
-        XCTAssertEqual([L.riffMaster.width, L.undo.width, L.redo.width, L.load.width, L.settings.width, L.stackMaster.width], [44, 36, 36, 36, 36, 44])
-        XCTAssertGreaterThan(L.status.width, 60, "\(name): the key's button")
-        // §5: four strips 3 apart inside the panel, every part inside its strip, none touching another
-        XCTAssertEqual(L.strips.count, 4)
+    private func check(_ L: EuclideousPhoneLayout, _ r: EuclideousPhoneRoom, _ name: String) {
+        let page = CGRect(origin: .zero, size: L.size), pad = M.pad(L.shape)
+        XCTAssertLessThanOrEqual(L.scale, 1); XCTAssertEqual(L.size.width * L.scale, r.size.width, accuracy: 0.01, name); XCTAssertEqual(L.size.height * L.scale, r.size.height, accuracy: 0.01, name)
+        let blocks = [L.transport, L.lanesPanel, L.box].filter { $0 != .zero } + L.header
+        for (i, a) in blocks.enumerated() { XCTAssertTrue(inside(a, page), "\(name): block \(i) \(a)"); for b in blocks[(i + 1)...] { XCTAssertFalse(a.insetBy(dx: eps, dy: eps).intersects(b), "\(name): \(a) over \(b)") } }
+        XCTAssertGreaterThanOrEqual(min(L.lanesPanel.minX, page.maxX - L.box.maxX), (L.shape == .upright || !r.insetLeading ? pad : 0) - eps, name)
+        XCTAssertEqual(L.transport == .zero, !r.app); XCTAssertEqual(L.key == .zero, !r.key); if r.key { XCTAssertGreaterThanOrEqual(L.key.width, 98 - eps, name); XCTAssertGreaterThanOrEqual(L.undo.width, 33.5, name) }
+        for (a, b) in zip(L.header, L.header.dropFirst()) { XCTAssertGreaterThanOrEqual(b.minX - a.maxX, 4 - eps, "\(name): the header's gaps") }
+        for i in L.header { XCTAssertEqual(i.height, 44); XCTAssertGreaterThanOrEqual(i.width, 29 - eps, name) }
+        // §5
         for (i, s) in L.strips.enumerated() {
-            XCTAssertTrue(inside(s, L.lanesPanel)); XCTAssertEqual(s.height, L.variant == .tall ? 74 : 50); if i > 0 { XCTAssertEqual(s.minY - L.strips[i - 1].maxY, 3, accuracy: eps) }
-            let p = euclideousPhoneStripParts(s, variant: L.variant)
-            var parts = [p.edit, p.playRiff, p.steps, p.playStack]; if L.variant == .tall { parts.append(p.count) }
+            XCTAssertTrue(inside(s, L.lanesPanel)); if i > 0 { XCTAssertEqual(s.minY - L.strips[i - 1].maxY, 3, accuracy: eps) }
+            XCTAssertGreaterThanOrEqual(s.height, M.stripMinH - eps, name); XCTAssertLessThanOrEqual(s.height, 96 + eps)
+            let p = euclideousPhoneStripParts(s, variant: L.variant), parts = [p.edit, p.playRiff, p.steps, p.playStack] + (L.variant == .tall ? [p.count] : [])
             for (j, a) in parts.enumerated() { XCTAssertTrue(inside(a, s), "\(name): strip part \(j)"); for b in parts[(j + 1)...] { XCTAssertFalse(a.insetBy(dx: eps, dy: eps).intersects(b), "\(name): strip parts overlap") } }
-            // §5.5: the edit button's touch area: its column's width by at least 30, never over PLAY RIFF
-            XCTAssertGreaterThanOrEqual(p.editHit.height, 30); XCTAssertGreaterThanOrEqual(p.editHit.width, p.edit.width); XCTAssertTrue(inside(p.edit, p.editHit)); XCTAssertFalse(p.editHit.insetBy(dx: eps, dy: eps).intersects(p.playRiff))
-            XCTAssertGreaterThanOrEqual(p.steps.width, EuclideousCompactMetrics.stepsFloor)
+            XCTAssertTrue(inside(p.edit, p.editHit)); XCTAssertFalse(p.editHit.insetBy(dx: eps, dy: eps).intersects(p.playRiff)); XCTAssertGreaterThanOrEqual(p.editHit.width, L.variant == .tall ? 44 : 27)
+            XCTAssertGreaterThanOrEqual(p.editHit.height, L.variant == .tall ? 30 : s.height)
+            // test 9: the masters stand over the PLAY buttons
+            let a = L.riffMaster, b = L.stackMaster
+            XCTAssertEqual(a.maxX, p.playRiff.maxX, accuracy: eps, name); XCTAssertEqual(b.minX, p.playStack.minX, accuracy: eps, name); XCTAssertEqual(b.maxX, L.lanesPanel.maxX, accuracy: eps)
         }
-        // §6: both states fill the box inside its 6 pt padding
-        let inner = L.box.insetBy(dx: 6, dy: 6)
-        for (tabs, view, n) in [(L.gridTabs, L.gridView, 1), (L.laneTabs, L.laneBody, 2)] {
-            XCTAssertEqual(tabs.height, CGFloat(n) * 40 + CGFloat(n - 1) * 3); XCTAssertEqual(tabs.origin.x, inner.minX); XCTAssertEqual(tabs.origin.y, inner.minY, accuracy: eps); XCTAssertEqual(tabs.width, inner.width, accuracy: eps)
-            XCTAssertEqual(view.minY - tabs.maxY, 6, accuracy: eps); XCTAssertEqual(view.maxY, inner.maxY, accuracy: eps); XCTAssertEqual(view.width, inner.width, accuracy: eps)
-        }
-        XCTAssertEqual(broken(L.size, nil), [], "\(name): not whole")
-        XCTAssertEqual(L.page.minY, 56); XCTAssertEqual(L.page.maxY, L.size.height - 6, accuracy: eps)
-        // §3.4: TALL exactly where everything is whole in TALL
-        XCTAssertEqual(L.variant == .tall, broken(L.size, .tall).isEmpty, "\(name): the variant")
+        // §6
+        XCTAssertGreaterThanOrEqual(L.view.width, M.viewMinW - eps, name); XCTAssertGreaterThanOrEqual(L.view.height, M.viewMinH - eps, name)
+        XCTAssertTrue(inside(L.tabs, L.box) && inside(L.view, L.box)); XCTAssertFalse(L.tabs.intersects(L.view))
+        XCTAssertEqual(brokenGrids(L.view.size), [], "\(name): grids"); XCTAssertEqual(melodicLaneTabsNotWhole(L.view.size, grow: true), [], "\(name): lane tabs")
+        XCTAssertEqual(L.page, L.shape == .upright ? L.lanesPanel.union(L.box) : L.box)
+        XCTAssertLessThanOrEqual(L.lanesPanel.width, 600); XCTAssertLessThanOrEqual(L.box.width, 600); XCTAssertLessThanOrEqual(L.box.height, 600); if L.shape != .upright { XCTAssertLessThanOrEqual(L.box.maxY, L.lanesPanel.maxY + eps) }
     }
 
-    func testEverySizeOfTheSpec() {
-        for w in Self.widths { for h in Self.heights { for withInsets in [true, false] { for app in [true, false] {
-            let ins = withInsets ? Self.insets(h) : (0, 0), safe = CGSize(width: w, height: h - ins.0 - ins.1)
-            let view = app ? euclideousPhoneAppPage(safe: safe) : safe
-            let z = fourfoldPageSizing(view: CGSize(width: view.width, height: view.height + ins.1), bottomInset: ins.1, compactMode: .off, product: .miniMelodic)
-            XCTAssertEqual(z.sizeClass, .phone); XCTAssertTrue(z.known)
-            let name = "\(f(w)) × \(f(h)) \(withInsets ? "with" : "without") insets, \(app ? "app" : "host")"
-            let L = euclideousPhoneLayout(size: z.fit.renderSize); check(L, name)
-            // §3.5: never above 1×; at 1× the page has the view's own size
-            XCTAssertLessThanOrEqual(z.fit.scale, 1)
-            if view.height >= M.minH(.short) { XCTAssertEqual(z.fit, EuclideousScaleFit(renderSize: view, scale: 1, origin: .zero, scaled: false), name) } else {
-                XCTAssertEqual(z.fit.scale, view.height / M.minH(.short), accuracy: 1e-9, name); XCTAssertEqual(z.fit.renderSize.height, M.minH(.short))
-                XCTAssertEqual(z.fit.renderSize.width * z.fit.scale, min(w, 440 * z.fit.scale), accuracy: eps, "\(name): the full width, up to 440")
-            }
-            print("PHONE \(name): \(L.variant == .tall ? "TALL" : "SHORT") ×\(f(z.fit.scale)) page \(f(L.size.width)) × \(f(L.size.height)) status \(f(L.status.width)) grid \(f(L.gridView.width)) × \(f(L.gridView.height)) lane body \(f(L.laneBody.width)) × \(f(L.laneBody.height))")
-        } } } }
-        for s in Self.hosts {
-            let z = fourfoldPageSizing(view: s, bottomInset: 0, compactMode: .off, product: .miniMelodic), L = euclideousPhoneLayout(size: z.fit.renderSize)
-            check(L, "host \(f(s.width)) × \(f(s.height))")
-            let drawn = CGRect(origin: z.fit.origin, size: CGSize(width: z.fit.renderSize.width * z.fit.scale, height: z.fit.renderSize.height * z.fit.scale))
-            XCTAssertTrue(inside(drawn, CGRect(origin: .zero, size: s)), "\(s)"); XCTAssertEqual(drawn.midX, s.width / 2, accuracy: eps, "\(s): centred")
-            XCTAssertLessThanOrEqual(z.fit.scale, 1); XCTAssertLessThanOrEqual(z.fit.renderSize.width, 440); XCTAssertGreaterThanOrEqual(z.fit.renderSize.width, M.minW)
-            print("PHONE host \(f(s.width)) × \(f(s.height)): \(L.variant == .tall ? "TALL" : "SHORT") ×\(f(z.fit.scale)) page \(f(L.size.width)) × \(f(L.size.height)), drawn \(f(drawn.width)) × \(f(drawn.height))")
+    func testEverySize() {
+        for c in cases() {
+            let L = euclideousPhoneLayout(c.room); check(L, c.room, c.name)
+            XCTAssertEqual(L.shape, c.shape, c.name)
+            let all = euclideousPhoneResetsCardY(viewH: L.view.height) > 0
+            print("MINIS \(c.name): \(L.shape.rawValue.uppercased()) \(L.variant == .tall ? "TALL" : "SHORT") ×\(f(L.scale)) strip \(f(L.strips[0].height)) view \(f(L.view.width)) × \(f(L.view.height)) key \(f(L.key.width)) RESETS ALL row \(all ? "yes" : "no")")
         }
+        for s in EuclideousPhoneShape.allCases { for app in [true, false] where !(app && s == .strip) { let m = M.minSize(s, app: app); print("MINIS smallest \(s.rawValue.uppercased()) \(app ? "app" : "plug-in"): \(f(m.width)) × \(f(m.height))") } }
     }
 
-    /// The window the plug-in asks for shows the page whole, in TALL and at full size: a host may well go by it.
-    func testTheSizeThePlugInAsksFor() {
-        let asked = FourfoldProduct.miniMelodic.plugInSize, z = fourfoldPageSizing(view: asked, bottomInset: 0, compactMode: .off, product: .miniMelodic)
-        XCTAssertEqual(z.fit, EuclideousScaleFit(renderSize: asked, scale: 1, origin: .zero, scaled: false)); XCTAssertEqual(euclideousPhoneLayout(size: asked).variant, .tall)
-    }
-
-    /// Every size in between too, a point at a time: nothing is ever not whole, and a scaled page is never narrower or shorter than SHORT's minimum.
+    /// Every size in between too: nothing is ever not whole, and below a shape's smallest size the page is that size, scaled.
     func testNoSizeBreaksAnything() {
-        for w in stride(from: CGFloat(200), through: 1000, by: 37) { for h in stride(from: CGFloat(160), through: 1100, by: 13) {
-            let z = fourfoldPageSizing(view: CGSize(width: w, height: h), bottomInset: 0, compactMode: .off, product: .miniMelodic), s = z.fit.renderSize
-            XCTAssertGreaterThanOrEqual(s.width, M.minW); XCTAssertGreaterThanOrEqual(s.height, M.minH(.short)); XCTAssertEqual(broken(s, nil), [], "\(w) × \(h)")
-            XCTAssertEqual(s.height * z.fit.scale, h, accuracy: 0.01, "\(w) × \(h): the height is filled")
-        } }
-        for h in stride(from: M.minH(.short) - 3, through: M.minH(.tall) + 3, by: 0.25) { XCTAssertEqual(broken(euclideousPhoneFit(safe: CGSize(width: 393, height: h)).renderSize, nil), [], "\(h)") }
+        for app in [true, false] { for key in [true, false] { for w in stride(from: CGFloat(200), through: 1400, by: 53) { for h in stride(from: CGFloat(160), through: 1400, by: 41) {
+            let r = room(w, h, app: app, key: key), L = euclideousPhoneLayout(r), need = M.minSize(L.shape, app: app); check(L, r, "\(app) \(w) × \(h)")
+            XCTAssertEqual(L.scale, min(1, w / need.width, h / need.height), accuracy: 1e-9)
+            if app { XCTAssertNotEqual(L.shape, .strip, "3.4") }
+            if h >= w { XCTAssertEqual(L.shape, .upright) } else { XCTAssertNotEqual(L.shape, .upright) }
+        } } } }
+        // the seams, a quarter of a point at a time
+        for h in stride(from: CGFloat(250), through: 420, by: 0.25) { let r = room(1194, h, app: false), L = euclideousPhoneLayout(r); check(L, r, "1194 × \(h)"); XCTAssertEqual(L.shape == .strip, h < 320, "\(h): SIDE's view would be under 250") }
+        for h in stride(from: CGFloat(640), through: 900, by: 0.25) { let r = room(402, h, app: true), L = euclideousPhoneLayout(r); check(L, r, "402 × \(h)"); XCTAssertEqual(L.variant == .tall, h >= 739, "\(h): TALL while the view keeps 250") }
     }
 
-    /// §3.1: Fourfold's page is never PHONE, and its sizing is what it was.
-    func testFourfoldIsNeverPhone() {
-        for w in stride(from: CGFloat(300), through: 1400, by: 110) { for h in stride(from: CGFloat(300), through: 1400, by: 110) { for m in [EuclideousCompactMode.off, .auto, .always] {
-            XCTAssertNotEqual(fourfoldPageSizing(view: CGSize(width: w, height: h), bottomInset: 20, compactMode: m).sizeClass, .phone)
+    /// §3.1: Fourfold's page never has it, and a view with no size yet is still a page.
+    func testFourfoldNeverUsesIt() {
+        for w in stride(from: CGFloat(300), through: 1400, by: 110) { for h in stride(from: CGFloat(200), through: 1400, by: 110) { for m in [EuclideousCompactMode.off, .auto, .always] {
+            let z = fourfoldPageSizing(view: CGSize(width: w, height: h), bottomInset: 20, compactMode: m); XCTAssertNotEqual(z.sizeClass, .phone); XCTAssertNil(z.phone)
         } } }
-        XCTAssertEqual(fourfoldPageSizing(view: .zero, bottomInset: 0, compactMode: .off, product: .miniMelodic).sizeClass, .phone); XCTAssertFalse(fourfoldPageSizing(view: .zero, bottomInset: 0, compactMode: .off, product: .miniMelodic).known)
+        for p in [FourfoldProduct.miniMelodic, .miniDrums] {
+            let z = fourfoldPageSizing(view: .zero, bottomInset: 0, compactMode: .off, product: p); XCTAssertEqual(z.sizeClass, .phone); XCTAssertFalse(z.known); XCTAssertNotNil(z.phone)
+            let y = fourfoldPageSizing(view: CGSize(width: 402, height: 812), bottomInset: 34, compactMode: .off, product: p, app: true)
+            XCTAssertEqual(y.phone, euclideousPhoneLayout(room(402, 778, app: true, key: p == .miniMelodic))); XCTAssertEqual(y.fit.renderSize, y.phone?.size)
+        }
+        // Fourfold's own grids: what they were before the Minis' numbers came in beside them
+        let box = CGSize(width: 361.33, height: 313), r = euclideousRiffPanelLayout(box: box, phone: false), v = euclideousVelGatePanelLayout(box: box, phone: false), s = euclideousStackGridLayout(box: box)
+        typealias R = EuclideousRiffPanelMetrics
+        XCTAssertEqual([r.rowGap, r.gridToRails, r.railH, r.railGap], [R.rowGap, R.gridToRails, R.railH, R.railGap]); XCTAssertEqual(r, euclideousRiffPanelLayout(box: box)); XCTAssertEqual(v, euclideousVelGatePanelLayout(box: box)); XCTAssertEqual(s, euclideousStackGridLayout(box: box, phone: false))
     }
 
-    // MARK: §9 test 6 — the masters
-
-    func testTheMastersStandOverThePlayColumns() {
-        for (h, v) in [(CGFloat(760), EuclideousPhoneVariant.tall), (650, .short)] { for w in stride(from: M.minW, through: M.maxW, by: 1) {
-            let L = euclideousPhoneLayout(size: CGSize(width: w, height: h)); XCTAssertEqual(L.variant, v)
-            for s in L.strips { let p = euclideousPhoneStripParts(s, variant: v)
-                XCTAssertEqual(L.riffMaster.minX, p.playRiff.minX, accuracy: eps); XCTAssertEqual(L.riffMaster.maxX, p.playRiff.maxX, accuracy: eps)
-                XCTAssertEqual(L.stackMaster.minX, p.playStack.minX, accuracy: eps); XCTAssertEqual(L.stackMaster.maxX, p.playStack.maxX, accuracy: eps)
-            }
-        } }
-        // SHORT's strip is Compact's own (§5.4)
-        let L = euclideousPhoneLayout(size: CGSize(width: 390, height: 650)), c = euclideousCompactStripParts(stripRect: L.strips[2]), p = euclideousPhoneStripParts(L.strips[2], variant: .short)
-        XCTAssertEqual([p.edit, p.editHit, p.playRiff, p.steps, p.playStack], [c.chip, c.chipHit, c.playRiff, c.steps, c.playStack]); XCTAssertEqual(p.count, .zero); XCTAssertEqual(L.lanesPanel.height, 219)
-        // TALL's numbers (§5.2)
-        let T = euclideousPhoneLayout(size: CGSize(width: 402, height: 728)), t = euclideousPhoneStripParts(T.strips[0], variant: .tall)
-        XCTAssertEqual(T.lanesPanel.height, 313); XCTAssertEqual(t.edit.size, CGSize(width: 44, height: 24)); XCTAssertEqual(t.playRiff.size, CGSize(width: 44, height: 41)); XCTAssertEqual(t.playRiff.minY - t.edit.maxY, 3)
-        XCTAssertEqual(t.steps.height, 68); XCTAssertEqual(t.steps.width, 402 - 122); XCTAssertEqual(t.editHit.size, CGSize(width: 44, height: 30)); XCTAssertEqual(t.count.size, t.edit.size); XCTAssertEqual(t.playStack.size, t.playRiff.size)
-    }
-
-    // MARK: §9 test 7 — a resize there and back
+    // MARK: test 8 — there and back
 
     func testAResizeThereAndBackIsAFreshPage() {
-        var box = EuclideousPhoneBox(); box.tapEdit(2); box.grid = .out
-        let before = box, tall = CGSize(width: 402, height: 762), short = CGSize(width: 402, height: 640)
-        func page(_ v: CGSize) -> EuclideousPhoneLayout { euclideousPhoneLayout(size: fourfoldPageSizing(view: v, bottomInset: 34, compactMode: .off, product: .miniMelodic).fit.renderSize) }
-        let fresh = page(tall); XCTAssertEqual(fresh.variant, .tall)
-        XCTAssertEqual(page(short).variant, .short); XCTAssertEqual(page(tall), fresh); XCTAssertEqual(box, before, "the box's state has nothing to do with the size")
+        var box = EuclideousPhoneBox(product: .miniMelodic); box.tapGrid(.out); box.tapEdit(2)
+        let before = box, up = room(402, 874, top: 62, bottom: 34, app: true), side = room(874, 402, bottom: 20, side: 62, app: true), wide = room(1194, 335, app: false), strip = room(1194, 270, app: false)
+        let fresh = [up, side, wide, strip].map(euclideousPhoneLayout)
+        XCTAssertEqual(fresh.map(\.shape), [.upright, .side, .side, .strip])
+        for (a, b) in [(0, 1), (2, 3)] { let r = [up, side, wide, strip]; _ = euclideousPhoneLayout(r[b]); XCTAssertEqual(euclideousPhoneLayout(r[a]), fresh[a]); XCTAssertEqual(euclideousPhoneLayout(r[b]), fresh[b]) }
+        XCTAssertEqual(box, before, "the box's state has nothing to do with the size")
     }
 
-    // MARK: §6 the tab rows
+    // MARK: §4, test 15 — the header's words
 
-    func testTheTabRows() {
-        for w in stride(from: M.minW, through: M.maxW, by: 0.5) {
-            let L = euclideousPhoneLayout(size: CGSize(width: w, height: 760))
-            for (strip, cols, rows) in [(L.gridTabs, 4, 1), (L.gridTabs, 5, 1), (L.laneTabs, 5, 2)] {
-                let c = euclideousPhoneTabCells(strip: strip.size, columns: cols, rows: rows), area = CGRect(origin: .zero, size: strip.size)
-                XCTAssertEqual(c.count, cols * rows)
-                for (i, a) in c.enumerated() {
-                    XCTAssertTrue(inside(a.fill, a.hit) && inside(a.hit, area)); XCTAssertEqual(a.fill.width, c[0].fill.width, accuracy: eps); XCTAssertGreaterThanOrEqual(a.hit.height, 40)
-                    if i % cols > 0 { XCTAssertEqual(a.fill.minX - c[i - 1].fill.maxX, 3, accuracy: eps); XCTAssertEqual(a.hit.minX, c[i - 1].hit.maxX, accuracy: eps, "no dead gap") }
-                    if i >= cols { XCTAssertEqual(a.fill.minY - c[i - cols].fill.maxY, 3, accuracy: eps); XCTAssertEqual(a.hit.minY, c[i - cols].hit.maxY, accuracy: eps) }
+    func testTheKeyButton() {
+        typealias H = EuclideousHeaderStatusMetrics
+        let keys = (0..<12).flatMap { root in ScaleType.allCases.map { euclideousKeyLabel(root: root, type: $0) } }, longest = keys.max { $0.count < $1.count }!
+        for c in cases() where c.room.key {
+            let L = euclideousPhoneLayout(c.room)
+            for k in keys { for n in [2, 4, 6] {
+                let w = H.keyWidth(k), cw = H.statusTextWidth(n, size: H.nameSize), nw = H.statusTextWidth(n + 2, size: H.nextSize), a = euclideousPhoneKeyFit(slot: L.key.width, keyW: w, chordW: cw, nextW: nw, shape: L.shape)
+                let used = w + 2 * a.pad + (a.chevron ? 16 : 0) + (a.chord ? 13 + cw : 0) + (a.next ? 6 + nw : 0)
+                XCTAssertLessThanOrEqual(used, L.key.width + eps, "\(c.name): \(k)"); if a.next { XCTAssertEqual(L.shape, .strip) }
+            } }
+            let plain = euclideousPhoneKeyFit(slot: L.key.width, keyW: H.keyWidth("C MINOR"), chordW: H.statusTextWidth(2, size: H.nameSize), nextW: H.statusTextWidth(4, size: H.nextSize), shape: L.shape)
+            if L.key.width >= 112 { XCTAssertTrue(plain.chord, c.name) }; if L.shape == .strip { XCTAssertTrue(plain.next || L.key.width < 160, c.name) }
+        }
+        print("MINIS key: the longest is \(longest), \(f(H.keyWidth(longest))) wide")
+    }
+
+    /// §6.8: STACK, FILL, RIFF and Mini Drums' POOL and KIT end at the view's bottom in every size, nothing under Fourfold's own; and Fourfold's own are as they were.
+    func testTheLaneTabsTakeTheHeight() {
+        for c in cases() {
+            let v = euclideousPhoneLayout(c.room).view.size, W = v.width, H = v.height
+            let s = euclideousPlayAsRowsLayout(contentAreaH: H, fullWidth: W, grow: true), s0 = euclideousPlayAsRowsLayout(contentAreaH: H, fullWidth: W)
+            let r = euclideousRiffTabLayout(contentAreaH: H, fullWidth: W, grow: true), r0 = euclideousRiffTabLayout(contentAreaH: H, fullWidth: W)
+            XCTAssertGreaterThanOrEqual(s.rowHeight, 28 - eps, c.name); XCTAssertEqual(s0.rowHeight, 28); XCTAssertLessThanOrEqual(r0.gridCell, 8); XCTAssertEqual(r0.bandHeight, 49)
+            XCTAssertGreaterThanOrEqual(r.gridCell, r0.gridCell - eps, c.name); XCTAssertEqual(r.outputRowTop + r.outputRowHeight, H, accuracy: 0.01, c.name)
+            XCTAssertLessThanOrEqual(r.labelTop + r.labelHeight, r.rowAHeight + eps, c.name)
+            if H >= 226 { XCTAssertEqual(s.emitRow.maxY, H, accuracy: 0.01, c.name) }
+            for drum in [false, true] {
+                let f = euclideousFillTabV2Layout(box: v, loop: 8, drum: drum, grow: true), f0 = euclideousFillTabV2Layout(box: v, loop: 8, drum: drum)
+                XCTAssertEqual(f.swell.maxY, H, accuracy: 0.01, c.name); XCTAssertLessThanOrEqual(f0.rowH, 36); XCTAssertLessThanOrEqual(f0.rollH, 69.5); XCTAssertGreaterThanOrEqual(f.rowH, f0.rowH - eps)
+                XCTAssertEqual(euclideousFillV2SegRow(tileSize: f.hits.size).height, 19 + max(0, f.rowH - 36), accuracy: 0.01)
+            }
+            let p = euclideousDrumKitCardLayout(width: W, height: H, grow: true), k = euclideousKitCardLayout(width: W, height: H, subOptions: true, grow: true)
+            XCTAssertLessThanOrEqual(p.out.maxY, H + 0.01, c.name); XCTAssertGreaterThan(p.out.maxY, H - 1, c.name); XCTAssertEqual(k.rows.last!.maxY, H, accuracy: 0.01, c.name)
+            XCTAssertLessThanOrEqual(euclideousKitCardLayout(width: W, height: H, subOptions: true).scale, 1)
+        }
+    }
+
+    func testTheTabs() {
+        typealias T = EuclideousPhoneTabMetrics
+        for c in cases() {
+            let L = euclideousPhoneLayout(c.room), f: FourfoldFeatures = c.room.key ? .miniMelodic : .miniDrums, drum = !c.room.key
+            let grids = EuclideousPhoneGrid.list(drum: drum).map { $0.label(drum: drum) }, lanes = euclideousLaneStripOrder(drum: drum, features: f).map { $0.label(drum: drum) }
+            for (words, lane) in [(grids, false), (lanes, true)] {
+                let cells = euclideousPhoneTabs(size: L.tabs.size, words: words, lane: lane, shape: L.shape), area = CGRect(origin: .zero, size: L.tabs.size), font = T.font(lane: lane, L.shape)
+                XCTAssertEqual(cells.count, words.count)
+                for (i, x) in cells.enumerated() {
+                    XCTAssertTrue(inside(x.fill, x.hit) && inside(x.hit, area)); XCTAssertGreaterThanOrEqual(x.hit.width, 44 - eps); XCTAssertGreaterThanOrEqual(x.hit.height, 34, "\(c.name) \(words[i])")
+                    XCTAssertGreaterThanOrEqual(x.fill.width - T.word(words[i], font), 0, "\(c.name): \(words[i]) is whole")
+                    if i > 0 { XCTAssertEqual(L.shape == .strip ? x.hit.minY : x.hit.minX, L.shape == .strip ? cells[i - 1].hit.maxY : cells[i - 1].hit.maxX, accuracy: eps, "no dead gap") }
                 }
-                XCTAssertEqual(c.map { $0.hit.width * $0.hit.height }.reduce(0, +), area.width * area.height, accuracy: 0.1, "the cells cover the row")
+                XCTAssertEqual(cells.reduce(0) { $0 + $1.hit.width * $1.hit.height }, area.width * area.height, accuracy: 0.1)
+                if !lane || L.shape == .strip { XCTAssertEqual(Set(cells.map { (($0.fill.width + $0.fill.height) * 100).rounded() }).count, 1, "equal cells") }
             }
         }
-        // §6.5: the narrowest label's spare width at 375
-        let L = euclideousPhoneLayout(size: CGSize(width: 375, height: 708)), S = EuclideousLaneStripMetrics.self
-        let lane = euclideousPhoneTabCells(strip: L.laneTabs.size, columns: 5, rows: 2)[0].fill.width, grid = euclideousPhoneTabCells(strip: L.gridTabs.size, columns: 4, rows: 1)[0].fill.width
-        let tabs = euclideousLaneStripOrder(features: .miniMelodic)
-        XCTAssertEqual(tabs.count, 7)
-        for t in tabs { XCTAssertGreaterThanOrEqual(lane - S.labelWidth(t.label.count), 0, t.label) }
-        for g in EuclideousPhoneGrid.allCases { XCTAssertGreaterThanOrEqual(grid - S.labelWidth(g.label().count), 0, g.label()) }
-        let tight = tabs.min { lane - S.labelWidth($0.label.count) < lane - S.labelWidth($1.label.count) }!
-        print("PHONE lane tabs at 375: cells \(f(lane)) wide, the longest label \(tight.label) has \(f(lane - S.labelWidth(tight.label.count))) to spare; the grids' cells \(f(grid)), VEL/GATE has \(f(grid - S.labelWidth(8)))")
-        XCTAssertEqual(EuclideousPhoneGrid.allCases.map { $0.label() }, ["RIFF", "STACK", "VEL/GATE", "OUT"]); XCTAssertEqual(EuclideousPhoneGrid.allCases.map { $0.spoken() }, ["Riff", "Stack", "Velocity and gate", "Out"])
+        XCTAssertEqual(EuclideousPhoneGrid.list(drum: false).map { $0.label() }, ["CHORDS", "RIFF", "STACK", "VEL/GATE", "OUT"]); XCTAssertEqual(EuclideousPhoneGrid.list(drum: true).map { $0.label(drum: true) }, ["KIT", "VEL/GATE", "OUT"])
+        XCTAssertEqual(euclideousLaneStripOrder(drum: false, features: .miniMelodic).map { $0.label(drum: false) }, ["EUCLID", "RIFF", "STACK", "VELOCITY", "GATE", "RESETS", "FILL"])
+        XCTAssertEqual(euclideousLaneStripOrder(drum: true, features: .miniDrums).map { $0.label(drum: true) }, ["POOL", "EUCLID", "KIT", "VELOCITY", "GATE", "RESETS", "FILL"])
     }
 
-    // MARK: §6.1, §6.2 the box (the pure half of §9 test 8)
+    // MARK: test 10 — the box
 
     func testTheBox() {
-        var b = EuclideousPhoneBox()
-        XCTAssertNil(b.lane); XCTAssertEqual(b.grid, .riff, "GRIDS on RIFF is what a first launch shows"); XCTAssertEqual(b.spoken, "Grids")
-        b.grid = .velocityGate
-        b.tapEdit(1); XCTAssertEqual(b.lane, 1); XCTAssertEqual(b.spoken, "Lane 2")
-        b.tapEdit(3); XCTAssertEqual(b.lane, 3, "lane to lane"); b.tapEdit(3); XCTAssertNil(b.lane, "the one that is on goes back"); XCTAssertEqual(b.grid, .velocityGate, "to the grid it left")
+        XCTAssertEqual(EuclideousPhoneBox(product: .miniDrums).grid, .stack, "6.5: KIT")
+        var b = EuclideousPhoneBox(product: .miniMelodic)
+        XCTAssertNil(b.lane); XCTAssertEqual(b.grid, .chords); XCTAssertEqual(b.spoken, "Grids")
+        b.tapGrid(.velocityGate); b.tapEdit(1); XCTAssertEqual(b.edited, 1); XCTAssertEqual(b.spoken, "Lane 2")
+        b.tapEdit(3); XCTAssertEqual(b.edited, 3, "lane to lane"); b.tapEdit(3); XCTAssertNil(b.edited, "the one that is on goes back"); XCTAssertEqual(b.grid, .velocityGate, "to the grid it left")
+        // the key panel over a grid, and over a lane
+        var was = b; b.tapKey(); XCTAssertTrue(b.key); XCTAssertEqual(b.spoken, "Key"); b.tapKey(); XCTAssertEqual(b, was)
+        b.tapEdit(2); was = b; b.tapKey(); XCTAssertNil(b.edited, "no strip is lit"); b.tapKey(); XCTAssertEqual(b, was); b.tapKey(); b.closeKey(); XCTAssertEqual(b, was)
+        b.tapKey(); b.tapEdit(2); XCTAssertEqual(b.edited, 2, "its own edit button shows the lane"); XCTAssertFalse(b.key)
+        b.tapKey(); b.tapEdit(0); XCTAssertEqual(b.edited, 0); b.tapEdit(0); b.tapKey(); b.tapGrid(.riff); XCTAssertFalse(b.key); XCTAssertEqual(b.grid, .riff)
+    }
+
+    // MARK: test 11 — CHORDS
+
+    func testChords() {
+        let v = CGSize(width: 378, height: 289), C = euclideousPhoneChords(view: v, steps: 8), R = euclideousPhoneRiffPanel(box: euclideousPhoneGridPanel(view: v, .riff).size)
+        let o = euclideousPhoneGridPanel(view: v, .riff).offset
+        for c in 0..<8 { for r in 0..<8 {   // exactly RIFF's frame
+            let a = C.cell(c, r), b = R.cellFrame(column: c, rank: 8 - r).offsetBy(dx: o.x, dy: o.y)
+            for (x, y) in zip([a.minX, a.minY, a.width, a.height], [b.minX, b.minY, b.width, b.height]) { XCTAssertEqual(x, y, accuracy: 0.01) }
+            let at = C.cell(at: CGPoint(x: a.midX, y: a.midY)); XCTAssertEqual(at?.column, c); XCTAssertEqual(at?.row, r)
+        } }
+        XCTAssertNil(C.cell(at: CGPoint(x: 10, y: 10)), "a label"); XCTAssertEqual(C.time.height, 41); XCTAssertEqual(C.time.maxY, 289); XCTAssertEqual(C.stepsTile.minX - C.time.maxX, 4)
+        XCTAssertEqual(euclideousPhoneChords(view: v, steps: 10).gap, 3); XCTAssertEqual(euclideousPhoneChords(view: v, steps: 11).gap, 2)
+        // 7.4: names. At 16 STEPS a cell has no room for three letters, so none is drawn over its edge
+        XCTAssertEqual(C.nameSize, 12.5); XCTAssertTrue(C.nameFits("Cm7")); XCTAssertEqual(euclideousPhoneChords(view: v, steps: 16).nameSize, 9); XCTAssertTrue(euclideousPhoneChords(view: v, steps: 16).nameFits("Cm")); XCTAssertFalse(euclideousPhoneChords(view: v, steps: 16).nameFits("C\u{266F}dim"))
+        // a tap writes what HARMONY's grid writes
+        var p = MachineParams(), h = p
+        for (c, row) in [(0, 4), (3, 7), (15, 2)] { euclideousPhoneSetChord(&p, column: c, row: row); var a = h.chordsDegreesResolved16(); a[c] = euclideousChordsRowDegree(row == 7 ? 11 : row)!; h.chordsDegrees = a }
+        XCTAssertEqual(p, h, "the same fields, and no colours where there were none")
+        // STEPS 8 to 5 to 8 keeps the columns
+        p.chordsSteps = 8; let was = p; p.chordsSteps = 5; euclideousPhoneSetChord(&p, column: 1, row: 3); p.chordsSteps = 8
+        XCTAssertEqual(Array(p.chordsDegreesResolved16()[5...]), Array(was.chordsDegreesResolved16()[5...]))
+        // 7.6: a borrowed and a coloured chord
+        for minor in [true, false] { let rows: [Int] = minor ? [4, 3, 1, 6] : [6, 3, 5, 1]; for i in 0..<4 { let row = rows[i]
+            let at = euclideousPhoneChordRow(degree: 8 + i, minorKey: minor)!; XCTAssertTrue(at.borrowed); XCTAssertEqual(at.row, row)
+            // the built label's numeral is that row's
+            let numeral = String(euclideousBorrowedRowLabel(row: i, minorKey: minor).uppercased().filter { $0 == "I" || $0 == "V" }), numerals = ["I", "II", "III", "IV", "V", "VI", "VII"]
+            XCTAssertEqual(numeral, numerals[row], "\(minor) \(i)")
+        } }
+        XCTAssertNil(euclideousPhoneChordRow(degree: -1, minorKey: false), "it carries on: nothing is set there"); XCTAssertEqual(euclideousPhoneChordRow(degree: 7, minorKey: true)?.row, 7)
+        var q = MachineParams(); q.chordsDegrees = [9, 2] + Array(repeating: 0, count: 14); q.chordsColours = [0, 3] + Array(repeating: 1, count: 14)
+        euclideousPhoneSetChord(&q, column: 0, row: 0); euclideousPhoneSetChord(&q, column: 1, row: 5)
+        XCTAssertEqual(Array(q.chordsDegreesResolved16()[0..<2]), [0, 5]); XCTAssertEqual(Array(q.chordsColoursResolved16()[0..<3]), [0, 0, 1], "the column's colour goes, the others' stay")
+    }
+
+    // MARK: test 12 — the key panel
+
+    func testTheKeyPanel() {
+        XCTAssertEqual(euclideousPhoneScales.map(\.label), ["MAJOR", "MINOR", "HARM MIN", "MEL MIN", "DORIAN", "PHRYGIAN", "LYDIAN", "MIXO"]); XCTAssertEqual(Set(euclideousPhoneScales), Set(ScaleType.allCases.filter { $0.intervals.count == 7 }), "every scale of seven notes")
+        for c in cases() where c.room.key {
+            let v = euclideousPhoneLayout(c.room).view.size, K = euclideousPhoneKeyLayout(view: v), all = K.roots + K.scales, area = CGRect(origin: .zero, size: v)
+            XCTAssertEqual(all.count, 20); XCTAssertTrue(all.allSatisfy { inside($0, area) && $0.width >= 44 && $0.height >= 44 }, c.name); XCTAssertEqual(K.scales[7].maxY, v.height, accuracy: eps); XCTAssertEqual(K.roots[11].maxX, v.width, accuracy: eps)
+            XCTAssertEqual(K.scales[0].minY - K.roots[6].maxY, 12, accuracy: eps); XCTAssertEqual(K.roots[6].minY - K.roots[0].maxY, 4, accuracy: eps); XCTAssertEqual(K.roots[0].height / K.scales[0].height, 27.0 / 23.0, accuracy: eps)
+        }
     }
 
     // MARK: §5.3 the count
@@ -294,48 +338,25 @@ final class PhoneLayoutTests: XCTestCase {
         XCTAssertEqual(euclideousPhoneCount(lane: 0, lines: lines).text, "7/16"); XCTAssertEqual(euclideousPhoneCount(lane: 0, lines: lines).spoken, "7 of 16 hits"); XCTAssertEqual(euclideousPhoneCount(lane: 1, lines: lines).text, "3/8")
     }
 
-    // MARK: the app's transport row (Paul 2026-12-25), the status button's slot, the ALL row, the pop-ups
+    // MARK: §4.7 the app's transport row
 
     func testTheTransportRow() {
-        for w in stride(from: CGFloat(320), through: 460, by: 0.5) {
-            let t = euclideousPhoneTransport(width: w), row = CGRect(x: 0, y: 0, width: max(M.minW, w), height: M.transportH), r = t.all
-            XCTAssertEqual(t.scale, min(1, w / M.minW), accuracy: eps); XCTAssertTrue(r.allSatisfy { inside($0, row) })
-            XCTAssertEqual(r[0].minX, M.pad, accuracy: eps); XCTAssertEqual(r[6].maxX, row.width - M.pad, accuracy: eps)
-            for (a, b) in zip(r, r.dropFirst()) { XCTAssertGreaterThanOrEqual(b.minX - a.maxX, 2.6, "\(w)"); XCTAssertLessThanOrEqual(b.minX - a.maxX, w <= 440 ? 32 : 60) }
-            // every button is Fourfold's own size
-            XCTAssertEqual([t.play.size, t.stop.size], [CGSize(width: 52, height: 40), CGSize(width: 52, height: 40)]); XCTAssertEqual([t.minus.size, t.plus.size], [CGSize(width: 36, height: 36), CGSize(width: 36, height: 36)])
-            XCTAssertEqual(t.bluetooth.size, CGSize(width: 44, height: 36)); XCTAssertGreaterThanOrEqual(t.tempo.width, 48); XCTAssertLessThanOrEqual(t.tempo.width, 56); XCTAssertGreaterThanOrEqual(t.position.width, 76)
+        for w in stride(from: CGFloat(360), through: 600, by: 0.5) {
+            let t = euclideousPhoneTransport(width: w), r = t.all, row = CGRect(x: 0, y: 0, width: w, height: 44)
+            XCTAssertTrue(r.allSatisfy { inside($0, row) && $0.height == 44 }); XCTAssertEqual(r[0].minX, 0); XCTAssertEqual(r[6].maxX, w, accuracy: eps)
+            XCTAssertEqual(zip(r, r.dropFirst()).map { $1.minX - $0.maxX }.map { ($0 * 1000).rounded() / 1000 }, [4, 10, 0, 0, 10, 10]); XCTAssertEqual([t.play, t.stop, t.minus, t.plus, t.bluetooth, t.position].map(\.width), [44, 44, 44, 44, 40, 76])
+            XCTAssertGreaterThanOrEqual(t.tempo.width, 24)
         }
-        let t = euclideousPhoneTransport(width: 402)
-        XCTAssertEqual(t.tempo.width, 56); XCTAssertEqual(t.position.width, 84); XCTAssertEqual(t.stop.minX - t.play.maxX, 4)
         let range = 30.0...300.0
         XCTAssertEqual(euclideousPhoneTempoDrag(from: 120, dx: 30, dy: 0, range: range), 130, "right is faster"); XCTAssertEqual(euclideousPhoneTempoDrag(from: 120, dx: 0, dy: -30, range: range), 130, "up is faster")
         XCTAssertEqual(euclideousPhoneTempoDrag(from: 120, dx: 0, dy: 30, range: range), 110); XCTAssertEqual(euclideousPhoneTempoDrag(from: 120.4, dx: 0, dy: 0, range: range), 120, "whole numbers")
         XCTAssertEqual(euclideousPhoneTempoDrag(from: 290, dx: 300, dy: 0, range: range), 300); XCTAssertEqual(euclideousPhoneTempoDrag(from: 40, dx: -300, dy: 0, range: range), 30)
     }
 
-    func testTheStatusButtonInItsSlot() {
-        // the button's width at the four built steps for a key of `n` characters, one chord grid in use and MIDI IN on
-        func widths(_ n: Int, chords: Int = 1, lamp: Bool = true) -> [CGFloat] {
-            [(chords, lamp, 0), (chords, lamp, 1), (chords, false, 1), (0, false, 1)].map { euclideousHeaderLayoutButtonWidth(tokenCount: $0.0, lampShown: $0.1, readoutShown: false, step: $0.2, keyChars: n) }
-        }
-        XCTAssertEqual(euclideousPhoneStatusFit(slot: 400, widths: widths(7)), EuclideousPhoneStatusFit(trim: .full, chevron: true, pad: 10, whole: true))
-        XCTAssertEqual(euclideousPhoneStatusFit(slot: 200, widths: widths(7)).trim, .noLamp, "the chord stays longer than the lamp, as built")
-        XCTAssertEqual(euclideousPhoneStatusFit(slot: 120, widths: widths(7)), EuclideousPhoneStatusFit(trim: .keyOnly, chevron: true, pad: 10, whole: true))
-        // a phone's slot by width: TALL from 390, SHORT on a 375 × 667
-        var lines: [String] = []
-        for (w, h) in [(CGFloat(375), CGFloat(650)), (375, 710), (390, 710), (393, 710), (402, 728), (430, 780), (440, 800)] {
-            let L = euclideousPhoneLayout(size: CGSize(width: w, height: h)), slot = L.status.width
-            let fits = (3...12).map { n in (n, euclideousPhoneStatusFit(slot: slot, widths: widths(n))) }
-            XCTAssertTrue(fits.filter { $0.0 <= 7 }.allSatisfy { $0.1.whole }, "\(w): C MAJOR is whole on every phone")
-            for (n, a) in fits where a.whole { XCTAssertLessThanOrEqual(EuclideousHeaderStatusMetrics.keyWidth(String(repeating: "C", count: n)) + 2 * a.pad + (a.chevron ? 16 : 0), slot + eps) }
-            lines.append("\(f(w)) \(L.variant): slot \(f(slot)), a key of up to \(fits.last { $0.1.whole }!.0) characters whole")
-        }
-        print("PHONE status: " + lines.joined(separator: " · "))
-    }
+    // MARK: §6.8, §6.9 the lane tabs' own rows and pop-ups
 
     func testTheAllRowAtThePhonesWidth() {
-        for w in stride(from: M.minW - 24, through: M.maxW - 24, by: 0.5) {
+        for w in stride(from: M.viewMinW, through: 586, by: 0.5) {
             let row = CGRect(x: 0, y: 0, width: w, height: 46)
             for n in 0...EuclideousRestartChain.maxLinks {
                 let L = euclideousPhoneAllRowLayout(width: w, height: 46, count: n)
@@ -353,26 +374,39 @@ final class PhoneLayoutTests: XCTestCase {
         }
     }
 
-    func testThePopUpsLandOnTheLaneBody() {
-        let size = CGSize(width: 402, height: 728), body = euclideousPhoneLayout(size: size).laneBody, page = euclideousPhonePopupPage(body: body, size: size)
+    func testThePopUpsLandOnTheView() {
+        let L = euclideousPhoneLayout(room(402, 874, top: 62, bottom: 34, app: true)), page = euclideousPhonePopupPage(body: L.view, size: L.size)
         typealias C = EuclideousLaneCardMetrics
         XCTAssertEqual(page.lanes.count, 4)
         for card in page.lanes {   // the sums `notesRepeatPopupCard` and `notesChainPopupCard` do
-            XCTAssertEqual(CGRect(x: card.minX + C.inset, y: card.minY + C.bodyTop, width: C.innerWidth(cardWidth: page.laneBox.width), height: C.contentAreaH(cardHeight: page.laneBox.height)), body)
+            XCTAssertEqual(CGRect(x: card.minX + C.inset, y: card.minY + C.bodyTop, width: C.innerWidth(cardWidth: page.laneBox.width), height: C.contentAreaH(cardHeight: page.laneBox.height)), L.view)
         }
     }
 
     /// The RIFF source picker covers the ADVANCE row whole (Fourfold's fixed 130 stops halfway down it in a taller body) and nothing of the LEN row, and its four rows keep Fourfold's floor.
     func testTheRiffSourcePickerEndsWithTheAdvanceRow() {
-        for h in stride(from: M.bodyMinH, through: 420, by: 1) {
+        for h in stride(from: CGFloat(226), through: 560, by: 1) {
             let b = CGSize(width: 351, height: h), l = euclideousRiffTabLayout(contentAreaH: h, fullWidth: b.width), H = euclideousPhoneRiffPickerH(body: b)
             XCTAssertEqual(H, l.moveBandTop + l.bandHeight + l.rowGap, accuracy: eps); XCTAssertEqual(H, l.notesBandTop); XCTAssertFalse(euclideousRiffPickerRows(size: CGSize(width: b.width - 8, height: H)).belowFloor, "\(h)")
         }
     }
 
-    // MARK: RESETS in the box
+    /// 6.9: ALL is at the top of the tab, over the card, wherever the tallest card fits under it, and it never comes and goes as a part is turned on.
+    func testResetsInAMini() {
+        for h in stride(from: CGFloat(250), through: 560, by: 1) {
+            let b = CGSize(width: 378, height: h), area = CGRect(origin: .zero, size: b), y = euclideousPhoneResetsCardY(viewH: h)
+            XCTAssertEqual(y, h >= 270 ? 52 : 0, "\(h)")
+            for (r, m, w) in [(false, false, false), (true, false, true), (true, false, false), (false, true, false), (true, true, false)] {
+                for open in [nil, EuclideousResetsStripSide.rhythm, .melody] as [EuclideousResetsStripSide?] where open == nil || (open == .rhythm ? r : m) {
+                    let c = euclideousPhoneResets(body: b, rhythmActive: r, melodyActive: m, withRhythm: w, openStrip: open, allOnTop: true)
+                    XCTAssertEqual(c.cardY, y); XCTAssertEqual(c.allRow, y > 0 ? CGRect(x: 0, y: 0, width: 378, height: 46) : nil); XCTAssertLessThanOrEqual(c.cardY + c.card.contentBottom, h + eps, "\(h)"); if open != nil { XCTAssertTrue(inside(c.card.stripRow.offsetBy(dx: 0, dy: y), area)) }
+                    XCTAssertEqual(c.card, euclideousPhoneResets(body: CGSize(width: 378, height: h - y), rhythmActive: r, melodyActive: m, withRhythm: w, openStrip: open).card, "what the card draws in the room it is given")
+                }
+            }
+        }
+    }
 
-    func testResetsInTheBox() {
+    func testResetsOnAController() {
         for (h, W) in [(CGFloat(226), CGFloat(348)), (231, 366), (246, 378), (290, 351), (320, 406)] {
             let b = CGSize(width: W, height: h), area = CGRect(origin: .zero, size: b)
             for (r, m, w) in [(false, false, false), (true, false, true), (true, false, false), (false, true, false), (true, true, false)] {
@@ -395,79 +429,18 @@ final class PhoneLayoutTests: XCTestCase {
         XCTAssertEqual(c.buttons[0].minY, 54); XCTAssertEqual(c.contentBottom, 274)
     }
 
-    // MARK: §7 the pages
+    // MARK: §10 LOAD
 
-    /// Every page the phone can have: test 5's sizes, the hosts', and each variant's smallest.
-    private static let pages: [CGSize] = {
-        var out = [CGSize(width: M.minW, height: M.minH(.short)), CGSize(width: M.minW, height: M.minH(.tall))]
-        for w in widths { for h in heights { for app in [true, false] {
-            let i = insets(h), safe = CGSize(width: w, height: h - i.top - i.bottom)
-            out.append(euclideousPhoneFit(safe: app ? euclideousPhoneAppPage(safe: safe) : safe).renderSize)
-        } } }
-        return out + hosts.map { euclideousPhoneFit(safe: $0).renderSize }
-    }()
-
-    /// §7.2: HARMONY's three parts are whole at every size, nothing overlaps or scrolls, and every control is Fourfold's size or a finger's.
-    func testHarmonyIsWholeInItsThreeParts() {
-        typealias H = EuclideousHarmonyMetrics
-        let fourfold = euclideousHarmonyLayout(block: CGSize(width: 769.33, height: 610))   // HARMONY at Fourfold's landscape reference
-        var said = Set<String>()
-        for size in Self.pages {
-            let page = euclideousPhoneLayout(size: size).page, P = euclideousPhoneHarmonyLayout(page: page.size), L = P.sections, area = CGRect(origin: .zero, size: L.content.size), name = "\(f(size.width)) × \(f(size.height))"
-            XCTAssertEqual(L.content, CGRect(x: 6, y: 6, width: page.width - 12, height: page.height - 12)); XCTAssertEqual(L.block, page.size)
-            // the segmented control and the close button share the top row
-            XCTAssertTrue(inside(P.tabs, area)); XCTAssertEqual(P.tabs.height, 40); XCTAssertEqual(L.closeTarget.size, CGSize(width: 44, height: 44)); XCTAssertEqual(L.closeTarget.maxX, area.maxX); XCTAssertEqual(L.closeTarget.midY, P.tabs.midY)
-            XCTAssertEqual(L.closeTarget.minX - P.tabs.maxX, 4, accuracy: eps); XCTAssertGreaterThanOrEqual(L.closeTarget.minY, -L.content.minY, "\(name): inside the page")
-            // KEY: name, roots, scales, room for the PICK editor, PICK, MIDI IN; top to bottom with nothing touching
-            let key = [P.tabs, L.titleRow] + P.rootRows + L.scaleRows + [L.pickPopover, L.pickStrip, L.midiStrip]
-            for r in key { XCTAssertTrue(inside(r, area), "\(name): \(r)") }
-            for (a, b) in zip(key, key.dropFirst()) { XCTAssertGreaterThanOrEqual(b.minY - a.maxY, 3, "\(name): \(a) then \(b)") }
-            XCTAssertEqual(L.midiStrip.maxY, area.maxY, accuracy: eps, "the band ends the page, as Fourfold's does")
-            XCTAssertEqual(P.rootRows.count, 2); XCTAssertEqual(6 * L.rootKeyW + 5 * H.rootKeyGap, area.width, accuracy: eps); XCTAssertGreaterThanOrEqual(L.rootKeyW, 44); XCTAssertEqual(P.rootRows[0].height, H.rootH)
-            XCTAssertEqual(L.scaleRows.count, 3); XCTAssertGreaterThanOrEqual(3 * L.scalePerRow, ScaleType.allCases.count); XCTAssertEqual(CGFloat(L.scalePerRow) * L.scaleChipW + CGFloat(L.scalePerRow - 1) * H.scaleChipGap, area.width, accuracy: eps)
-            XCTAssertGreaterThanOrEqual(L.scaleChipW, fourfold.scaleChipW); XCTAssertEqual(L.scaleRows[0].height, fourfold.scaleRows[0].height)
-            // CHORDS: heading, then the column to the bottom; one frame for both grids
-            XCTAssertEqual(L.column0, L.column1); XCTAssertTrue(inside(L.chordsHeading, area)); XCTAssertTrue(inside(L.column0, area)); XCTAssertGreaterThanOrEqual(L.chordsHeading.minY, P.tabs.maxY + 8); XCTAssertEqual(L.column0.maxY, area.maxY, accuracy: eps)
-            XCTAssertEqual(L.gridY + L.gridH, L.column0.height, accuracy: eps); XCTAssertEqual(L.columnLeft(steps: 16, 15) + L.cellW(steps: 16), L.columnW, accuracy: eps)
-            for r in EuclideousHarmonyRows.allCases { XCTAssertGreaterThanOrEqual(L.rowH(r), fourfold.rowH(r), "\(name): \(r)") }
-            XCTAssertGreaterThanOrEqual(L.cellW(steps: 16) * L.rowH(.chords), fourfold.cellW(steps: 16) * fourfold.rowH(.chords)); XCTAssertGreaterThanOrEqual(L.cellW(steps: 16), 16.5)
-            // the timing popover: inside the page, its rows no wider than it is
-            let pop = L.pillPopover(set: 1), R = euclideousHarmonyPopoverRows(innerW: pop.width - 2 * H.popoverPad)
-            XCTAssertTrue(inside(pop, area)); XCTAssertLessThanOrEqual(max(R.advanceTimeW, R.restartW), R.innerW + eps, name)
-            let square = euclideousPhoneHarmonyRestartSquareW(innerW: R.innerW), gap = R.innerW - (R.restartW - 4 * (R.squareW - square))
-            XCTAssertGreaterThanOrEqual(square, 14); XCTAssertGreaterThanOrEqual(gap, (size.width < 375 ? 2 : 5) - eps, "\(name): EVERY and the switch don't touch")
-            if [372, 375, 390, 402, 440].contains(size.width), said.insert("\(f(size.width)) \(euclideousPhoneVariant(height: size.height))").inserted {
-                print("PHONE harmony \(name): page \(f(page.width)) × \(f(page.height)) · KEY: root key \(f(L.rootKeyW)) × \(f(H.rootH)), scale chip \(f(L.scaleChipW)) × \(f(H.scaleH)), PICK key \(f((L.pickPopover.width - 20 - H.pickStepperW - 8 - 33) / 12)) × \(f(H.pickKeyH)) · CHORDS: cell \(f(L.cellW(steps: 8))) at 8 steps, \(f(L.cellW(steps: 16))) at 16, × \(f(L.rowH(.chords))) (COLOUR \(f(L.rowH(.colour)))) · popover: rate chip \(f(R.rateChipW)), lane square \(f(R.squareW)), in RESTART \(f(square))")
-            }
-        }
-        for size in [CGSize(width: 402, height: 728), CGSize(width: 375, height: 614)] {   // §7.2: every frame, for the findings
-            let P = euclideousPhoneHarmonyLayout(page: euclideousPhoneLayout(size: size).page.size), L = P.sections, pop = L.pillPopover(set: 0), pick = L.pickPopover
-            func r(_ x: CGRect) -> String { "\(f(x.minX)), \(f(x.minY)) · \(f(x.width)) × \(f(x.height))" }
-            print("PHONE harmony frames \(f(size.width)) × \(f(size.height)) | control \(r(P.tabs)) | close \(r(L.closeTarget)) | name \(r(L.titleRow)) | roots \(P.rootRows.map(r).joined(separator: " and ")) | scales \(L.scaleRows.map(r).joined(separator: " and ")) | PICK \(r(L.pickStrip)) | MIDI IN \(r(L.midiStrip)) | editor \(r(pick)) | heading \(r(L.chordsHeading)) | column \(r(L.column0)) | grid from \(f(L.gridY)), \(f(L.gridH)) tall | popover \(r(pop))")
-        }
-        print("PHONE harmony, Fourfold's: root key \(f(fourfold.rootKeyW)) × 52, scale chip \(f(fourfold.scaleChipW)) × 30, cell \(f(fourfold.cellW(steps: 8))) / \(f(fourfold.cellW(steps: 16))) × \(f(fourfold.rowH(.chords)))")
-        XCTAssertEqual(EuclideousPhoneHarmonyTab.allCases.map(\.label), ["KEY", "CHORDS 1", "CHORDS 2"]); XCTAssertEqual(EuclideousPhoneHarmonyTab.allCases.map(\.grid), [nil, 0, 1])
-        // §7.2 "if they don't fit": in one column they never could
-        let L = euclideousPhoneHarmonyLayout(page: CGSize(width: 428, height: 838)).sections, one = L.scaleRows[2].maxY + 22 + 24 + 8 + 2 * (50 + fourfold.gridH) + 16 + 2 * H.bandH + 8
-        XCTAssertGreaterThan(one, 838)
-        print("PHONE harmony in one column would need \(f(one))")
-    }
-
-    /// §7.4: LOAD has the page's frame; a keyboard takes from its foot alone, so the name field at its top stays where it is and in sight.
+    /// 10.2, 10.4: LOAD has the page's frame; a keyboard takes from its foot alone, so the name field at its top stays where it is and in sight.
     func testLoadEndsAboveAKeyboard() {
-        for w in Self.widths { for h in Self.heights { for app in [true, false] {
-            let i = Self.insets(h), above = i.top + (app ? M.pad + M.transportH : 0), foot = i.bottom, open = CGSize(width: w, height: h - above - foot)
-            let fit = euclideousPhoneFit(safe: open), page = euclideousPhoneLayout(size: fit.renderSize).page
-            let still = euclideousPhoneLoad(safe: open, bottomInset: foot, pageInset: foot)
-            XCTAssertEqual(still.size.width, page.width, accuracy: eps); XCTAssertEqual(still.size.height, page.height, accuracy: eps); XCTAssertEqual(still.scale, fit.scale)
-            XCTAssertEqual(still.origin.x, fit.origin.x + page.minX * fit.scale, accuracy: eps); XCTAssertEqual(still.origin.y, page.minY * fit.scale, accuracy: eps)
-            for keyboard in [CGFloat(216), 260, 291, 336, 346] {   // from the screen's bottom edge, with and without the suggestions row
-                let up = euclideousPhoneLoad(safe: CGSize(width: w, height: h - above - keyboard), bottomInset: keyboard, pageInset: foot), name = "\(f(w)) × \(f(h)), keyboard \(f(keyboard))"
-                XCTAssertEqual(up.origin, still.origin, name); XCTAssertEqual(up.scale, still.scale, name); XCTAssertEqual(up.size.width, still.size.width, name)
-                XCTAssertEqual(above + up.origin.y + up.size.height * up.scale, h - keyboard - 6 * up.scale, accuracy: 0.01, "\(name): 6 above the keyboard")
-                XCTAssertGreaterThanOrEqual(up.size.height, 190, "\(name): the title, the name and some of the list")
+        for c in cases() where c.room.app {
+            let L = euclideousPhoneLayout(c.room), still = euclideousPhoneLoad(L, shown: c.room.size.height)
+            XCTAssertEqual(still.size.width, L.page.width, accuracy: eps); XCTAssertEqual(still.size.height, L.page.height, accuracy: eps, c.name); XCTAssertEqual(still.origin, CGPoint(x: L.page.minX * L.scale, y: L.page.minY * L.scale))
+            for keyboard in [CGFloat(160), 200, 260, 312] where c.room.size.height - keyboard > 120 {
+                let up = euclideousPhoneLoad(L, shown: c.room.size.height - keyboard)
+                XCTAssertEqual(up.origin, still.origin); XCTAssertLessThanOrEqual(up.origin.y + up.size.height * up.scale, c.room.size.height - keyboard - M.pad(L.shape) * L.scale + 0.01, "\(c.name): above the keyboard"); XCTAssertGreaterThanOrEqual(up.size.height, 90, "\(c.name), \(keyboard): the title and the name")
             }
-        } } }
-        let p = euclideousPhoneLoad(safe: CGSize(width: 390, height: 40), bottomInset: 0, pageInset: 0); XCTAssertGreaterThan(p.size.height, 0, "a sliver of a window is still a size")
+        }
+        XCTAssertGreaterThan(euclideousPhoneLoad(euclideousPhoneLayout(room(390, 40, app: false)), shown: 10).size.height, 0, "a sliver of a window is still a size")
     }
 }

@@ -20,6 +20,8 @@ struct FourfoldPageSizing: Equatable {
     var known: Bool
     var sizeClass: EuclideousSizeClass
     var fit: EuclideousScaleFit
+    /// FOURFOLD MINIS §3.1: a Mini's whole page; nil in Fourfold, always.
+    var phone: EuclideousPhoneLayout? = nil
 }
 
 /// The view the page fills, from what the root `GeometryReader` reports: its size is inside the safe area, so the bottom inset is added back.
@@ -32,16 +34,23 @@ func fourfoldPageViewSize(safeSize: CGSize, bottomInset: CGFloat) -> CGSize {
 func fourfoldOverlaySize(view: CGSize, bottomInset: CGFloat) -> CGSize { CGSize(width: view.width, height: max(0, view.height - max(0, bottomInset))) }
 
 /// §2.1 / §2.5 / §2.6: the ONE deciding function. `view` from `fourfoldPageViewSize`.
-/// FOURFOLD MINI §3.1: the Mini's page is PHONE at every size, laid out above the bottom inset (its own bottom padding is 6 wherever it ends); Fourfold's never is.
-func fourfoldPageSizing(view: CGSize, bottomInset: CGFloat, compactMode: EuclideousCompactMode, product: FourfoldProduct = .current) -> FourfoldPageSizing {
+/// FOURFOLD MINIS §3.1: a Mini's page is `.phone` at every size, laid out above the bottom inset; Fourfold's never is. `insetLeading` / `insetTrailing`: that side of `view` has a safe-area inset beyond it. `app`: the page keeps room for the app's
+/// transport row, which `FourfoldAppView` draws over it from this same value.
+func fourfoldPageSizing(view: CGSize, bottomInset: CGFloat, compactMode: EuclideousCompactMode, product: FourfoldProduct = .current,
+                        insetLeading: Bool = false, insetTrailing: Bool = false, app: Bool = false) -> FourfoldPageSizing {
     let inset = max(0, bottomInset), phone = product.isMini
     guard view.width.isFinite, view.height.isFinite, view.width > 0, view.height > 0 else {
-        let ref = phone ? CGSize(width: EuclideousPhoneMetrics.minW, height: EuclideousPhoneMetrics.minH(.short)) : EuclideousScaleToFit.landscapeRef
-        return FourfoldPageSizing(view: .zero, bottomInset: inset, known: false, sizeClass: phone ? .phone : .full,
+        if phone {
+            let L = euclideousPhoneLayout(EuclideousPhoneRoom(size: EuclideousPhoneMetrics.minSize(.upright, app: app), app: app, key: product == .miniMelodic))
+            return FourfoldPageSizing(view: .zero, bottomInset: inset, known: false, sizeClass: .phone, fit: L.fit, phone: L)
+        }
+        let ref = EuclideousScaleToFit.landscapeRef
+        return FourfoldPageSizing(view: .zero, bottomInset: inset, known: false, sizeClass: .full,
                                   fit: EuclideousScaleFit(renderSize: ref, scale: 1, origin: .zero, scaled: false))
     }
     if phone {
-        return FourfoldPageSizing(view: view, bottomInset: inset, known: true, sizeClass: .phone, fit: euclideousPhoneFit(safe: CGSize(width: view.width, height: max(1, view.height - inset))))
+        let L = euclideousPhoneLayout(EuclideousPhoneRoom(size: CGSize(width: view.width, height: max(1, view.height - inset)), insetLeading: insetLeading, insetTrailing: insetTrailing, app: app, key: product == .miniMelodic))
+        return FourfoldPageSizing(view: view, bottomInset: inset, known: true, sizeClass: .phone, fit: L.fit, phone: L)
     }
     let cls = euclideousSizeClass(size: view, compactMode: compactMode)
     let fit = euclideousScaleToFit(view, ref: cls == .compact ? EuclideousScaleToFit.compactRef : nil)

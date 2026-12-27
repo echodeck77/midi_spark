@@ -18,13 +18,15 @@ import Foundation
 struct UnreadableStateHold: Equatable {
     let data: Data
     let against: PluginState
+    /// FOURFOLD MINIS §8.3: the bytes are the session on screen, as it came, not one that could not be opened. A session that is refused after it must not take its place in a save.
+    var shown = false
     /// What a save writes under the document key: the original bytes while the document is still the one the failed load left on screen; nil once
     /// the user has changed anything (the save is then theirs — the disk copy is what keeps the old session).
     func bytes(savingOver current: PluginState) -> Data? { current == against ? data : nil }
     /// After a write the page made on its own (`FourfoldAudioUnit.stabiliseDocument`): a document that was untouched before it still counts as untouched — the
     /// hold now stands against the settled document. One the user had already changed stays changed.
     func settled(from before: PluginState, to after: PluginState) -> UnreadableStateHold {
-        before == against ? UnreadableStateHold(data: data, against: after) : self
+        before == against ? UnreadableStateHold(data: data, against: after, shown: shown) : self
     }
 }
 

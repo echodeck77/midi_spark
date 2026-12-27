@@ -875,6 +875,7 @@ struct FourfoldRootView: View {
                                                onUndo: euclideousUndoAction, onRedo: euclideousRedoAction,
                                                pageBottomInset: bottomInset,
                                                pageViewSize: pageSize,   // PAGE HEIGHT §2.1: the one size
+                                               pageInsetLeading: geo.safeAreaInsets.leading > 0, pageInsetTrailing: geo.safeAreaInsets.trailing > 0, pageInApp: internalTransport,   // FOURFOLD MINIS §3.1
                                    showsHostStopBehavior: !internalTransport, alone: alone, onAloneCover: onAloneCover, onAloneLane: onAloneLane, onAloneTab: onAloneTab, onAlonePanel: onAlonePanel)
         )
     }
@@ -900,14 +901,22 @@ struct FourfoldRootView: View {
     }
     /// FOURFOLD MINI §3.1: PHONE is the Mini's page, at every size.
     private static let phone = FourfoldProduct.current.isMini
-    /// FOURFOLD MINI §7.4: LOAD is the phone's page below the header, laid out and drawn as the page is. This reader still sees a keyboard, so the card ends above it; its name field is at the top. The page's ground goes with it, down to
-    /// the edge of the screen: nothing of the lanes and the box shows between the card and a keyboard, or through the keyboard's glass.
+    /// FOURFOLD MINIS §10.2, §10.4: LOAD at its frame in the page's own layout, below the header in UPRIGHT and in the box otherwise. This reader still sees a keyboard, so the card ends above it; its name field is at the top. The page's ground
+    /// goes with it, so nothing of what it covers shows between the card and a keyboard, or through the keyboard's glass.
     private var phonePresets: AnyView {
         AnyView(GeometryReader { geo in
-            let load = euclideousPhoneLoad(safe: geo.size, bottomInset: geo.safeAreaInsets.bottom, pageInset: visibility.laidOutBottomInset)
-            ZStack(alignment: .topLeading) {
-                Color.fourfoldThemed(red: 0.066, green: 0.075, blue: 0.094).padding(.top, load.origin.y).ignoresSafeArea(edges: [.horizontal, .bottom])
-                presetBrowser(phone: load.size).scaleEffect(load.scale, anchor: .topLeading).offset(x: load.origin.x, y: load.origin.y)
+            let L = fourfoldPageSizing(view: visibility.laidOutView, bottomInset: visibility.laidOutBottomInset, compactMode: .off,
+                                       insetLeading: geo.safeAreaInsets.leading > 0, insetTrailing: geo.safeAreaInsets.trailing > 0, app: internalTransport).phone
+            if let L = L {
+                let load = euclideousPhoneLoad(L, shown: geo.size.height)
+                ZStack(alignment: .topLeading) {
+                    if L.shape == .upright {
+                        Color.fourfoldThemed(red: 0.066, green: 0.075, blue: 0.094).padding(.top, load.origin.y).ignoresSafeArea(edges: [.horizontal, .bottom])
+                    } else {
+                        Color.fourfoldThemed(red: 0.05, green: 0.055, blue: 0.07).frame(width: L.page.width * L.scale, height: L.page.height * L.scale).offset(x: load.origin.x, y: load.origin.y)
+                    }
+                    presetBrowser(phone: load.size).scaleEffect(load.scale, anchor: .topLeading).offset(x: load.origin.x, y: load.origin.y)
+                }
             }
         })
     }

@@ -79,6 +79,8 @@ final class FourfoldProductTests: XCTestCase {
         for p in melodic { XCTAssertTrue(fourfoldOpens(p.make(), features: .miniMelodic), p.name) }
         for p in drums { XCTAssertTrue(fourfoldOpens(p.make(), features: .miniDrums), p.name) }
         XCTAssertTrue(Set(melodic.map { $0.name }).isDisjoint(with: drums.map { $0.name }))
+        for n in EuclideousPresets.notInAMini { XCTAssertTrue(all.contains { $0.name == n }, "\(n) is no preset"); XCTAssertFalse((melodic + drums).contains { $0.name == n }, n) }
+        for (i, p) in all.enumerated() { XCTAssertEqual(EuclideousPresets.number(of: p.name), i, "a host's number names the same preset in every product") }
     }
 
     // MARK: §9.4 a document of the other mode (test 14's pure half)
@@ -98,17 +100,59 @@ final class FourfoldProductTests: XCTestCase {
         XCTAssertTrue(fourfoldDocumentIsDrum(kit), "an old session's KIT lane opens as DRUM")
         XCTAssertFalse(fourfoldOpens(PluginState.makeInit(), features: .miniDrums), "a MELODIC session")
     }
-    /// A new session is the product's own mode, and Fourfold's and Mini Melodic's is what it always was.
+    /// A new session is the product's own mode, and Fourfold's is what it always was.
     func testANewSessionIsTheProductsMode() {
         for f in [FourfoldFeatures.fourfold, .miniMelodic, .miniDrums] {
             var d = PluginState.makeInit(); fourfoldFitNewSession(&d, features: f)
-            XCTAssertTrue(fourfoldOpens(d, features: f)); XCTAssertEqual(fourfoldDocumentIsDrum(d), !f.melodicMode); if f.melodicMode { XCTAssertEqual(d, PluginState.makeInit()) }
+            XCTAssertTrue(fourfoldOpens(d, features: f)); XCTAssertEqual(fourfoldDocumentIsDrum(d), !f.melodicMode); if f == .fourfold { XCTAssertEqual(d, PluginState.makeInit()) }
+            if !f.input { XCTAssertFalse(fourfoldTakeIn(&d, features: f), "§8.2: it opens as any document does") }
         }
     }
 
     /// The page names the session's mode after lane 1 and reads DRUM lanes from it; the refusal must cover every document the page would show anything of DRUM for.
     func testWhatThePageCallsDrumIsRefused() {
         for p in EuclideousPresets.roster { let d = p.make(); if euclideousSessionIsDrum(d.euclideousLinesResolved) { XCTAssertFalse(fourfoldOpens(d, features: .miniMelodic), p.name) } else { XCTAssertFalse(fourfoldOpens(d, features: .miniDrums), p.name) } }
+    }
+
+    // MARK: §8.3, §9.3 what a Mini changes as a document opens (tests 3 and 6, the pure half)
+
+    func testEveryLaneOnChordGridOne() {
+        let one = euclideousPoolSrcChords1
+        for masks in [[UInt8(1), 1, 1, 1], [4, 4, 4, 4], [8, 8, 8, 8], [16, 16, 16, 16], [1, 4, 8, 16], [17, 13, 10, 15], [0, 0, 0, 0], [one, one, one, one]] {
+            var d = PluginState.makeInit(), ls = d.euclideousLinesResolved
+            for i in 0..<4 { ls[i].poolSrcMask = masks[i] }; d.euclideousLines = ls
+            let was = d
+            XCTAssertFalse(fourfoldTakeIn(&d, features: .fourfold)); XCTAssertEqual(d, was, "Fourfold changes nothing")
+            XCTAssertEqual(fourfoldTakeIn(&d, features: .miniMelodic), masks != [one, one, one, one], "\(masks)")
+            XCTAssertEqual(d.euclideousLinesResolved.map { $0.poolSrcMaskResolved }, [one, one, one, one])
+            XCTAssertFalse(fourfoldTakeIn(&d, features: .miniMelodic), "run again it changes nothing")
+            // …and nothing but the sources
+            var back = d.euclideousLinesResolved; for i in 0..<4 { back[i].poolSrcMask = masks[i] }; d.euclideousLines = back; XCTAssertEqual(d, was)
+            var drums = was; XCTAssertFalse(fourfoldTakeIn(&drums, features: .miniDrums)); XCTAssertEqual(drums, was)
+        }
+    }
+    func testNothingHiddenBites() throws {
+        for f in [FourfoldFeatures.miniMelodic, .miniDrums] {
+            var d = try preset(f.melodicMode ? "STACK ROLES" : "DRUM LIMBS"); fourfoldTakeIn(&d, features: f)
+            let plain = d, ls = d.euclideousLinesResolved
+            d.euclideousLocks = (0..<4).map { $0 % 2 == 0 ? .locking(ls[$0], grid: .bars4) : EuclideousLaneLock() }; d.fourfoldSceneRevert = 1; d.fourfoldSeqOn = true
+            let was = d
+            XCTAssertFalse(fourfoldTakeIn(&d, features: .fourfold)); XCTAssertEqual(d, was)
+            XCTAssertTrue(fourfoldTakeIn(&d, features: f))
+            XCTAssertFalse(d.euclideousLocksResolved.contains { $0.isLocked }); XCTAssertEqual(d.euclideousLocksResolved[0].grid, .bars4, "the grid a lock had is kept, as unlocking keeps it")
+            XCTAssertNil(d.fourfoldSceneRevert); XCTAssertNil(d.fourfoldSeqOn)
+            d.euclideousLocks = plain.euclideousLocks; XCTAssertEqual(d, plain, "and nothing else")
+        }
+    }
+    /// §9.2: MIX, ALT, RATCH, CC, painted mutes and coloured chords are the document's: no preset loses any of them.
+    func testWhatPlaysOnIsKept() {
+        for p in EuclideousPresets.roster {
+            var was = p.make(); was.euclideousLines = was.euclideousLinesResolved
+            let f: FourfoldFeatures = fourfoldDocumentIsDrum(was) ? .miniDrums : .miniMelodic; var d = was
+            fourfoldTakeIn(&d, features: f)
+            var a = d.euclideousLinesResolved; let b = was.euclideousLinesResolved; for i in 0..<4 { a[i].poolSrcMask = b[i].poolSrcMask }; d.euclideousLines = a
+            XCTAssertEqual(d, was, p.name)
+        }
     }
 
     func testADrumSceneNeverRevertsIntoTheMini() throws {

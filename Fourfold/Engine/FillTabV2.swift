@@ -54,7 +54,8 @@ struct EuclideousFillTabV2Layout: Equatable {
 
 /// §3.1/§4.1 — the whole tab from the content area's size. If the area is shorter than the 231 reference, the control
 /// rows shrink first (to 30), then the roll row (to 52); everything is drawn at the formula's values either way.
-func euclideousFillTabV2Layout(box: CGSize, loop: Int, drum: Bool = false) -> EuclideousFillTabV2Layout {
+/// `grow` (FOURFOLD MINIS §6.8): height to spare goes to the four control rows, three fifths of it, and to the roll. Fourfold's never pass 36 and 69.5.
+func euclideousFillTabV2Layout(box: CGSize, loop: Int, drum: Bool = false, grow: Bool = FourfoldProduct.current.isMini) -> EuclideousFillTabV2Layout {
     typealias M = EuclideousFillV2Metrics
     var L = EuclideousFillTabV2Layout()
     let fixed = M.belowRoll + 3 * M.rowGap
@@ -68,6 +69,9 @@ func euclideousFillTabV2Layout(box: CGSize, loop: Int, drum: Bool = false) -> Eu
             rollH = max(M.rollMinH, box.height - fixed - 4 * M.rowMinH)
             L.shrunkRoll = rollH < M.rollH - 1e-9
         }
+    } else if grow {
+        let spare = box.height - need
+        rowH += 0.6 * spare / 4; rollH += 0.4 * spare
     }
     L.rollH = rollH; L.rowH = rowH
     // §3.1 the roll row
@@ -238,7 +242,8 @@ func euclideousFillTwoControlAX(_ built: String, fill: Int) -> String {
 /// §4.3 — the inset control row: 4 from the leading, trailing and bottom edges, 19 tall.
 func euclideousFillV2SegRow(tileSize: CGSize) -> CGRect {
     typealias M = EuclideousFillV2Metrics
-    return CGRect(x: M.segRowInset, y: tileSize.height - M.segRowInset - M.segRowH, width: max(1, tileSize.width - 2 * M.segRowInset), height: M.segRowH)
+    let h = M.segRowH + max(0, tileSize.height - M.rowH)      // FOURFOLD MINIS §6.8: a tile taller than Fourfold's 36 gives the height to its buttons
+    return CGRect(x: M.segRowInset, y: tileSize.height - M.segRowInset - h, width: max(1, tileSize.width - 2 * M.segRowInset), height: h)
 }
 /// §4.3 — `count` segments sharing the row's width, 2 apart (row-local x offsets inside the seg row).
 func euclideousFillV2SegFrames(row: CGRect, count: Int) -> [CGRect] {

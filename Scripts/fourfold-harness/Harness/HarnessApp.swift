@@ -73,7 +73,7 @@ enum AllocWatch {
 
 /// A tiny emulated HOST: supplies the transport / musical-context blocks, receives the MIDI output blocks, and pulls the AU's render block from a timer.
 final class Host {
-    let sr = 48_000.0, tempo = 120.0
+    let sr = 48_000.0; var tempo = 120.0
     var sampleTime: Float64 = 0
     var baseSample: Float64 = 0            // the beat is measured from here (a golden run restarts it per document)
     var hash: UInt64 = 0xcbf29ce484222325 // FNV-1a over every MIDI message the AU sends, for --golden
@@ -85,6 +85,7 @@ final class Host {
     let au: FourfoldAudioUnit
     let buf: AVAudioPCMBuffer
     var timer: Timer?
+    var miniNote = ""         // FOURFOLD MINIS: what became of the document just published (`miniTail`)
     var dumpName: String?    // --dump (with --golden): print every message as "DUMP <doc>\t<cable>\t<sample>\t<bytes>" so two engine versions can be compared event by event, not just by hash
     var watching = false     // --alloc: the MIDI block does nothing but count (the harness's own bookkeeping must not look like the AU's allocation)
     // ENGINE HARDENING 1 (2026-11-21): per-document EVENT-LIST goldens — every message of a golden document, kept raw
@@ -160,6 +161,12 @@ extension Host {
         // `--octaves-keep` (MIDI IN OCTAVES ferry, 2026-11-01): force OCTAVES KEEP on whatever document was just loaded. The default is IGNORE, which folds the held chord and so changes every document's hash; KEEP must reproduce the pre-ferry
         // golden byte for byte (`diff Scripts/fourfold-harness/golden-keep.txt` against the run).
         if CommandLine.arguments.contains("--octaves-keep") { au.editDocument { var p = $0.sourcePlanResolved; p.midiOctaves = .keep; $0.euclideousSourcePlan = p } }
+        // FOURFOLD MINIS §12 tests 2 and 3: the document as a Mini takes it in — in the Mini's own build, and in Fourfold's with `--as=melodic` / `--as=drums` (what a preset saved in the Mini is when Fourfold opens it)
+        if let f = asMini {
+            var d = au.savedDocumentValue
+            if !fourfoldOpens(d, features: f) { miniNote = "other mode" }
+            else { miniNote = fourfoldTakeIn(&d, features: f) ? "taken in" : "as saved"; if miniNote == "taken in" { au.editDocument { fourfoldTakeIn(&$0, features: f) } } }
+        }
         let input = FourfoldCompose.Input(lines: au.uiEuclideousLines(), riff: au.uiEuclideousRiff(), riffs: au.uiEuclideousRiffs(), activeRiff: au.uiEuclideousActiveRiff(),
                                           soloMask: au.uiEuclideousSoloMask(), locks: au.uiEuclideousLocks(), lockRevs: 0)
         let chain = FourfoldCompose.chain(input)
@@ -167,8 +174,17 @@ extension Host {
         au.setBuildStagingScene(FourfoldCompose.scene(chain: chain))
         au.setFreeRunEnabled(false)
     }
-    func hold(_ notes: [UInt8]) { for n in notes { var m: [UInt8] = [0x90, n, 100]; au.scheduleMIDIEventBlock?(AUEventSampleTimeImmediate, 0, 3, &m) } }
-    func release(_ notes: [UInt8]) { for n in notes { var m: [UInt8] = [0x80, n, 0]; au.scheduleMIDIEventBlock?(AUEventSampleTimeImmediate, 0, 3, &m) } }
+    /// Which Mini this run stands for; nil: none, Fourfold as it is.
+    var asMini: FourfoldFeatures? {
+        if FourfoldProduct.current.isMini { return .current }
+        return CommandLine.arguments.contains("--as=melodic") ? .miniMelodic : CommandLine.arguments.contains("--as=drums") ? .miniDrums : nil
+    }
+    /// The end of a golden line in such a run: what became of the document.
+    var miniTail: String { asMini == nil ? "" : " [\(miniNote)]" }
+    func hold(_ notes: [UInt8]) { if !FourfoldProduct.current.isMini, asMini != nil { return }      // a Mini hears nothing: this run stands for one
+        for n in notes { var m: [UInt8] = [0x90, n, 100]; au.scheduleMIDIEventBlock?(AUEventSampleTimeImmediate, 0, 3, &m) } }
+    func release(_ notes: [UInt8]) { if !FourfoldProduct.current.isMini, asMini != nil { return }
+        for n in notes { var m: [UInt8] = [0x80, n, 0]; au.scheduleMIDIEventBlock?(AUEventSampleTimeImmediate, 0, 3, &m) } }
 
     /// The regression oracle for engine changes: the default document and every factory preset, each rendered for 32 bars under a held C-major chord, hashing every MIDI byte the AU sends. Same hash = same sound.
     /// A chain of main-queue steps (load → publish → [let the AU rebuild its snapshot] → render), because the AU rebuilds on the main queue and a loop inside one block would starve it.
@@ -185,7 +201,7 @@ extension Host {
             }
             let name = names[i]
             playing = false; for _ in 0..<8 { render(480) }
-            if name == "(default)" { au.resetToFreshInit() } else if listed.contains(name) { au.loadFactoryPreset(named: name) } else { au.loadRosterPresetForTests(named: name) }
+            if name == "(default)" { au.resetToFreshInit() } else if listed.contains(name), asMini == nil { au.loadFactoryPreset(named: name) } else { au.loadRosterPresetForTests(named: name) }
             publishDocument()                                                      // schedules the snapshot rebuild on the main queue…
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [self] in     // …which has run by now
                 for _ in 0..<8 { render(480) }
@@ -196,7 +212,7 @@ extension Host {
                 playing = false; for _ in 0..<8 { render(480) }
                 release([60, 64, 67])
                 writeEventGolden("", name)
-                fputs("GOLDEN \(name): events=\(eventCount) hash=\(String(hash, radix: 16))\n", stderr)
+                fputs("GOLDEN \(name): events=\(eventCount) hash=\(String(hash, radix: 16))\(miniTail)\n", stderr)
                 all = (all ^ hash) &* 0x100000001b3; total += eventCount
                 DispatchQueue.main.async { step(i + 1) }
             }
@@ -259,7 +275,7 @@ extension Host {
                 playing = false; for _ in 0..<8 { render(480) }
                 release([60, 64, 67])
                 writeEventGolden("POLY", name)
-                fputs("GOLDEN POLY \(name): events=\(eventCount) hash=\(String(hash, radix: 16))\n", stderr)
+                fputs("GOLDEN POLY \(name): events=\(eventCount) hash=\(String(hash, radix: 16))\(miniTail)\n", stderr)
                 all = (all ^ hash) &* 0x100000001b3; total += eventCount
                 DispatchQueue.main.async { step(i + 1) }
             }
@@ -334,7 +350,7 @@ extension Host {
                 release(canonHandChords[held % canonHandChords.count])
                 release([60, 64, 67])
                 writeEventGolden("CANON", name)
-                fputs("GOLDEN CANON \(name): events=\(eventCount) hash=\(String(hash, radix: 16))\n", stderr)
+                fputs("GOLDEN CANON \(name): events=\(eventCount) hash=\(String(hash, radix: 16))\(miniTail)\n", stderr)
                 all = (all ^ hash) &* 0x100000001b3; total += eventCount
                 DispatchQueue.main.async { step(i + 1) }
             }
@@ -391,7 +407,7 @@ extension Host {
                 playing = false; for _ in 0..<8 { render(480) }
                 release(hand[held % hand.count])
                 writeEventGolden("OCTAVES", name)
-                fputs("GOLDEN OCTAVES \(name): events=\(eventCount) hash=\(String(hash, radix: 16))\n", stderr)
+                fputs("GOLDEN OCTAVES \(name): events=\(eventCount) hash=\(String(hash, radix: 16))\(miniTail)\n", stderr)
                 all = (all ^ hash) &* 0x100000001b3; total += eventCount
                 DispatchQueue.main.async { step(i + 1) }
             }
@@ -479,7 +495,7 @@ extension Host {
                 playing = false; for _ in 0..<8 { render(480) }
                 release([60, 64, 67])
                 writeEventGolden("ANSWER", name)
-                fputs("GOLDEN ANSWER \(name): events=\(eventCount) hash=\(String(hash, radix: 16))\n", stderr)
+                fputs("GOLDEN ANSWER \(name): events=\(eventCount) hash=\(String(hash, radix: 16))\(miniTail)\n", stderr)
                 all = (all ^ hash) &* 0x100000001b3; total += eventCount
                 DispatchQueue.main.async { step(i + 1) }
             }
@@ -531,7 +547,7 @@ extension Host {
                 playing = false; for _ in 0..<8 { render(480) }
                 release(rootHandNotes[held % rootHandNotes.count])
                 writeEventGolden("INPUTS", name)
-                fputs("GOLDEN INPUTS \(name): events=\(eventCount) hash=\(String(hash, radix: 16))\n", stderr)
+                fputs("GOLDEN INPUTS \(name): events=\(eventCount) hash=\(String(hash, radix: 16))\(miniTail)\n", stderr)
                 all = (all ^ hash) &* 0x100000001b3; total += eventCount
                 DispatchQueue.main.async { step(i + 1) }
             }
@@ -845,7 +861,7 @@ struct Switcher: View {
     @State var showReel = false
     var body: some View {
         Group {
-            if CommandLine.arguments.contains("--golden") || CommandLine.arguments.contains("--alloc") || CommandLine.arguments.contains("--seq") || CommandLine.arguments.contains("--restore") || CommandLine.arguments.contains("--instances") || CommandLine.arguments.contains("--grids") || CommandLine.arguments.contains("--history") || CommandLine.arguments.contains("--mini") {
+            if CommandLine.arguments.contains("--golden") || CommandLine.arguments.contains("--mini-presets") || CommandLine.arguments.contains("--alloc") || CommandLine.arguments.contains("--seq") || CommandLine.arguments.contains("--restore") || CommandLine.arguments.contains("--instances") || CommandLine.arguments.contains("--grids") || CommandLine.arguments.contains("--history") || CommandLine.arguments.contains("--mini") {
                 Color.black         // golden mode: NO page — its 4 Hz poll edits the document (restart-chain pinning) and would race the steps below
             } else if CommandLine.arguments.contains("--controller") {
                 ControllerStage()
@@ -874,6 +890,7 @@ struct Switcher: View {
         if CommandLine.arguments.contains("--grids") { RunLoop.main.perform { host.gridChecks() }; return }      // not in a main-queue block: the rebuild an edit queues there must get its turn between two steps, as it does in a host
         if CommandLine.arguments.contains("--history") { RunLoop.main.perform { host.historyChecks() }; return }      // (the same)
         if CommandLine.arguments.contains("--mini") { DispatchQueue.main.async { host.miniChecks() }; return }
+        if CommandLine.arguments.contains("--mini-presets") { DispatchQueue.main.async { host.miniPresets() }; return }
         host.start(); fputs("HOST started\n", stderr)
     }
     var body: some Scene { WindowGroup { Switcher() } }

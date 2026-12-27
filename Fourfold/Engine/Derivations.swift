@@ -5539,24 +5539,29 @@ struct EuclideousRiffPanelLayout: Equatable {
     /// POLY RIFF (2026-10-29): the grid's width in columns and the gap between them — 8 and 4 (every MONO layout, the defaults) or 16 and 2 (`euclideousPolyPanelLayout`).
     var columns: Int = 8
     var colGap: CGFloat = M.colGap
+    /// FOURFOLD MINIS §6.7: the rows' gap and the rails' sizes are a Mini's own (`euclideousPhoneRiffPanel`); the defaults are Fourfold's, in every layout it makes.
+    var rowGap: CGFloat = M.rowGap, gridToRails: CGFloat = M.gridToRails, railH: CGFloat = M.railH, railGap: CGFloat = M.railGap
+    var railsH: CGFloat { railH * 4 + railGap * 3 }
     var belowFloor: Bool { rowH < M.minRowH }
     var tabWidth: CGFloat { (box.width - M.padding * 2 - M.tabGap * 3) / 4 }
     /// Column 0's left edge: padding + the note-label column + its gap.
     var firstColumnX: CGFloat { M.padding + labelW + M.labelGap }
     var gridTop: CGFloat { M.padding + tabRowH + M.tabToGrid }
-    var gridSize: CGSize { CGSize(width: cellW * CGFloat(columns) + colGap * CGFloat(columns - 1), height: cellH * 8 + M.rowGap * 7) }
+    var gridSize: CGSize { CGSize(width: cellW * CGFloat(columns) + colGap * CGFloat(columns - 1), height: cellH * 8 + rowGap * 7) }
     func columnLeft(_ c: Int) -> CGFloat { firstColumnX + CGFloat(c) * (cellW + colGap) }
     /// Row `r` counted from the top (rank 8 is row 0).
-    func rowTop(_ r: Int) -> CGFloat { gridTop + CGFloat(r) * (cellH + M.rowGap) }
+    func rowTop(_ r: Int) -> CGFloat { gridTop + CGFloat(r) * (cellH + rowGap) }
     func cellFrame(column: Int, rank: Int) -> CGRect { CGRect(x: columnLeft(column), y: rowTop(8 - rank), width: cellW, height: cellH) }
-    var railsTop: CGFloat { gridTop + gridSize.height + M.gridToRails }
-    func railTop(_ lane: Int) -> CGFloat { railsTop + CGFloat(lane) * (M.railH + M.railGap) }
+    var railsTop: CGFloat { gridTop + gridSize.height + gridToRails }
+    func railTop(_ lane: Int) -> CGFloat { railsTop + CGFloat(lane) * (railH + railGap) }
     /// The lane's number sits in the note-label column, right-aligned and centred on its rail.
-    func railNumberFrame(_ lane: Int) -> CGRect { CGRect(x: M.padding, y: railTop(lane), width: labelW, height: M.railH) }
-    func railSegmentFrame(lane: Int, column: Int) -> CGRect { CGRect(x: columnLeft(column), y: railTop(lane), width: cellW, height: M.railH) }
+    func railNumberFrame(_ lane: Int) -> CGRect { CGRect(x: M.padding, y: railTop(lane), width: labelW, height: railH) }
+    func railSegmentFrame(lane: Int, column: Int) -> CGRect { CGRect(x: columnLeft(column), y: railTop(lane), width: cellW, height: railH) }
 }
-func euclideousRiffPanelLayout(box: CGSize) -> EuclideousRiffPanelLayout {
+/// `phone`: a Mini's grids (FOURFOLD MINIS §6.7, `euclideousPhoneRiffPanel`).
+func euclideousRiffPanelLayout(box: CGSize, phone: Bool = FourfoldProduct.current.isMini) -> EuclideousRiffPanelLayout {
     typealias M = EuclideousRiffPanelMetrics
+    if phone { return euclideousPhoneRiffPanel(box: box) }
     let cellW = euclideousRiffCellW(maxWidth: box.width)
     let labelW = euclideousRiffNoteLabelW(maxWidth: box.width)
     let nominalRowH = (box.height - M.chromeH()) / 8
@@ -5664,7 +5669,7 @@ func euclideousScrubColumn(x: CGFloat, layout: EuclideousRiffPanelLayout) -> Int
 }
 /// §2.2 / §7.1 — the riff rank (1…8, rank 8 at the top) under y in the note-label column.
 func euclideousScrubRiffRank(y: CGFloat, layout: EuclideousRiffPanelLayout) -> Int {
-    9 - euclideousScrubIndex(y, first: layout.rowTop(0), size: layout.cellH, gap: EuclideousRiffPanelMetrics.rowGap, count: 8)   // row 0 (top) = rank 8
+    9 - euclideousScrubIndex(y, first: layout.rowTop(0), size: layout.cellH, gap: layout.rowGap, count: 8)   // row 0 (top) = rank 8
 }
 /// §2.3 / §7.1 — the STACK grid rank (1…8, rank 8 at the top) under y in the axis column. There are no TOP axis rows (§2.3), so count = 8; a drag above/below clamps.
 func euclideousScrubStackRank(y: CGFloat, layout: EuclideousStackGridLayout) -> Int {
@@ -8087,13 +8092,14 @@ struct EuclideousRiffTabLayout: Equatable {
     var walkColumnUnderFloor: Bool
     var underFloor: Bool
 }
-func euclideousRiffTabLayout(contentAreaH: CGFloat, fullWidth: CGFloat, sp4: CGFloat = 4) -> EuclideousRiffTabLayout {
+/// `grow` (FOURFOLD MINIS §6.8): height to spare goes to the pictures first (cells to 11 instead of 8), then to the two bands, two fifths of the rest each. Fourfold's stay as built.
+func euclideousRiffTabLayout(contentAreaH: CGFloat, fullWidth: CGFloat, sp4: CGFloat = 4, grow: Bool = FourfoldProduct.current.isMini) -> EuclideousRiffTabLayout {
     typealias F = EuclideousRiffTabFloors
     let H = max(1, contentAreaH), W = max(1, fullWidth)
     let rowGap: CGFloat = 6                                  // §1.1 rows 6 apart
-    let bandHeight: CGFloat = 49                             // §1.1 (from 52)
+    var bandHeight: CGFloat = 49                             // §1.1 (from 52)
     let outputRowHeight: CGFloat = 38
-    let rowAHeight = max(1, H - 3 * rowGap - (2 * bandHeight + outputRowHeight))   // §1.1 Row A = H − 154
+    var rowAHeight = max(1, H - 3 * rowGap - (2 * bandHeight + outputRowHeight))   // §1.1 Row A = H − 154
     let contentInset: CGFloat = 4                           // §1.2
     let innerW = max(1, W - 2 * contentInset)               // x4 .. W−4
     let tileWalkGap: CGFloat = 8                           // §1.4 the tile↔walk gap stays 8 (the reset tick lives in it, §3.4)
@@ -8104,8 +8110,10 @@ func euclideousRiffTabLayout(contentAreaH: CGFloat, fullWidth: CGFloat, sp4: CGF
     let gridGap: CGFloat = 1.4
     let gridTop: CGFloat = 4
     let labelHeight: CGFloat = 10
-    let gridCell = min(8.0, max(5.6, (rowAHeight - gridTop - 2 - labelHeight - 2 - 7 * gridGap) / 8))
+    let widest = grow ? max(8, min(11, (W - 2 * contentInset - 8 - 16 * F.walkColumnWidth - 15 * 2.5 - 10 - 7 * gridGap) / 8)) : 8.0      // …and no wider than leaves sixteen walk columns their floor
+    let gridCell = min(widest, max(5.6, (rowAHeight - gridTop - 2 - labelHeight - 2 - 7 * gridGap) / 8))
     let gridSize = 8 * gridCell + 7 * gridGap
+    if grow { let spare = max(0, rowAHeight - gridTop - gridSize - 2 - labelHeight - 6); bandHeight += 0.4 * spare; rowAHeight -= 0.8 * spare }
     let labelTop = gridTop + gridSize + 2
     let T = max(67, gridSize + 10)                         // §1.3 T = max(67, G + 10)
     let walkX = contentInset + T + tileWalkGap             // §1.4 = 4 + T + 8
@@ -10399,7 +10407,7 @@ enum EuclideousGridChanceUI {
 /// §3.1 riff (Paul 2026-11-23, restored): the % toggle is the FOOTER — the label column beside the bottom rails, not the top-left tab chrome.
 func euclideousRiffChanceToggleRect(box: CGSize) -> CGRect {
     let l = euclideousRiffPanelLayout(box: box)
-    return CGRect(x: EuclideousRiffPanelMetrics.padding, y: l.railsTop, width: l.labelW, height: EuclideousRiffPanelMetrics.railsH)
+    return CGRect(x: EuclideousRiffPanelMetrics.padding, y: l.railsTop, width: l.labelW, height: l.railsH)
 }
 /// §3.1 stack (Paul 2026-11-23): the % toggle fills the empty top-left column for the FULL top chrome — the tab row AND the lane-header row (same height as "the header + the tabs").
 /// `above` (FOURFOLD CONTROLLER): where another window's own, taller tabs stand over the grid, this and the lane band below go up as far as they do.
@@ -14854,7 +14862,8 @@ enum EuclideousDrumKitCardMetrics {
     /// "DRUM OUT" / "KIT OUT" width in the label face at `font` (monospaced advance 0.6 em + 0.18 em tracking).
     static func outLabelWidth(_ text: String, font: CGFloat) -> CGFloat { CGFloat(text.count) * font * (0.6 + labelTracking) }
 }
-func euclideousDrumKitCardLayout(width W: CGFloat, height H: CGFloat) -> EuclideousDrumKitCardLayout {
+/// `grow` (FOURFOLD MINIS §6.8): a taller area scales every vertical measure up too, by the same one factor; type stays as it is. Fourfold leaves the height below the rows, as built.
+func euclideousDrumKitCardLayout(width W: CGFloat, height H: CGFloat, grow: Bool = FourfoldProduct.current.isMini) -> EuclideousDrumKitCardLayout {
     typealias M = EuclideousDrumKitCardMetrics
     var L = EuclideousDrumKitCardLayout()
     let k = max(0.01, W / M.canvasW)
@@ -14869,7 +14878,7 @@ func euclideousDrumKitCardLayout(width W: CGFloat, height H: CGFloat) -> Euclide
                               M.gap * k, M.tokenW * k]
     let total = natural.reduce(0, +)
     L.naturalHeight = total
-    let v = total > 0 ? min(1, max(0, H) / total) : 1
+    let v = total > 0 ? min(grow ? .infinity : 1, max(0, H) / total) : 1
     let h = natural.map { $0 * v }
     var y: CGFloat = 0
     let half = (W - M.halfGap * k) / 2
@@ -15236,7 +15245,7 @@ func euclideousVelocityLaneWalks(_ l: EuclidLine) -> (first: EuclideousDrumWalk,
 }
 /// §3.3 the VELOCITY tab's button tile: the panel's velocity grid (`euclideousRiffPanelLayout` at the landscape reference: cells 35.58 × 25,
 /// gaps 4, radius 4) scaled cell for cell into `width` × `height` (52 × 32 as built), per axis; no labels, no footer.
-let euclideousVelocityTileRefLayout = euclideousRiffPanelLayout(box: CGSize(width: 380.67, height: 319))
+let euclideousVelocityTileRefLayout = euclideousRiffPanelLayout(box: CGSize(width: 380.67, height: 319), phone: false)
 func euclideousVelocityTileGeometry(width: CGFloat, height: CGFloat) -> EuclideousRiffTileGeometry {
     let r = euclideousVelocityTileRefLayout
     let sx = width / r.gridSize.width, sy = height / r.gridSize.height
@@ -15274,31 +15283,34 @@ struct EuclideousVelGatePanelLayout: Equatable {
     typealias M = EuclideousVelGatePanelMetrics
     var riff: EuclideousRiffPanelLayout
     var halfH: CGFloat, cellH: CGFloat
+    /// FOURFOLD MINIS §6.7: a Mini's own (`euclideousPhoneVelGatePanel`); the defaults are Fourfold's.
+    var rowGap: CGFloat = M.rowGap, halfToFooter: CGFloat = M.halfToFooter, footerH: CGFloat = M.footerH, footerToHalf: CGFloat = M.footerToHalf, barH: CGFloat = M.footerBarH, barGap: CGFloat = M.footerBarGap
     var box: CGSize { riff.box }
     var cellW: CGFloat { riff.cellW }
     var colGap: CGFloat { riff.colGap }
     var gridW: CGFloat { riff.cellW * 8 + riff.colGap * 7 }
-    func halfTop(_ h: EuclideousVelGateHalf) -> CGFloat { riff.gridTop + (h == .vel ? 0 : halfH + M.halfToFooter + M.footerH + M.footerToHalf) }   // VEL on top (Paul 2026-12-11)
-    func footerTop(_ h: EuclideousVelGateHalf) -> CGFloat { halfTop(h) + halfH + M.halfToFooter }
+    func halfTop(_ h: EuclideousVelGateHalf) -> CGFloat { riff.gridTop + (h == .vel ? 0 : halfH + halfToFooter + footerH + footerToHalf) }   // VEL on top (Paul 2026-12-11)
+    func footerTop(_ h: EuclideousVelGateHalf) -> CGFloat { halfTop(h) + halfH + halfToFooter }
     func labelFrame(_ h: EuclideousVelGateHalf) -> CGRect { CGRect(x: EuclideousRiffPanelMetrics.padding, y: halfTop(h), width: riff.labelW, height: halfH) }
     /// The half's grid in panel space (column 0's left, row 4's top).
     func gridFrame(_ h: EuclideousVelGateHalf) -> CGRect { CGRect(x: riff.firstColumnX, y: halfTop(h), width: gridW, height: halfH) }
     /// `row` 1…4 (4 on top).
     func cellFrame(_ h: EuclideousVelGateHalf, column c: Int, row: Int) -> CGRect {
-        CGRect(x: riff.columnLeft(c), y: halfTop(h) + CGFloat(M.rows - row) * (cellH + M.rowGap), width: cellW, height: cellH)
+        CGRect(x: riff.columnLeft(c), y: halfTop(h) + CGFloat(M.rows - row) * (cellH + rowGap), width: cellW, height: cellH)
     }
     /// §4.4 lane `lane`'s footer bar, segment `c`: four bars 5 tall, 3 apart, centred in the 34 footer; the segments on the columns' own x.
     func footerSegment(_ h: EuclideousVelGateHalf, lane: Int, column c: Int) -> CGRect {
-        let group = 4 * M.footerBarH + 3 * M.footerBarGap
-        let top = footerTop(h) + (M.footerH - group) / 2 + CGFloat(lane) * (M.footerBarH + M.footerBarGap)
-        return CGRect(x: riff.columnLeft(c), y: top, width: cellW, height: M.footerBarH)
+        let group = 4 * barH + 3 * barGap
+        let top = footerTop(h) + (footerH - group) / 2 + CGFloat(lane) * (barH + barGap)
+        return CGRect(x: riff.columnLeft(c), y: top, width: cellW, height: barH)
     }
     /// The panel's bottom edge of content (the GATE footer's bottom — GATE is the lower half) — never past `box.height − padding` at a box the riff panel accepts.
-    var contentBottom: CGFloat { footerTop(.gate) + M.footerH }
+    var contentBottom: CGFloat { footerTop(.gate) + footerH }
 }
-func euclideousVelGatePanelLayout(box: CGSize) -> EuclideousVelGatePanelLayout {
+func euclideousVelGatePanelLayout(box: CGSize, phone: Bool = FourfoldProduct.current.isMini) -> EuclideousVelGatePanelLayout {
     typealias M = EuclideousVelGatePanelMetrics
-    let r = euclideousRiffPanelLayout(box: box)
+    if phone { return euclideousPhoneVelGatePanel(box: box) }
+    let r = euclideousRiffPanelLayout(box: box, phone: false)
     let avail = box.height - EuclideousRiffPanelMetrics.padding - r.gridTop
     let halfH = max(4 * 1 + 3 * M.rowGap, (avail - 2 * (M.halfToFooter + M.footerH) - M.footerToHalf) / 2)
     return EuclideousVelGatePanelLayout(riff: r, halfH: halfH, cellH: max(1, (halfH - 3 * M.rowGap) / 4))
@@ -15332,7 +15344,6 @@ func euclideousVelGateFooterLook(column c: Int, first a: Int, second b: Int) -> 
 /// §4.5 the (half, column, level) under a point in PANEL space; nil outside both halves' grids. A drag already in a half stays in it (`lock`): the point is
 /// clamped to that half's grid, so a gesture sets only its own half (test 14).
 func euclideousVelGatePanelHit(_ p: CGPoint, layout l: EuclideousVelGatePanelLayout, lock: EuclideousVelGateHalf? = nil) -> (half: EuclideousVelGateHalf, column: Int, level: Int)? {
-    typealias M = EuclideousVelGatePanelMetrics
     let half: EuclideousVelGateHalf
     if let h = lock { half = h }
     else if l.gridFrame(.gate).contains(p) { half = .gate }
@@ -15340,7 +15351,7 @@ func euclideousVelGatePanelHit(_ p: CGPoint, layout l: EuclideousVelGatePanelLay
     else { return nil }
     let g = l.gridFrame(half)
     let col = max(0, min(7, Int((p.x - g.minX) / max(1, l.cellW + l.colGap))))
-    let row = max(0, min(3, Int((p.y - g.minY) / max(1, l.cellH + M.rowGap))))
+    let row = max(0, min(3, Int((p.y - g.minY) / max(1, l.cellH + l.rowGap))))
     return (half, col, 4 - row)
 }
 /// §6.2 VoiceOver.
@@ -16456,7 +16467,7 @@ struct EuclideousVelGateTileGeometry: Equatable {
         let r = cell(col: c, row: 1); return CGRect(x: r.minX, y: -1.5, width: r.width, height: height + 3)
     }
 }
-let euclideousVelGateTileRef = euclideousVelGatePanelLayout(box: CGSize(width: 380.67, height: 319))
+let euclideousVelGateTileRef = euclideousVelGatePanelLayout(box: CGSize(width: 380.67, height: 319), phone: false)
 /// GRID TILE SHAPE (2026-12-10): the grid half's width ÷ height at that reference — the grid buttons' tiles take this shape, so their cells look like the grid's.
 let euclideousVelGateTileAspect: CGFloat = euclideousVelGateTileRef.gridW / euclideousVelGateTileRef.halfH
 func euclideousVelGateTileGeometry(width: CGFloat, height: CGFloat) -> EuclideousVelGateTileGeometry {

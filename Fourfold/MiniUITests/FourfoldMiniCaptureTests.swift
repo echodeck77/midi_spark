@@ -49,8 +49,37 @@ final class FourfoldMiniCaptureTests: XCTestCase {
         guard let d = ProcessInfo.processInfo.environment["FOURFOLD_MINI_CAPTURE_DIR"], !d.isEmpty else { throw XCTSkip("FOURFOLD_MINI_CAPTURE_DIR not set") }
         dir = d; try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         let only = ProcessInfo.processInfo.environment["FOURFOLD_MINI_CAPTURE_ONLY"] ?? ""
+        if only == "shape" { shape(); print("MINICAPTURE missing: \(missing.isEmpty ? "none" : missing.joined(separator: " | "))"); return }
         for (name, part) in [("grids", grids), ("lanes", lanes), ("cards", cards), ("pages", pages), ("music", music), ("rest", rest), ("held", held)] where only.isEmpty || only == name { part(); app.terminate() }
         print("MINICAPTURE missing: \(missing.isEmpty ? "none" : missing.joined(separator: " | ")) · never still: \(moving.isEmpty ? "none" : moving.joined(separator: " | "))")
+    }
+
+    /// FOURFOLD MINIS: one Mini in one shape (`mini-tests.sh shapes`): every grid tab stopped and playing, every lane tab, and Mini Melodic's key panel. Its launch arguments are the script's.
+    private func shape() {
+        let env = ProcessInfo.processInfo.environment, drums = env["FOURFOLD_MINI_PRODUCT"] == "drums", side = env["FOURFOLD_MINI_SHAPE"] != "upright"
+        XCUIDevice.shared.orientation = side ? .landscapeLeft : .portrait
+        app = drums ? XCUIApplication(bundleIdentifier: "com.paulbarrett.FourfoldMiniDrums") : XCUIApplication()
+        app.launchArguments = ["--fresh", "-fourfold.appearance", env["FOURFOLD_MINI_CAPTURE_APPEARANCE"] ?? "0"] + (env["FOURFOLD_MINI_ARGS"] ?? "").split(separator: " ").map(String.init)
+        app.launch(); _ = app.buttons["Presets"].waitForExistence(timeout: 20); XCUIDevice.shared.orientation = side ? .landscapeLeft : .portrait; Thread.sleep(forTimeInterval: 2)
+        func file(_ s: String) -> String { s.lowercased().replacingOccurrences(of: " ", with: "-") }
+        let grids = drums ? ["Kit", "Velocity and gate", "Out"] : ["Chords", "Riff", "Stack", "Velocity and gate", "Out"], tabs = drums ? ["Pool", "Euclid", "Kit", "Velocity", "Gate", "Resets", "Fill"] : ["Euclid", "Riff", "Stack", "Velocity", "Gate", "Resets", "Fill"]
+        shot("00-first-launch")
+        for (i, g) in grids.enumerated() where tap(g) { shot("1\(i)-grid-\(file(g))") }
+        if !drums {
+            tap("Chords"); if tap("Timing") { shot("20-chords-advance"); tap("Timing") }
+            if tap("Key") { shot("21-key"); tap("Key") }
+        }
+        for (i, t) in tabs.enumerated() {
+            let lane = i % 4 + 1; if !app.buttons[t].exists || i == 0 || i % 4 != (i - 1) % 4 { tap("Edit lane \(lane)") }
+            if tap(t) { shot("3\(i)-lane\(lane)-\(file(t))") }
+        }
+        if tap("Resets"), tap("Reset rhythm", starts: true) { tap(drums ? "Reset kit" : "Reset melody", starts: true); shot("38-lane-resets-both") }
+        if !drums, tap("Key") { shot("39-key-over-a-lane"); tap("Key") }
+        let lane = (tabs.count - 1) % 4 + 1; tap("Edit lane \(lane)")
+        guard app.buttons["Play"].exists else { return }                                              // as a plug-in nothing plays without a host
+        tap("Play"); Thread.sleep(forTimeInterval: 2.3)
+        for (i, g) in grids.enumerated() where tap(g) { Thread.sleep(forTimeInterval: 0.6); shot("4\(i)-playing-\(file(g))", still: false) }
+        tap("Stop")
     }
 
     /// GRIDS, stopped and playing, and the % editors.

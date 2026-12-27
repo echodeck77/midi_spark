@@ -1,172 +1,304 @@
 //  MiniChecks.swift
-//  FOURFOLD MINI (ferry 2026-12-25, `Docs/ferry-mini-melodic.md`) §9 tests 4 and 11, on the REAL audio unit with no page (`run.sh --mini`, then `MINI=1 run.sh --mini`).
-//  Test 4: every saved MELODIC document in the repo's pins, and documents holding MIX values, ratchets, CCs, scenes under REVERT and painted mutes, are opened as a host opens a session, played for eight bars and
-//  written back. Each gives one line — `MINI DOC <name>: events hash saved` — and the two products' lines must be the same: the same notes, and the same saved bytes (keys sorted: JSON's own order is not fixed).
-//  Test 11: what the audio unit lists, and what it does with a DRUM session, preset or scene on every road. Fourfold opens them as it always has; the Mini changes nothing.
+//  FOURFOLD MINIS (ferry 2026-12-27, `Docs/ferry-minis.md`) §12 tests 2, 3, 4, 6 and 14, on the REAL audio unit with no page: `run.sh --mini` (Fourfold as it is), `run.sh --mini --as=melodic` and `--as=drums` (Fourfold playing a
+//  document as that Mini takes it in), then `MINI=melodic` and `MINI=drums run.sh --mini` (the Minis themselves).
+//  The documents: every saved one in the repo's pins in the product's mode, and documents holding everything a Mini hides, are opened as a host opens a session, played for eight bars and written back. Each gives one line,
+//  `MINI DOC <name>: events hash saved`, and a Mini's lines must be those of Fourfold's run for it: the same notes, and the same document (keys sorted: JSON's own order is not fixed).
+//  The rest: what the audio unit lists, what it does with a document of the other mode on every road, with MIDI that arrives, and with a lock, REVERT and a sequence.
 
 import Foundation
 import AVFoundation
 
 extension Host {
+    private static let key = "com.paulbarrett.fourfold.document"
+    private func preset(_ n: String) -> PluginState { EuclideousPresets.roster.first { $0.name == n }!.make() }
+    /// `bars` bars with the scene clock ticking, as the audio unit's own timer does (`RestoreChecks.playTicking`); the MIDI bytes are in `hash`.
+    private func playMini(bars: Int = 8, keys: Bool = true, settle: Bool = true, during: ((Int) -> Void)? = nil) {
+        var now = 5000.0
+        playing = false; for _ in 0..<8 { render(480); now += 0.01; au.sceneClockTick(now: now, enabled: true) }
+        hash = 0xcbf29ce484222325; eventCount = 0; baseSample = sampleTime
+        if keys { hold([60, 64, 67]) }; playing = true
+        for i in 0..<(bars * 200) { now += 0.01; au.sceneClockTick(now: now, enabled: true); during?(i); if settle, i % 3 == 0 { RunLoop.main.run(until: Date().addingTimeInterval(0.0015)) }; render(480) }
+        playing = false; for _ in 0..<8 { render(480) }
+        if keys { release([60, 64, 67]) }
+    }
+
+    /// What one take sent, message by message, so that two takes can be compared: the note-offs of a stop carry no time of their own ("now"), which `hash` counts from a start that is another in every take.
+    private func take(_ play: () -> Void) -> [String] {
+        captured = []; capturing = true; play(); capturing = false
+        return captured.map { "\($0.t < 0 ? "now" : String($0.t - Int64(baseSample))) \($0.cable) \($0.b0) \($0.b1) \($0.b2)" }
+    }
+    private func firstOther(_ a: [String], _ b: [String]) -> String? {
+        if let k = zip(a, b).enumerated().first(where: { $0.element.0 != $0.element.1 })?.offset { return "event \(k): \(a[k]) | \(b[k])" }
+        return a.count == b.count ? nil : "events \(a.count) | \(b.count)"
+    }
+
+    /// §9.5: every preset with no keys held, as saved, as saved AGAIN (the control: two takes of one document must match, or the check says nothing), and as a Mini takes it in. `MINI PRESET <name>: SAME | DIFFERS | UNSTEADY`
+    /// (Fourfold's build), with the first event that is another. `--only=<name>` plays one.
+    func miniPresets() {
+        timer?.invalidate(); au.stopSceneClock()
+        let only = CommandLine.arguments.first { $0.hasPrefix("--only=") }.map { String($0.dropFirst(7)) }
+        let all = EuclideousPresets.roster.filter { only == nil || $0.name == only }; var i = 0
+        var takes: [[String]] = []
+        func step() {
+            guard i < all.count * 3 else { fputs("MINI PRESETS DONE\n", stderr); exit(0) }
+            let p = all[i / 3], f: FourfoldFeatures = fourfoldDocumentIsDrum(p.make()) ? .miniDrums : .miniMelodic, turn = i % 3
+            playing = false; for _ in 0..<8 { render(480) }
+            au.loadFactoryPreset(named: p.name); if turn == 2 { au.editDocument { fourfoldTakeIn(&$0, features: f) }; au.publishNowForTests() }      // a plain edit is not heard until the lanes are composed again
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [self] in
+                let t = take { playMini(bars: 32, keys: false, settle: false) }
+                if only != nil { fputs("MINI PRESET TAKE \(turn): masks \(au.savedDocumentValue.euclideousLinesResolved.map(\.poolSrcMaskResolved)) pitches \(Set(captured.filter { $0.b0 & 0xF0 == 0x90 }.map(\.b1)).sorted())\n", stderr) }
+                takes.append(t)
+                if turn == 2 {
+                    let control = firstOther(takes[0], takes[1]), mini = firstOther(takes[0], takes[2])
+                    fputs("MINI PRESET \(p.name): \(control != nil ? "UNSTEADY" : mini == nil ? "SAME" : "DIFFERS") events \(takes[0].count)\(EuclideousPresets.notInAMini.contains(p.name) ? " (left out)" : "")\((control ?? mini).map { " · " + $0 } ?? "")\n", stderr)
+                    takes = []
+                }
+                i += 1; DispatchQueue.main.async { step() }
+            }
+        }
+        step()
+    }
+
     func miniChecks() {
         timer?.invalidate()
         au.stopSceneClock()
-        let key = "com.paulbarrett.fourfold.document", drumMode = FourfoldFeatures.current.drumMode
+        let key = Self.key, own = FourfoldFeatures.current, mini = FourfoldProduct.current.isMini, mode = asMini ?? .miniMelodic, drums = !mode.melodicMode
         var fails = 0, checks = 0
         func check(_ ok: Bool, _ what: String) { checks += 1; fputs("MINI \(ok ? "ok  " : "FAIL") \(what)\n", stderr); if !ok { fails += 1 } }
-        func canonical(_ d: Data?) -> Data { d.flatMap { try? JSONSerialization.jsonObject(with: $0) }.flatMap { try? JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys]) } ?? Data() }
+        /// An old scene cell's outputs (`buses`) are a SET: written in another order every time, so they are put in one here.
+        func ordered(_ x: Any) -> Any {
+            if let m = x as? [String: Any] { return Dictionary(uniqueKeysWithValues: m.map { k, v in (k, k == "buses" ? ((v as? [String])?.sorted() ?? v) : ordered(v)) }) }
+            return (x as? [Any])?.map(ordered) ?? x
+        }
+        func canonical(_ d: Data?) -> Data { d.flatMap { try? JSONSerialization.jsonObject(with: $0) }.map(ordered).flatMap { try? JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys]) } ?? Data() }
+        /// Where two documents differ: the first few paths, with both values.
+        func firstOther(_ a: Data?, _ b: Data?) -> String {
+            var out: [String] = []
+            func walk(_ x: Any?, _ y: Any?, _ at: String) {
+                guard out.count < 4 else { return }
+                if let m = x as? [String: Any], let n = y as? [String: Any] { for k in Set(m.keys).union(n.keys).sorted() { walk(m[k], n[k], at + "." + k) }; return }
+                if let m = x as? [Any], let n = y as? [Any], m.count == n.count { for i in m.indices { walk(m[i], n[i], at + "[\(i)]") }; return }
+                if (x as? NSObject) != (y as? NSObject) { out.append("\(at): \(x.map { String("\($0)".prefix(60)) } ?? "none") → \(y.map { String("\($0)".prefix(60)) } ?? "none")") }
+            }
+            func tree(_ d: Data?) -> Any? { d.flatMap { try? JSONSerialization.jsonObject(with: $0) }.map(ordered) }
+            walk(tree(a), tree(b), ""); return out.joined(separator: " · ")
+        }
         func saved() -> Data? { au.fullState?[key] as? Data }
         func now() -> PluginState { au.savedDocumentValue }
-        /// Eight bars with the scene clock ticking, as the audio unit's own timer does (`RestoreChecks.playTicking`); the MIDI bytes are in `hash`.
-        func play() {
-            var now = 5000.0
-            playing = false; for _ in 0..<8 { render(480); now += 0.01; au.sceneClockTick(now: now, enabled: true) }
-            hash = 0xcbf29ce484222325; eventCount = 0; baseSample = sampleTime
-            hold([60, 64, 67]); playing = true
-            for i in 0..<1600 { now += 0.01; au.sceneClockTick(now: now, enabled: true); if i % 3 == 0 { RunLoop.main.run(until: Date().addingTimeInterval(0.0015)) }; render(480) }
-            playing = false; for _ in 0..<8 { render(480) }
-            release([60, 64, 67])
-        }
+        func bytes(_ d: PluginState) -> Data { try! JSONEncoder().encode(d) }
+        func decoded(_ d: Data?) -> PluginState? { d.flatMap { try? JSONDecoder().decode(PluginState.self, from: $0) } }
 
         // ── the documents
         var docs: [(name: String, data: Data)] = []
         if let i = CommandLine.arguments.firstIndex(where: { $0.hasPrefix("--mini-docs=") }) {
             let root = URL(fileURLWithPath: String(CommandLine.arguments[i].dropFirst("--mini-docs=".count)))
-            for folder in ["as-saved-out", "as-saved-ratch"] {
+            for folder in ["as-saved", "as-saved-out", "as-saved-ratch"] {
                 let files = (try? FileManager.default.contentsOfDirectory(at: root.appendingPathComponent(folder), includingPropertiesForKeys: nil)) ?? []
                 for f in files.filter({ $0.pathExtension == "json" }).sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
-                    guard let d = try? Data(contentsOf: f), let s = try? JSONDecoder().decode(PluginState.self, from: d), !fourfoldDocumentIsDrum(s) else { continue }
+                    guard let d = try? Data(contentsOf: f), let s = decoded(d), fourfoldOpens(s, features: mode) else { continue }
                     docs.append((folder + "/" + f.deletingPathExtension().lastPathComponent, d))
                 }
             }
         }
         let fromFiles = docs.count
-        func preset(_ n: String) -> PluginState { EuclideousPresets.roster.first { $0.name == n }!.make() }
         func mix(_ d: inout PluginState) {
             var ls = d.euclideousLinesResolved
-            for i in 0..<4 { ls[i].velocityAbsolute = 40 + 20 * i; ls[i].gate = 0.2 + 0.2 * Double(i); ls[i].notesVelocity = 110 - 20 * i; ls[i].notesGate = 0.8 - 0.2 * Double(i); ls[i].riffOctave = i - 2; ls[i].octave = 1 - i; ls[i].riffOutMask = UInt8(0b0011 << (i % 3)) }
+            for i in 0..<4 { ls[i].velocityAbsolute = 40 + 20 * i; ls[i].gate = 0.2 + 0.2 * Double(i); ls[i].notesVelocity = 110 - 20 * i; ls[i].notesGate = 0.8 - 0.2 * Double(i); ls[i].riffOctave = i - 2; ls[i].octave = 1 - i }
             d.euclideousLines = ls
         }
         func mutes(_ d: inout PluginState) { var m = d.euclideousOutputMutesResolved.asArray; for o in 0..<4 { m[o] = EuclideousOutputMute(cells16: [0x5555, 0x00FF, 0xFFFE, 0x7F7F][o], passes: UInt8(1 + o % 2), muteUnit: UInt8(o)) }; d.euclideousOutputMutes = EuclideousOutputMutes(m) }
-        /// Three scenes, the second one active and then edited, REVERT every bar: it comes back by itself while it plays.
+        /// Three scenes, the second one active and then edited, REVERT every bar: in Fourfold it comes back by itself while it plays.
         func scenes(_ d: inout PluginState, middle: PluginState) {
             var bank = FourfoldSceneBank(); bank[0] = FourfoldSceneFields(document: preset("FIVE ON EIGHT")); bank[1] = FourfoldSceneFields(document: middle); bank[2] = FourfoldSceneFields(document: preset("DRUM LIMBS"))
             d.fourfoldScenes = bank; d.fourfoldActiveScene = 1; d.fourfoldSceneRevert = 1; d.fourfoldSceneSwitch = .now; d.fourfoldScenePlayheads = .carry
         }
+        func locked(_ d: inout PluginState) { let ls = d.euclideousLinesResolved; d.euclideousLocks = (0..<4).map { .locking(ls[$0], grid: [.beat, .bar1, .bar1, .bar1][$0]) } }
+        func sources(_ d: inout PluginState, _ m: [UInt8]) { var ls = d.euclideousLinesResolved; for i in 0..<4 { ls[i].poolSrcMask = m[i] }; d.euclideousLines = ls }
+        /// A document that shows at once what it plays: both parts of every lane on.
+        let base = drums ? "DRUM KIT ROTATION" : "STACK ROLES"
+        let midi = UInt8(1), one = euclideousPoolSrcChords1, pick = UInt8(1 << 2), keyBit = UInt8(1 << 3), two = euclideousPoolSrcChords2
         let made: [(String, () -> PluginState)] = [
-            ("MIX values", { var d = preset("STACK ROLES"); mix(&d); return d }),
-            ("ratchets", { preset("RATCH ROLLS") }),
-            ("CCs", { preset("CC HIT RAMP") }),
-            ("painted mutes", { var d = preset("STACK ROLES"); mutes(&d); return d }),
-            ("scenes and REVERT", { var d = preset("CHORD 4 AGAINST 3"); scenes(&d, middle: preset("CC RIFF FILTER")); return d }),
-            ("all of them", { var d = preset("RATCH ROLLS"); mix(&d); mutes(&d); d.euclideousEmitterCCs = preset("CC HIT RAMP").euclideousEmitterCCs; scenes(&d, middle: preset("RATCH ROLLS")); return d }),
+            ("MIX values", { var d = self.preset(base); mix(&d); return d }),
+            ("ratchets", { self.preset(drums ? "DRUM RATCH HATS" : "RATCH ROLLS") }),
+            ("CCs", { var d = self.preset(base); d.euclideousEmitterCCs = self.preset("CC HIT RAMP").euclideousEmitterCCs; return d }),
+            ("painted mutes", { var d = self.preset(base); mutes(&d); return d }),
+            ("scenes and REVERT", { var d = self.preset(base); scenes(&d, middle: self.preset(drums ? "DRUM TOM FILL" : "CC RIFF FILTER")); return d }),
+            ("locks", { var d = self.preset(base); locked(&d); return d }),
+            ("a running sequence", { var d = self.preset(base); scenes(&d, middle: self.preset(base)); d.fourfoldSeqOn = true; return d }),
+            ("all of them", { var d = self.preset(drums ? "DRUM RATCH HATS" : "RATCH ROLLS"); mix(&d); mutes(&d); d.euclideousEmitterCCs = self.preset("CC HIT RAMP").euclideousEmitterCCs; scenes(&d, middle: self.preset(base)); locked(&d); return d }),
         ]
-        for (n, make) in made { docs.append(("made/" + n, try! JSONEncoder().encode(make()))) }
+        for (n, make) in made { docs.append(("made/" + n, bytes(make()))) }
+        // test 3: the sources, alone and mixed
+        let mixes: [(String, [UInt8])] = drums ? [] : [("MIDI IN", [midi, midi, midi, midi]), ("PICK", [pick, pick, pick, pick]), ("KEY", [keyBit, keyBit, keyBit, keyBit]), ("grid 2", [two, two, two, two]), ("grid 1", [one, one, one, one]),
+                                         ("one of each", [midi, pick, keyBit, two]), ("stacked", [midi | two, midi | pick | keyBit, one | keyBit, midi | one | pick | keyBit]), ("none", [0, 0, 0, 0])]
+        for (n, m) in mixes { var d = preset(base); sources(&d, m); docs.append(("sources/" + n, bytes(d))) }
 
         var steps: [() -> Void] = []
         for doc in docs {
-            steps.append { self.au.fullState = [key: doc.data] }
             steps.append {
-                play()
-                let first = saved()
-                fputs("MINI DOC \(doc.name): events=\(self.eventCount) hash=\(String(self.hash, radix: 16)) saved=\(UnreadableStateStore.fingerprint(canonical(first))) bytes=\(canonical(first).count)\n", stderr)
+                self.au.fullState = [key: doc.data]
+                if !mini, let f = self.asMini { self.au.editDocument { fourfoldTakeIn(&$0, features: f) }; self.au.publishNowForTests() }
+            }
+            steps.append {
+                let opened = now()
+                self.playMini()
+                fputs("MINI DOC \(doc.name): events=\(self.eventCount) hash=\(String(self.hash, radix: 16)) saved=\(UnreadableStateStore.fingerprint(canonical(bytes(now())))) bytes=\(canonical(bytes(now())).count)\n", stderr)
+                let changed = self.asMini.map { f in var d = decoded(doc.data)!; return fourfoldTakeIn(&d, features: f) } ?? false
+                if mini {
+                    if now() != opened { check(false, "\(doc.name): eight bars changed the document") }
+                    // §8.3, §9.2: until something is changed a host gets the session it gave; after that, the one on screen
+                    if changed, saved() != doc.data { check(false, "\(doc.name): saved untouched, it is not the bytes that came in") }
+                    if !drums, now().euclideousLinesResolved.contains(where: { $0.poolSrcMaskResolved != one }) { check(false, "\(doc.name): a lane is not on grid 1 alone") }
+                    let l = now(); if l.euclideousLocksResolved.contains(where: { $0.isLocked }) || l.fourfoldSceneRevert != nil || l.fourfoldSeqOn != nil { check(false, "\(doc.name): a lock, REVERT or a sequence is still on") }
+                    self.au.editDocument { $0.euclideousKeyRoot = 7 }
+                    if decoded(saved()) != now() { check(false, "\(doc.name): once something is changed, the save is not the user's") }
+                    self.au.editDocument { $0.euclideousKeyRoot = l.euclideousKeyRoot }
+                }
                 // written back whole: opened again, it saves the same bytes (its own first save is in loaded form)
-                self.au.fullState = [key: first ?? Data()]
-                let again = saved()
-                if canonical(again) != canonical(first) { check(false, "\(doc.name): opened again and saved, the bytes differ") }
+                let first = bytes(now())
+                self.au.fullState = [key: first]
+                if canonical(saved()) != canonical(first) { check(false, "\(doc.name): opened again and saved, the bytes differ: \(firstOther(first, saved()))") }
             }
         }
-        steps.append { check(fromFiles >= 30, "\(fromFiles) saved MELODIC documents from the repo's pins, and \(made.count) made here") }
+        steps.append { check(fromFiles >= 15, "\(fromFiles) saved \(drums ? "DRUM" : "MELODIC") documents from the repo's pins, and \(made.count + mixes.count) made here") }
 
         // ── what it lists
         steps.append {
             let names = self.au.factoryPresetNames(), all = EuclideousPresets.roster.map { $0.name }
-            check(names.count == (drumMode ? 63 : 50), "\(names.count) factory presets")
-            check(names == Array(all.prefix(names.count)) && self.au.factoryPresets?.enumerated().allSatisfy { $0.element.number == $0.offset && $0.element.name == all[$0.offset] } == true, "each under Fourfold's own number")
-            check(names.contains { fourfoldDocumentIsDrum(preset($0)) } == drumMode, drumMode ? "the DRUM ones among them" : "and no DRUM one")
-            check(FourfoldAudioUnit.componentDescription.componentSubType == (drumMode ? 0x4672_6664 : 0x4672_666D), "its own subtype")
+            check(names == EuclideousPresets.listed(own).map { $0.name } && (mini || names.count == 63), "\(names.count) factory presets")
+            check(self.au.factoryPresets?.map { $0.name } == names && self.au.factoryPresets?.allSatisfy { all[$0.number] == $0.name } == true, "each under Fourfold's own number")
+            check(names.allSatisfy { fourfoldOpens(self.preset($0), features: own) }, "every one opens")
+            check(FourfoldAudioUnit.componentDescription.componentSubType == FourfoldProduct.current.audioUnitSubtype.utf8.reduce(0) { ($0 << 8) | OSType($1) }, "its own subtype, \(FourfoldProduct.current.audioUnitSubtype)")
             check(self.au.parameterTree?.allParameters.count == fourfoldParams().count, "Fourfold's parameters, \(fourfoldParams().count) of them")
             check(self.au.midiOutputNames == FourfoldPorts.names, "Fourfold's outputs")
         }
 
-        // ── a DRUM document on every road
-        let drumDoc = preset("DRUM KIT ROTATION"), drumData = try! JSONEncoder().encode(drumDoc), drumPreset = "FF mini DRUM check", melPreset = "FF mini MELODIC check"
-        var before = PluginState.makeInit(), other: FourfoldAudioUnit?, chosen: AUAudioUnitPreset?
+        // ── test 14: a document of the other mode, on every road (Fourfold opens each)
+        let mine = drums ? "DRUM LIMBS" : "STACK STRUM", used = drums ? "DRUM TOM FILL" : "RIFF WINDOWS", otherDoc = preset(drums ? "STACK STRUM" : "DRUM KIT ROTATION"), otherData = bytes(otherDoc)
+        let otherPreset = "FF mini other check", minePreset = "FF mini own check"
+        var before = PluginState.makeInit(), mineFile: Data?, fresh: FourfoldAudioUnit?, chosen: AUAudioUnitPreset?
+        func isOther(_ d: PluginState) -> Bool { fourfoldDocumentIsDrum(d) != drums }
+        steps.append { fresh = try? FourfoldAudioUnit(componentDescription: FourfoldAudioUnit.componentDescription, options: []) }      // a host opening its saved session: a new instance, then its state, no page yet
         steps.append {
-            // a host opening its saved session: a new instance, then its state, no page yet
-            other = try? FourfoldAudioUnit(componentDescription: FourfoldAudioUnit.componentDescription, options: [])
+            before = fresh!.savedDocumentValue
+            if mini { check(!isOther(before), "a new session is \(drums ? "DRUM" : "MELODIC")\(drums ? "" : ", every lane on grid 1"): \(before.euclideousLinesResolved.map { $0.poolSrcMaskResolved })") }
+            fresh!.fullState = [key: otherData]
         }
-        steps.append { before = other!.savedDocumentValue; other!.fullState = [key: drumData] }
         steps.append {
-            let after = other!.savedDocumentValue, notice = other!.takeUnreadableNotice()
-            if drumMode {
-                check(fourfoldDocumentIsDrum(after) && notice == nil, "a new instance opens a DRUM session")
+            let after = fresh!.savedDocumentValue, notice = fresh!.takeUnreadableNotice()
+            if !mini {
+                check(isOther(after) && notice == nil, "a new instance opens a session of either mode")
             } else {
-                check(after == before && !fourfoldDocumentIsDrum(after), "a new instance given a DRUM session keeps its new session")
-                check(other!.fullState?[key] as? Data == drumData, "…and saves the DRUM session's own bytes back while nothing is changed")
+                check(after == before, "a new instance given a session of the other mode keeps its new session")
+                check(fresh!.fullState?[key] as? Data == otherData, "…and saves that session's own bytes back while nothing is changed")
                 check(notice?.drum == .session && notice?.heldInPlace == true, "…and says so: \(notice?.message ?? "nothing")")
                 // the page settling what it read (the restart-chain pin) is not a change
-                other!.stabiliseDocument { other!.editDocument { $0.euclideousLines = $0.euclideousLinesResolved } }
-                check(other!.fullState?[key] as? Data == drumData, "…also after the page has settled the new session")
-                let second = try! JSONEncoder().encode(preset("DRUM LIMBS"))
-                other!.fullState = [key: second]
-                check(other!.fullState?[key] as? Data == second, "a second DRUM session over the untouched one: its own bytes are the ones kept")
-                other!.editDocument { $0.euclideousKeyRoot = 7 }
-                check((other!.fullState?[key] as? Data).flatMap { try? JSONDecoder().decode(PluginState.self, from: $0) } == other!.savedDocumentValue, "once something is changed, the save is the user's")
+                fresh!.stabiliseDocument { fresh!.editDocument { $0.euclideousLines = $0.euclideousLinesResolved } }
+                check(fresh!.fullState?[key] as? Data == otherData, "…also after the page has settled the new session")
+                let second = bytes(self.preset(drums ? "RIFF WINDOWS" : "DRUM LIMBS"))
+                fresh!.fullState = [key: second]
+                check(fresh!.fullState?[key] as? Data == second, "a second one over the untouched one: its own bytes are the ones kept")
+                fresh!.editDocument { $0.euclideousKeyRoot = 7 }
+                check(decoded(fresh!.fullState?[key] as? Data) == fresh!.savedDocumentValue, "once something is changed, the save is the user's")
             }
-            other = nil
-            self.au.resetToFreshInit(); self.au.loadFactoryPreset(named: "RIFF WINDOWS")                                                       // a session in use
+            fresh = nil
+            self.au.resetToFreshInit(); self.au.loadFactoryPreset(named: used)                                                       // a session in use
         }
-        steps.append { before = now(); _ = self.au.takeUnreadableNotice(); self.au.fullState = [key: drumData] }
+        steps.append { before = now(); _ = self.au.takeUnreadableNotice(); self.au.fullState = [key: otherData] }
         steps.append {
             let notice = self.au.takeUnreadableNotice()
-            if drumMode { check(fourfoldDocumentIsDrum(now()) && notice == nil, "a DRUM session opens over a session in use") } else {
-                check(now() == before && self.au.uiCurrentPreset() == "RIFF WINDOWS", "a DRUM session over a session in use changes nothing")
-                check((saved().flatMap { try? JSONDecoder().decode(PluginState.self, from: $0) }) == before, "…and the next save is still the session in use")
+            if !mini { check(isOther(now()) && notice == nil, "it opens over a session in use") } else {
+                check(now() == before && self.au.uiCurrentPreset() == used, "over a session in use it changes nothing")
+                check(decoded(saved()) == before, "…and the next save is still the session in use")
                 check(notice?.drum == .session && notice?.heldInPlace == false, "…and says so: \(notice?.message ?? "nothing")")
+                // a session that was changed as it opened, nothing touched since: its bytes are held for the host, and a refused one must not take their place
+                let come = bytes({ var d = self.preset(base); scenes(&d, middle: self.preset(base)); return d }())
+                self.au.fullState = [key: come]; let shown = now()
+                self.au.fullState = [key: otherData]
+                check(now() == shown && saved() == come, "…nor over one that is still as it came"); _ = self.au.takeUnreadableNotice()
             }
             // user presets
-            _ = PresetStore.save(drumDoc, as: drumPreset); _ = PresetStore.save(preset("STACK STRUM"), as: melPreset)
-            self.au.loadPreset(named: melPreset)
+            _ = PresetStore.save(otherDoc, as: otherPreset); _ = PresetStore.save(self.preset(mine), as: minePreset); mineFile = PresetStore.rawData(for: minePreset)
+            self.au.loadPreset(named: minePreset)
         }
         steps.append {
-            check(now().euclideousLinesResolved == preset("STACK STRUM").euclideousLinesResolved && self.au.currentPreset?.name == melPreset, "a MELODIC preset loads from LOAD")
+            var want = self.preset(mine); fourfoldTakeIn(&want)
+            check(now().euclideousLinesResolved == want.euclideousLinesResolved && self.au.currentPreset?.name == minePreset, "a preset of its own mode loads from LOAD")
+            check(mineFile != nil && PresetStore.rawData(for: minePreset) == mineFile, "…and its file is as it was")
             before = now(); chosen = self.au.currentPreset
-            self.au.loadPreset(named: drumPreset)
+            self.au.loadPreset(named: otherPreset)
         }
         steps.append {
-            if drumMode { check(fourfoldDocumentIsDrum(now()) && self.au.currentPreset?.name == drumPreset, "a DRUM preset loads from LOAD") } else {
-                check(now() == before && self.au.currentPreset === chosen && self.au.uiCurrentPreset() == melPreset && self.au.takeUnreadableNotice() == nil, "a DRUM preset tapped in LOAD changes nothing, and says nothing (it is greyed)")
+            if !mini { check(isOther(now()) && self.au.currentPreset?.name == otherPreset, "one of the other mode loads from LOAD") } else {
+                check(now() == before && self.au.currentPreset === chosen && self.au.uiCurrentPreset() == minePreset && self.au.takeUnreadableNotice() == nil, "one of the other mode tapped in LOAD changes nothing, and says nothing")
             }
-            self.au.loadPreset(named: melPreset)
+            self.au.loadPreset(named: minePreset)
         }
-        steps.append { before = now(); chosen = self.au.currentPreset; self.au.currentPreset = self.au.userPresets.first { $0.name == drumPreset } }
+        steps.append { before = now(); chosen = self.au.currentPreset; self.au.currentPreset = self.au.userPresets.first { $0.name == otherPreset } }
         steps.append {
-            if drumMode { check(fourfoldDocumentIsDrum(now()) && self.au.currentPreset?.name == drumPreset, "a DRUM preset loads from the host's menu") } else {
+            if !mini { check(isOther(now()) && self.au.currentPreset?.name == otherPreset, "one loads from the host's menu") } else {
                 let notice = self.au.takeUnreadableNotice()
-                check(now() == before && self.au.currentPreset === chosen, "a DRUM preset from the host's menu changes nothing, nor the host's choice")
+                check(now() == before && self.au.currentPreset === chosen, "one from the host's menu changes nothing, nor the host's choice")
                 check(notice?.drum == .preset, "…and says so: \(notice?.message ?? "nothing")")
             }
-            self.au.loadPreset(named: melPreset)
+            self.au.loadPreset(named: minePreset)
         }
-        steps.append { before = now(); if let p = self.au.userPresets.first(where: { $0.name == drumPreset }), let s = try? self.au.presetState(for: p) { self.au.fullState = s } else { check(false, "no stored DRUM preset") } }
+        steps.append { before = now(); if let p = self.au.userPresets.first(where: { $0.name == otherPreset }), let s = try? self.au.presetState(for: p) { self.au.fullState = s } else { check(false, "no stored preset to read") } }
         steps.append {
-            if drumMode { check(fourfoldDocumentIsDrum(now()), "a DRUM preset's stored state opens as a session") } else {
-                check(now() == before && self.au.takeUnreadableNotice()?.drum == .session, "a DRUM preset's stored state, set as a session, changes nothing, and says so")
+            if !mini { check(isOther(now()), "a preset's stored state opens as a session") } else {
+                check(now() == before && self.au.takeUnreadableNotice()?.drum == .session, "a preset's stored state, set as a session, changes nothing, and says so")
             }
-            self.au.deletePreset(named: drumPreset); self.au.deletePreset(named: melPreset)
-            // a scene: MELODIC lanes over an active DRUM scene, REVERT every bar (Fourfold: capture a DRUM scene, switch the session to MELODIC, save)
-            var d = preset("STACK STRUM"); scenes(&d, middle: drumDoc)
-            self.au.fullState = [key: try! JSONEncoder().encode(d)]
+            // …and a Mini's own preset, saved and read as Fourfold reads it
+            self.au.loadPreset(named: minePreset)
         }
         steps.append {
-            check(!fourfoldDocumentIsDrum(now()) && now().fourfoldActiveSceneResolved == 1, "a MELODIC session with an active DRUM scene opens")
-            before = now(); play()
-            check(fourfoldDocumentIsDrum(now()) == drumMode, drumMode ? "REVERT brings the DRUM scene back" : "REVERT never brings the DRUM scene in")
-            if !drumMode { check(now() == before, "…and the session, its scenes included, is written back as it came") }
+            check(self.au.savePreset(named: minePreset) && PresetStore.load(minePreset) == now(), "a preset saved here is the document on screen")
+            self.au.deletePreset(named: otherPreset); self.au.deletePreset(named: minePreset)
+        }
+
+        /// Everything a keyboard can send, one message every 70 ms.
+        let send: (Int) -> Void = { i in
+            let all: [[UInt8]] = [[0x90, 61, 100], [0xB0, 64, 127], [0xE0, 0, 100], [0xB0, 1, 90], [0xD0, 80], [0xC0, 5], [0xA0, 61, 70], [0x80, 61, 0], [0xB0, 64, 0], [0xB0, 123, 0]]
+            if i % 7 == 0 { var m = all[(i / 7) % all.count]; self.au.scheduleMIDIEventBlock?(AUEventSampleTimeImmediate, 0, m.count, &m) }
+        }
+        if !mini, asMini == nil {       // test 4's control: Fourfold hears the same messages, or the Minis' check would say nothing
+            steps.append { self.au.fullState = [key: docs[0].data] }
+            steps.append {
+                let still = self.take { self.playMini(keys: false) }, again = self.take { self.playMini(keys: false) }, played = self.take { self.playMini(during: send) }
+                check(self.firstOther(still, again) == nil && self.firstOther(still, played) != nil, "Fourfold plays one session alike twice, and hears a keyboard: \(self.firstOther(still, played) ?? "it does not")")
+            }
+        }
+        // ── test 6: nothing bites
+        if mini {
+            steps.append {
+                var d = self.preset(base); scenes(&d, middle: self.preset(base)); locked(&d); d.fourfoldSeqOn = true
+                self.au.fullState = [key: bytes(d)]
+            }
+            steps.append {
+                let l = now(); check(!l.euclideousLocksResolved.contains { $0.isLocked } && l.fourfoldSceneRevert == nil && l.fourfoldSeqOn == nil && l.fourfoldScenes != nil, "locked lanes, REVERT and a running sequence are off as it opens, and its scenes are kept")
+                self.au.editDocument { var ls = $0.euclideousLinesResolved; for i in 0..<4 { ls[i].steps = 11 + i; ls[i].pulses = 3 + i }; $0.euclideousLines = ls }
+                before = now(); self.playMini(bars: 64)
+                check(now() == before, "an edit of all four lanes is still there 64 bars later")
+            }
+            // ── test 4: no input
+            steps.append {
+                self.au.fullState = [key: docs[0].data]
+            }
+            steps.append {
+                before = now(); let still = self.take { self.playMini(keys: false) }, played = self.take { self.playMini(keys: true, during: send) }
+                if let at = self.firstOther(still, played) { check(false, "with a keyboard: \(at)") }
+                check(!still.isEmpty && played == still, "notes, pedal, CCs, pressure, program changes, pitch bend and all-notes-off change nothing it sends (\(still.count) messages)")
+                check(now() == before && self.au.kernelDiagnostics().panics == 0, "…and nothing stored")
+                self.hash = 0; self.eventCount = 0; send(0); send(7); send(14); for _ in 0..<50 { self.render(480) }
+                check(self.eventCount == 0, "…nor, stopped, does anything come out")
+                self.tempo = 90; self.playMini(keys: false); let slow = self.eventCount; self.tempo = 120
+                check(slow > 0 && slow < still.count, "the host's play, stop and tempo work: \(slow) messages at 90, \(still.count) at 120")
+                self.au.parameterTree?.parameter(withAddress: 0)?.setValue(5, originator: nil)
+            }
+            steps.append { check(now().euclideousKeyRoot == 5, "a parameter the host sets reaches the document") }
         }
         func run(_ i: Int) {
-            if i == steps.count { fputs("MINI CHECKS: \(fails == 0 ? "PASS" : "FAIL (\(fails))") — \(checks) checks, \(docs.count) documents, \(drumMode ? "Fourfold" : "Fourfold Mini")\n", stderr); exit(fails == 0 ? 0 : 1) }
+            if i == steps.count { fputs("MINI CHECKS: \(fails == 0 ? "PASS" : "FAIL (\(fails))") — \(checks) checks, \(docs.count) documents, \(FourfoldProduct.current.name)\(mini ? "" : asMini == nil ? "" : " as a Mini \(drums ? "Drums" : "Melodic") takes them")\n", stderr); exit(fails == 0 ? 0 : 1) }
             steps[i]()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { run(i + 1) }
         }

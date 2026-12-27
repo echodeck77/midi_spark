@@ -32,6 +32,7 @@ final class FourfoldMIDI {
             MIDISourceCreate(client, Self.sourceNames[i] as CFString, &sources[i])
             MIDIObjectSetIntegerProperty(sources[i], kMIDIPropertyUniqueID, Self.uniqueIDBase &+ Int32(i))
         }
+        guard Self.product.features.input else { return }   // FOURFOLD MINIS §8.4: a Mini opens no way in
         MIDIDestinationCreateWithBlock(client, (Self.product.name + " In") as CFString, &destination) { [weak self] list, _ in self?.receive(list) }
         MIDIObjectSetIntegerProperty(destination, kMIDIPropertyUniqueID, Self.uniqueIDBase &+ 10)
         MIDIInputPortCreateWithBlock(client, (Self.product.name + " Input") as CFString, &inputPort) { [weak self] list, _ in self?.receive(list) }
@@ -45,6 +46,7 @@ final class FourfoldMIDI {
 
     /// Listen to every source on the system except our own (which would feed the output back in).
     func connectAllSources() {
+        guard Self.product.features.input else { return }
         var present = Set<MIDIEndpointRef>()
         for i in 0..<MIDIGetNumberOfSources() {
             let src = MIDIGetSource(i)
