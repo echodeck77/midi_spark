@@ -1600,4 +1600,6 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - Light mode reads in daylight.
 - A PLAY button's band and its rail meet with no step or seam at the iPad's own pixels, on a card, in Compact, on the phone's TALL strip (where PLAY RIFF stands under the edit button) and in the Controller's LANES.
 - A DRUM lane with PLAY KIT or SWAP | LAYER off, and one with PLAY DRUM off: the row is gone, the hits fill the space, and the change as a part goes on or off is not a jolt.
+- A chip of three voices at 12 steps on a card, and on a PLAY button: the three digits read, at rest and with the ring.
+- On the phone (the Mini), a TALL strip: PLAY RIFF's band, under the edit button, reads as the button's own edge though its rail starts at the steps.
 
