@@ -36,6 +36,34 @@ enum LaneStripTidy {
     static let hitTopShare = 0.76, hitBottomShare = 0.62, radiusShare: CGFloat = 0.24, radiusMin: CGFloat = 2, radiusMax: CGFloat = 4
     static let rest = EuclideousRGB(r: 0x21, g: 0x23, b: 0x29), restAtPlayhead = EuclideousRGB(r: 0x3B, g: 0x3F, b: 0x49)
 
+    // MARK: §6 rank marks (MELODIC lanes)
+    /// 6.2: the centre of rank k's mark is 4 + (8.5 − k) × (h − 6.5) ÷ 8 below the hit's top. 6.3: the riff's is a line 2 tall, 2.5 in from each side (0 on a slim lane). 6.4: the stack's is a 4 × 4 dot for one voice or a
+    /// 5 × 2 bar for each of several; on a slim lane 3 × 3, or 3 × 2. 6.5: at rest #0D0F14 at 50 %, #FFFFFF while its note sounds. 6.6: a stack mark whose centre is within 3.2 of the riff line's gets a ring of the hit's mid
+    /// colour, 1 wide (0.5 slim). 6.7: the CC trace's dots are 2 across on the strip.
+    static let markTop: CGFloat = 4, markRankSpan: CGFloat = 6.5, riffMarkH: CGFloat = 2, riffMarkInset: CGFloat = 2.5
+    static let stackDot: CGFloat = 4, stackBar = CGSize(width: 5, height: 2), slimStackDot: CGFloat = 3, slimStackBar = CGSize(width: 3, height: 2)
+    static let markRest = digitDark, markRestOpacity = 0.5, markSounding = EuclideousRGB(r: 0xFF, g: 0xFF, b: 0xFF)
+    static let markSeparateWithin: CGFloat = 3.2, markRing: CGFloat = 1, slimMarkRing: CGFloat = 0.5, hitMidShare = 0.69
+    static let ccDot: CGFloat = 2
+    /// 6.2: the centre of rank `k`'s mark (1…8, 8 at the top) below the top of a hit `h` tall.
+    static func markCentre(rank k: Int, hitHeight h: CGFloat) -> CGFloat { markTop + (8.5 - CGFloat(max(1, min(8, k)))) * (h - markRankSpan) / 8 }
+    /// A mark `height` tall centred on rank `k`, its top edge rounded to the nearest 0.5 (6.2), measured from the hit's top.
+    static func markTopEdge(rank k: Int, hitHeight h: CGFloat, height: CGFloat) -> CGFloat { ((markCentre(rank: k, hitHeight: h) - height / 2) * 2).rounded() / 2 }
+    /// 6.3: the riff's line in a hit's cell.
+    static func riffMark(rank k: Int, cell: CGRect, slim: Bool) -> CGRect {
+        let inset = slim ? 0 : min(riffMarkInset, max(0, (cell.width - 1) / 2))
+        return CGRect(x: cell.minX + inset, y: cell.minY + markTopEdge(rank: k, hitHeight: cell.height, height: riffMarkH), width: max(0, cell.width - 2 * inset), height: riffMarkH)
+    }
+    /// 6.4: the stack's marks in a hit's cell, one a rank, centred across the hit: a dot when it is the only voice, a bar each when there are several.
+    static func stackMarks(ranks: [Int], cell: CGRect, slim: Bool) -> [(rank: Int, rect: CGRect, dot: Bool)] {
+        let one = ranks.count == 1, size = one ? CGSize(width: slim ? slimStackDot : stackDot, height: slim ? slimStackDot : stackDot) : (slim ? slimStackBar : stackBar)
+        return ranks.map { k in (k, CGRect(x: cell.midX - size.width / 2, y: cell.minY + markTopEdge(rank: k, hitHeight: cell.height, height: size.height), width: size.width, height: size.height), one) }
+    }
+    /// 6.6: does a stack mark on rank `stack` need its ring beside a riff line on rank `riff`?
+    static func marksNeedSeparating(stack: Int, riff: Int, hitHeight h: CGFloat) -> Bool { abs(markCentre(rank: stack, hitHeight: h) - markCentre(rank: riff, hitHeight: h)) <= markSeparateWithin }
+    /// The middle of a resting hit's gradient: the ring's colour (6.6).
+    static func hitMid(lane l: Int) -> EuclideousRGB { scaled(lane(l), by: hitMidShare) }
+
     // MARK: colours
     static func lane(_ l: Int) -> EuclideousRGB { euclideousLaneTokens[((l % 4) + 4) % 4] }
     /// "Lane 20 %": `share` of `colour` and the rest `ground`, each 8-bit channel, rounded. An opaque colour, so it is the same wherever it is drawn.

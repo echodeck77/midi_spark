@@ -46,6 +46,34 @@ final class LaneStripTidyTests: XCTestCase {
         XCTAssertEqual(riffDark, [false, false, true, true, true, true, true, true], "…and ranks 3 to 8 #0D0F14 in every column")
         XCTAssertEqual((1...8).map { T.digits(on: T.chipAtRest(stackRankColour(rank: $0))) == T.digitLight }, [true, true, true, true, false, false, false, false], "the stack's ranks 1 to 4 take #F2F4F7")
     }
+    /// §10 test 4: the marks in an 18-tall hit, measured from its top; and in hits 18 and 31 tall no mark touches the 2 pt cap or leaves the hit.
+    func testTheRankMarksSitWhereTheFerrySays() {
+        let cell18 = CGRect(x: 100, y: 13, width: 16.5, height: 18)
+        func span(_ r: CGRect, _ c: CGRect) -> [CGFloat] { [r.minY - c.minY, r.maxY - c.minY] }
+        XCTAssertEqual(span(T.riffMark(rank: 8, cell: cell18, slim: false), cell18), [3.5, 5.5]); XCTAssertEqual(span(T.riffMark(rank: 1, cell: cell18, slim: false), cell18), [14, 16])
+        XCTAssertEqual(span(T.stackMarks(ranks: [8], cell: cell18, slim: false)[0].rect, cell18), [2.5, 6.5]); XCTAssertEqual(span(T.stackMarks(ranks: [1], cell: cell18, slim: false)[0].rect, cell18), [13, 17])
+        // 6.3 / 6.4: the line is 2.5 in from each side and the stack's mark is centred across the hit; a dot for one voice, a 5 x 2 bar for each of several; slim: no inset, 3 x 3 and 3 x 2
+        let line = T.riffMark(rank: 4, cell: cell18, slim: false); XCTAssertEqual(line.minX, 102.5); XCTAssertEqual(line.maxX, 114); XCTAssertEqual(line.height, 2)
+        let one = T.stackMarks(ranks: [3], cell: cell18, slim: false), three = T.stackMarks(ranks: [1, 4, 7], cell: cell18, slim: false)
+        XCTAssertEqual(one.map(\.rect.size), [CGSize(width: 4, height: 4)]); XCTAssertEqual(one[0].rect.midX, cell18.midX); XCTAssertTrue(one[0].dot)
+        XCTAssertEqual(three.map(\.rect.size), [CGSize](repeating: CGSize(width: 5, height: 2), count: 3)); XCTAssertTrue(three.allSatisfy { !$0.dot && $0.rect.midX == cell18.midX }); XCTAssertEqual(three.map(\.rank), [1, 4, 7])
+        let slim = CGRect(x: 0, y: 8, width: 9, height: 28)
+        XCTAssertEqual(T.riffMark(rank: 5, cell: slim, slim: true).width, 9); XCTAssertEqual(T.stackMarks(ranks: [5], cell: slim, slim: true)[0].rect.size, CGSize(width: 3, height: 3)); XCTAssertEqual(T.stackMarks(ranks: [5, 6], cell: slim, slim: true)[0].rect.size, CGSize(width: 3, height: 2))
+        // every mark keeps clear of the cap and inside the hit, at both heights the strip has with a part on, and its top edge is on a half point
+        for h in [18.0, 31.0] as [CGFloat] { for k in 1...8 {
+            let cell = CGRect(x: 0, y: 0, width: 16.5, height: h)
+            for r in [T.riffMark(rank: k, cell: cell, slim: false)] + T.stackMarks(ranks: [k], cell: cell, slim: false).map(\.rect) + T.stackMarks(ranks: [k, k], cell: cell, slim: false).map(\.rect) {
+                XCTAssertGreaterThan(r.minY, LaneStripBandMetrics.tickH, "rank \(k) in a hit \(h) tall: clear of the cap"); XCTAssertLessThanOrEqual(r.maxY, h, "rank \(k) in a hit \(h) tall: inside the hit")
+                XCTAssertEqual(r.minY * 2, (r.minY * 2).rounded(), "rank \(k): a half point")
+            }
+        } }
+        // the ranks stand in order, a higher rank higher up, 8 at the top
+        XCTAssertEqual((1...8).map { T.markCentre(rank: $0, hitHeight: 18) }, (1...8).map { T.markCentre(rank: $0, hitHeight: 18) }.sorted(by: >))
+        // 6.6: a stack mark within 3.2 of the riff's line gets its ring: in an 18-tall hit that is the same rank and its two neighbours
+        XCTAssertEqual((1...8).map { T.marksNeedSeparating(stack: $0, riff: 4, hitHeight: 18) }, [false, true, true, true, true, true, false, false])
+        XCTAssertEqual((1...8).map { T.marksNeedSeparating(stack: $0, riff: 4, hitHeight: 31) }, [false, false, true, true, true, false, false, false])
+        XCTAssertEqual(T.ccDot, 2)
+    }
     /// §10 test 6 (4.4): a lane on NOTE and GAP with ranks 5 and 7 shows 5 7 5 7, with no blank stack chip; a slot that can't be predicted stays blank until it plays.
     func testEveryStackChipCarriesItsNumber() {
         XCTAssertEqual(T.stackChipsLabelled([[5], [7], [5], [7]]), [true, true, true, true])
