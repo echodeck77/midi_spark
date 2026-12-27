@@ -1,0 +1,145 @@
+//  StripStage.swift
+//  LANE STRIP TIDY (ferry 2026-12-26) §10 test 5: the lane strip in set states, for pictures taken before and after the ferry.
+//    sh Scripts/fourfold-harness/run.sh --strips m8|m12|m16|drum [--light]        a picture: build/fourfold-harness/strips-<page>[-light].png
+//  Every row is the REAL `EuclidLaneBox` with the real `EuclideousPartPlayButton`s, as the lane card mounts them, given a hand-made plan, hand-made notes and a clock at tempo 0, which holds the playhead on one step: the
+//  same frame at every launch. Left column: a card's ground at the FULL card's width. Right column: Compact's ground at Compact's width. The grey captions are the harness's own, outside the strips.
+//  What it cannot show is the page's own wiring (its strip plan is private to the page): stopped shots of the real page go beside these pictures.
+
+import SwiftUI
+
+struct StripStage: View {
+    private static func has(_ a: String) -> Bool { CommandLine.arguments.contains(a) }
+    private static let page: String = CommandLine.arguments.firstIndex(of: "--strips").flatMap { CommandLine.arguments.count > $0 + 1 ? CommandLine.arguments[$0 + 1] : nil } ?? "m8"
+    private static let sub = 0.25                                                    // a step is a sixteenth
+    /// Written before any colour is asked for: the theme reads the stored choice.
+    private static let appearance: Int = { let v = has("--light") ? FourfoldAppearance.light.rawValue : FourfoldAppearance.dark.rawValue; UserDefaults.standard.set(v, forKey: FourfoldAppearance.key); return v }()
+
+    /// One strip's state.
+    struct Case {
+        var name: String
+        var lane = 0
+        var hits: [Bool]
+        var drum = false
+        var riffOn = true, stackOn = true                // the lane's two PLAY buttons (a drum lane: DRUM and KIT)
+        var playhead: Int? = 0                           // the step the clock is held on; nil: stopped
+        var riffRanks: [Int] = [8, 6, 3, 1, 5, 2, 7, 4]  // the rank of each hit's riff chip, hit by hit
+        var stackRanks: [[Int]] = [[3]]                  // the stack's ranks on each hit, hit by hit (a NOTE and GAP lane: step by step)
+        var gaps = false                                 // the stack plays on the rests too
+        var kit: [Int] = []                              // DRUM: the steps the kit is sent on
+        var layer = false                                // DRUM: on those steps the main drum sounds too (LAYER); false: the kit takes them (SWAP)
+        var kitOn = true                                 // DRUM: SWAP | LAYER is on
+        var steps: Int { hits.count }
+    }
+    private static func euclid(_ k: Int, _ n: Int, _ rot: Int = 0) -> [Bool] { (0..<n).map { (($0 + n - rot % n) % n * k) % n < k } }
+
+    private static func melodic(_ n: Int) -> [Case] {
+        let h = euclid(n == 8 ? 5 : (n == 12 ? 7 : 9), n), onRest = h.firstIndex(of: false) ?? 0, late = h.lastIndex(of: true) ?? 0
+        return [Case(name: "both parts, playhead on a hit", hits: h, playhead: late),
+                Case(name: "riff alone", lane: 1, hits: h, stackOn: false, playhead: late),
+                Case(name: "stack alone", lane: 2, hits: h, riffOn: false, playhead: late),
+                Case(name: "neither", lane: 3, hits: h, riffOn: false, stackOn: false, playhead: late),
+                Case(name: "stopped", hits: h, playhead: nil),
+                Case(name: "playhead on a rest", lane: 1, hits: h, playhead: onRest == 0 ? h.dropFirst().firstIndex(of: false) ?? onRest : onRest),
+                Case(name: "two voices", lane: 2, hits: h, playhead: late, stackRanks: [[2, 5]]),
+                Case(name: "three voices", lane: 3, hits: h, playhead: late, stackRanks: [[1, 4, 7]]),
+                Case(name: "stack on NOTE and GAP, ranks 5 and 7", hits: h, playhead: n - 1, stackRanks: [[5], [7]], gaps: true)]
+    }
+    private static func drums() -> [Case] {
+        let h = euclid(5, 8), rest = h.firstIndex(of: false) ?? 1, hitsAt = (0..<8).filter { h[$0] }
+        return [Case(name: "LAYER: the kit with the drum on two hits", hits: h, drum: true, playhead: hitsAt[3], kit: [hitsAt[1], hitsAt[3]], layer: true),
+                Case(name: "SWAP: the kit takes two hits", lane: 1, hits: h, drum: true, playhead: hitsAt[3], kit: [hitsAt[1], hitsAt[3]]),
+                Case(name: "a kit drum on a rest", lane: 2, hits: h, drum: true, playhead: 7, kit: [rest]),
+                Case(name: "PLAY KIT off", lane: 3, hits: h, drum: true, stackOn: false, playhead: hitsAt[3], kit: [hitsAt[1]]),
+                Case(name: "PLAY DRUM off", hits: h, drum: true, riffOn: false, playhead: hitsAt[3], kit: [hitsAt[1], hitsAt[3]]),
+                Case(name: "SWAP | LAYER off", lane: 1, hits: h, drum: true, playhead: hitsAt[3], kitOn: false),
+                Case(name: "stopped", lane: 2, hits: h, drum: true, playhead: nil, kit: [hitsAt[1]]),
+                Case(name: "12 steps, LAYER", lane: 3, hits: euclid(7, 12), drum: true, playhead: 9, kit: [3, 9], layer: true),
+                Case(name: "16 steps, SWAP", hits: euclid(9, 16), drum: true, playhead: 14, kit: [4, 14])]
+    }
+    private static let cases: [Case] = page == "drum" ? drums() : melodic(page == "m16" ? 16 : (page == "m12" ? 12 : 8))
+
+    /// The plan the page would hand the strip, by hand.
+    private static func plan(_ c: Case) -> EuclideousStripPlan {
+        var hits = [EuclideousStripHit](repeating: EuclideousStripHit(), count: c.steps), k = 0
+        for i in 0..<c.steps where c.hits[i] {
+            var h = EuclideousStripHit(); h.kind = .hit; h.tick = i; h.column = k % 8 + 1
+            if !c.drum {
+                if c.riffOn { h.chip = EuclideousStripChip(rank: c.riffRanks[k % c.riffRanks.count], column: k % 8 + 1, hollow: false, grey: false) }
+                if c.stackOn { h.predictedStackRanks = c.stackRanks[(c.gaps ? i : k) % c.stackRanks.count] }
+            }
+            hits[i] = h; k += 1
+        }
+        var p = EuclideousStripPlan(legs: [EuclideousStripLeg(hitSteps: (0..<c.steps).filter { c.hits[$0] }.map { EuclidHitStep(tick: $0, bufIdx: $0) }, hits: hits)], sweepLength: c.steps, cfg: nil, lapStartTick: nil,
+                                    riffPlays: c.riffOn, shadowed: false, hitsPhrase: "", lane: c.lane)
+        p.notesGaps = c.gaps; p.drum = c.drum; p.playDrumOn = c.riffOn; p.playSwapOn = c.stackOn
+        // which rows are there: a MELODIC lane's by its parts; a DRUM lane's both, whatever is off, as the page passes them today (`EuclideousPage.laneStripPlan`)
+        p.riffPartOn = c.drum ? true : c.riffOn; p.notesPartOn = c.drum ? true : c.stackOn
+        return p
+    }
+    /// What has been sent so far in this pass: a note that ended on each step before the playhead's, and one still held on the playhead's own.
+    private static func notes(_ c: Case) -> (riff: [NoteRollNote], stack: [NoteRollNote]) {
+        guard let ph = c.playhead else { return ([], []) }
+        var riff: [NoteRollNote] = [], stack: [NoteRollNote] = [], k = 0
+        for i in 0...min(ph, c.steps - 1) {
+            let on = Double(i) * sub, end: Double? = i == ph ? nil : on + sub * 0.5
+            func note(_ pitch: Int, rank: Int = 0, second: Bool = false) -> NoteRollNote { NoteRollNote(onBeat: on, endBeat: end, pitch: UInt8(pitch), velocity: 100, outs: 1, rank: UInt8(rank), secondDrum: second) }
+            if c.drum {
+                let kit = c.stackOn && c.kitOn && c.kit.contains(i)
+                if c.hits[i], c.riffOn, !(kit && !c.layer) { riff.append(note(36 + c.lane)) }
+                if kit { stack.append(note(42 + c.lane, second: true)) }
+            } else if c.hits[i] {
+                if c.riffOn { riff.append(note(60, rank: c.riffRanks[k % c.riffRanks.count])) }
+                if c.stackOn { for r in c.stackRanks[(c.gaps ? i : k) % c.stackRanks.count] { stack.append(note(60 + r, rank: r)) } }
+            } else if c.gaps, c.stackOn {
+                for r in c.stackRanks[i % c.stackRanks.count] { stack.append(note(60 + r, rank: r)) }
+            }
+            if c.hits[i] { k += 1 }
+        }
+        return (riff, stack)
+    }
+    /// One row: the lane card's top row, as `laneCometRowBody` mounts it.
+    private static func row(_ c: Case, width: CGFloat) -> some View {
+        let p = plan(c), held = notes(c), accent = Color(hex: FourfoldLaneTone.dark[c.lane % 4]), now = c.playhead.map { (Double($0) + 0.5) * sub } ?? 0
+        let hitSteps = (0..<c.steps).filter { c.hits[$0] }, stepOf: (Double) -> Int = { Int(($0 / sub).rounded()) }
+        var line = EuclidLine(); line.steps = c.steps; line.pulses = hitSteps.count
+        func button(_ second: Bool) -> AnyView {
+            let on = second ? c.stackOn : c.riffOn, mine = second ? held.stack : held.riff
+            var chip: EuclideousPartNoteChip? = nil, drumChip: EuclideousDrumPlayChip? = nil
+            if on, c.playhead != nil, !c.drum { chip = euclideousPartNoteChip(held: mine, hits: p.legs[0].hits, stepOf: stepOf, hitSteps: second && c.gaps ? Array(0..<c.steps) : hitSteps, now: now) }
+            if on, c.playhead != nil, c.drum, let pitch = euclideousDrumPlayPitch(held: mine, secondDrum: second, now: now) {
+                drumChip = EuclideousDrumPlayChip(label: "\(pitch)", fill: euclideousDrumPlayChipFill(lane: c.lane, f: 1), sounding: mine.contains { $0.endBeat == nil })
+            }
+            return AnyView(EuclideousPartPlayButton(isNotes: second, accent: accent, on: on, sounding: on && mine.contains { $0.endBeat == nil }, noteChip: chip, drumNoteChip: drumChip, railEdge: second ? .bottom : .top,
+                                                    nameOverride: c.drum ? (second ? "KIT" : "DRUM") : nil, inert: c.drum && second && !c.kitOn, onTap: { }))
+        }
+        return EuclidLaneBox(idx: c.lane, line: line, width: width, height: EuclideousLaneCardMetrics.cometRowH, accent: accent, selected: false, touched: false,
+                             clock: EuclidLiveClock(stepBeats: sub, cols: 8, anchor: now, anchorAt: Date(), tempo: 0, playing: c.playhead != nil), rate: .r1_16, spanN: 0,
+                             onRotateDelta: { _ in }, onHitsDelta: { _ in }, onStepsDelta: { _ in }, onAllRotateDelta: { _ in }, onAllHitsDelta: { _ in }, onDragState: { _, _ in },
+                             onSelect: { }, onToggleEnabled: { },
+                             strip: p, riffHeld: held.riff, stackHeld: held.stack, pulseLane: c.lane, soloButton: button(true), soloButtonWidth: EuclideousLaneCardMetrics.playButtonW, leadTile: button(false),
+                             partsOffDim: !c.riffOn && !c.stackOn, compact: true, grouped: true, patternOverride: c.hits)
+            .frame(width: width, height: EuclideousLaneCardMetrics.cometRowH)
+    }
+    private static let fullWidth: CGFloat = 360.667                                  // the FULL card's content width at the landscape reference (380.667 less 10 a side)
+    private static let compactWidth: CGFloat = 300                                   // PLAY RIFF, steps and PLAY STACK of a Compact strip (sixteen steps are slim there)
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("LANE STRIP TIDY stage \u{00B7} \(Self.page)\(Self.has("--light") ? " \u{00B7} light" : "")").font(.system(size: 11, design: .monospaced)).foregroundColor(.gray)
+            ForEach(Self.cases.indices, id: \.self) { i in
+                let c = Self.cases[i]
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(i + 1)  \(c.name)").font(.system(size: 10, design: .monospaced)).foregroundColor(.gray)
+                    HStack(spacing: 28) {
+                        Self.row(c, width: Self.fullWidth).padding(10).background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: FourfoldStyle.card)))
+                        Self.row(c, width: Self.compactWidth).padding(.horizontal, 3).padding(.vertical, 2).background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: 0x1D1E22)))
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(hex: 0x111318).ignoresSafeArea())                                       // the root's ground
+        .background(FourfoldAppearanceAnchor(raw: Self.appearance).frame(width: 0, height: 0))    // dark or light, as the root view sets it
+        .onAppear { print("STRIPS on stage: \(Self.page), \(Self.cases.count) rows") }
+    }
+}

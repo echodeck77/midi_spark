@@ -849,6 +849,8 @@ struct Switcher: View {
                 Color.black         // golden mode: NO page — its 4 Hz poll edits the document (restart-chain pinning) and would race the steps below
             } else if CommandLine.arguments.contains("--controller") {
                 ControllerStage()
+            } else if CommandLine.arguments.contains("--strips") {
+                StripStage()
             } else if showReel {
                 GeometryReader { geo in FourfoldReelBrowser(au: host.au, size: geo.size, playing: true, tempo: 120, onClose: { showReel = false }) }
             } else {
@@ -867,6 +869,7 @@ struct Switcher: View {
         if CommandLine.arguments.contains("--seq") { DispatchQueue.main.async { host.seqChecks() }; return }
         if CommandLine.arguments.contains("--restore") { DispatchQueue.main.async { host.restoreChecks() }; return }
         if CommandLine.arguments.contains("--controller") { host.timer?.invalidate(); return }
+        if CommandLine.arguments.contains("--strips") { host.timer?.invalidate(); return }      // LANE STRIP TIDY: the strip stage needs no host
         if CommandLine.arguments.contains("--instances") { DispatchQueue.main.async { host.instanceChecks() }; return }
         if CommandLine.arguments.contains("--grids") { RunLoop.main.perform { host.gridChecks() }; return }      // not in a main-queue block: the rebuild an edit queues there must get its turn between two steps, as it does in a host
         if CommandLine.arguments.contains("--history") { RunLoop.main.perform { host.historyChecks() }; return }      // (the same)
