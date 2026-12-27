@@ -139,7 +139,7 @@ Also: the scene pictures keep their look; the CC trace's top edge and the dead c
 - **Pictures:** `reference-captures.sh <dir> [dark|light]` (`FourfoldReferenceCaptureTests`: 1190 × 726, 814 × 1102, Compact 900 × 600 by `-fourfold.compactMode always`; stopped; `ONLY=`, `TIMES=`); `appearance-captures.sh`; `screenshots.sh` (`--autoplay`); the harness app's Controller stage (`Scripts/fourfold-harness/Harness/ControllerStage.swift:3-9`, `run.sh:116-119`). The app takes `--fresh`, `--autoplay`, `--window-size=WxH`, `-fourfold.appearance 0/1/2`, `-fourfold.compactMode off/auto/always`; no argument names a document or a beat. A prepared session works only as `Library/Application Support/Fourfold/session.state` (`Scripts/appstore/capture.sh:26-32`).
 - **The seam for a stage:** the playhead, the note feed and the plan are plain parameters of `EuclidLaneBox` (ELU:76, :93-97); `EuclidLiveClock(tempo: 0, playing: true, anchor: (k + 0.5) × sub)` holds the playhead on step k. `EuclideousStripPlan` needs five fields (`UI/LaneStripPainter.swift:42-86`); `EuclideousStripHit` is all defaults (DER:11466-11487).
 - **Frame cost:** no signposts, no XCTest `measure`, no harness option.
-- **Guide pictures that show a strip:** `lanestrip.jpg`, `lanestrip-drum.jpg`, `overview.jpg`, `overview-drum.jpg`, and every `card-*.jpg` (the card's top row). Out of date once this ships; out of the ferry's scope.
+- **Guide pictures that show a strip:** `lanestrip.jpg`, `lanestrip-drum.jpg`, `overview.jpg`, `overview-drum.jpg`, and every `card-*.jpg` (the card's top row). Out of the ferry's scope; retaken on 27 December, after the landing (log of that day).
 
 ## Build order
 

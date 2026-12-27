@@ -15946,3 +15946,25 @@ now and 1 BPM is allowed (2 for the second drag): 20 of 20. The app was not chan
 **Not proven.** Any of it under a real finger or with a sound app listening (device-debt list). An iPad with iPadOS 15, 16 or 17: none here.
 
 **My choices.** The KIT note does not wake the audio, which was the cure written in the DECIDE: that takes the shared audio of the iPad for one note and is slower. The pad was moved for the lane cards only; the MIX strips do not grow.
+
+## 2026-12-27 — LANE STRIP TIDY, what was still owed: the guide's pictures, Apple's audit beside the code before it, the stage after the strip fix (on main, **not shipped**)
+
+**Asked (Paul):** "Please merge to master, push to iPad then continue development": what the entry before last left open. All of it on the iPad Air 11-inch (M4) simulator, iPadOS 26.5, one run at a time, after the Mini session had landed its three fixes (`a84cf176`) and given the Mac back.
+
+**The guide.** Its twenty pictures that show a lane strip are retaken from main `a84cf176` (`guide-screens.sh`, Release; the three tours ran, 43 shots): `lanestrip`, `lanestrip-drum`, `overview`, `overview-drum` and the sixteen `card-*`. Each was looked at, most beside the one it replaces. The words needed no change: what they say of the strip, its buttons and its chips still holds. The other fourteen show no strip and stay as they are (a shot of the playing app is another moment every time: of all 34 only `tabs` and `tabs-drum` came out the same file). `lanestrip-drum.jpg` is cut from the KIT shot now, not VELOCITY's (`guide-crop.py`): in this run's VELOCITY shot the playhead stood on a rest; in the KIT shot a hit sounds (white number, white band) and a kit drum's ring and chip show.
+
+**Apple's audit, the code before the tidy (`e552b8d4`) beside main (`a84cf176`)** (`FourfoldAccessibilityTests`, the same afternoon, each screen's report kept and compared line by line; the scripts were scratch):
+- Both: 29 tests, of which the same 21 fail (23 failures), 6 pass and 2 skip; all 22 screens have the same number of issues off the allow-list (0 to 36 a screen). (The entries of the landing said "23 fail": that was the count of failures.)
+- Every issue is the same on both, by kind and label, but for the names on the lane cards' PLAY buttons. The audit calls them "Text clipped"; all of these are on the allow-list ("flagged, drawn whole in the pictures", since 2026-11-08). Before: RIFF, on the four PLAY RIFF buttons of every screen (88 in all), STACK nowhere. On main: RIFF nowhere, STACK on the four PLAY STACK buttons of the eleven landscape screens (44), and two more contrast marks on the word STACK (portrait, the harmony page and its pop-up). So a landscape screen has as many issues as before and a portrait one 3 or 4 fewer.
+- Why: the ferry gives both names one type, 9.5 pt at 0.02 em (they were 10 pt at 0.08 em and 9 pt at 0.05 em), in the line the name had. In a five-times crop of a landscape card the word STACK is whole, off and on, with about 7 points of room to its left and 6 to its right. Why the audit minds it in landscape and not in portrait was not looked for.
+- The frames the audit gives for these words follow the ferry's type and its 2.4 (RIFF 27 wide to 24; STACK 10 high to 11; on a PLAY STACK button the name and the word PLAY stand one point further right); no other element it names has another frame.
+- Main beside the morning's run of the tidy alone (`92a9ffe0`'s code): the same issues on every screen, to the frame. So the strip's gesture pad as an element of its own (the Mini session's fix) adds nothing to the audit; no issue has an empty label.
+- What the entry of the landing said stands for the issues OFF the list ("none names the strip or a PLAY button"). It had not looked at the listed ones, where the buttons' names are.
+
+**The stage after the strip fix** (`a84cf176`: in a lane card the strip's gesture pad lies over the box). Its ten pictures again, each beside its picture in `Docs/lane-strip-tidy/after`: no pixel differs by more than 2 levels in 255. What differs at all (25,000 to 74,000 pixels a picture; 3 in the dark DRUM one) is the grain of the hits' gradients in the stage's Compact column, and two runs of one build differ there as much (46,218 pixels of `strips-m8`). My earlier comparisons allowed 2 levels, which is why this grain was not seen then. The kept set stands.
+
+**Two tests of the morning, closed by the Mini session** (its entry above): the Mini's tempo-drag test that failed once on `92a9ffe0` was the test's fault (a fast simulated finger; fixed on main), and the tap on a step of the card's strip reads HITS by its present name and passes.
+
+**A mistake of mine on the way.** The first run of the audit on the older code ran no test: started with the simulator shut down, the test runner was refused ("Application failed preflight checks"). Booted first, it ran.
+
+**Not done.** The frame's cost in a Release build on an iPad. Nothing of `a84cf176`, and none of the new guide pictures, is on EchoPad: it has `92a9ffe0`.
