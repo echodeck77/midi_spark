@@ -1594,7 +1594,7 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - The app: PLAY, stop, wait five seconds, ■. The bar and beat, the strips' numbers and the chord are those of the start at once, and music playing in another app isn't touched by it.
 - The app, and AUM: after a stop no PLAY button's triangle stays bright.
 
-### LANE STRIP TIDY (2026-12-27; branch `feature/lane-strip-tidy`, not on main, in no build)
+### LANE STRIP TIDY (2026-12-27; on main, in no uploaded build; a Debug build of it went to EchoPad the same day)
 - At arm's length, resting rank marks read on all four lanes, and the dimmed rails still say which parts are on.
 - The playing hit is easy to follow at fast tempos, now that resting hits are brighter.
 - Light mode reads in daylight.

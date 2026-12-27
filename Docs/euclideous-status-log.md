@@ -15873,7 +15873,7 @@ own test of it passes on 17.5), nor is the reel's strip, nor any control of a ta
 
 **My choices.** For ALT's double tap: after the drag and without priority (the ratchet cells' shape, which is what Paul was asked), not together with it as BEND's is. 26 points for a short drag. Marking the lane strip's test as an expected failure before iPadOS 18, so that the finding stays in the code until it is decided.
 
-## 2026-12-27 — LANE STRIP TIDY: built, pictured and measured on `feature/lane-strip-tidy`; pushed, not merged (**not shipped**)
+## 2026-12-27 — LANE STRIP TIDY: built, pictured and measured; on main on Paul's word the same day (**not shipped**)
 
 **Asked (Paul, 27 December):** the ferry `Docs/ferry-lane-strip-tidy.md`, pasted whole: each PLAY button loses its outline and takes its rail as its own edge, the rail dims along the row, every chip gets a number that can be read, hits and rank marks stand out more, on MELODIC and DRUM lanes, dark and light. Drawing only. Push the branch; merge and ship nothing until he says. Plan Mode first; he approved the plan, with its readings, the same night.
 
@@ -15901,3 +15901,6 @@ own test of it passes on 17.5), nor is the reel's strip, nor any control of a ta
 **My choices.** The readings Paul approved with the plan (findings 1 to 9) and those found while building (10 to 25). The ones most worth his eye: a DRUM lane's row and rail also go when its header master is off; with SWAP | LAYER off the KIT button keeps its own faded on look; on a soloed-out lane the band stays at full strength; in the tightest chips the outer digits stand 0.9 inward; on the phone's TALL strip PLAY RIFF's band cannot meet its rail.
 
 **Found beside it, not this ferry's.** On iPadOS 17.5 a lane strip follows no drag begun after a rest of 0.3 s (the Controller session; the 1.07 swell on the box that holds the pad). A gesture, and the swell is out of this ferry's scope: Paul's DECIDE in `Docs/pending-tasks.md`. A slim DRUM lane's numbers overlap as before.
+
+**Landed (27 December).** Paul, on the report and the pictures: "Please merge to master, push to iPad then continue development". On main with `Scripts/land-on-main.sh`, from the branch as it stood on main `e552b8d4`; in no build that is uploaded. What was still owed stays owed, on main now (pending tasks): the Mini's and the Controller's UI tests, the accessibility audit beside the code before this, and the guide's twenty pictures of the old strip.
+
