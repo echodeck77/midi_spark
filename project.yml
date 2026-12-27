@@ -51,8 +51,9 @@ targetTemplates:
           # of BOTH Fourfold targets are therefore optimised; `#if DEBUG` (a compilation condition) is unaffected. Measure frames with
           # `objdump -d` on the built .debug.dylib (sub sp / ___chkstk_darwin sizes) before removing this.
           SWIFT_OPTIMIZATION_LEVEL: "-O"
-  # FOURFOLD MINI MELODIC SEQUENCER 1 (ferry 2026-12-25, Docs/ferry-mini-melodic.md) §1: a second product from the same sources — an iPhone app and its AUv3. The same three folders by target membership: no copies, no
-  # framework. `FOURFOLD_MINI` is read in ONE place, Fourfold/Engine/FourfoldProduct.swift. Keep this block AFTER FourfoldEngine: `bump-build.sh` raises the first build number in this file, which must stay Fourfold's.
+  # FOURFOLD MINIS (ferry 2026-12-27, Docs/ferry-minis.md) §1: two more products from the same sources, each an app and its AUv3, for iPhone and iPad. The same three folders by target membership: no copies, no framework.
+  # Each target sets its product's flag, `FOURFOLD_MINI_MELODIC` or `FOURFOLD_MINI_DRUMS`; they are read in ONE place, Fourfold/Engine/FourfoldProduct.swift. Keep this block AFTER FourfoldEngine: `bump-build.sh` raises the
+  # first build number in this file, which must stay Fourfold's.
   FourfoldMiniEngine:
     sources:
       - path: Fourfold/Engine
@@ -63,8 +64,7 @@ targetTemplates:
         product: Atomics
     settings:
       base:
-        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) FOURFOLD FOURFOLD_MINI"
-        TARGETED_DEVICE_FAMILY: "1"   # §1.4: iPhone only
+        TARGETED_DEVICE_FAMILY: "1,2"   # §1.4: iPhone and iPad
         MARKETING_VERSION: "1.0.0"
         CURRENT_PROJECT_VERSION: "1"
       configs:
@@ -236,7 +236,7 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
 
-  # FOURFOLD MINI MELODIC SEQUENCER 1 §1.1–§1.7. IDs, subtype (`Frfm`) and names are PROVISIONAL until Paul confirms them: they can never change once released.
+  # FOURFOLD MINIS §1.1–§1.4. IDs, subtypes (`Frfm`, `Frfk`) and names are PROVISIONAL until Paul confirms them: they can never change once released.
   FourfoldMini:
     type: application
     platform: iOS
@@ -250,6 +250,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.paulbarrett.FourfoldMini
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) FOURFOLD FOURFOLD_MINI_MELODIC"
         ASSETCATALOG_COMPILER_APPICON_NAME: MiniAppIcon   # §1.7: Fourfold's icon under its own name (Fourfold/MiniApp/MiniAssets.xcassets), so it can be replaced alone
       configs:
         Debug:
@@ -260,7 +261,7 @@ targets:
       path: Fourfold/MiniApp/Info.plist
       properties:
         UILaunchScreen: {}
-        CFBundleDisplayName: "Fourfold Mini"   # §1.2 the home screen
+        CFBundleDisplayName: "Mini Melodic"   # §1.3 under the icon
         UIUserInterfaceStyle: "$(FOURFOLD_UI_STYLE)"
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
@@ -268,10 +269,17 @@ targets:
         LSApplicationCategoryType: public.app-category.music
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
-        NSBluetoothAlwaysUsageDescription: "Fourfold Mini uses Bluetooth to connect Bluetooth MIDI keyboards and controllers."
+        NSBluetoothAlwaysUsageDescription: "Fourfold Mini Melodic uses Bluetooth to send MIDI to Bluetooth instruments."
         UIBackgroundModes: [audio]
-        UISupportedInterfaceOrientations:   # §1.4: the app is portrait only (the plug-in takes the size its host gives it)
+        UISupportedInterfaceOrientations:   # §1.4: upright and both sides on iPhone, every way up on iPad
           - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
     dependencies:
       - target: FourfoldMiniAU
         embed: true
@@ -289,7 +297,70 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.paulbarrett.FourfoldMini.AU
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) FOURFOLD FOURFOLD_MINI_MELODIC"
         INFOPLIST_FILE: Fourfold/MiniAU/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: MiniAppIcon
+  FourfoldMiniDrums:
+    type: application
+    platform: iOS
+    deploymentTarget: "15.0"   # Fourfold's
+    templates: [FourfoldMiniEngine]
+    sources:
+      - path: Fourfold/App
+        excludes: ["Info.plist", "Assets.xcassets", "Fourfold.entitlements", "FourfoldDebug.entitlements", "Fourfold-Bridging-Header.h"]
+      - path: Fourfold/MiniApp/MiniAssets.xcassets     # the Minis share an icon until each has its own
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.paulbarrett.FourfoldMiniDrums
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) FOURFOLD FOURFOLD_MINI_DRUMS"
+        ASSETCATALOG_COMPILER_APPICON_NAME: MiniAppIcon   # §1.7: Fourfold's icon under its own name (Fourfold/MiniApp/MiniAssets.xcassets), so it can be replaced alone
+      configs:
+        Debug:
+          FOURFOLD_UI_STYLE: Automatic
+        Release:
+          FOURFOLD_UI_STYLE: Dark   # RELEASE IS DARK ONLY, as Fourfold
+    info:
+      path: Fourfold/MiniDrumsApp/Info.plist
+      properties:
+        UILaunchScreen: {}
+        CFBundleDisplayName: "Mini Drums"   # §1.3 under the icon
+        UIUserInterfaceStyle: "$(FOURFOLD_UI_STYLE)"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        ITSAppUsesNonExemptEncryption: false
+        LSApplicationCategoryType: public.app-category.music
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        NSBluetoothAlwaysUsageDescription: "Fourfold Mini Drums uses Bluetooth to send MIDI to Bluetooth instruments."
+        UIBackgroundModes: [audio]
+        UISupportedInterfaceOrientations:   # §1.4: upright and both sides on iPhone, every way up on iPad
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    dependencies:
+      - target: FourfoldMiniDrumsAU
+        embed: true
+  FourfoldMiniDrumsAU:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "15.0"
+    templates: [FourfoldMiniEngine]
+    sources:
+      - path: Fourfold/Controller     # compiled because one principal class serves both products (Fourfold/AU). §1.5: the Mini's Info.plist lists one plug-in, so no host can ask it for a Controller
+      - path: Fourfold/AU
+        excludes: ["Info.plist", "AUAssets.xcassets"]
+      - path: Fourfold/MiniAU/MiniAUAssets.xcassets     # Mini Drums' own Info.plist is Fourfold/MiniDrumsAU/Info.plist, hand-maintained, like FourfoldAU's: no `info:` block here either (XcodeGen would drop the aumi AudioComponents)
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.paulbarrett.FourfoldMiniDrums.AU
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) FOURFOLD FOURFOLD_MINI_DRUMS"
+        INFOPLIST_FILE: Fourfold/MiniDrumsAU/Info.plist
         GENERATE_INFOPLIST_FILE: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: MiniAppIcon
 
@@ -526,6 +597,18 @@ schemes:
     build:
       targets:
         FourfoldMini: all
+    run:
+      config: Debug
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release
+  FourfoldMiniDrums:
+    build:
+      targets:
+        FourfoldMiniDrums: all
     run:
       config: Debug
     profile:

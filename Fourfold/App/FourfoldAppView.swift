@@ -21,7 +21,7 @@ struct FourfoldAppView: View {
     private let dim = Color.fourfoldThemed(red: 0.541, green: 0.565, blue: 0.604)
     private let accent = Color.fourfoldThemed(red: 0.31, green: 0.82, blue: 0.91)
     /// FOURFOLD MINI §3.3: the Mini's row is slim, and one ground runs behind it and the page.
-    private let phone = FourfoldProduct.current == .miniMelodic
+    private let phone = FourfoldProduct.current.isMini
     private let pageGround = Color.fourfoldThemed(red: 0.05, green: 0.055, blue: 0.07)   // `EuclideousPage`'s own
     @State private var tempoDrag: (start: CGPoint, tempo: Double, moved: CGSize)? = nil
     private let front = EuclideousFront.shared

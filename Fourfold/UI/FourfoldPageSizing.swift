@@ -34,7 +34,7 @@ func fourfoldOverlaySize(view: CGSize, bottomInset: CGFloat) -> CGSize { CGSize(
 /// §2.1 / §2.5 / §2.6: the ONE deciding function. `view` from `fourfoldPageViewSize`.
 /// FOURFOLD MINI §3.1: the Mini's page is PHONE at every size, laid out above the bottom inset (its own bottom padding is 6 wherever it ends); Fourfold's never is.
 func fourfoldPageSizing(view: CGSize, bottomInset: CGFloat, compactMode: EuclideousCompactMode, product: FourfoldProduct = .current) -> FourfoldPageSizing {
-    let inset = max(0, bottomInset), phone = product == .miniMelodic
+    let inset = max(0, bottomInset), phone = product.isMini
     guard view.width.isFinite, view.height.isFinite, view.width > 0, view.height > 0 else {
         let ref = phone ? CGSize(width: EuclideousPhoneMetrics.minW, height: EuclideousPhoneMetrics.minH(.short)) : EuclideousScaleToFit.landscapeRef
         return FourfoldPageSizing(view: .zero, bottomInset: inset, known: false, sizeClass: phone ? .phone : .full,

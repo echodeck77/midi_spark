@@ -268,12 +268,12 @@ final class PhoneLayoutTests: XCTestCase {
         let L = euclideousPhoneLayout(size: CGSize(width: 375, height: 708)), S = EuclideousLaneStripMetrics.self
         let lane = euclideousPhoneTabCells(strip: L.laneTabs.size, columns: 5, rows: 2)[0].fill.width, grid = euclideousPhoneTabCells(strip: L.gridTabs.size, columns: 4, rows: 1)[0].fill.width
         let tabs = euclideousLaneStripOrder(features: .miniMelodic)
-        XCTAssertEqual(tabs.count, 9, "the tenth cell is empty")
+        XCTAssertEqual(tabs.count, 7)
         for t in tabs { XCTAssertGreaterThanOrEqual(lane - S.labelWidth(t.label.count), 0, t.label) }
-        for g in EuclideousPhoneGrid.allCases { XCTAssertGreaterThanOrEqual(grid - S.labelWidth(g.label.count), 0, g.label) }
+        for g in EuclideousPhoneGrid.allCases { XCTAssertGreaterThanOrEqual(grid - S.labelWidth(g.label().count), 0, g.label()) }
         let tight = tabs.min { lane - S.labelWidth($0.label.count) < lane - S.labelWidth($1.label.count) }!
         print("PHONE lane tabs at 375: cells \(f(lane)) wide, the longest label \(tight.label) has \(f(lane - S.labelWidth(tight.label.count))) to spare; the grids' cells \(f(grid)), VEL/GATE has \(f(grid - S.labelWidth(8)))")
-        XCTAssertEqual(EuclideousPhoneGrid.allCases.map { $0.label }, ["RIFF", "STACK", "VEL/GATE", "OUT"]); XCTAssertEqual(EuclideousPhoneGrid.allCases.map { $0.spoken }, ["Riff", "Stack", "Velocity and gate", "Out"])
+        XCTAssertEqual(EuclideousPhoneGrid.allCases.map { $0.label() }, ["RIFF", "STACK", "VEL/GATE", "OUT"]); XCTAssertEqual(EuclideousPhoneGrid.allCases.map { $0.spoken() }, ["Riff", "Stack", "Velocity and gate", "Out"])
     }
 
     // MARK: §6.1, §6.2 the box (the pure half of §9 test 8)

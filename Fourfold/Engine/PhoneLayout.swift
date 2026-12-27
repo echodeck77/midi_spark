@@ -196,8 +196,10 @@ enum EuclideousPhoneGrid: CaseIterable {
     case riff, stack, velocityGate, out
     /// The grid panel's own tab for it; OUT is the lower-right panel's.
     var panelTab: EuclideousRiffPanelTab? { switch self { case .riff: return .riff; case .stack: return .stack; case .velocityGate: return .velocity; case .out: return nil } }
-    var label: String { panelTab?.label ?? EuclideousSeqTab.out.label }
-    var spoken: String { panelTab?.spoken ?? "Out" }
+    func label(drum: Bool = false) -> String { panelTab?.label(drum: drum) ?? EuclideousSeqTab.out.label }
+    func spoken(drum: Bool = false) -> String { panelTab?.spoken(drum: drum) ?? "Out" }
+    /// FOURFOLD MINIS §2.1: Mini Drums has no riff.
+    static func list(drum: Bool) -> [EuclideousPhoneGrid] { drum ? [.stack, .velocityGate, .out] : [.riff, .stack, .velocityGate, .out] }
 }
 
 /// §6.3 "at the full remaining frame": the grids are drawn by the page's own views, which keep a panel's 8 pt of padding and (RIFF, VEL/GATE) a tab row's room at the top. In PHONE they are laid out for a panel that much larger than

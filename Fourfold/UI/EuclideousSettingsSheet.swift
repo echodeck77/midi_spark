@@ -202,7 +202,7 @@ struct EuclideousSettingsSheet: View {
 
     private var tabRow: some View {
         HStack(spacing: 4) {
-            ForEach(0..<3, id: \.self) { i in
+            ForEach(FourfoldFeatures.current.input ? [0, 1, 2] : [1, 2], id: \.self) { i in   // FOURFOLD MINIS §10.3: no MIDI IN tab without input
                 let selected = tab == i
                 let name = ["MIDI IN", "PORTS", "CLOCK"][i]
                 VStack(spacing: 0) {
@@ -489,19 +489,21 @@ struct EuclideousSettingsSheet: View {
             #if DEBUG
             // CHORD CANON ferry (2026-10-31): dev-only ENTRY — what a delayed lane does before its delay has run out from the host's beat 0. WRAP reads the end of the progression (as if the loop had been running); CHORD 1
             // holds the first chord until the lane's turn; WAIT plays no chord until then (a chord REST). Release builds always WRAP.
-            block(name: "CANON ENTRY",
-                  description: "A delayed lane in the first beats of a run, before its delay has run out. WRAP: the end of the chord progression, as if it were already running. CHORD 1: what was sounding at the start, held until its turn. WAIT: silent until its turn.") {
-                segmented([("WRAP", 48), ("CHORD 1", 72), ("WAIT", 48)], selected: CanonEntry.allCases.firstIndex(of: canonEntry) ?? 0) { i in
-                    onSetCanonEntry(CanonEntry.allCases[max(0, min(CanonEntry.allCases.count - 1, i))])
+            if FourfoldFeatures.current.harmony {
+                block(name: "CANON ENTRY",
+                      description: "A delayed lane in the first beats of a run, before its delay has run out. WRAP: the end of the chord progression, as if it were already running. CHORD 1: what was sounding at the start, held until its turn. WAIT: silent until its turn.") {
+                    segmented([("WRAP", 48), ("CHORD 1", 72), ("WAIT", 48)], selected: CanonEntry.allCases.firstIndex(of: canonEntry) ?? 0) { i in
+                        onSetCanonEntry(CanonEntry.allCases[max(0, min(CanonEntry.allCases.count - 1, i))])
+                    }
                 }
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Canon entry")
-            .accessibilityValue(canonEntry.rawValue.lowercased())
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAdjustableAction { dir in
-                let all = CanonEntry.allCases, i = all.firstIndex(of: canonEntry) ?? 0
-                onSetCanonEntry(all[max(0, min(all.count - 1, i + (dir == .increment ? 1 : -1)))])
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Canon entry")
+                .accessibilityValue(canonEntry.rawValue.lowercased())
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAdjustableAction { dir in
+                    let all = CanonEntry.allCases, i = all.firstIndex(of: canonEntry) ?? 0
+                    onSetCanonEntry(all[max(0, min(all.count - 1, i + (dir == .increment ? 1 : -1)))])
+                }
             }
             #endif
             #if DEBUG

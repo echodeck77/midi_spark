@@ -13,20 +13,21 @@
 #   sh Scripts/fourfold-harness/run.sh --golden   # the sound oracle: default doc + every factory preset, 32 bars each, a hash of every MIDI byte (diff against golden.txt after an engine change)
 #   sh Scripts/fourfold-harness/run.sh --golden --frames 64   # the same documents asked for in buffers of 64 (256, 1024 …): no baseline is kept, compare with another commit's run at the same size
 #   sh Scripts/fourfold-harness/run.sh --golden --octaves-keep   # the same with MIDI IN OCTAVES forced to KEEP (the pre-2026-11-01 sound): diff against golden-keep.txt — the proof that KEEP is byte-for-byte what the engine always did
-#   MINI=1 sh Scripts/fourfold-harness/run.sh …   # FOURFOLD MINI (2026-12-25): the same run through the Mini's build (`FOURFOLD_MINI`), in its own folder, build/fourfold-harness-mini. `--golden` must give golden.txt line for line (the engine is
+#   MINI=1 sh Scripts/fourfold-harness/run.sh …   # FOURFOLD MINI (2026-12-25): the same run through the Mini's build (`FOURFOLD_MINI_MELODIC`; MINI=drums: Mini Drums, `FOURFOLD_MINI_DRUMS`), in its own folder, build/fourfold-harness-mini-melodic or -drums. `--golden` must give golden.txt line for line (the engine is
 #                                                 #   the same, DRUM documents included, though the Mini lists and opens none); `--mini` checks what the Mini's audio unit lists, opens, refuses and writes back (Harness/MiniChecks.swift; run it both ways)
 # The harness compiles Fourfold/Engine + Fourfold/UI + Fourfold/Shared + Fourfold/Controller — the folders the extension does, but for its view controller. Output: build/fourfold-harness/ (gitignored).
 set -e
 cd "$(dirname "$0")/../.."
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 CONFIG=${CONFIG:-Debug}
-OUT="$PWD/build/fourfold-harness${MINI:+-mini}"; mkdir -p "$OUT"
+[ -z "$MINI" ] || [ "$MINI" = drums ] || MINI=melodic
+OUT="$PWD/build/fourfold-harness${MINI:+-mini-$MINI}"; mkdir -p "$OUT"
 rm -f "$OUT/golden.txt" "$OUT/console.log" "$OUT/alloc.txt"   # never diff a stale result against the baseline
 SIM=${SIM:-iPad Pro 11-inch}   # SIM="iPad Air 11-inch" … picks another simulator (one another session is not using), as in soak.sh
 UDID=$(xcrun simctl list devices available | grep -m1 "$SIM" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
 [ -n "$UDID" ] || { echo "no '$SIM' simulator found"; exit 1; }
 SEQ=""; [ "$1" = "--seq" ] && SEQ=" FOURFOLD_SEQ"
-[ -n "$MINI" ] && SEQ="$SEQ FOURFOLD_MINI"
+[ -n "$MINI" ] && SEQ="$SEQ FOURFOLD_MINI_$(echo $MINI | tr a-z A-Z)"
 python3 - "$PWD" "$OUT" "$SEQ" <<'PY'
 import sys
 root, out, seq = sys.argv[1], sys.argv[2], sys.argv[3]

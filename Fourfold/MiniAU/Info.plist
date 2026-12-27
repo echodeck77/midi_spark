@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Fourfold Mini</string>
+	<string>Mini Melodic</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -32,7 +32,7 @@
 					<key>manufacturer</key>
 					<string>PBrt</string>
 					<key>name</key>
-					<string>Paul Barrett: Fourfold Mini Melodic Sequencer</string>
+					<string>Paul Barrett: Fourfold Mini Melodic</string>
 					<key>sandboxSafe</key>
 					<true/>
 					<key>subtype</key>

@@ -899,7 +899,7 @@ struct FourfoldRootView: View {
                       onDelete: deletePreset, onClose: { showPresets = false }, phone: phone, drum: m.drumPresets)
     }
     /// FOURFOLD MINI §3.1: PHONE is the Mini's page, at every size.
-    private static let phone = FourfoldProduct.current == .miniMelodic
+    private static let phone = FourfoldProduct.current.isMini
     /// FOURFOLD MINI §7.4: LOAD is the phone's page below the header, laid out and drawn as the page is. This reader still sees a keyboard, so the card ends above it; its name field is at the top. The page's ground goes with it, down to
     /// the edge of the screen: nothing of the lanes and the box shows between the card and a keyboard, or through the keyboard's glass.
     private var phonePresets: AnyView {
@@ -1062,7 +1062,7 @@ struct FourfoldRootView: View {
     }
     /// FOURFOLD MINI §2.6: which of the listed presets are DRUM. Each file has to be read to know, so that is done behind the list; a tap on one that isn't greyed yet changes nothing either (`loadPreset`).
     private func findDrumPresets() {
-        guard !FourfoldFeatures.current.drumMode else { return }
+        guard FourfoldProduct.current.isMini else { return }
         let files = presetList.compactMap { name in PresetStore.existingURL(for: name).map { (name: name, url: $0) } }, m = self.m
         m.drumSearch &+= 1
         let search = m.drumSearch

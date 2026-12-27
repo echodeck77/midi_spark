@@ -1,6 +1,6 @@
 //  FourfoldProductTests.swift
-//  FOURFOLD MINI MELODIC SEQUENCER 1 (ferry 2026-12-25, `Docs/ferry-mini-melodic.md`) §1, §2 and §9 tests 3 and 11: which product, what it offers, what it opens. The real audio unit's side of the same rules
-//  (the round trip, the refusals, the identity it registers) is `Scripts/fourfold-harness/run.sh --mini`, run through both products' builds.
+//  FOURFOLD MINIS (ferry 2026-12-27, `Docs/ferry-minis.md`) §1, §2, §9 and tests 5 and 14: which product, what it offers, what it opens. The real audio unit's side of the same rules
+//  (the round trip, the refusals, the identity it registers) is `Scripts/fourfold-harness/run.sh --mini`, run through all three products' builds.
 
 import XCTest
 
@@ -17,12 +17,16 @@ final class FourfoldProductTests: XCTestCase {
 
     // MARK: §2.1 the feature set (test 3)
 
-    func testFourfoldHasEveryFeatureAndTheMiniNone() {
+    /// §2.4: everything on in Fourfold; of the list in 2.4 nothing on in a Mini, which has one mode.
+    func testFourfoldHasEveryFeatureAndAMiniOneMode() {
         for f in Mirror(reflecting: FourfoldProduct.fourfold.features).children { XCTAssertEqual(f.value as? Bool, true, f.label ?? "") }
-        for f in Mirror(reflecting: FourfoldProduct.miniMelodic.features).children { XCTAssertEqual(f.value as? Bool, false, f.label ?? "") }
-        XCTAssertEqual(Mirror(reflecting: FourfoldFeatures.fourfold).children.map { $0.label }, ["drumMode", "mix", "ratch", "cc", "scenes", "reel"], "§2.1's six")
+        for (p, mode) in [(FourfoldProduct.miniMelodic, "melodicMode"), (.miniDrums, "drumMode")] {
+            for f in Mirror(reflecting: p.features).children { XCTAssertEqual(f.value as? Bool, f.label == mode, "\(p): \(f.label ?? "")") }
+        }
+        XCTAssertEqual(Mirror(reflecting: FourfoldFeatures.fourfold).children.map { $0.label }, ["melodicMode", "drumMode", "mix", "alt", "ratch", "cc", "scenes", "reel", "harmony", "input", "randomAndLock"])
         XCTAssertEqual(FourfoldProduct.current, .fourfold, "this target defines no product flag")
         XCTAssertEqual(FourfoldFeatures.current, .fourfold)
+        XCTAssertEqual(FourfoldProduct.allCases.map { $0.isMini }, [false, true, true])
     }
 
     /// §2.1: "read in one place".
@@ -37,7 +41,7 @@ final class FourfoldProductTests: XCTestCase {
         XCTAssertEqual(readers, ["FourfoldProduct.swift"])
     }
 
-    /// §2.3: "The engine doesn't read the feature set" — a MELODIC document sounds the same in both products because nothing that makes sound asks which one is running.
+    /// §1.6: "The render code never reads it" — a document sounds the same in every product because nothing that makes sound asks which one is running.
     func testTheSoundEngineNeverReadsTheProduct() throws {
         for f in ["Router", "Kernel", "SnapshotBuilder", "Snapshot", "SnapshotStore", "Emission", "Models", "FourfoldCompose", "PolyRiff", "CanonHistory", "OutputMute", "EuclideousLock", "RestartSchedule", "RestartUnits", "PlayAsRows",
                   "FillRegion", "DrumRiff", "DrumKitPhrase", "SessionTape", "ReelLooper", "FourfoldScenes", "FourfoldSeq", "FourfoldParam", "PresetStore", "MidiFile"] {
@@ -46,34 +50,38 @@ final class FourfoldProductTests: XCTestCase {
         }
     }
 
-    /// §2.2 and §6.4: nine lane tabs, in Fourfold's order, whatever the build's own flags say.
+    /// §2.2, §2.3: seven lane tabs each, in Fourfold's order, whatever the build's own flags say.
     func testTheMinisLaneTabs() {
-        let mini = euclideousLaneStripOrder(features: .miniMelodic)
-        XCTAssertEqual(mini.map { $0.label }, ["POOL", "EUCLID", "RIFF", "STACK", "VELOCITY", "GATE", "RESETS", "FILL", "ALT"])
-        XCTAssertEqual(mini, euclideousLaneStripOrder(), "Fourfold's MELODIC strip")
-        XCTAssertEqual(euclideousLaneStripOrder(mixVisible: true, features: .miniMelodic), mini, "MIX stays out even in a build that shows its tab")
-        XCTAssertFalse(euclideousLaneStripOrder(drum: true, features: .miniMelodic).contains(.ratch))
-        XCTAssertTrue(euclideousLaneStripOrder(mixVisible: true).contains(.mix) && euclideousLaneStripOrder(drum: true).contains(.ratch), "Fourfold's are as built")
+        func words(_ drum: Bool, _ f: FourfoldFeatures) -> [String] { euclideousLaneStripOrder(answerVisible: false, drum: drum, mixVisible: true, drumAltVisible: true, features: f).map { $0.label(drum: drum) } }
+        XCTAssertEqual(words(false, .miniMelodic), ["EUCLID", "RIFF", "STACK", "VELOCITY", "GATE", "RESETS", "FILL"])
+        XCTAssertEqual(words(true, .miniDrums), ["POOL", "EUCLID", "KIT", "VELOCITY", "GATE", "RESETS", "FILL"])
+        XCTAssertEqual(words(false, .fourfold), ["POOL", "EUCLID", "RIFF", "STACK", "VELOCITY", "GATE", "RESETS", "FILL", "ALT", "MIX"]); XCTAssertTrue(words(true, .fourfold).contains("RATCH"), "Fourfold's are as built")
+        // §6.5: the first lane tab shown is one the product has
+        for p in FourfoldProduct.allCases { XCTAssertTrue(euclideousLaneStripOrder(drum: !p.features.melodicMode, features: p.features).contains(p.openingLaneTab)) }
+        XCTAssertEqual(FourfoldProduct.miniMelodic.openingLaneTab.label, "EUCLID"); XCTAssertEqual(FourfoldProduct.miniDrums.openingLaneTab.label(drum: true), "KIT"); XCTAssertEqual(FourfoldProduct.fourfold.openingLaneTab, .pool)
     }
 
-    /// §2.2: of the lower-right panel's tabs the Mini has OUT, and a remembered RATCH, CC or SCENES opens OUT.
+    /// §2.1: of the lower-right panel's tabs a Mini has OUT, and a remembered RATCH, CC or SCENES opens OUT.
     func testTheMinisPanelTabs() {
-        XCTAssertEqual(EuclideousSeqTab.visible(fxAvailable: true, scenesVisible: true, seqVisible: true, ratch: true, features: .miniMelodic), [.out])
-        for t in EuclideousSeqTab.allCases where t != .riffs { XCTAssertEqual(euclideousShownSeqTab(t, before: .cc, scenes: true, seqEnabled: true, features: .miniMelodic), .out, "\(t)") }
+        for f in [FourfoldFeatures.miniMelodic, .miniDrums] {
+            XCTAssertEqual(EuclideousSeqTab.visible(fxAvailable: true, scenesVisible: true, seqVisible: true, ratch: true, features: f), [.out])
+            for t in EuclideousSeqTab.allCases where t != .riffs { XCTAssertEqual(euclideousShownSeqTab(t, before: .cc, scenes: true, seqEnabled: true, features: f), .out, "\(t)") }
+        }
         XCTAssertEqual(EuclideousSeqTab.visible(fxAvailable: true), [.out, .ratch, .cc, .scenes], "Fourfold's are as built")
     }
 
-    // MARK: §2.5 the factory presets
+    // MARK: §9.5 the factory presets
 
-    func testTheMiniListsTheMelodicPresetsUnderFourfoldsNumbers() {
-        let all = EuclideousPresets.listed(.fourfold), mini = EuclideousPresets.listed(.miniMelodic)
+    func testAMiniListsPresetsOfItsModeAlone() {
+        let all = EuclideousPresets.listed(.fourfold), melodic = EuclideousPresets.listed(.miniMelodic), drums = EuclideousPresets.listed(.miniDrums)
         XCTAssertEqual(all.map { $0.name }, EuclideousPresets.roster.map { $0.name })
-        XCTAssertEqual(mini.count, 50)
-        for (i, p) in mini.enumerated() { XCTAssertEqual(p.name, all[i].name, "number \(i) names the same preset in both products"); XCTAssertFalse(fourfoldDocumentIsDrum(p.make()), p.name) }
-        for p in all.dropFirst(mini.count) { XCTAssertTrue(fourfoldDocumentIsDrum(p.make()), "\(p.name) is left out, so it must be DRUM") }
+        XCTAssertGreaterThanOrEqual(melodic.count, 8); XCTAssertGreaterThanOrEqual(drums.count, 8)
+        for p in melodic { XCTAssertTrue(fourfoldOpens(p.make(), features: .miniMelodic), p.name) }
+        for p in drums { XCTAssertTrue(fourfoldOpens(p.make(), features: .miniDrums), p.name) }
+        XCTAssertTrue(Set(melodic.map { $0.name }).isDisjoint(with: drums.map { $0.name }))
     }
 
-    // MARK: §2.6 DRUM documents (test 11's pure half)
+    // MARK: §9.4 a document of the other mode (test 14's pure half)
 
     func testOneDrumLaneMakesADrumDocument() throws {
         XCTAssertFalse(fourfoldDocumentIsDrum(PluginState.makeInit()))
@@ -83,17 +91,24 @@ final class FourfoldProductTests: XCTestCase {
             var d = PluginState.makeInit(), ls = d.euclideousLinesResolved
             ls[lane].laneMode = .drum; d.euclideousLines = ls
             XCTAssertTrue(fourfoldDocumentIsDrum(d), "lane \(lane + 1)")
-            XCTAssertFalse(fourfoldOpens(d, features: .miniMelodic)); XCTAssertTrue(fourfoldOpens(d, features: .fourfold))
+            XCTAssertFalse(fourfoldOpens(d, features: .miniMelodic)); XCTAssertTrue(fourfoldOpens(d, features: .fourfold)); XCTAssertFalse(fourfoldOpens(d, features: .miniDrums), "one DRUM lane of four")
         }
         var kit = PluginState.makeInit(), ls = kit.euclideousLinesResolved
         ls[2].laneMode = nil; ls[2].kitOn = true; kit.euclideousLines = ls
         XCTAssertTrue(fourfoldDocumentIsDrum(kit), "an old session's KIT lane opens as DRUM")
-        for p in EuclideousPresets.listed(.miniMelodic) { XCTAssertTrue(fourfoldOpens(p.make(), features: .miniMelodic), p.name) }
+        XCTAssertFalse(fourfoldOpens(PluginState.makeInit(), features: .miniDrums), "a MELODIC session")
+    }
+    /// A new session is the product's own mode, and Fourfold's and Mini Melodic's is what it always was.
+    func testANewSessionIsTheProductsMode() {
+        for f in [FourfoldFeatures.fourfold, .miniMelodic, .miniDrums] {
+            var d = PluginState.makeInit(); fourfoldFitNewSession(&d, features: f)
+            XCTAssertTrue(fourfoldOpens(d, features: f)); XCTAssertEqual(fourfoldDocumentIsDrum(d), !f.melodicMode); if f.melodicMode { XCTAssertEqual(d, PluginState.makeInit()) }
+        }
     }
 
     /// The page names the session's mode after lane 1 and reads DRUM lanes from it; the refusal must cover every document the page would show anything of DRUM for.
     func testWhatThePageCallsDrumIsRefused() {
-        for p in EuclideousPresets.roster { let d = p.make(); if euclideousSessionIsDrum(d.euclideousLinesResolved) { XCTAssertFalse(fourfoldOpens(d, features: .miniMelodic), p.name) } }
+        for p in EuclideousPresets.roster { let d = p.make(); if euclideousSessionIsDrum(d.euclideousLinesResolved) { XCTAssertFalse(fourfoldOpens(d, features: .miniMelodic), p.name) } else { XCTAssertFalse(fourfoldOpens(d, features: .miniDrums), p.name) } }
     }
 
     func testADrumSceneNeverRevertsIntoTheMini() throws {
@@ -101,6 +116,7 @@ final class FourfoldProductTests: XCTestCase {
         bank[1] = FourfoldSceneFields(document: try preset("DRUM LIMBS")); bank[2] = FourfoldSceneFields(document: try preset("STACK STRUM"))
         XCTAssertNil(fourfoldRevertSlot(active: 1, scenes: bank, features: .miniMelodic))
         XCTAssertEqual(fourfoldRevertSlot(active: 2, scenes: bank, features: .miniMelodic), 2, "a MELODIC scene reverts as in Fourfold")
+        XCTAssertEqual(fourfoldRevertSlot(active: 1, scenes: bank, features: .miniDrums), 1); XCTAssertNil(fourfoldRevertSlot(active: 2, scenes: bank, features: .miniDrums), "nor a MELODIC one into Mini Drums")
         for i in [nil, 1, 2, 5] { XCTAssertEqual(fourfoldRevertSlot(active: i, scenes: bank, features: .fourfold), i) }
         XCTAssertNil(fourfoldRevertSlot(active: nil, scenes: bank, features: .miniMelodic))
     }
@@ -112,43 +128,54 @@ final class FourfoldProductTests: XCTestCase {
         XCTAssertEqual(UnreadableStateNotice(heldInPlace: false, copied: true, copyIsInFiles: false, drum: .session).message, "This session uses DRUM, which is in Fourfold.", "nothing is promised that isn't so")
         let preset = UnreadableStateNotice(heldInPlace: false, copied: false, copyIsInFiles: false, drum: .preset)
         XCTAssertEqual(preset.heading, "This preset could not be opened"); XCTAssertEqual(preset.message, "This preset uses DRUM, which is in Fourfold.")
+        XCTAssertEqual(UnreadableStateNotice(heldInPlace: true, copied: true, copyIsInFiles: false, drum: .session, otherMode: "MELODIC").message, "This session uses MELODIC, which is in Fourfold. The original is kept until you change something.")
         // Fourfold's own notice, word for word as it was
         let was = UnreadableStateNotice(heldInPlace: true, copied: true, copyIsInFiles: true)
         XCTAssertEqual(was.heading, UnreadableStateNotice.title)
         XCTAssertEqual(was.message, "It was saved by a newer version of Fourfold, or its data is damaged. Nothing has been lost: the saved session stays as it is until you change something here. A copy is in the Files app, in Fourfold’s “Unreadable sessions” folder.")
-        XCTAssertEqual(UnreadableStateNotice(heldInPlace: false, copied: false, copyIsInFiles: false, product: "Fourfold Mini").message,
-                       "It was saved by a newer version of Fourfold Mini, or its data is damaged. If a newer version saved it, update Fourfold Mini and open it again.")
+        XCTAssertEqual(UnreadableStateNotice(heldInPlace: false, copied: false, copyIsInFiles: false, product: "Fourfold Mini Drums").message,
+                       "It was saved by a newer version of Fourfold Mini Drums, or its data is damaged. If a newer version saved it, update Fourfold Mini Drums and open it again.")
     }
 
     // MARK: §1 the identity
 
-    func testTheMinisIdentityIsItsOwn() throws {
-        let mini = FourfoldProduct.miniMelodic, full = FourfoldProduct.fourfold
-        XCTAssertEqual(mini.audioUnitSubtype, "Frfm"); XCTAssertEqual(full.audioUnitSubtype, "Frfd"); XCTAssertEqual(mini.name, "Fourfold Mini"); XCTAssertEqual(full.name, "Fourfold")
+    func testEachProductsIdentityIsItsOwn() throws {
+        let full = FourfoldProduct.fourfold, plist: [(FourfoldProduct, String, String)] = [(.miniMelodic, "Fourfold/MiniAU/Info.plist", "Paul Barrett: Fourfold Mini Melodic"), (.miniDrums, "Fourfold/MiniDrumsAU/Info.plist", "Paul Barrett: Fourfold Mini Drums")]
+        XCTAssertEqual(FourfoldProduct.allCases.map { $0.audioUnitSubtype }, ["Frfd", "Frfm", "Frfk"]); XCTAssertEqual(FourfoldProduct.allCases.map { $0.name }, ["Fourfold", "Fourfold Mini Melodic", "Fourfold Mini Drums"])
         func components(_ path: String) throws -> [[String: Any]] {
             let p = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: repo.appendingPathComponent(path)), format: nil) as? [String: Any])
             return try XCTUnwrap(((p["NSExtension"] as? [String: Any])?["NSExtensionAttributes"] as? [String: Any])?["AudioComponents"] as? [[String: Any]])
         }
-        let fourfolds = try components("Fourfold/AU/Info.plist"), minis = try components("Fourfold/MiniAU/Info.plist"), a = try XCTUnwrap(fourfolds.first), b = try XCTUnwrap(minis.first)
-        XCTAssertEqual(minis.count, 1, "§1.5: one plug-in, no Controller entry"); XCTAssertFalse(mini.hasController, "…and none of its instances joins a list for one"); XCTAssertTrue(full.hasController); XCTAssertEqual(fourfolds.count, 2)
-        XCTAssertEqual(a["subtype"] as? String, full.audioUnitSubtype); XCTAssertEqual(b["subtype"] as? String, mini.audioUnitSubtype)
-        XCTAssertEqual(b["type"] as? String, "aumi"); XCTAssertEqual(b["manufacturer"] as? String, a["manufacturer"] as? String)
-        XCTAssertEqual(a["name"] as? String, "Paul Barrett: Fourfold Euclidean Sequencer"); XCTAssertEqual(b["name"] as? String, "Paul Barrett: Fourfold Mini Melodic Sequencer")
-        XCTAssertFalse((full.midiUniqueIDBase...(full.midiUniqueIDBase + 10)).overlaps(mini.midiUniqueIDBase...(mini.midiUniqueIDBase + 10)), "an iPad can run both apps: no two ports may share an id")
-        XCTAssertEqual(full.midiUniqueIDBase, 0x4652_4644, "Fourfold's ids never move"); XCTAssertEqual(full.plugInSize, CGSize(width: 760, height: 480))
+        let fourfolds = try components("Fourfold/AU/Info.plist"), a = try XCTUnwrap(fourfolds.first)
+        XCTAssertEqual(a["subtype"] as? String, full.audioUnitSubtype); XCTAssertEqual(a["name"] as? String, "Paul Barrett: Fourfold Euclidean Sequencer"); XCTAssertTrue(full.hasController); XCTAssertEqual(fourfolds.count, 2)
+        for (mini, path, name) in plist {
+            let its = try components(path), b = try XCTUnwrap(its.first)
+            XCTAssertEqual(its.count, 1, "§1.5: one plug-in, no Controller entry"); XCTAssertFalse(mini.hasController, "…and none of its instances joins a list for one")
+            XCTAssertEqual(b["subtype"] as? String, mini.audioUnitSubtype); XCTAssertEqual(b["type"] as? String, "aumi"); XCTAssertEqual(b["manufacturer"] as? String, a["manufacturer"] as? String); XCTAssertEqual(b["name"] as? String, name)
+            XCTAssertFalse(fourfolds.contains { $0["subtype"] as? String == mini.audioUnitSubtype }, "nor the Controller's")
+        }
+        // an iPad can run all three apps: no two ports may share an id
+        let ids = FourfoldProduct.allCases.flatMap { p in (0...10).map { p.midiUniqueIDBase + $0 } }
+        XCTAssertEqual(Set(ids).count, ids.count); XCTAssertEqual(full.midiUniqueIDBase, 0x4652_4644, "Fourfold's ids never move"); XCTAssertEqual(full.plugInSize, CGSize(width: 760, height: 480))
     }
 
     func testTheMinisTargets() throws {
-        let app = try block("FourfoldMini"), au = try block("FourfoldMiniAU"), shared = try block("FourfoldMiniEngine")
-        XCTAssertTrue(app.contains("PRODUCT_BUNDLE_IDENTIFIER: com.paulbarrett.FourfoldMini\n")); XCTAssertTrue(au.contains("PRODUCT_BUNDLE_IDENTIFIER: com.paulbarrett.FourfoldMini.AU\n"))
-        XCTAssertTrue(app.contains("CFBundleDisplayName: \"Fourfold Mini\""))
-        XCTAssertTrue(shared.contains("TARGETED_DEVICE_FAMILY: \"1\"") && shared.contains("FOURFOLD FOURFOLD_MINI\"")); XCTAssertTrue(app.contains("deploymentTarget: \"15.0\"") && au.contains("deploymentTarget: \"15.0\""))
-        for t in [app, au] { XCTAssertTrue(t.contains("ASSETCATALOG_COMPILER_APPICON_NAME: MiniAppIcon")) }
-        XCTAssertTrue(app.contains("UISupportedInterfaceOrientations:") && app.contains("UIInterfaceOrientationPortrait") && !app.contains("Landscape") && !app.contains("UpsideDown"), "§1.4: portrait only")
-        XCTAssertFalse(au.contains("\n    info:"), "the extension's Info.plist stays hand-maintained")
+        let shared = try block("FourfoldMiniEngine")
+        XCTAssertTrue(shared.contains("TARGETED_DEVICE_FAMILY: \"1,2\""), "§1.4: iPhone and iPad"); XCTAssertFalse(shared.contains("SWIFT_ACTIVE_COMPILATION_CONDITIONS"), "each target sets its product's flag")
+        for (name, id, icon, flag) in [("FourfoldMini", "com.paulbarrett.FourfoldMini", "Mini Melodic", "FOURFOLD_MINI_MELODIC"), ("FourfoldMiniDrums", "com.paulbarrett.FourfoldMiniDrums", "Mini Drums", "FOURFOLD_MINI_DRUMS")] {
+            let app = try block(name), au = try block(name + "AU")
+            XCTAssertTrue(app.contains("PRODUCT_BUNDLE_IDENTIFIER: \(id)\n") && au.contains("PRODUCT_BUNDLE_IDENTIFIER: \(id).AU\n")); XCTAssertTrue(app.contains("CFBundleDisplayName: \"\(icon)\""))
+            for t in [app, au] { XCTAssertTrue(t.contains("\"$(inherited) FOURFOLD \(flag)\"") && t.contains("deploymentTarget: \"15.0\"") && t.contains("ASSETCATALOG_COMPILER_APPICON_NAME: MiniAppIcon")) }
+            XCTAssertFalse(au.contains("\n    info:"), "the extension's Info.plist stays hand-maintained"); XCTAssertTrue(app.contains("- target: \(name)AU\n"))
+            // §1.4: upright and both sides on iPhone, every way up on iPad
+            let ways = app.components(separatedBy: "UISupportedInterfaceOrientations~ipad:"); XCTAssertEqual(ways.count, 2)
+            func has(_ s: String) -> [Bool] { ["UIInterfaceOrientationPortrait\n", "LandscapeLeft", "LandscapeRight", "UpsideDown"].map { s.contains($0) } }
+            XCTAssertEqual(has(ways[0]), [true, true, true, false]); XCTAssertEqual(has(ways[1]), [true, true, true, true])
+        }
         for f in ["Fourfold/MiniApp/MiniAssets.xcassets/MiniAppIcon.appiconset", "Fourfold/MiniAU/MiniAUAssets.xcassets/MiniAppIcon.appiconset"] {
             let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: repo.appendingPathComponent(f + "/Contents.json"))) as? [String: Any])
-            for i in try XCTUnwrap(json["images"] as? [[String: Any]]) { let n = try XCTUnwrap(i["filename"] as? String); XCTAssertTrue(FileManager.default.fileExists(atPath: repo.appendingPathComponent(f + "/" + n).path), n) }
+            let images = try XCTUnwrap(json["images"] as? [[String: Any]]); XCTAssertFalse(images.isEmpty)
+            for i in images { let n = try XCTUnwrap(i["filename"] as? String); XCTAssertTrue(FileManager.default.fileExists(atPath: repo.appendingPathComponent(f + "/" + n).path), n) }
         }
     }
 

@@ -93,16 +93,18 @@ struct UnreadableStateNotice: Equatable {
     var copied: Bool
     /// The copy is somewhere the user can open — the standalone app's Documents folder.
     var copyIsInFiles: Bool
-    /// FOURFOLD MINI §2.6 — nothing is wrong with it: it is a DRUM session, or preset, and this product has no DRUM. nil for one that could not be read.
+    /// FOURFOLD MINI §2.6 — nothing is wrong with it: it is a session, or preset, of the mode this product hasn't got. nil for one that could not be read.
     enum Drum { case session, preset }
     var drum: Drum? = nil
     /// The product's name in these words (the Files app shows its folder under that name).
     var product: String = FourfoldProduct.current.name
+    /// The mode the product hasn't got: DRUM in Mini Melodic, MELODIC in Mini Drums (FOURFOLD MINIS §9.4).
+    var otherMode: String = FourfoldFeatures.current.melodicMode ? "DRUM" : "MELODIC"
 
     static let title = "This session could not be opened"
     var heading: String { drum == .preset ? "This preset could not be opened" : Self.title }
     var message: String {
-        if let drum { return "This \(drum == .preset ? "preset" : "session") uses DRUM, which is in Fourfold." + (heldInPlace ? " The original is kept until you change something." : "") }
+        if let drum { return "This \(drum == .preset ? "preset" : "session") uses \(otherMode), which is in Fourfold." + (heldInPlace ? " The original is kept until you change something." : "") }
         var s = "It was saved by a newer version of \(product), or its data is damaged."
         if heldInPlace { s += " Nothing has been lost: the saved session stays as it is until you change something here." }
         if copied, copyIsInFiles { s += " A copy is in the Files app, in \(product)’s “\(UnreadableStateStore.folderName)” folder." }

@@ -15,7 +15,7 @@ enum EuclideousPageTab: Int, CaseIterable, Equatable {
     case rhythm = 0, riff = 1, notes = 2, pool = 3, listen = 4, resets = 5, mix = 6, fill = 7, alt = 8, velocity = 9, gate = 10, ratch = 11   // DRUM RATCH ON THE LANES §4.1: RATCH, a DRUM session's tab after GATE (11 in all three coupled enums)
       // GATE TAB §3.1 (2026-12-09): GATE right after VELOCITY in both modes · VELOCITY GRID (2026-12-08): the MELODIC VELOCITY tab after RIFF (a DRUM session's VELOCITY is `.riff`, so `.velocity` is MELODIC-only) · FILL (2026-11-13) rawValue 7; ALT (2026-11-14) rawValue 8 in all three coupled enums (mix stays 6 as the only front-less tab); display position is set by `euclideousPageTabOrder`
     /// The page opens on the MODE tab (`.pool`), never on MIX (the tab is not saved, so every open is this). (Paul 2026-11-27: was `.rhythm`.)
-    static let opening: EuclideousPageTab = .pool
+    static let opening: EuclideousPageTab = FourfoldProduct.current.openingLaneTab
     /// The front tab this page tab shows on the cards; nil for MIX (the backs). RESETS is a front tab (rawValue 5 → `EuclideousTabKind.resets`).
     var front: EuclideousTabKind? { self == .mix ? nil : EuclideousTabKind(rawValue: rawValue) }
     var isMix: Bool { self == .mix }
@@ -56,14 +56,15 @@ let euclideousMixTabVisible = false
 let euclideousDrumAltTabVisible = false
 /// RELEASE TABS (Paul 2026-12-09): the parts come before VELOCITY · GATE — MELODIC POOL · EUCLID · RIFF · STACK · VELOCITY · GATE · …;
 /// DRUM POOL · EUCLID · KIT · VELOCITY · GATE · … (a DRUM session's VELOCITY is `.riff`, the DRUM VELOCITY TAB, so `.velocity` is dropped).
-/// FOURFOLD MINI §2.2: MIX and DRUM's RATCH also need the product's feature — off in the Mini whatever the build's own flag says.
+/// FOURFOLD MINI §2.2: MIX, ALT and DRUM's RATCH also need the product's feature — off in the Mini whatever the build's own flag says.
 func euclideousLaneStripOrder(answerVisible: Bool = euclideousAnswerTabVisible, drum: Bool = false,
                               mixVisible: Bool = euclideousMixTabVisible, drumAltVisible: Bool = euclideousDrumAltTabVisible, features: FourfoldFeatures = .current) -> [EuclideousPageTab] {
     let order: [EuclideousPageTab] = drum ? [.pool, .rhythm, .notes, .riff, .gate, .ratch, .resets, .fill, .listen, .alt, .mix] : euclideousPageTabOrder   // DRUM RATCH ON THE LANES §4.1: RATCH after GATE, DRUM only
     return order.filter { t in
         if t == .listen { return answerVisible }
         if t == .mix { return mixVisible && features.mix }
-        if drum, t == .alt { return drumAltVisible }
+        if t == .alt { return features.alt && (!drum || drumAltVisible) }
+        if t == .pool { return drum || features.input }   // FOURFOLD MINIS §2.3: without sources a MELODIC lane's POOL has nothing the RIFF and STACK tabs and OUT don't
         if t == .ratch { return drum && features.ratch }   // DRUM RATCH ON THE LANES §4.1: MELODIC's strip is unchanged
         return !(drum && t == .velocity)
     }
