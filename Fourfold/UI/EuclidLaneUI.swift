@@ -235,8 +235,10 @@ struct EuclidLaneBox: View {
                 let railH = LaneStripBandMetrics.railH
                 // DRUM LANE STRIP (ferry 2026-12-01 fix): a DRUM lane keeps BOTH bands reserved (`riffPartOn`/`notesPartOn` forced true, so the role glyphs / second-drum chips aren't overrun by the cells), so the RAIL must read the
                 // actual play state (`playDrumOn`/`playSwapOn`) instead — else PLAY DRUM off still showed a bright top rail ("looks active when disabled"). A MELODIC lane reads the part flags as before (the band and the rail agree).
-                let riffRailOn = (strip?.drum ?? false) ? (strip?.playDrumOn ?? false) : (strip?.riffPartOn ?? false)
-                let stackRailOn = (strip?.drum ?? false) ? (strip?.playSwapOn ?? false) : (strip?.notesPartOn ?? false)
+                // LANE STRIP TIDY 7.4: a DRUM lane's rows now go with their parts too, so with a ground set its rails read the part flags as a MELODIC lane's do (and the KIT's goes with SWAP | LAYER off).
+                let drumRails = (strip?.drum ?? false) && tidyGround == nil
+                let riffRailOn = drumRails ? (strip?.playDrumOn ?? false) : (strip?.riffPartOn ?? false)
+                let stackRailOn = drumRails ? (strip?.playSwapOn ?? false) : (strip?.notesPartOn ?? false)
                 // LANE STRIP TIDY 3.1: square ended, in the row's own dimmed colour, between the buttons (a TALL phone strip's riff rail starts where it did: PLAY RIFF is under the edit button there).
                 let rail: Color = tidyGround.map { let c = LaneStripTidy.rail(lane: idx, ground: $0); return Color.fourfoldThemed(red: Double(c.r) / 255, green: Double(c.g) / 255, blue: Double(c.b) / 255) } ?? accent
                 let riffX = tidyGround == nil || riffRailX > 0 ? riffRailX : leadReserve - gap

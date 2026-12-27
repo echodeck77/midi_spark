@@ -314,10 +314,12 @@ func drawDrumLaneStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandInp
         } else {
             ctx.fill(shape, with: .color(Color(atPlayhead ? LaneStripTidy.restAtPlayhead : LaneStripTidy.rest)))   // TIDY 5.5: no highlight
         }
-        // 2/3. DRUM sent here ⇒ the bottom bar (white while it sounds)
-        if at(out.drumPitch, i, nil) != nil {
-            let bar = CGRect(x: cell.minX, y: cell.maxY - M.bottomBarH, width: cell.width, height: M.bottomBarH)
-            ctx.fill(RoundedRectangle(cornerRadius: M.bottomBarH / 2).path(in: bar), with: .color(at(out.drumSounding, i, false) ? white : d.tint.opacity(drumDimAt(i))))
+        // 3. TIDY 7.2: while the hit SOUNDS, main drum or kit, a #F2F4F7 band 3 tall along its bottom, inside its rounded corners. At rest none (the lane-coloured bar on a step the drum was sent on is gone: the number over
+        //    the hit says it).
+        if at(out.drumSounding, i, false) || at(out.kitSounding, i, false) {
+            var c = ctx
+            c.clip(to: shape)
+            c.fill(Path(CGRect(x: cell.minX, y: cell.maxY - LaneStripTidy.drumBandH, width: cell.width, height: LaneStripTidy.drumBandH)), with: .color(white))
         }
         // 2/3. KIT sent here ⇒ a dotted outline; solid white while it sounds
         if at(out.kitPitch, i, nil) != nil {
@@ -351,10 +353,10 @@ func drawDrumLaneStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandInp
     if ratchTicks {
         let hH = d.frames.bands.hH
         for i in 0..<n {
-            for r in laneRatchetTickRects(count: Int(at(d.ratchDrumTicks ?? [], i, 0)), cell: d.frames.cells[i], bandY: d.frames.headerY, bandH: hH) {
+            for r in laneRatchetTickRects(count: d.frames.riffFrac > 0 ? Int(at(d.ratchDrumTicks ?? [], i, 0)) : 0, cell: d.frames.cells[i], bandY: d.frames.headerY, bandH: hH) {   // TIDY 7.4: a row that is gone holds nothing
                 ctx.fill(RoundedRectangle(cornerRadius: LaneRatchetMetrics.tickRadius).path(in: r), with: .color(at(out.drumSounding, i, false) ? white : d.tint))
             }
-            for r in laneRatchetTickRects(count: Int(at(d.ratchKitTicks ?? [], i, 0)), cell: d.frames.cells[i], bandY: d.frames.footerY, bandH: hH) {
+            for r in laneRatchetTickRects(count: d.frames.stackFrac > 0 ? Int(at(d.ratchKitTicks ?? [], i, 0)) : 0, cell: d.frames.cells[i], bandY: d.frames.footerY, bandH: hH) {
                 ctx.fill(RoundedRectangle(cornerRadius: LaneRatchetMetrics.tickRadius).path(in: r), with: .color(at(out.kitSounding, i, false) ? white : d.tint))
             }
         }
@@ -363,9 +365,9 @@ func drawDrumLaneStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandInp
     do {
         let hH = d.frames.bands.hH, chipH = min(hH, 14)
         for i in 0..<n {
-            guard !ratchTicks, let pitch = at(out.drumPitch, i, nil) else { continue }
-            let text = "\(pitch)"
-            let chipW = max(16, CGFloat(text.count) * 7)
+            guard !ratchTicks, d.frames.riffFrac > 0, let pitch = at(out.drumPitch, i, nil) else { continue }   // TIDY 7.4: no numbers where the DRUM's row is gone
+            let text = "\(pitch)", stepW = d.frames.cells[i].width
+            let chipW = LaneStripTidy.drumPillWidth(stepWidth: stepW)                                         // TIDY 7.3: 20 wide, never wider than the step plus 1
             let frame = CGRect(x: d.frames.cells[i].midX - chipW / 2, y: d.frames.headerY + max(0, (hH - chipH) / 2), width: chipW, height: chipH)
             let sounding = at(out.drumSounding, i, false)
             if d.drumNumbersNeedRoom, n > 1, chipW > d.frames.cells[1].midX - d.frames.cells[0].midX {      // (the Controller only)
@@ -373,15 +375,15 @@ func drawDrumLaneStrip(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandInp
                 ctx.fill(RoundedRectangle(cornerRadius: M.slimChipRadius).path(in: bar), with: .color(sounding ? white : d.tint.opacity(laneStripSlimChipOpacity(sounding: false) * drumDimAt(i))))
                 continue
             }
-            ctx.fill(RoundedRectangle(cornerRadius: 4).path(in: frame), with: .color(sounding ? white : d.tint.opacity(0.25 * drumDimAt(i))))
-            ctx.draw(ctx.resolve(Text(text).font(.system(size: 11, weight: .heavy, design: .monospaced)).foregroundColor(sounding ? Color(hex: 0x0D0F14) : white.opacity(drumDimAt(i)))),
+            ctx.fill(RoundedRectangle(cornerRadius: LaneStripTidy.drumPillRadius).path(in: frame), with: .color(sounding ? white : d.tint.opacity(0.25 * drumDimAt(i))))   // TIDY 7.3: radius 3; colours as built
+            ctx.draw(ctx.resolve(Text(text).font(.system(size: LaneStripTidy.drumDigitSize(stepWidth: stepW), weight: .heavy, design: .monospaced)).foregroundColor(sounding ? Color(hex: 0x0D0F14) : white.opacity(drumDimAt(i)))),
                      at: CGPoint(x: frame.midX, y: frame.midY), anchor: .center)
         }
     }
 
     // bottom row — the KIT pitch each step SENT this pass (DRUM SWAP VISUAL 2.2's chip look): #2A2D34 + a 1 pt lane@60 % ring, white while it sounds.
     let chips: [(i: Int, center: CGFloat, text: String)] = (0..<n).compactMap { i in
-        guard !ratchTicks, let p = at(out.kitPitch, i, nil) else { return nil }
+        guard !ratchTicks, d.frames.stackFrac > 0, let p = at(out.kitPitch, i, nil) else { return nil }   // TIDY 7.4: no numbers where the KIT's row is gone
         return (i, d.frames.cells[i].midX, "\(p)")
     }
     if !chips.isEmpty {

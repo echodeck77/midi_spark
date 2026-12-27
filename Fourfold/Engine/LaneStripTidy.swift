@@ -64,6 +64,18 @@ enum LaneStripTidy {
     /// The middle of a resting hit's gradient: the ring's colour (6.6).
     static func hitMid(lane l: Int) -> EuclideousRGB { scaled(lane(l), by: hitMidShare) }
 
+    // MARK: §7 DRUM lanes
+    /// 7.2: while a hit sounds, main drum or kit, a #F2F4F7 band 3 tall along its bottom, inside its rounded corners; at rest none. 7.3: the main drum's number has a pill of radius 3, 20 wide but never wider than the step plus
+    /// 1; on steps under 18 wide its digits are 10 pt (11 as built on wider ones).
+    static let drumBandH: CGFloat = 3, drumPillRadius: CGFloat = 3, drumPillW: CGFloat = 20, drumPillOverStep: CGFloat = 1, drumDigits: CGFloat = 11, drumDigitsNarrow: CGFloat = 10, drumNarrowStep: CGFloat = 18
+    static func drumPillWidth(stepWidth w: CGFloat) -> CGFloat { max(1, min(drumPillW, w + drumPillOverStep)) }
+    static func drumDigitSize(stepWidth w: CGFloat) -> CGFloat { w < drumNarrowStep ? drumDigitsNarrow : drumDigits }
+    /// 7.4 with 1.2: which of its two rows (and rails) a DRUM lane's strip shows. DRUM's: PLAY DRUM is on. KIT's: SWAP | LAYER is on and PLAY KIT is on. Each also needs its header master, as a MELODIC lane's rows need
+    /// theirs. A row that is not shown leaves no rail and no numbers, and the hits run to that edge of the strip.
+    static func drumRows(_ l: EuclidLine, drumMaster: Bool = true, kitMaster: Bool = true) -> (drum: Bool, kit: Bool) {
+        (l.riffOnResolved && drumMaster, l.swapOnResolved && l.notesOnResolved && kitMaster)
+    }
+
     // MARK: colours
     static func lane(_ l: Int) -> EuclideousRGB { euclideousLaneTokens[((l % 4) + 4) % 4] }
     /// "Lane 20 %": `share` of `colour` and the rest `ground`, each 8-bit channel, rounded. An opaque colour, so it is the same wherever it is drawn.

@@ -74,6 +74,19 @@ final class LaneStripTidyTests: XCTestCase {
         XCTAssertEqual((1...8).map { T.marksNeedSeparating(stack: $0, riff: 4, hitHeight: 31) }, [false, false, true, true, true, false, false, false])
         XCTAssertEqual(T.ccDot, 2)
     }
+    /// §7: a DRUM lane's rows (7.4), its number's pill and digits (7.3), its sounding band (7.2).
+    func testDrumLanes() {
+        for drum in [false, true] { for swap in [false, true] { for kit in [false, true] { for dm in [false, true] { for km in [false, true] {
+            var l = EuclidLine(); l.laneMode = .drum; l.riffOn = drum; l.swapOn = swap; l.notesOn = kit
+            let rows = T.drumRows(l, drumMaster: dm, kitMaster: km)
+            XCTAssertEqual(rows.drum, drum && dm, "PLAY DRUM off, or its master, takes the DRUM's row and rail"); XCTAssertEqual(rows.kit, swap && kit && km, "PLAY KIT off, SWAP | LAYER off or the KIT's master takes the KIT's")
+        } } } } }
+        XCTAssertEqual([40.0, 20.0, 19.0, 16.5, 9.0].map { T.drumPillWidth(stepWidth: $0) }, [20, 20, 20, 17.5, 10], "20 wide, but never wider than the step plus 1")
+        XCTAssertEqual([40.0, 18.0, 17.9, 9.0].map { T.drumDigitSize(stepWidth: $0) }, [11, 11, 10, 10], "10 pt on steps under 18 wide"); XCTAssertEqual(T.drumPillRadius, 3); XCTAssertEqual(T.drumBandH, 3)
+        // the frames such a strip gets are the ones a MELODIC lane's part gets (pinned in `LaneStripTidyFramesTests`): the row's place stays, the hits grow into it
+        let on = laneStripBandFrames(xs: [0, 20], columnW: 16, T: 44), off = laneStripBandFrames(xs: [0, 20], columnW: 16, T: 44, riffFrac: 1, stackFrac: 0)
+        XCTAssertEqual(on.cells[0].height, 18); XCTAssertEqual(off.cells[0].height, 31); XCTAssertEqual(off.cells[0].minY, on.cells[0].minY); XCTAssertEqual(off.cells[0].maxY, 44)
+    }
     /// §10 test 6 (4.4): a lane on NOTE and GAP with ranks 5 and 7 shows 5 7 5 7, with no blank stack chip; a slot that can't be predicted stays blank until it plays.
     func testEveryStackChipCarriesItsNumber() {
         XCTAssertEqual(T.stackChipsLabelled([[5], [7], [5], [7]]), [true, true, true, true])

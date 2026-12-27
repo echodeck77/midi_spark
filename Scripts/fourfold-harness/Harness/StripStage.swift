@@ -72,8 +72,10 @@ struct StripStage: View {
         var p = EuclideousStripPlan(legs: [EuclideousStripLeg(hitSteps: (0..<c.steps).filter { c.hits[$0] }.map { EuclidHitStep(tick: $0, bufIdx: $0) }, hits: hits)], sweepLength: c.steps, cfg: nil, lapStartTick: nil,
                                     riffPlays: c.riffOn, shadowed: false, hitsPhrase: "", lane: c.lane)
         p.notesGaps = c.gaps; p.drum = c.drum; p.playDrumOn = c.riffOn; p.playSwapOn = c.stackOn
-        // which rows are there: a MELODIC lane's by its parts; a DRUM lane's both, whatever is off, as the page passes them today (`EuclideousPage.laneStripPlan`)
-        p.riffPartOn = c.drum ? true : c.riffOn; p.notesPartOn = c.drum ? true : c.stackOn
+        // which rows are there: a MELODIC lane's by its parts; a DRUM lane's by `LaneStripTidy.drumRows`, as the page passes them (`EuclideousPage.laneStripPlan`)
+        var drumLine = EuclidLine(); drumLine.laneMode = .drum; drumLine.riffOn = c.riffOn; drumLine.swapOn = c.kitOn; drumLine.notesOn = c.stackOn
+        let rows = LaneStripTidy.drumRows(drumLine)
+        p.riffPartOn = c.drum ? rows.drum : c.riffOn; p.notesPartOn = c.drum ? rows.kit : c.stackOn
         return p
     }
     /// What has been sent so far in this pass: a note that ended on each step before the playhead's, and one still held on the playhead's own.
