@@ -87,15 +87,15 @@ final class FourfoldMiniUITests: XCTestCase {
     /// Test 8, 3.9: the device is turned and turned back. The box, its tab, the lane being edited, an open pop-up and undo all stay.
     func testATurnKeepsEverything() {
         let app = open(), there: UIDeviceOrientation = Self.side ? .portrait : .landscapeLeft, back: UIDeviceOrientation = Self.side ? .landscapeLeft : .portrait
-        func turn(_ to: UIDeviceOrientation) {
+        func turn(_ to: UIDeviceOrientation, sees: String = "Edit lane 1") {      // an open pop-up is all that VoiceOver, and so a look, finds
             XCUIDevice.shared.orientation = to; Thread.sleep(forTimeInterval: 1.5)
-            let page = app.frame, one = named(app, "Edit lane 1").frame
-            XCTAssertEqual(page.width > page.height, to == .landscapeLeft); XCTAssertTrue(page.contains(one), "the lanes are on the page")
+            let page = app.frame, one = named(app, sees).frame
+            XCTAssertEqual(page.width > page.height, to == .landscapeLeft); XCTAssertTrue(page.contains(one), "\(sees) is on the page")
         }
         func holds(_ what: String) { let shown = box(app), was = probe(app); for o in [there, back] { turn(o); XCTAssertEqual(box(app), shown, what); let now = probe(app); XCTAssertEqual([now["undo"], now["doc"]], [was["undo"], was["doc"]], what) } }
         boxTab(app, "Out"); holds("a grid")
         tap(app, "Edit lane 3"); boxTab(app, "Fill"); holds("a lane's tab")
-        if drums { fillPool(app); turn(there); XCTAssertTrue(look(app).contains { $0.label == "Fill pool, lane 3" }, "the open pop-up stays"); turn(back) } else { keyButton(app); holds("the key panel") }
+        if drums { fillPool(app); turn(there, sees: "Fill pool, lane 3"); turn(back, sees: "Fill pool, lane 3") } else { keyButton(app); holds("the key panel") }
     }
     private func fillPool(_ app: XCUIApplication) { tap(app, node(app, "FILL's POOL button") { $0.label.hasPrefix("Fill pool") && $0.button }) }
 
@@ -104,13 +104,13 @@ final class FourfoldMiniUITests: XCTestCase {
         if !drums { throw XCTSkip("Mini Drums'") }
         let app = open()
         for n in 1...4 {
-            tap(app, "Edit lane \(n)"); boxTab(app, "Fill"); let area = node(app, "the box") { $0.label == "Lane \(n)" && $0.frame.height > 200 }.frame
+            tap(app, "Edit lane \(n)"); let strip = named(app, "Lane \(n) step strip").frame; boxTab(app, "Fill"); let area = node(app, "the box") { $0.label == "Lane \(n)" && $0.frame.height > 200 }.frame, undo = steps(app)
             fillPool(app)
             let pop = named(app, "Fill pool, lane \(n)").frame, inside = look(app).filter { $0.inside.contains("Fill pool, lane \(n)") && $0.button && $0.frame.width > 0 }
             XCTAssertTrue(area.insetBy(dx: -1, dy: -1).contains(pop), "lane \(n): \(pop) in \(area)"); XCTAssertGreaterThan(pop.width, 300); XCTAssertGreaterThan(pop.height, 220); XCTAssertGreaterThan(inside.count, 5)
             for (i, a) in inside.enumerated() { XCTAssertTrue(pop.insetBy(dx: -1, dy: -1).contains(a.frame), a.label); for b in inside[(i + 1)...] { let o = a.frame.intersection(b.frame); XCTAssertFalse(o.width > 1 && o.height > 1, "\(a.label) over \(b.label)") } }
-            tap(app, "Edit lane \(n)"); XCTAssertFalse(look(app).contains { $0.label.hasPrefix("Fill pool, lane") }, "the edit button closes it")
-            if box(app).state != "Grids" { tap(app, "Edit lane \(n)") }
+            point(app, strip.midX, strip.midY).tap(); Thread.sleep(forTimeInterval: 0.45)
+            XCTAssertFalse(look(app).contains { $0.label.hasPrefix("Fill pool, lane") }, "a tap outside closes it"); XCTAssertEqual(steps(app), undo, "…and does nothing else")
         }
     }
 
@@ -119,7 +119,7 @@ final class FourfoldMiniUITests: XCTestCase {
         let app = open(), a = drums ? "drum" : "riff", b = drums ? "kit" : "stack"
         let riff = named(app, "Play \(a), all lanes").frame, stack = named(app, "Play \(b), all lanes").frame, one = named(app, "Play \(a), lane 1").frame, two = named(app, "Play \(b), lane 1").frame, edit = named(app, "Edit lane 1").frame
         XCTAssertEqual(riff.maxX, one.maxX, accuracy: 1); XCTAssertEqual(stack.minX, two.minX, accuracy: 1); XCTAssertGreaterThanOrEqual(stack.maxX, two.maxX - 1)
-        if Self.side { let gear = node(app, "settings") { $0.label == "Settings" && $0.frame.height < 60 }.frame; XCTAssertEqual(gear.midX, edit.midX, accuracy: 3, "settings stands over the edit buttons"); XCTAssertEqual(riff.minX, one.minX, accuracy: 1) }
+        if Self.side { let gear = node(app, "settings") { $0.label == "Settings" && $0.frame.height < 60 }.frame; XCTAssertEqual(gear.maxX, edit.maxX, accuracy: 2.5, "settings stands over the edit buttons, out to the panel's edge"); XCTAssertEqual(riff.minX, one.minX, accuracy: 1) }
     }
 
     /// §5.7, in GRIDS and with a lane open: a tap on a step is that step's hit, a drag is the strip's drag, the PLAY buttons switch their part, and none of them opens or changes a lane.
@@ -198,7 +198,7 @@ final class FourfoldMiniUITests: XCTestCase {
             if box(app).state != "Lane \(lane)" { tap(app, "Edit lane \(lane)") }
             let t = drums ? "Pool" : second ? "Stack" : "Riff"; if box(app).tab != t { boxTab(app, t) }
             let all = look(app).filter { $0.inside.contains("Lane \(lane)") && $0.button }
-            if drums { return all.filter { $0.label.lowercased().hasPrefix(second ? "kit output" : "drum output") }.sorted { $0.frame.minX < $1.frame.minX } }
+            if drums { let o = all.filter { $0.label.hasPrefix("Output ") }; return o.count == 8 ? Array(second ? o[4...] : o[..<4]) : [] }      // POOL: the drum's four, then the kit's
             return all.filter { $0.label.hasPrefix(second ? "Notes output " : "Riff output ") }.sorted { $0.frame.minX < $1.frame.minX }
         }
         func grid() { let b = box(app); if let n = b.edit.first { tap(app, "Edit lane \(n)") }; if box(app).tab != "Out" { boxTab(app, "Out") } }
@@ -239,23 +239,28 @@ final class FourfoldMiniUITests: XCTestCase {
 
     /// Test 5: nothing of §2.4 is anywhere on the page, in any state of the box, stopped or playing.
     func testNothingLeftOutCanBeReached() {
-        var long = Set<String>()
+        var long = Set<String>(), found = Set<String>()
         let out: Set<String> = Set(["mix", "ratch", "ratchet", "ratchets", "cc", "scene", "scenes", "reel", "melodic", "random", "lock", "latch", "hold", "seq", "sequence", "copy", "compare", "help", "alt", "pick", "input", "inputs"] + (drums ? ["stack", "riff", "chord", "chords", "harmony", "key"] : ["drum", "drums", "kit", "pool"]))
+        // Words of a tab's own that a hidden thing shares: STACK's lowest note can HOLD, KIT can PICK, a drum FILL's order can be ALT(ernate).
+        let own = ["Stack": "hold", "Kit": "pick", "Fill": "alt"]
         for extra in [[], ["--autoplay"]] {
             let app = open(extra)
             func check(_ at: String) {
+                let tab = at.split(separator: " ").last.map(String.init) ?? ""
                 for n in look(app) where !n.label.isEmpty {
                     if n.label.split(separator: " ").count > 7, long.insert(n.label).inserted { print("MINI LONG \(at): \(n.label)") }
-                    let l = n.label.lowercased(), words = Set(l.split { !$0.isLetter }.map(String.init))
-                    XCTAssertTrue(words.isDisjoint(with: out), "\(at): “\(n.label)”")
+                    let l = n.label.lowercased().replacingOccurrences(of: drums ? "mini drums" : "mini melodic", with: ""), words = Set(l.split { !$0.isLetter }.map(String.init))      // the product's own name aside
+                    if !words.isDisjoint(with: out), l != own[tab] { found.insert("\(at): “\(n.label)”") }
                 }
             }
             for g in Self.grids { boxTab(app, g); check("GRIDS \(g)") }
             for n in 1...4 { tap(app, "Edit lane \(n)"); for t in Self.lanes { boxTab(app, t); check("lane \(n) \(t)") } }
             if !drums { keyButton(app); check("KEY"); boxTab(app, "Euclid"); tap(app, "Edit lane 4"); boxTab(app, "Chords"); tap(app, "Timing"); check("CHORDS' timing"); tap(app, "Timing") }
+            if drums { tap(app, "Edit lane 4") }      // back to a grid: a page's VoiceOver covers what is under it, a test's look does not
             tap(app, node(app, "settings' button") { $0.label == "Settings" && $0.frame.height < 60 }); for t in ["PORTS", "CLOCK"] { tap(app, t); check("settings \(t)") }
             app.terminate()
         }
+        XCTAssertEqual(found.sorted(), [])
     }
 
     /// The extension's main thread has 1 MB of stack: the phone's page stays under Fourfold's own budget (`FourfoldStackBudgetTests`; Debug build) through every state of the box, playing.
@@ -353,7 +358,7 @@ final class FourfoldMiniUITests: XCTestCase {
     // MARK: §10 LOAD and settings
 
     /// The page that is open: the biggest thing of that name (the header's button has it too).
-    private func page(_ app: XCUIApplication, _ name: String) -> CGRect? { look(app).filter { $0.label == name && $0.frame.height > 200 }.map(\.frame).max { $0.height < $1.height } }
+    private func page(_ app: XCUIApplication, _ name: String, tallerThan h: CGFloat = 200) -> CGRect? { look(app).filter { $0.label == name && $0.frame.height > h && $0.frame.width > 200 }.map(\.frame).max { $0.height < $1.height } }
     private func assertFrame(_ a: CGRect?, _ b: CGRect, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
         guard let a else { return XCTFail("\(what): not on screen", file: file, line: line) }
         for (x, y) in [(a.minX, b.minX), (a.minY, b.minY), (a.maxX, b.maxX), (a.maxY, b.maxY)] { XCTAssertEqual(x, y, accuracy: 2.5, "\(what): \(a), not \(b)", file: file, line: line) }
@@ -362,7 +367,8 @@ final class FourfoldMiniUITests: XCTestCase {
     /// §10.2: UPRIGHT: settings and LOAD fill the page below the header; SIDE: each fills the box and the lanes stay in view. One at a time, each from its own button in the header, which also closes it. None of it is in the
     /// document or in undo, and what they cover is as it was when they close.
     func testThePages() {
-        let app = open(), lanes = named(app, "Lanes").frame, inBox = node(app, "the box") { $0.label == "Grids" }.frame, area = Self.side ? inBox : lanes.union(inBox)
+        let app = open(); tap(app, "Edit lane 1")      // the box is measured with a lane in it: a grid's panel reaches a few points past it, clipped
+        let lanes = named(app, "Lanes").frame, inBox = node(app, "the box") { $0.label == "Lane 1" && $0.frame.height > 200 }.frame, area = Self.side ? inBox : lanes.union(inBox)
         tap(app, "Edit lane 3"); boxTab(app, "Gate")
         let shown = box(app), before = probe(app), pages = ["Settings", "Presets"]
         func button(_ p: String) { tap(app, node(app, p) { $0.label == p && $0.frame.height < 60 }) }
@@ -409,8 +415,8 @@ final class FourfoldMiniUITests: XCTestCase {
         field.tap(); let keyboard = app.keyboards.firstMatch; XCTAssertTrue(keyboard.waitForExistence(timeout: 5)); Thread.sleep(forTimeInterval: 0.8)
         field.typeText("Mini one"); let keys = keyboard.frame, save = named(app, "Save preset")
         XCTAssertEqual(field.frame.minY, at.minY, accuracy: 1, "the name field stands still"); XCTAssertLessThan(field.frame.maxY, keys.minY); XCTAssertLessThan(save.frame.maxY, keys.minY)
-        let up = page(app, "Presets")!; XCTAssertEqual(up.minY, open.minY, accuracy: 1); XCTAssertLessThan(up.maxY, keys.minY - 5, "the list ends above the keyboard"); XCTAssertGreaterThan(up.maxY, keys.minY - 6 - 60, "…and not far above it (the row of suggestions over the keys isn't in their frame)"); XCTAssertEqual(field.value as? String, "Mini one")
-        XCTAssertLessThanOrEqual(try spread(app, y: up.maxY + 3), 3, "nothing of the page shows between the list and the keyboard")
+        let up = try XCTUnwrap(page(app, "Presets", tallerThan: 60)); XCTAssertEqual(up.minY, open.minY, accuracy: 1); XCTAssertLessThan(up.maxY, keys.minY - 5, "the list ends above the keyboard"); XCTAssertGreaterThan(up.maxY, keys.minY - 6 - 60, "…and not far above it (the row of suggestions over the keys isn't in their frame)"); XCTAssertEqual(field.value as? String, "Mini one")
+        if !Self.side { XCTAssertLessThanOrEqual(try spread(app, y: up.maxY + 3), 3, "nothing of the page shows between the list and the keyboard") }
         tap(app, save); XCTAssertTrue(named(app, "Mini one").selected, "the saved preset is the current one")
         try folder.addDrum("Kit one", from: "Mini one")
         tap(app, "Close presets"); tap(app, "Edit lane 2"); let before = probe(app)

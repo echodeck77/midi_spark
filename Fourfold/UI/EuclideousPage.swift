@@ -12977,7 +12977,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 // EuclideousStackBreak keeps the editor off the page body's Debug stack frame (the 1 MB main-thread rule)
                 if stack { EuclideousStackBreak { AnyView(stackChanceEditor(box: box)) } } else { EuclideousStackBreak { AnyView(riffChanceEditor(box: box)) } }
             }
-            chanceToggle(rect: toggleRect, grid: stack ? .stack : .riff, set: set, open: open, axLabel: stack ? "Stack chance" : "Riff chance") {
+            chanceToggle(rect: toggleRect, grid: stack ? .stack : .riff, set: set, open: open, axLabel: stack ? (FourfoldFeatures.current.melodicMode ? "Stack chance" : "Kit chance") : "Riff chance") {
                 if open { closeGridChanceAll() } else { openGridChance(stack: stack) }
             }
         }
