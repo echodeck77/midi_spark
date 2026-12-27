@@ -69,6 +69,8 @@ struct EuclideousStripBandInput {
     var ratchKitTicks: [UInt8]? = nil
     /// FOURFOLD CONTROLLER (2026-12-26): `EuclideousStripPlan.drumNumbersNeedRoom`.
     var drumNumbersNeedRoom = false
+    /// LANE STRIP TIDY: the ground the strip sits on (a card; Compact's, the phone's and the Controller's strips their own fill) — a resting chip is mixed towards it.
+    var ground = LaneStripTidy.cardGround
 }
 
 /// §5.4: the faint CC trace — a 1 pt line, a 3 pt dot at each hit's value, a 4 pt dot at the playhead. Over the cells,
@@ -224,7 +226,7 @@ func drawLaneStripBands(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandIn
             let fill: LaneStripChipFill = d.riffSourceColor.map { .rgb($0) } ?? .map(riffMapColour(column: chip.column, rank: chip.rank))
             laneStripDrawChip(&ctx, slot: d.frames.header[i], steps: d.steps,
                               fill: fill,
-                              label: "\(chip.column)", hollow: chip.hollow, sounding: riffRing(i), opacity: riffFrac * (d.offs(i).riff ? d.offDim : 1), slim: d.frames.slim)
+                              label: "\(chip.column)", hollow: chip.hollow, sounding: riffRing(i), opacity: riffFrac * (d.offs(i).riff ? d.offDim : 1), slim: d.frames.slim, ground: d.ground)
         }
     }
 
@@ -239,16 +241,16 @@ func drawLaneStripBands(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandIn
             if i < s.stackChipRanks.count, !s.stackChipRanks[i].isEmpty { drawnSets[i] = s.stackChipRanks[i] }
             else { drawnSets[i] = d.hits[i].predictedStackRanks }
         }
-        let labelled = laneStripFooterLabelled(hitRankSets: drawnSets)
+        let labelled = LaneStripTidy.stackChipsLabelled(drawnSets)   // TIDY 4.4: every chip that is drawn carries its number (CLARITY §3 labelled only where the ranks changed)
         for i in 0..<n where i < d.hits.count {
             if i < s.stackChipRanks.count, !s.stackChipRanks[i].isEmpty, !d.offs(i).stack {
-                laneStripDrawFooterChip(&ctx, slot: d.frames.footer[i], steps: d.steps, ranks: s.stackChipRanks[i], sounding: stackRing(i), opacity: stackFrac, slim: d.frames.slim, labelled: labelled[i])   // a played hit — its chip, ringed while sounding
+                laneStripDrawFooterChip(&ctx, slot: d.frames.footer[i], steps: d.steps, ranks: s.stackChipRanks[i], sounding: stackRing(i), opacity: stackFrac, slim: d.frames.slim, labelled: true, ground: d.ground)   // a played hit — its chip, ringed while sounding
             } else if d.hits[i].kind != .rhythmRest {
                 // PLAY BUTTONS RAIL+NOTE §5 (Paul 2026-11-16): every upcoming hit gets a chip too, like the riff — the REAL
                 // predicted ranks (resting look, 78 %), or a flat #2B2D33 placeholder when the hit is predicted silent.
                 let pred = d.hits[i].predictedStackRanks
                 if !pred.isEmpty {
-                    laneStripDrawFooterChip(&ctx, slot: d.frames.footer[i], steps: d.steps, ranks: pred, sounding: false, opacity: stackFrac * (d.offs(i).stack ? d.offDim : 1), slim: d.frames.slim, labelled: labelled[i])
+                    laneStripDrawFooterChip(&ctx, slot: d.frames.footer[i], steps: d.steps, ranks: pred, sounding: false, opacity: stackFrac * (d.offs(i).stack ? d.offDim : 1), slim: d.frames.slim, labelled: labelled[i], ground: d.ground)
                 } else {
                     ctx.fill(RoundedRectangle(cornerRadius: d.frames.slim ? M.slimChipRadius : M.chipRadius).path(in: d.frames.footer[i]), with: .color(Color(M.emptySlotFill).opacity(stackFrac)))   // §1.8: on a slim lane the unpredicted slot is the 4 pt #2B2D33 bar
                 }
@@ -439,24 +441,26 @@ func drawDrumRoleGlyph(_ ctx: inout GraphicsContext, centerX: CGFloat, bandTop: 
 /// STACK GREY §2.3: the stack footer chip — one grey segment per voice (lowest rank on the left, 1 pt gaps), each its own
 /// `stackRankColour` fill + `stackRankInk` label (hidden on a too-narrow segment, §B2.3). A segment under 4 pt wide ⇒ one
 /// chip at the lowest rank, as before. §2.4's sounding double-stroke goes round the WHOLE frame, once.
-func laneStripDrawFooterChip(_ ctx: inout GraphicsContext, slot: CGRect, steps: Int, ranks: [Int], sounding: Bool, opacity: Double = 1, slim: Bool = false, labelled: Bool = true) {
+/// LANE STRIP TIDY §4 (ferry 2026-12-26): at rest a segment is its colour mixed 26 % towards `ground`, opaque (it was the colour at 78 %); sounding, the full colour and the ring. Its digit is #0D0F14 or #F2F4F7 by contrast
+/// with the segment as drawn (4.3), sits clear of the ring (4.5) and is left out of a segment under 5.5 wide. A slim chip has the same two looks, ring included, and no digits (4.7). `labelSize`: a PLAY button's chip (2.3).
+func laneStripDrawFooterChip(_ ctx: inout GraphicsContext, slot: CGRect, steps: Int, ranks: [Int], sounding: Bool, opacity: Double = 1, slim: Bool = false, labelled: Bool = true,
+                             ground: EuclideousRGB = LaneStripTidy.cardGround, labelSize: CGFloat? = nil) {
     typealias M = LaneStripBandMetrics
     let frame = laneStripChipFrame(slot: slot)
     guard frame.width > 1, frame.height > 1, opacity > 0 else { return }
-    // LANE STRIP CLARITY §1.3/§1.4: a slim band's chip is a flat colour bar — radius 1, no label, no stroke, 60 % / 100 %.
-    let a = (slim ? laneStripSlimChipOpacity(sounding: sounding) : (sounding ? 1.0 : M.chipRestOpacity)) * opacity
     let radius = slim ? M.slimChipRadius : M.chipRadius
-    let size = laneStripChipLabelSize(steps: steps)
+    let size = labelSize ?? laneStripChipLabelSize(steps: steps), inside = frame.insetBy(dx: LaneStripTidy.ringW, dy: 0)
     for seg in laneStripFooterSegments(frameWidth: frame.width, ranks: ranks) {
         let rect = CGRect(x: frame.minX + seg.x, y: frame.minY, width: seg.width, height: frame.height)
-        ctx.fill(RoundedRectangle(cornerRadius: radius).path(in: rect), with: .color(Color(stackRankColour(rank: seg.rank)).opacity(a)))
-        guard !slim, labelled else { continue }                              // §1.3: no labels on a slim band · CLARITY §3.3: an unlabelled chip shows no segment labels
-        let label = "\(seg.rank)"
+        let drawn = sounding ? stackRankColour(rank: seg.rank) : LaneStripTidy.chipAtRest(stackRankColour(rank: seg.rank), ground: ground)
+        ctx.fill(RoundedRectangle(cornerRadius: radius).path(in: rect), with: .color(Color(drawn).opacity(opacity)))
+        guard !slim, labelled, rect.width >= LaneStripTidy.segmentDigitsMinW else { continue }   // §1.3: no labels on a slim band · TIDY 4.5: nor in a segment under 5.5
+        let label = "\(seg.rank)", room = rect.intersection(inside)                               // 4.5: a digit is centred in what the ring leaves of its segment
         if laneStripChipLabelFits(label, chipWidth: rect.width, size: size) {   // §2.3: each segment's own width
-            ctx.draw(ctx.resolve(Text(label).font(laneStripChipFont(size)).foregroundColor(Color(stackRankInk(rank: seg.rank)).opacity(opacity))), at: CGPoint(x: rect.midX, y: rect.midY), anchor: .center)
+            ctx.draw(ctx.resolve(Text(label).font(laneStripChipFont(size)).foregroundColor(Color(LaneStripTidy.digits(on: drawn)).opacity(opacity))), at: CGPoint(x: room.midX, y: rect.midY), anchor: .center)
         }
     }
-    if sounding, !slim, opacity > 0.5 { laneStripDrawSoundStroke(&ctx, frame) }   // §2.4 (full bands only; §1.4: slim sounds by opacity alone)
+    if sounding, opacity > 0.5 { laneStripDrawSoundStroke(&ctx, frame, radius: radius) }   // §2.4 · TIDY 4.7: a slim chip's ring too
 }
 
 /// STACK GREY §2.4 / LANE STRIP CLARITY §2.2–§2.3: the sounding mark on a chip — a 1 pt #F2F4F7 stroke on the inside edge
@@ -464,9 +468,9 @@ func laneStripDrawFooterChip(_ ctx: inout GraphicsContext, slot: CGRect, steps: 
 /// — in the 9 pt bands the ink stroke sat exactly on the 7 pt digit's cap/baseline and read as a strike-through.
 /// Header, footer, split chips and the PLAY tiles' note chips all use it; the label is drawn AFTER this, on top (§2.1).
 private let laneStripSoundInnerColour = Color.fourfoldThemed(dark: (UInt32(LaneStripBandMetrics.chipInk.r) << 16) | (UInt32(LaneStripBandMetrics.chipInk.g) << 8) | UInt32(LaneStripBandMetrics.chipInk.b), light: FourfoldStyle.Tone.soundingInner.light)
-func laneStripDrawSoundStroke(_ ctx: inout GraphicsContext, _ frame: CGRect) {
+func laneStripDrawSoundStroke(_ ctx: inout GraphicsContext, _ frame: CGRect, radius: CGFloat = LaneStripBandMetrics.chipRadius) {
     typealias M = LaneStripBandMetrics
-    ctx.stroke(RoundedRectangle(cornerRadius: M.chipRadius).path(in: frame.insetBy(dx: 0.5, dy: 0.5)), with: .color(Color(M.soundStroke)), lineWidth: 1)
+    ctx.stroke(RoundedRectangle(cornerRadius: radius).path(in: frame.insetBy(dx: 0.5, dy: 0.5)), with: .color(Color(M.soundStroke)), lineWidth: LaneStripTidy.ringW)
     if laneStripSoundStrokeHasInk(chipHeight: frame.height) {
         ctx.stroke(RoundedRectangle(cornerRadius: max(0.5, M.chipRadius - 1)).path(in: frame.insetBy(dx: 1.5, dy: 1.5)), with: .color(laneStripSoundInnerColour), lineWidth: 1)   // LIGHT MODE PASS 1 §7.2: the inner stroke is the OPPOSITE of the outer — ink in dark (as built), white in light
     }
@@ -475,30 +479,34 @@ func laneStripDrawSoundStroke(_ ctx: inout GraphicsContext, _ frame: CGRect) {
 /// §3.1 / §3.6: one header or footer chip. `fill` nil ⇒ the off-part outline look (grey stroke, grey label, no fill);
 /// `.map`/`.rgb` ⇒ a filled chip with ink label (or, when `hollow`, a dashed stroke + label in the fill colour).
 enum LaneStripChipFill { case map(EuclideousRGB); case rgb(EuclideousRGB) }
-func laneStripDrawChip(_ ctx: inout GraphicsContext, slot: CGRect, steps: Int, fill: LaneStripChipFill?, label: String, hollow: Bool, sounding: Bool, opacity: Double = 1, slim: Bool = false) {
+/// LANE STRIP TIDY §4: a filled chip has the footer chip's two looks and digit rule (above). REPEAT's hollow chip and the off look are as built.
+func laneStripDrawChip(_ ctx: inout GraphicsContext, slot: CGRect, steps: Int, fill: LaneStripChipFill?, label: String, hollow: Bool, sounding: Bool, opacity: Double = 1, slim: Bool = false,
+                       ground: EuclideousRGB = LaneStripTidy.cardGround, labelSize: CGFloat? = nil) {
     typealias M = LaneStripBandMetrics
     let frame = laneStripChipFrame(slot: slot)
     guard frame.width > 1, frame.height > 1, opacity > 0 else { return }
     let radius = slim ? M.slimChipRadius : M.chipRadius                      // LANE STRIP CLARITY §1.3
     let shape = RoundedRectangle(cornerRadius: radius).path(in: frame)
-    let size = laneStripChipLabelSize(steps: steps)
+    let size = labelSize ?? laneStripChipLabelSize(steps: steps)
     let labelColour: Color
-    let a = (slim ? laneStripSlimChipOpacity(sounding: sounding) : (sounding ? 1.0 : M.chipRestOpacity)) * opacity   // §B2.4 / CLARITY §1.4
+    let a = (slim ? laneStripSlimChipOpacity(sounding: sounding) : (sounding ? 1.0 : M.chipRestOpacity)) * opacity   // §B2.4 / CLARITY §1.4 (the hollow chip's, as built)
     if let fill {
         let c = Color(fillRGB(fill))
         if hollow {
             ctx.stroke(RoundedRectangle(cornerRadius: radius).path(in: frame.insetBy(dx: 0.5, dy: 0.5)), with: .color(c.opacity(a)), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
             labelColour = c
+            if sounding, !slim, opacity > 0.5 { laneStripDrawSoundStroke(&ctx, frame) }   // §2.4 (as built)
         } else {
-            ctx.fill(shape, with: .color(c.opacity(a)))
-            labelColour = Color(M.chipInk)
+            let drawn = sounding ? fillRGB(fill) : LaneStripTidy.chipAtRest(fillRGB(fill), ground: ground)   // TIDY 4.2
+            ctx.fill(shape, with: .color(Color(drawn).opacity(opacity)))
+            labelColour = Color(LaneStripTidy.digits(on: drawn))                                               // TIDY 4.3
+            if sounding, opacity > 0.5 { laneStripDrawSoundStroke(&ctx, frame, radius: radius) }               // §2.4 · TIDY 4.7: a slim chip's ring too
         }
-        if sounding, !slim, opacity > 0.5 { laneStripDrawSoundStroke(&ctx, frame) }   // §2.4 (full bands; §1.4: slim sounds by opacity alone)
     } else {
         ctx.stroke(RoundedRectangle(cornerRadius: radius).path(in: frame.insetBy(dx: 0.5, dy: 0.5)), with: .color(Color(M.offChipStroke).opacity(opacity)), lineWidth: 1)
         labelColour = Color(M.offChipLabel)
     }
-    guard !slim else { return }                                              // §1.3: no labels on a slim band
+    guard !slim, frame.width >= LaneStripTidy.segmentDigitsMinW else { return }   // §1.3: no labels on a slim band · TIDY 4.5: nor on a chip under 5.5
     if laneStripChipLabelFits(label, chipWidth: frame.width, size: size) {   // §B2.3: no label when the chip is narrower than the label + 2
         ctx.draw(ctx.resolve(Text(label).font(laneStripChipFont(size)).foregroundColor(labelColour.opacity(opacity))), at: CGPoint(x: frame.midX, y: frame.midY), anchor: .center)
     }

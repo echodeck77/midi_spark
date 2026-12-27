@@ -207,7 +207,7 @@ struct EuclidLaneBox: View {
                            strip: strip, stripCurrent: stripCurrent, riffHeld: riffHeld, stackHeld: stackHeld, ccInput: ccInput, pulseFeed: pulseFeed, pulseLane: pulseLane, hitColourLane: hitColourLane, pulseScale: pulseScale, pulseLive: pulseLive, flipping: flipping, exactStyle: compact, grouped: grouped,
                            subBeatsOverride: rateBeatsOverride, cellTint: cellTint, cellFade: cellFade,
                            restartChains: restartChains, fillLine: line, mutedAt: mutedAt, suppressMuteDim: stripDim, cellsOnlyDim: partsOffDim, soloSilencedWords: soloSilenced,
-                           riffBandFrac: (strip?.riffPartOn ?? true) ? 1 : 0, stackBandFrac: (strip?.notesPartOn ?? true) ? 1 : 0,   // PLAY BUTTONS RAIL+NOTE §3: an off part's band collapses (the ease is attached below)
+                           riffBandFrac: (strip?.riffPartOn ?? true) ? 1 : 0, stackBandFrac: (strip?.notesPartOn ?? true) ? 1 : 0, ground: tidyGround ?? LaneStripTidy.cardGround,   // PLAY BUTTONS RAIL+NOTE §3: an off part's band collapses (the ease is attached below)
                            tint: accent, lanePlaying: on, clock: clock, width: max(1, width - leadReserve - badgeReserve),
                            onRotateDelta: onRotateDelta, onHitsDelta: onHitsDelta, onStepsDelta: onStepsDelta,
                            onAllRotateDelta: onAllRotateDelta, onAllHitsDelta: onAllHitsDelta, onDragState: onDragState, onTapStep: onTapStep)
@@ -414,6 +414,8 @@ struct EuclidCometBar: View {
     // PLAY BUTTONS RAIL+NOTE §3: each part's band presence 0…1 (1 = the band is in; 0 = collapsed, the cells extend to that edge). The parent eases these 1↔0 on a PLAY RIFF / PLAY STACK toggle (§3.4, Animatable); default 1 (the BUILD page / every non-strip caller) ⇒ both bands in, unchanged.
     var riffBandFrac: Double = 1
     var stackBandFrac: Double = 1
+    /// LANE STRIP TIDY: the ground the strip sits on (the painter mixes a resting chip towards it).
+    var ground = LaneStripTidy.cardGround
     let tint: Color
     let lanePlaying: Bool
     let clock: EuclidLiveClock
@@ -597,7 +599,7 @@ struct EuclidCometBar: View {
                                                                        hitColourLane: hitColourLane ?? pulseLane,   // CLARITY §5.1: the CARD's lane picks the hit colour; EUCLID FROM: a follower's hits adopt the source lane's colour (nil ⇒ the card's own)
                                                                        riffSourceColor: strip.riffSourceColor,   // RIFF SOURCE §9: a reader's chips take its source lane's colour
                                                                        drum: strip.drum, drumRole: strip.drumRole, drumRiffRungs: strip.drumRiffRungs, playDrumOn: strip.playDrumOn, playSwapOn: strip.playSwapOn, drumOut: drumOut,
-                                                                       ratchDrumTicks: strip.ratchDrumTicks, ratchKitTicks: strip.ratchKitTicks, drumNumbersNeedRoom: strip.drumNumbersNeedRoom))   // DRUM LANE STRIP §3 / DRUM RIFF §4.1 · STRIP OUTPUT
+                                                                       ratchDrumTicks: strip.ratchDrumTicks, ratchKitTicks: strip.ratchKitTicks, drumNumbersNeedRoom: strip.drumNumbersNeedRoom, ground: ground))   // DRUM LANE STRIP §3 / DRUM RIFF §4.1 · STRIP OUTPUT
                     return
                 }
                 // BOX CONTENT IS DIRECTION-INDEPENDENT — box `i` always shows `buf[i]`, the raw pattern buffer at

@@ -46,4 +46,12 @@ final class LaneStripTidyTests: XCTestCase {
         XCTAssertEqual(riffDark, [false, false, true, true, true, true, true, true], "…and ranks 3 to 8 #0D0F14 in every column")
         XCTAssertEqual((1...8).map { T.digits(on: T.chipAtRest(stackRankColour(rank: $0))) == T.digitLight }, [true, true, true, true, false, false, false, false], "the stack's ranks 1 to 4 take #F2F4F7")
     }
+    /// §10 test 6 (4.4): a lane on NOTE and GAP with ranks 5 and 7 shows 5 7 5 7, with no blank stack chip; a slot that can't be predicted stays blank until it plays.
+    func testEveryStackChipCarriesItsNumber() {
+        XCTAssertEqual(T.stackChipsLabelled([[5], [7], [5], [7]]), [true, true, true, true])
+        XCTAssertEqual(T.stackChipsLabelled([[5], [5], [5], [2, 5], nil, [], [7]]), [true, true, true, true, false, false, true], "whatever the chip before it shows; an unpredicted slot has none")
+        XCTAssertEqual(laneStripFooterLabelled(hitRankSets: [[5], [5], [5]]), [true, false, false], "LANE STRIP CLARITY §3's rule, which this replaces on the strip, left a run's second and third chip blank")
+        // 4.5: no digit in a segment under 5.5 wide; the ring the digits keep clear of is the built 1 pt
+        XCTAssertEqual(T.segmentDigitsMinW, 5.5); XCTAssertEqual(T.ringW, 1); XCTAssertEqual(T.chipRestTowardsGround, 0.26)
+    }
 }

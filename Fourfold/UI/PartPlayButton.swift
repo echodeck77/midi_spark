@@ -179,9 +179,9 @@ struct EuclideousPartPlayButton: View {
         Canvas { ctx, size in
             let slot = CGRect(origin: .zero, size: size)
             if isNotes {
-                laneStripDrawFooterChip(&ctx, slot: slot, steps: 8, ranks: nc.ranks, sounding: nc.sounding)
+                laneStripDrawFooterChip(&ctx, slot: slot, steps: 8, ranks: nc.ranks, sounding: nc.sounding, ground: ground, labelSize: tidyDigits(voices: nc.ranks.count))
             } else if let chip = nc.chip {
-                laneStripDrawChip(&ctx, slot: slot, steps: 8, fill: .map(riffMapColour(column: chip.column, rank: chip.rank)), label: "\(chip.column)", hollow: chip.hollow, sounding: nc.sounding)
+                laneStripDrawChip(&ctx, slot: slot, steps: 8, fill: .map(riffMapColour(column: chip.column, rank: chip.rank)), label: "\(chip.column)", hollow: chip.hollow, sounding: nc.sounding, ground: ground, labelSize: tidyDigits(voices: 1))
             }
         }
         .frame(maxWidth: lane == nil ? .infinity : LaneStripTidy.noteChipSize.width).frame(height: lane == nil ? hH : LaneStripTidy.noteChipSize.height)   // TIDY 2.3: 20 × 10
@@ -193,11 +193,13 @@ struct EuclideousPartPlayButton: View {
     @ViewBuilder private func drumChipView(_ nc: EuclideousDrumPlayChip) -> some View {
         let hH = LaneStripBandMetrics.bandH(T: tile.height)
         Canvas { ctx, size in
-            laneStripDrawChip(&ctx, slot: CGRect(origin: .zero, size: size), steps: 8, fill: .rgb(nc.fill), label: nc.label, hollow: false, sounding: nc.sounding)
+            laneStripDrawChip(&ctx, slot: CGRect(origin: .zero, size: size), steps: 8, fill: .rgb(nc.fill), label: nc.label, hollow: false, sounding: nc.sounding, ground: ground, labelSize: tidyDigits(voices: 1))
         }
         .frame(maxWidth: lane == nil ? .infinity : LaneStripTidy.noteChipSize.width).frame(height: lane == nil ? hH : LaneStripTidy.noteChipSize.height)   // TIDY 2.3: 20 × 10
         .allowsHitTesting(false)   // §4.8: a tap on the chip is a tap on the tile
     }
+    /// TIDY 2.3: a lane strip's button chip has digits of 9 pt, or 8 pt for three voices or more; nil (the FILL tab's and MIX's buttons): the rows' own size.
+    private func tidyDigits(voices: Int) -> CGFloat? { lane == nil ? nil : (voices >= LaneStripTidy.noteChipManyVoices ? LaneStripTidy.noteChipDigitsMany : LaneStripTidy.noteChipDigits) }
     private var playText: some View {
         Text("PLAY").font(.system(size: type.playSize, weight: .heavy, design: .monospaced)).tracking(type.playTracking).foregroundColor(Color(hex: EuclideousPartPlayLook.playInkHex))   // §4.2: #AAB0BA
             .lineLimit(1).frame(height: type.playLineH)

@@ -25,6 +25,11 @@ enum LaneStripTidy {
     // MARK: §4 chips
     /// 4.2: at rest a chip's colour is mixed 26 % towards the ground. 4.3: its digits are one of these two. 4.5: no digits in a segment under 5.5 wide.
     static let chipRestTowardsGround = 0.26, digitDark = EuclideousRGB(r: 0x0D, g: 0x0F, b: 0x14), digitLight = EuclideousRGB(r: 0xF2, g: 0xF4, b: 0xF7), segmentDigitsMinW: CGFloat = 5.5
+    /// The sounding ring inside a chip's edge (as built), which the digits keep clear of.
+    static let ringW: CGFloat = 1
+    /// 4.4: which stack chips carry their number — every one that is drawn, on hits and on gaps, whatever the chip before it shows. `sets`: per step the ranks its chip draws (played, else predicted); nil or empty = a slot that
+    /// can't be predicted, blank until it plays.
+    static func stackChipsLabelled(_ sets: [[Int]?]) -> [Bool] { sets.map { !($0 ?? []).isEmpty } }
 
     // MARK: §5 hits, rests and the playhead
     /// 5.1: a hit at rest runs from lane100 × 0.76 to lane100 × 0.62. 5.4: a step's radius is 24 % of its width, from 2 to 4. 5.5: a rest, and the rest under the playhead.
