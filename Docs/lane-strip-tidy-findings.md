@@ -105,6 +105,9 @@ The drum strip paints what was SENT (STRIP OUTPUT, 2026-12-09), in three layers 
 11. **A reader lane's riff marks** carried its source lane's colour (RIFF SOURCE §9). By 6.5 a resting mark is #0D0F14 at 50 % whatever the lane, so that colour now shows on the reader's chips only.
 12. **6.7 "its dots become 2 across":** both of the CC trace's dots, the one at each hit (it was 3) and the one at the playhead (it was 4).
 
+13. **2.3 "so both margins match"** (found on re-reading the built code against the text, 2026-12-27): in source the triangle's centre is 15.2 below a 44-tall button's top (15.7 on STACK and KIT), so a 10-tall chip centred on it has 10.2 above it, not the 6.5 it has at the trailing edge. Built as the text's own numbers say: 20 × 10, ending 6.5 before the trailing edge, centred on the triangle's height. The triangle, PLAY and each name's line stay exactly where they are.
+14. **A soloed-out lane** (9.1, as built): the strip and the rails along the row dim to 42 %, as they did. The band is the button's own edge and the buttons never dim (COMPACT 4.2), so the band stays at full strength; before, the stretch of rail over the button dimmed with the rest.
+
 Also: the scene pictures keep their look; the CC trace's top edge and the dead code are reported, not changed; "lane N %" mixes are per 8-bit channel, rounded, so the ferry's hexes are the tests' expected values.
 
 ## How it is built

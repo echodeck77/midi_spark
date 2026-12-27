@@ -6241,7 +6241,7 @@ func euclideousPartPlayType(height h: CGFloat, isNotes: Bool) -> EuclideousPartP
 /// (2.5: the triangle and the word PLAY as built), and the top line keeps its height, so the name does not move when a note chip takes PLAY's place.
 func euclideousPartPlayTidyType(height h: CGFloat, isNotes: Bool) -> EuclideousPartPlayType {
     var t = euclideousPartPlayType(height: h, isNotes: isNotes)
-    t.nameSize = LaneStripTidy.nameSize; t.nameTracking = CGFloat(LaneStripTidy.nameTracking) * LaneStripTidy.nameSize; t.nameLineH = 1.06 * LaneStripTidy.nameSize
+    t.nameSize = LaneStripTidy.nameSize; t.nameTracking = CGFloat(LaneStripTidy.nameTracking) * LaneStripTidy.nameSize   // the name's line keeps its built height, so the triangle and PLAY stay exactly where they are (2.5)
     return t
 }
 
