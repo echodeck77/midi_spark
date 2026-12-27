@@ -56,7 +56,10 @@ struct StripStage: View {
                 Case(name: "12 steps, LAYER", lane: 3, hits: euclid(7, 12), drum: true, playhead: 9, kit: [3, 9], layer: true),
                 Case(name: "16 steps, SWAP", hits: euclid(9, 16), drum: true, playhead: 14, kit: [4, 14])]
     }
-    private static let cases: [Case] = page == "drum" ? drums() : melodic(page == "m16" ? 16 : (page == "m12" ? 12 : 8))
+    /// `cost` (with `--strip-probe`): four lanes at 16 steps with both parts on, the playhead on a hit — §10 test 7. The clock runs (tempo 120), so the strips redraw every frame; after 20 s the mean time of a draw goes to the
+    /// console.
+    private static func cost() -> [Case] { (0..<4).map { Case(name: "lane \($0 + 1), 16 steps, both parts", lane: $0, hits: euclid(9, 16, $0), playhead: 14, stackRanks: [[2, 5]]) } }
+    private static let cases: [Case] = page == "cost" ? cost() : (page == "drum" ? drums() : melodic(page == "m16" ? 16 : (page == "m12" ? 12 : 8)))
 
     /// The plan the page would hand the strip, by hand.
     private static func plan(_ c: Case) -> EuclideousStripPlan {
@@ -115,7 +118,7 @@ struct StripStage: View {
                                                     nameOverride: c.drum ? (second ? "KIT" : "DRUM") : nil, inert: c.drum && second && !c.kitOn, lane: c.lane, ground: ground, onTap: { }))
         }
         return EuclidLaneBox(idx: c.lane, line: line, width: width, height: EuclideousLaneCardMetrics.cometRowH, accent: accent, selected: false, touched: false,
-                             clock: EuclidLiveClock(stepBeats: sub, cols: 8, anchor: now, anchorAt: Date(), tempo: 0, playing: c.playhead != nil), rate: .r1_16, spanN: 0,
+                             clock: EuclidLiveClock(stepBeats: sub, cols: 8, anchor: now, anchorAt: Date(), tempo: page == "cost" ? 120 : 0, playing: c.playhead != nil), rate: .r1_16, spanN: 0,
                              onRotateDelta: { _ in }, onHitsDelta: { _ in }, onStepsDelta: { _ in }, onAllRotateDelta: { _ in }, onAllHitsDelta: { _ in }, onDragState: { _, _ in },
                              onSelect: { }, onToggleEnabled: { },
                              strip: p, riffHeld: held.riff, stackHeld: held.stack, pulseLane: c.lane, soloButton: button(true), soloButtonWidth: EuclideousLaneCardMetrics.playButtonW, leadTile: button(false),
@@ -142,6 +145,17 @@ struct StripStage: View {
         .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(hex: 0x111318).ignoresSafeArea())                                       // the root's ground
         .background(FourfoldAppearanceAnchor(raw: Self.appearance).frame(width: 0, height: 0))    // dark or light, as the root view sets it
-        .onAppear { print("STRIPS on stage: \(Self.page), \(Self.cases.count) rows") }
+        .onAppear {
+            print("STRIPS on stage: \(Self.page), \(Self.cases.count) rows")
+            #if DEBUG
+            if EuclideousStripDrawProbe.enabled {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { EuclideousStripDrawProbe.reset() }       // after the launch has settled
+                DispatchQueue.main.asyncAfter(deadline: .now() + 23) {
+                    let n = max(1, EuclideousStripDrawProbe.draws)
+                    print("STRIPS cost: \(String(format: "%.1f", EuclideousStripDrawProbe.seconds / Double(n) * 1e6)) us a draw over \(EuclideousStripDrawProbe.draws) draws in 20 s (\(String(format: "%.2f", EuclideousStripDrawProbe.seconds * 1000 / 20)) ms of drawing a second)")
+                }
+            }
+            #endif
+        }
     }
 }

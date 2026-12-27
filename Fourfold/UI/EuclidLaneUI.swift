@@ -65,6 +65,16 @@ let euclidDragStepPt: CGFloat = 18
 /// version ("four Euclid lanes in the centre of the screen... a playable, grabbable instrument").
 /// The PLAY/STOP button itself stays a fixed 44×44 (a sane minimum touch target) regardless of
 /// `height` — only the comet bar stretches to fill the rest.
+#if DEBUG
+/// LANE STRIP TIDY §10 test 7 (ferry 2026-12-26): the time the strip's painter takes, summed over its draws. Off unless the process was started with `--strip-probe` (the harness stage's `cost` page reads it); in no Release build.
+enum EuclideousStripDrawProbe {
+    static let enabled = CommandLine.arguments.contains("--strip-probe")
+    private(set) static var seconds = 0.0, draws = 0
+    static func add(_ d: Double) { seconds += d; draws += 1 }
+    static func reset() { seconds = 0; draws = 0 }
+}
+#endif
+
 struct EuclidLaneBox: View {
     let idx: Int
     let line: EuclidLine
@@ -595,6 +605,10 @@ struct EuclidCometBar: View {
                         let std = (0..<n).map { $0 < soundingHits.count && soundingHits[$0].kind != .rhythmRest }
                         return euclideousFillPlayheadFlash(plan: plan, beat: liveBeat, sub: sub, playheadBox: ph, standardHits: std)
                     }()
+                    #if DEBUG
+                    let probeStart = EuclideousStripDrawProbe.enabled ? CFAbsoluteTimeGetCurrent() : 0   // LANE STRIP TIDY §10 test 7: what one draw of the strip costs
+                    defer { if EuclideousStripDrawProbe.enabled { EuclideousStripDrawProbe.add(CFAbsoluteTimeGetCurrent() - probeStart) } }
+                    #endif
                     drawLaneStripBands(&ctx, EuclideousStripBandInput(frames: bandFrames, hits: strip.legs[stripLeg].hits, steps: n, laneIndex: strip.lane, tint: tint, stripWidth: size.width, playheadStep: playheadStep,
                                                                        sounding: sounding, cc: ccTrace, riffShown: strip.riffPartOn, notesShown: strip.notesPartOn, cellDim: cellDim, altHitSteps: strip.altHitSteps, offDim: (cellsOnlyDim || mutedNow || suppressMuteDim) ? 1 : EuclideousLaneDimStyle.opacity,   // GATE ABS | REL AND OFF: 42 % never stacks
                                                                        fillPlayheadFlash: fillPlayheadFlash,

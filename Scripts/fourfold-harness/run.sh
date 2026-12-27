@@ -122,7 +122,10 @@ if [ "$1" = "--strips" ]; then
   # LANE STRIP TIDY (2026-12-27): the lane strip in set states (Harness/StripStage.swift). A picture: build/fourfold-harness/strips-<page>[-light].png
   for i in $(seq 1 60); do grep -aq "^STRIPS on stage" "$OUT/console.log" && break; sleep 1; done; sleep 2
   NAME="strips-${2:-m8}"; case " $* " in *" --light "*) NAME="$NAME-light";; esac
-  xcrun simctl io "$UDID" screenshot "$OUT/$NAME.png" >/dev/null 2>&1; grep -a "^STRIPS\|Fatal error" "$OUT/console.log"; exit 0
+  xcrun simctl io "$UDID" screenshot "$OUT/$NAME.png" >/dev/null 2>&1
+  # `--strips cost --strip-probe` (test 7): the mean time of a strip's draw over 20 s goes to the console
+  if [ "$2" = "cost" ]; then for i in $(seq 1 60); do grep -aq "^STRIPS cost" "$OUT/console.log" && break; sleep 1; done; fi
+  grep -a "^STRIPS\|Fatal error" "$OUT/console.log"; exit 0
 fi
 if [ "$1" = "--instances" ]; then
   # FOURFOLD CONTROLLER (2026-12-24): the list of live instances, the ID a host saves beside the session, and the Controller's silent unit, on the REAL audio units (Harness/InstanceChecks.swift)
