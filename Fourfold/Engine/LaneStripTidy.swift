@@ -79,7 +79,7 @@ enum LaneStripTidy {
 
     // MARK: §8 LIGHT MODE — every tidy colour as a pair, dark and light, so no view asks which mode it is in
     /// A colour for each appearance, with its opacity in each.
-    struct Pair: Equatable { var dark: UInt32, light: UInt32, darkAlpha = 1.0, lightAlpha = 1.0 }
+    struct Pair: Hashable { var dark: UInt32, light: UInt32, darkAlpha = 1.0, lightAlpha = 1.0 }
     static func hex(_ c: EuclideousRGB) -> UInt32 { (UInt32(c.r) << 16) | (UInt32(c.g) << 8) | UInt32(c.b) }
     static func rgb(_ h: UInt32) -> EuclideousRGB { EuclideousRGB(r: Int((h >> 16) & 0xFF), g: Int((h >> 8) & 0xFF), b: Int(h & 0xFF)) }
     /// 8.4: a hit at rest and the playing hit, top and bottom, lanes 1 to 4. 8.5: the rest under the playhead. 8.6: a resting rank mark is the lane's ink at 72 %.
