@@ -1,0 +1,66 @@
+//  LaneStripTidy.swift
+//  LANE STRIP TIDY (ferry 2026-12-26, `Docs/ferry-lane-strip-tidy.md`): the lane strip's and its PLAY buttons' looks, as named numbers and pure functions. Foundation + CoreGraphics only: the painters fill what these
+//  return and decide nothing. Sizes are in pt for a strip 44 tall; hex values are dark mode's (light: `FourfoldTheme.swift`).
+
+import Foundation
+import CoreGraphics
+
+enum LaneStripTidy {
+    // MARK: the grounds a strip sits on
+    /// A card, and Compact's own strip fill (selected or not).
+    static let cardGround = EuclideousRGB(r: 0x17, g: 0x19, b: 0x1E), compactGround = EuclideousRGB(r: 0x1D, g: 0x1E, b: 0x22)
+
+    // MARK: §2 the PLAY buttons
+    /// 2.1: an on button's fill is "lane 20 %"; its band along the rail's edge is lane100, 2 tall; the two corners away from that edge have radius 8 (2.2: an off button all four).
+    static let buttonFillShare = 0.20, buttonBandH: CGFloat = 2, buttonRadius: CGFloat = 8
+    /// 2.3: the note chip, ending 6.5 before the button's trailing edge; its digits, and from how many voices they are the smaller.
+    static let noteChipSize = CGSize(width: 20, height: 10), noteChipTrail: CGFloat = 6.5, noteChipDigits: CGFloat = 9, noteChipDigitsMany: CGFloat = 8, noteChipManyVoices = 3
+    /// 2.4: RIFF, STACK, DRUM and KIT.
+    static let nameSize: CGFloat = 9.5, nameTracking = 0.02, nameLead: CGFloat = 7
+
+    // MARK: §3 the rails
+    /// 3.1: along the row a rail is "lane 42 %".
+    static let railShare = 0.42
+
+    // MARK: §4 chips
+    /// 4.2: at rest a chip's colour is mixed 26 % towards the ground. 4.3: its digits are one of these two. 4.5: no digits in a segment under 5.5 wide.
+    static let chipRestTowardsGround = 0.26, digitDark = EuclideousRGB(r: 0x0D, g: 0x0F, b: 0x14), digitLight = EuclideousRGB(r: 0xF2, g: 0xF4, b: 0xF7), segmentDigitsMinW: CGFloat = 5.5
+
+    // MARK: §5 hits, rests and the playhead
+    /// 5.1: a hit at rest runs from lane100 × 0.76 to lane100 × 0.62. 5.4: a step's radius is 24 % of its width, from 2 to 4. 5.5: a rest, and the rest under the playhead.
+    static let hitTopShare = 0.76, hitBottomShare = 0.62, radiusShare: CGFloat = 0.24, radiusMin: CGFloat = 2, radiusMax: CGFloat = 4
+    static let rest = EuclideousRGB(r: 0x21, g: 0x23, b: 0x29), restAtPlayhead = EuclideousRGB(r: 0x3B, g: 0x3F, b: 0x49)
+
+    // MARK: colours
+    static func lane(_ l: Int) -> EuclideousRGB { euclideousLaneTokens[((l % 4) + 4) % 4] }
+    /// "Lane 20 %": `share` of `colour` and the rest `ground`, each 8-bit channel, rounded. An opaque colour, so it is the same wherever it is drawn.
+    static func mix(_ colour: EuclideousRGB, share: Double, over ground: EuclideousRGB) -> EuclideousRGB {
+        func ch(_ a: Int, _ b: Int) -> Int { max(0, min(255, Int((Double(a) * share + Double(b) * (1 - share)).rounded()))) }
+        return EuclideousRGB(r: ch(colour.r, ground.r), g: ch(colour.g, ground.g), b: ch(colour.b, ground.b))
+    }
+    /// A colour times a factor, each 8-bit channel, rounded (5.1).
+    static func scaled(_ c: EuclideousRGB, by f: Double) -> EuclideousRGB {
+        func ch(_ a: Int) -> Int { max(0, min(255, Int((Double(a) * f).rounded()))) }
+        return EuclideousRGB(r: ch(c.r), g: ch(c.g), b: ch(c.b))
+    }
+    /// 2.1: an on button's fill.
+    static func buttonFill(lane l: Int, ground: EuclideousRGB = cardGround) -> EuclideousRGB { mix(lane(l), share: buttonFillShare, over: ground) }
+    /// 3.1: a part's rail along the row.
+    static func rail(lane l: Int, ground: EuclideousRGB = cardGround) -> EuclideousRGB { mix(lane(l), share: railShare, over: ground) }
+    /// 5.1: a resting hit's two colours, top and bottom.
+    static func hit(lane l: Int) -> (top: EuclideousRGB, bottom: EuclideousRGB) { (scaled(lane(l), by: hitTopShare), scaled(lane(l), by: hitBottomShare)) }
+    /// 4.2: a chip at rest, on its ground.
+    static func chipAtRest(_ colour: EuclideousRGB, ground: EuclideousRGB = cardGround) -> EuclideousRGB { mix(ground, share: chipRestTowardsGround, over: colour) }
+    /// 5.4: a hit's or a rest's corner radius.
+    static func radius(stepWidth w: CGFloat) -> CGFloat { max(radiusMin, min(radiusMax, w * radiusShare)) }
+
+    // MARK: 4.3 the digits
+    /// Relative luminance and contrast, as WCAG 2 defines them.
+    static func luminance(_ c: EuclideousRGB) -> Double {
+        func lin(_ v: Int) -> Double { let x = Double(v) / 255; return x <= 0.03928 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4) }
+        return 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
+    }
+    static func contrast(_ a: EuclideousRGB, _ b: EuclideousRGB) -> Double { let x = luminance(a), y = luminance(b); return (max(x, y) + 0.05) / (min(x, y) + 0.05) }
+    /// The ONE answer for every chip's digits: #0D0F14 or #F2F4F7, whichever contrasts more with the chip as it is drawn at that moment.
+    static func digits(on chip: EuclideousRGB) -> EuclideousRGB { contrast(digitLight, chip) > contrast(digitDark, chip) ? digitLight : digitDark }
+}
