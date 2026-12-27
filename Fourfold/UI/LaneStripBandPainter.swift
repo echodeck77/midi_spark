@@ -127,10 +127,9 @@ func drawLaneStripBands(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandIn
     // RAIL (§2) is the only edge, drawn by the row's overlay; a stopped part's band simply isn't here (§3.3) and the cells
     // extend into it. (The old #202226 track plates of the LANE STRIP BANDS ferry are retired.)
 
-    // §4.1 / §4.2 + COMPACT+STRIP STYLE §4.5–§4.7 (2026-11-26): the cells. A HIT fills a vertical gradient mid→dark
-    // (lane100→mid at the playhead) with a 3 pt lane100 bottom bar; a REST is #27292E (#3A3D44 at the playhead) with a 1 pt
-    // white@3 % inner top highlight (none at the playhead — the §4.7 white cap takes that edge). The playhead-on-a-hit also
-    // carries an outer glow (drawn first, below). STEP DISPLAY part 2 (gated to the playhead, Paul 2026-11-26): a hit-changing
+    // The cells, since LANE STRIP TIDY §5 (2026-12-27; it replaced COMPACT+STRIP STYLE §4.5 to §4.7's looks): a HIT fills a vertical gradient lane100 × 0.76 → × 0.62 with no bar along its bottom, and at the playhead the
+    // built lane100 → mid with its outer glow (drawn first, below); a REST is #212329, #3B3F49 at the playhead, with no highlight; the white cap is drawn last. Every cell's radius is 24 % of its width, 2 to 4.
+    // STEP DISPLAY part 2 (gated to the playhead, Paul 2026-11-26): a hit-changing
     // fill overrides ONLY the box the playhead is sounding NOW — `.sounds` ⇒ a hit, `.silencedMiss` ⇒ a dropped standard hit
     // reads as a rest; `.none` ⇒ the standard pattern.
     func isHitCell(_ i: Int) -> Bool {
@@ -187,11 +186,9 @@ func drawLaneStripBands(_ ctx: inout GraphicsContext, _ d: EuclideousStripBandIn
     // §5: the faint CC trace — over the cells, under the rank outlines.
     if let cc = d.cc { laneStripDrawCC(&ctx, cc, playhead: cc.playhead) }
 
-    // LANE STRIP CLARITY §4 (replaces amendment 1 B4.2's sounding-only marks): for each ON part, EVERY hit cell draws its
-    // rank bar(s) — RESTING at 50 % in the part's colour (riff map / grey ramp), #F2F4F7 at 100 % while a note from that
-    // hit sounds (§4.2). A played hit's set replaces the prediction, as its chip does (§4.3). Riff first, stack over it
-    // (§4.4 — the stack's bar is narrower and sits inside); while BOTH sound one rank, one white bar at the riff's width.
-    // Over the cell fill + CC trace, under the §6 tick (§4.7). An off part (frac 0) draws none (§4.6).
+    // LANE STRIP CLARITY §4 decides WHICH marks and WHEN (TIDY 6.1 keeps that): for each ON part, EVERY hit cell draws its rank mark(s), resting or, while a note from that hit sounds, sounding (§4.2). A played hit's set
+    // replaces the prediction, as its chip does (§4.3). Riff first, stack over it; while BOTH sound one rank, one sounding mark, the riff's (§4.4). Over the cell fill + CC trace, under the §6 tick (§4.7). An off part
+    // (frac 0) draws none (§4.6). CLARITY's own looks (bars in the part's colour, outlines in a tall hit) are replaced:
     // LANE STRIP TIDY §6: the same ranks at the same times; the riff's mark is a LINE and the stack's a DOT (a bar each for several voices), so shape tells them apart. At rest #0D0F14 at 50 %, #FFFFFF while the note sounds.
     // A stack mark close to the riff's line draws on top, in a ring of the hit's mid colour (6.6).
     let slim = d.frames.slim
