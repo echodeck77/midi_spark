@@ -15904,3 +15904,15 @@ own test of it passes on 17.5), nor is the reel's strip, nor any control of a ta
 
 **Landed (27 December).** Paul, on the report and the pictures: "Please merge to master, push to iPad then continue development". On main with `Scripts/land-on-main.sh`, from the branch as it stood on main `e552b8d4`; in no build that is uploaded. What was still owed stays owed, on main now (pending tasks): the Mini's and the Controller's UI tests, the accessibility audit beside the code before this, and the guide's twenty pictures of the old strip.
 
+## 2026-12-27 — LANE STRIP TIDY after its landing: on EchoPad, and the two UI test sets that were owed (on main, **not shipped**)
+
+**Asked (Paul):** "Please merge to master, push to iPad then continue development".
+
+**Done.** Landed as `92a9ffe0` (entry above). A signed Debug build of that main went onto EchoPad at 09:55 (1.1.0 (18), over the build of `cbb9acb5`); AUM was open with a Fourfold in it, which the install closed, as it always does; the Mini there was left alone. The guide inside it still shows the old strip in twenty pictures.
+
+**Run on main `92a9ffe0`.** The Controller's UI tests: all 25 pass (iPad Pro 11-inch (M5), iPadOS 26.5). The Mini's own UI tests (iPhone 17 simulator): 13 of 14 pass, with the strips' gestures and the Mini's stack budget among them; `testATempoDragThatIsTakenAwayKeepsItsValue` failed once ("108" against "104"), cause not known, the Mini session's to follow up (pending tasks). The Mini's pictures of its lanes, dark and light, were looked at: on a TALL strip PLAY RIFF's band is the button's own top edge under the lane's number, and the rail starts at the steps.
+
+**A mistake of mine on the way.** The Controller's tests were first run on the iPad Air 11-inch, whose landscape window is 1180 wide; their stage wants more than 1190, so all 25 stopped at set-up. Run again on the right iPad. `controller-ui.sh` takes any simulator it is given and says nothing.
+
+**Still open.** The accessibility audit beside the code before the tidy; the guide's pictures; the stage's pictures once the 17.5 strip fix (`fix/kit-tap-undo-strip`, rebased onto this) is on main.
+
