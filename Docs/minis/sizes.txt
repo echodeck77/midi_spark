@@ -1,0 +1,98 @@
+FOURFOLD MINIS §15.5: each shape's smallest size, and the page at every size of test 7 (printed by PhoneLayoutTests; app and plug-in with the device's own insets, "window" without insets).
+
+grids SIDE: CHORDS, RIFF 37.38 × 28.38; STACK 77.75 × 31; VEL and GATE 37.38 × 28.38; OUT 37.25 × 62
+grids STRIP: CHORDS, RIFF 52.38 × 24.25; STACK 107.75 × 25.75; VEL and GATE 52.38 × 24.13; OUT 52.25 × 51.5
+grids UPRIGHT: CHORDS, RIFF 39.63 × 28; STACK 82.25 × 30.63; VEL and GATE 39.63 × 28; OUT 39.5 × 61.25
+key: the longest is C# CHROMATIC, 93.4 wide
+smallest SIDE app: 738 × 328
+smallest SIDE plug-in: 738 × 320
+smallest STRIP plug-in: 834 × 270
+smallest UPRIGHT app: 372 × 643
+smallest UPRIGHT plug-in: 372 × 593
+
+drums app 1194 × 834: SIDE SHORT ×1 strip 96 view 576 × 445 key 0 RESETS ALL row yes
+drums app 1366 × 1024: SIDE SHORT ×1 strip 96 view 588 × 445 key 0 RESETS ALL row yes
+drums app 375 × 667: UPRIGHT SHORT ×1 strip 50 view 351 × 254 key 0 RESETS ALL row no
+drums app 375 × 812: UPRIGHT SHORT ×1 strip 50 view 351 × 335 key 0 RESETS ALL row yes
+drums app 390 × 844: UPRIGHT TALL ×1 strip 74 view 366 × 274 key 0 RESETS ALL row yes
+drums app 393 × 852: UPRIGHT TALL ×1 strip 74 view 369 × 270 key 0 RESETS ALL row yes
+drums app 402 × 874: UPRIGHT TALL ×1 strip 74 view 378 × 289 key 0 RESETS ALL row yes
+drums app 420 × 912: UPRIGHT TALL ×1 strip 74 view 396 × 321 key 0 RESETS ALL row yes
+drums app 440 × 956: UPRIGHT TALL ×1 strip 74 view 416 × 371 key 0 RESETS ALL row yes
+drums app 667 × 375: SIDE SHORT ×0.9 strip 70.98 view 348 × 344.92 key 0 RESETS ALL row yes
+drums app 744 × 1133: UPRIGHT TALL ×1 strip 88.5 view 588 × 542 key 0 RESETS ALL row yes
+drums app 812 × 375: SIDE SHORT ×0.98 strip 57.75 view 348 × 291.98 key 0 RESETS ALL row yes
+drums app 834 × 1194: UPRIGHT TALL ×1 strip 96 view 588 × 542 key 0 RESETS ALL row yes
+drums app 844 × 390: SIDE SHORT ×1 strip 59.75 view 360 × 300 key 0 RESETS ALL row yes
+drums app 852 × 393: SIDE SHORT ×1 strip 60.5 view 352 × 303 key 0 RESETS ALL row yes
+drums app 874 × 402: SIDE SHORT ×1 strip 62.75 view 360 × 312 key 0 RESETS ALL row yes
+drums app 912 × 420: SIDE SHORT ×1 strip 67.25 view 373 × 330 key 0 RESETS ALL row yes
+drums app 956 × 440: SIDE SHORT ×1 strip 72.25 view 401 × 350 key 0 RESETS ALL row yes
+drums plug-in 1194 × 834: SIDE SHORT ×1 strip 96 view 576 × 395 key 0 RESETS ALL row yes
+drums plug-in 1366 × 1024: SIDE SHORT ×1 strip 96 view 588 × 395 key 0 RESETS ALL row yes
+drums plug-in 375 × 667: UPRIGHT SHORT ×1 strip 50 view 351 × 304 key 0 RESETS ALL row yes
+drums plug-in 375 × 812: UPRIGHT TALL ×1 strip 74 view 351 × 289 key 0 RESETS ALL row yes
+drums plug-in 390 × 844: UPRIGHT TALL ×1 strip 74 view 366 × 324 key 0 RESETS ALL row yes
+drums plug-in 393 × 852: UPRIGHT TALL ×1 strip 74 view 369 × 320 key 0 RESETS ALL row yes
+drums plug-in 402 × 874: UPRIGHT TALL ×1 strip 74 view 378 × 339 key 0 RESETS ALL row yes
+drums plug-in 420 × 912: UPRIGHT TALL ×1 strip 74 view 396 × 371 key 0 RESETS ALL row yes
+drums plug-in 440 × 956: UPRIGHT TALL ×1 strip 74 view 416 × 421 key 0 RESETS ALL row yes
+drums plug-in 667 × 375: SIDE SHORT ×0.9 strip 83.48 view 348 × 344.92 key 0 RESETS ALL row yes
+drums plug-in 744 × 1133: UPRIGHT TALL ×1 strip 96 view 588 × 542 key 0 RESETS ALL row yes
+drums plug-in 812 × 375: SIDE SHORT ×0.98 strip 70.25 view 348 × 291.98 key 0 RESETS ALL row yes
+drums plug-in 834 × 1194: UPRIGHT TALL ×1 strip 96 view 588 × 542 key 0 RESETS ALL row yes
+drums plug-in 844 × 390: SIDE SHORT ×1 strip 72.25 view 360 × 300 key 0 RESETS ALL row yes
+drums plug-in 852 × 393: SIDE SHORT ×1 strip 73 view 352 × 303 key 0 RESETS ALL row yes
+drums plug-in 874 × 402: SIDE SHORT ×1 strip 75.25 view 360 × 312 key 0 RESETS ALL row yes
+drums plug-in 912 × 420: SIDE SHORT ×1 strip 79.75 view 373 × 330 key 0 RESETS ALL row yes
+drums plug-in 956 × 440: SIDE SHORT ×1 strip 84.75 view 401 × 350 key 0 RESETS ALL row yes
+drums plug-in window 1080 × 270: STRIP SHORT ×1 strip 49.25 view 423 × 250 key 0 RESETS ALL row no
+drums plug-in window 1194 × 270: STRIP SHORT ×1 strip 49.25 view 480 × 250 key 0 RESETS ALL row no
+drums plug-in window 1194 × 335: SIDE SHORT ×1 strip 63.5 view 576 × 265 key 0 RESETS ALL row no
+drums plug-in window 1194 × 400: SIDE SHORT ×1 strip 79.75 view 576 × 330 key 0 RESETS ALL row yes
+drums plug-in window 402 × 712: UPRIGHT TALL ×1 strip 74 view 378 × 273 key 0 RESETS ALL row yes
+drums plug-in window 600 × 270: SIDE SHORT ×0.81 strip 62.78 view 348 × 262.1 key 0 RESETS ALL row no
+drums plug-in window 834 × 270: STRIP SHORT ×1 strip 49.25 view 360 × 250 key 0 RESETS ALL row no
+melodic app 1194 × 834: SIDE SHORT ×1 strip 96 view 576 × 445 key 330 RESETS ALL row yes
+melodic app 1366 × 1024: SIDE SHORT ×1 strip 96 view 588 × 445 key 342 RESETS ALL row yes
+melodic app 375 × 667: UPRIGHT SHORT ×1 strip 50 view 351 × 254 key 107 RESETS ALL row no
+melodic app 375 × 812: UPRIGHT SHORT ×1 strip 50 view 351 × 335 key 107 RESETS ALL row yes
+melodic app 390 × 844: UPRIGHT TALL ×1 strip 74 view 366 × 274 key 108 RESETS ALL row yes
+melodic app 393 × 852: UPRIGHT TALL ×1 strip 74 view 369 × 270 key 111 RESETS ALL row yes
+melodic app 402 × 874: UPRIGHT TALL ×1 strip 74 view 378 × 289 key 120 RESETS ALL row yes
+melodic app 420 × 912: UPRIGHT TALL ×1 strip 74 view 396 × 321 key 138 RESETS ALL row yes
+melodic app 440 × 956: UPRIGHT TALL ×1 strip 74 view 416 × 371 key 158 RESETS ALL row yes
+melodic app 667 × 375: SIDE SHORT ×0.9 strip 70.98 view 348 × 344.92 key 102 RESETS ALL row yes
+melodic app 744 × 1133: UPRIGHT TALL ×1 strip 88.5 view 588 × 542 key 330 RESETS ALL row yes
+melodic app 812 × 375: SIDE SHORT ×0.98 strip 57.75 view 348 × 291.98 key 102 RESETS ALL row yes
+melodic app 834 × 1194: UPRIGHT TALL ×1 strip 96 view 588 × 542 key 330 RESETS ALL row yes
+melodic app 844 × 390: SIDE SHORT ×1 strip 59.75 view 360 × 300 key 114 RESETS ALL row yes
+melodic app 852 × 393: SIDE SHORT ×1 strip 60.5 view 352 × 303 key 106 RESETS ALL row yes
+melodic app 874 × 402: SIDE SHORT ×1 strip 62.75 view 360 × 312 key 114 RESETS ALL row yes
+melodic app 912 × 420: SIDE SHORT ×1 strip 67.25 view 373 × 330 key 127 RESETS ALL row yes
+melodic app 956 × 440: SIDE SHORT ×1 strip 72.25 view 401 × 350 key 155 RESETS ALL row yes
+melodic plug-in 1194 × 834: SIDE SHORT ×1 strip 96 view 576 × 395 key 330 RESETS ALL row yes
+melodic plug-in 1366 × 1024: SIDE SHORT ×1 strip 96 view 588 × 395 key 342 RESETS ALL row yes
+melodic plug-in 375 × 667: UPRIGHT SHORT ×1 strip 50 view 351 × 304 key 107 RESETS ALL row yes
+melodic plug-in 375 × 812: UPRIGHT TALL ×1 strip 74 view 351 × 289 key 98 RESETS ALL row yes
+melodic plug-in 390 × 844: UPRIGHT TALL ×1 strip 74 view 366 × 324 key 108 RESETS ALL row yes
+melodic plug-in 393 × 852: UPRIGHT TALL ×1 strip 74 view 369 × 320 key 111 RESETS ALL row yes
+melodic plug-in 402 × 874: UPRIGHT TALL ×1 strip 74 view 378 × 339 key 120 RESETS ALL row yes
+melodic plug-in 420 × 912: UPRIGHT TALL ×1 strip 74 view 396 × 371 key 138 RESETS ALL row yes
+melodic plug-in 440 × 956: UPRIGHT TALL ×1 strip 74 view 416 × 421 key 158 RESETS ALL row yes
+melodic plug-in 667 × 375: SIDE SHORT ×0.9 strip 83.48 view 348 × 344.92 key 102 RESETS ALL row yes
+melodic plug-in 744 × 1133: UPRIGHT TALL ×1 strip 96 view 588 × 542 key 330 RESETS ALL row yes
+melodic plug-in 812 × 375: SIDE SHORT ×0.98 strip 70.25 view 348 × 291.98 key 102 RESETS ALL row yes
+melodic plug-in 834 × 1194: UPRIGHT TALL ×1 strip 96 view 588 × 542 key 330 RESETS ALL row yes
+melodic plug-in 844 × 390: SIDE SHORT ×1 strip 72.25 view 360 × 300 key 114 RESETS ALL row yes
+melodic plug-in 852 × 393: SIDE SHORT ×1 strip 73 view 352 × 303 key 106 RESETS ALL row yes
+melodic plug-in 874 × 402: SIDE SHORT ×1 strip 75.25 view 360 × 312 key 114 RESETS ALL row yes
+melodic plug-in 912 × 420: SIDE SHORT ×1 strip 79.75 view 373 × 330 key 127 RESETS ALL row yes
+melodic plug-in 956 × 440: SIDE SHORT ×1 strip 84.75 view 401 × 350 key 155 RESETS ALL row yes
+melodic plug-in window 1080 × 270: STRIP SHORT ×1 strip 49.25 view 423 × 250 key 263 RESETS ALL row no
+melodic plug-in window 1194 × 270: STRIP SHORT ×1 strip 49.25 view 480 × 250 key 320 RESETS ALL row no
+melodic plug-in window 1194 × 335: SIDE SHORT ×1 strip 63.5 view 576 × 265 key 330 RESETS ALL row no
+melodic plug-in window 1194 × 400: SIDE SHORT ×1 strip 79.75 view 576 × 330 key 330 RESETS ALL row yes
+melodic plug-in window 402 × 712: UPRIGHT TALL ×1 strip 74 view 378 × 273 key 120 RESETS ALL row yes
+melodic plug-in window 600 × 270: SIDE SHORT ×0.81 strip 62.78 view 348 × 262.1 key 102 RESETS ALL row no
+melodic plug-in window 834 × 270: STRIP SHORT ×1 strip 49.25 view 360 × 250 key 98 RESETS ALL row no
