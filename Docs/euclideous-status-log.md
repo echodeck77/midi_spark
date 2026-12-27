@@ -15779,3 +15779,13 @@ was sent the cause, the orders tried and the audit's list on 17.5 as its baselin
 **Not proven.** The pictures on the iPad at arm's length, and on the Controller's grids; a drum session's slots, a 13-inch iPad's taller ones and light mode were not looked at in a simulator (the device-debt list has the lines). Not run: `mini-tests.sh`, the reference pictures, `controller-ui.sh`, the stack-budget test (no view was added to the page: the slot's picture is the one Canvas it was).
 
 **My choices.** A line shows only when the part will really play, so "switched off" and "nothing to play" look the same (`Docs/pending-tasks.md`). The block grows with its slot. The quarters' sizes: 4 between the columns, 3 to 4 between the rows, rails 1.5 to 2, steps at least 3 tall. Keeping the old drawing for SEQ's views. Making the page's header and strip read the shared functions.
+
+## 2026-12-27 — DRUM RATCH: two of its three DECIDEs answered (records only)
+
+Paul, reminded of the three: "1, keep as it is, 2, yeah, I don't want alt or mix back. 3. Bend? Depth?"
+- **OFFSET keeps its direction:** on a lane's RATCH tab the last hit of the pass is OFFSET 1, as on the output ratchets and the EUCLID tab. The ferry's example (OFFSET 7) stays the second hit. The device-debt line that asked him to check it is gone.
+- **A drum session has eight lane tabs.** ALT and MIX stay hidden there.
+- **BEND and DEPTH on one line** is still open: he asked what the two are, and was told (BEND: the strikes of a roll evenly spaced, closer together as they go, or further apart; DEPTH: by how much FADE or SWELL changes their velocity).
+
+No code changed and nothing was run.
+

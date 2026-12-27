@@ -1524,7 +1524,6 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - The slim strip is easy to toggle.
 - The ticks can be read at a glance and don't distract.
 - Everything reads in light mode (the toggle's off look, #1D1F24 / #33373F / #9299A4, and the strip's hit fill take the theme's mirrored light values: nobody has looked at them).
-- "The last snare hit of the pass rolls" is STEPS 8, HITS 1, OFFSET 1 (not 7): check that this is how OFFSET should read here, as it does on the output ratchets.
 - BEND and DEPTH in an open part print as the built cells do (key above value at 26 pt), not on one line as the ferry asks: check they read.
 - A long SPREAD (2, 3, 4) on a busy drum: only that drum's own next hit cuts the roll, at any buffer size in AUM.
 - In a DRUM session saved before this build with an output's ratchet on: the bottom-right RATCH tab is there, works, and stays after the last one is turned off until another session is loaded.
