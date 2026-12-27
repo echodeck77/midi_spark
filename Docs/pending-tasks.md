@@ -6,6 +6,17 @@ AND add its commit line to CLAUDE.md status. Terse by design — detail lives in
 delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-17._
 
 
+## ★ LANE STRIP TIDY (2026-12-27; branch `feature/lane-strip-tidy`, **pushed, not merged, not shipped: Paul says when**; ferry `Docs/ferry-lane-strip-tidy.md`; findings `Docs/lane-strip-tidy-findings.md`)
+- [x] Step 1: the findings; every frame pinned from unmodified main (`LaneStripTidyFramesTests`); the picture stage (`run.sh --strips`); eight BEFORE pictures (`Docs/lane-strip-tidy/before/`).
+- [x] Steps 2 to 6 coded, each its own commit: the buttons and rails, the chips, hits and rests and rank marks, DRUM lanes, light mode. The looks are numbers and pure functions in `Engine/LaneStripTidy.swift`; 73 unit tests of the strip and of light mode pass; the extension and the Mini type-check.
+- [ ] **Not yet pictured.** The AFTER pictures (the same stage, `Docs/lane-strip-tidy/after/`), looked at one by one beside the BEFORE set and against the ferry's text (§11). Nothing of steps 2 to 6 has been seen on a screen yet.
+- [ ] Stopped shots of the real page for the wiring the stage cannot show (the page's own strip plan): MELODIC and DRUM, each part off in turn, FULL and Compact.
+- [ ] Test 7: the frame cost with four lanes at 16 steps, before and after (a DEBUG timer round the strip's draw call; nothing measured it before).
+- [ ] Before it is called done: the full unit suite, the golden diff, the Mini's and the Controller's UI tests, the stack-budget test; rebase onto main once the Mini session's `fix/drags-stop-and-light` has landed.
+- [ ] Out of the ferry's scope and now out of date once this ships: the guide's `lanestrip.jpg`, `lanestrip-drum.jpg`, `overview.jpg`, `overview-drum.jpg` and every `card-*.jpg`; the App Store pictures.
+- [ ] Reported, not changed: the CC trace's top edge is 3 pt high on the strip (`UI/EuclidLaneUI.swift`, the trace's cells rect); dead drawing code (`drawEuclideousStrip`, `tileStrokePath`, `drawDrumRoleGlyph`, `laneStripDrawRankMark` and the old look constants).
+- [ ] My readings Paul approved with the plan are in the findings ("Where the text and the code disagree"); three more found while building are there as 10 to 12 (8.4's 1.5:1; a reader lane's riff marks lose their source colour; both CC dots are 2 across).
+
 ## ★ SCENE PICTURES (2026-12-26; on main, in no build; log of the same day)
 Paul: the slots' pictures "to show something that looks more like the actual lanes, with the Euclid patterns, and a clear indicator of whether stack and/or riff (and drum equivalents) are selected/playing"; then, of a first version with four rows: "I'm more interested in a 2x2 version".
 - [x] A slot's picture is its scene's four lanes in a 2 x 2, in the lane cards' places: each lane's steps across its quarter, a line above them when RIFF (DRUM) will play and a line below when STACK (KIT) will. The guide's picture and words follow.

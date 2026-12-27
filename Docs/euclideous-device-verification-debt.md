@@ -1593,3 +1593,11 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - The app, playing: rest a finger on the tempo slider and let another app come forward. The music keeps that tempo, and the slider's thumb is where the number says.
 - The app: PLAY, stop, wait five seconds, ■. The bar and beat, the strips' numbers and the chord are those of the start at once, and music playing in another app isn't touched by it.
 - The app, and AUM: after a stop no PLAY button's triangle stays bright.
+
+### LANE STRIP TIDY (2026-12-27; branch `feature/lane-strip-tidy`, not on main, in no build)
+- At arm's length, resting rank marks read on all four lanes, and the dimmed rails still say which parts are on.
+- The playing hit is easy to follow at fast tempos, now that resting hits are brighter.
+- Light mode reads in daylight.
+- A PLAY button's band and its rail meet with no step or seam at the iPad's own pixels, on a card, in Compact, on the phone's TALL strip (where PLAY RIFF stands under the edit button) and in the Controller's LANES.
+- A DRUM lane with PLAY KIT or SWAP | LAYER off, and one with PLAY DRUM off: the row is gone, the hits fill the space, and the change as a part goes on or off is not a jolt.
+
