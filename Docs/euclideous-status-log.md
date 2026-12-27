@@ -15968,3 +15968,51 @@ now and 1 BPM is allowed (2 for the second drag): 20 of 20. The app was not chan
 **A mistake of mine on the way.** The first run of the audit on the older code ran no test: started with the simulator shut down, the test runner was refused ("Application failed preflight checks"). Booted first, it ran.
 
 **Not done.** The frame's cost in a Release build on an iPad. Nothing of `a84cf176`, and none of the new guide pictures, is on EchoPad: it has `92a9ffe0`.
+
+## 2026-12-27 — The outdated tap tests read the page as it is (tests and records only; no app code)
+Paul: "Yes" to "Do you want me to update those outdated tests and land them on main?" 21 of `FourfoldTapTests` still looked for controls by old names or places. No fault of the app was behind any of them.
+
+- **Updated, checking what they checked:** the page opens on POOL, so EUCLID's tests open EUCLID first (steps, HITS, OFFSET, a FROM chip, a preset, the relaunch) · ■ is "Return to start" when stopped, and the position is "bar n, beat n" · HARMONY's value starts "C minor, grid 1" · RATCH's CHANCE is behind "Configure emitter A" · the CC number is on the page a held slot opens · the POLY riff's seeded note on step 8 ends a stretch, which is now checked too.
+- **Updated, checking something else now:** the INPUTS test (KEY, the chord grid and the MIDI mode of one lane; the grid's lane picker and NOW are gone) · the STACK grid (each cell a switch of its own; the NOTES keys are gone) · the restart editor's test is a RESETS test (RESET RHYTHM, its count, the ALL row, one undo step each).
+- **CC sliders:** the bar is relative, so half a bar moves half the range. The old test dragged half a bar and expected an end. It now drags the length of the bar, in CLIMB, the one mode that shows PASSES. MUTE is not on that page any more.
+- **The reel after a relaunch** failed once in this run and had passed that morning: its 5 s of play plus slow taps went past 6 s, a fourth bar began, and the strip rightly showed four. It plays 3.8 s now.
+- **Retired:** SOLO on the lane cards (2026-11-08), CANON (2026-12-09), the swing button (2026-11-19), the riff grid's note names (rank numbers only since 2026-11-09). The file says so where each stood. The solo-and-MIX test skips while MIX has no tab.
+
+**Proven:** 51 tests: 41 pass, 10 skip, 0 fail. 38 of them passed in one run of the whole file; the other three failed in it, were corrected and passed on a second run of those three alone. The full unit suite was not run: only UI tests changed.
+
+## 2026-12-27, evening — 1.1.0 is live; the Mini's plug-in is listed in AUM on the iPad (records only)
+
+**Asked (Paul):** whether the FOURFOLD MINIS ferry and the paper behind it ("Fourfold on iPhone: what it would take") contradict what he has decided. Read against the records; nothing built by this session. The ferry is being built by the Mini session on `feature/minis`; Paul's two answers (the conversion on load is accepted in the Minis; no metronome) and my notes went to it by message.
+
+**Two facts from Paul, asked because the records and the paper disagreed:**
+- **1.1.0 is live on the App Store** ("Yes, it's live"). The records said "1.1.0 (18), in submission" and called 0.3.0 the public version. No build was cut after (18), so every line marked "(1.1.0 has this too)" in `Docs/release-changes.md` is now a fault of the public version, and PAGE HEIGHT's question (let 1.1.0 go out with the squashed page, or cut a build) is overtaken. The day it went live is not recorded. `fix/load-silent-lane` asks the same question on its own branch: only "land it?" is left of it.
+- **The present Mini, an iPhone-only app, is listed in AUM on EchoPad** ("Mini is listed"). So an iPhone-only app's plug-in does show in an iPad host, at least in AUM on this iPad; the paper doubted it could be relied on. Not looked at: whether it loads and at what size, and other hosts.
+
+**Not proven:** nothing was run. Both facts are Paul's word.
+
+## 2026-12-27, late evening — LANE STRIP TIDY: Paul's verdict on the iPad, and a new ask for the lane's bars (records and a mock-up only)
+
+**Paul, with main on EchoPad:** "It all looks good." That answers the five readings kept for his eye (findings 8, 14, 19, 20, 21 of `Docs/lane-strip-tidy-findings.md`): they stand as built. Finding 20 (on the Mini's TALL strip PLAY RIFF's band cannot meet its rail) ends with FOURFOLD MINIS 5.3, which puts the edit button under PLAY RIFF.
+
+**His new ask:** "Maybe it would be nice to have the bottom and top bars of the Euclid lanes to match the bar on the button that lights at the top for riff and bottom for stack … Maybe some gradient could make it look like the bar is emitting from the button." As built (ferry 2.1 and 3.1) the button's band is the lane's colour and the lane's rail is "lane 42 %" on its ground, both 2 tall and meeting at the button's inner edge.
+
+**Shown, not built** (the rule: a picture before a look is built): `Docs/lane-strip-tidy/mock/rail-mock-dark.png` and `rail-mock-light.png`, five ways painted over the kept stage pictures (`after/strips-m8*.png`, rows 1 and 6 and the joint at 4×): A as built; B the rail in the band's colour all the way; C a fade from the band's colour at the button to today's 42 % at the far end; D the same fade within the first 40 % of the row; E a fade to nothing. The fades are straight mixes of the two colours in the picture, 8 bits a channel; a built one may differ by a level or two. In light mode the band is the lane's ink and the rail its fill, so every way but A darkens the rail there.
+
+**Not done:** no code, no build, no test. Not looked at: Compact's ground, the Mini's strips, DRUM lanes, a soloed-out lane (the rail dims to 42 % there, the band does not).
+
+## 2026-12-27, night — LANE STRIP TIDY 3.1 amended: a rail fades out of its PLAY button (Paul's pick "D"; on main, **not shipped**, not on EchoPad)
+
+**Asked (Paul):** of the five mock-ups of the entry above, "Yes, D".
+
+**Done.** A lane's rail begins in its button's band colour and eases to the row's "lane 42 %" within the first 40 % of its length, fastest beside the button; from there on it is as it was. The riff's fades from PLAY RIFF towards the last step, the stack's from PLAY STACK towards the first. In light the bright end is the band's own light colour (the lane's dark ink) and the far end the lane's fill, as before. `LaneStripTidy.railStops(lane:ground:)` gives ten stops (eight straight pieces of 1 − (1 − u)², then the row's colour at 0.4 and at 1), each a straight 8-bit mix; `EuclidLaneBox`'s rail overlay draws them as a `LinearGradient`, made once for each lane and ground. Frames, the 0.15 s fade as a part goes on or off, and the soloed-out dim are untouched; a row that is given no ground (the old rails) is untouched. Drawing only: no stored field, touch or MIDI in it. Finding 26 in `Docs/lane-strip-tidy-findings.md`.
+
+**Proven.**
+- `LaneStripTidyTests.testARailLeavesItsButtonInTheBandsColour` (new): on a card, on Compact's ground and on a third ground, lanes 1 to 4, dark and light: the first stop is the band's colour, the stop at 0.4 and the last are `railPair`, every channel only ever moves towards the row's colour, all opaque. The class's 8 tests pass.
+- The stage's ten pictures (`Docs/lane-strip-tidy/after/`, replaced; iPad Air 11-inch (M4)) against the set kept until now, at a tolerance of 2 levels: the only rows of pixels that differ are the rails' own, each 4 pixels (2 pt) tall: 14 in each of m8, m12 and m16, 15 in drum, 17 in x, dark and light; besides them one single pixel in each of the two x pictures (grain between runs, as measured this morning). Looked at: m8 dark and drum light.
+- The full unit suite, once, BEFORE the correction below: 3,949 passed, 1 failed (the new test), 7 skipped. After the correction only the class was run again (8 of 8); the suite was not repeated, as the corrected lines are reached by that test and the rail overlay alone.
+
+**A fault of mine, caught by the new test before landing.** The first version held its two ready-made tables in one line, `static let onCard = (0..<4).map { … cardGround }, onCompact = (0..<4).map { … compactGround }`, and Compact's table came out with the card's colours: a Compact row's rail ended in #733437 (lane 1's colour on a card) where #763739 belongs. The cause is Swift's, not the arithmetic: with two closures in one such `let` the second runs the first's code (shown in a ten-line file, with and without optimisation). The tables are now made by a function, one `let` each. The pictures were taken again after it.
+
+**Not done.** The built-in guide's twenty strip pictures (retaken this afternoon) show the rails without the fade: at their size the difference is slight, and they were left. The Mini's and the Controller's UI tests and Apple's audit were not run again (a rail's colour only). Not on EchoPad. The frame's cost was not measured again (the rails are outside the painter that was timed).
+
+**My choices.** The ease (1 − (1 − u)²) and its eight pieces are the mock-up's; the 40 % is of the rail's own length, so in a narrow row the bright stretch is shorter in points. On the Mini's TALL strip the riff's fade starts where its rail starts.

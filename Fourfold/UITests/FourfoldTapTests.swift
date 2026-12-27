@@ -7,16 +7,22 @@ import XCTest
 final class FourfoldTapTests: XCTestCase {
     override func setUp() { continueAfterFailure = false; XCUIDevice.shared.orientation = .portrait }
 
+    /// The page opens on POOL (OPENING VIEW, 2026-12-12): the EUCLID tab's controls are on the cards only after this.
+    private func openEuclid(_ app: XCUIApplication) { need(app.buttons["Euclid"].firstMatch, "the EUCLID tab").tap() }
+
+    /// HEADER v2 (2026-11-19): ■ is "Return to start" while the song is stopped and "Stop" while it plays; the position is "bar n, beat n" at all times.
     func testPlayAndStopFlipTheButtonAndTheBarReadout() {
         let app = XCUIApplication.fresh()
-        need(app.buttons["Play"], "the Play button")
-        need(app.staticTexts["STOPPED"], "the stopped readout")
+        func place() -> String { app.els(prefix: "bar ").firstMatch.label }
+        need(app.buttons["Play"], "the Play button"); need(app.buttons["Return to start"], "■, stopped")
+        need(app.el("bar 1, beat 1"), "the position, at the start")
         app.buttons["Play"].tap()
-        need(app.buttons["Stop"], "Stop after pressing Play")
-        need(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'BAR '")).firstMatch, "a BAR n · n readout while playing")
+        need(app.buttons["Stop"], "Stop after pressing Play"); XCTAssertFalse(app.buttons["Return to start"].exists)
+        Thread.sleep(forTimeInterval: 1.2); XCTAssertNotEqual(place(), "bar 1, beat 1", "the position moves while it plays")
         app.buttons["Stop"].tap()
-        need(app.buttons["Play"], "Play after pressing Stop")
-        need(app.staticTexts["STOPPED"], "the stopped readout again")
+        need(app.buttons["Return to start"], "■ again after pressing Stop")
+        Thread.sleep(forTimeInterval: 0.5); let stopped = place(); Thread.sleep(forTimeInterval: 1.2)
+        XCTAssertEqual(place(), stopped, "the position stands still once stopped")
     }
     /// ■ stops the song where it is, and ■ again takes it back to its start. Nothing plays then and nothing on the page is touched, but the page is drawn for the new place: its chord had stayed the one of the stop until the next edit (Paul 2026-12-26).
     /// Two seconds after a stop the app has let go of the audio: ■ did nothing any more then, until the next PLAY (Paul 2026-12-26).
@@ -36,12 +42,14 @@ final class FourfoldTapTests: XCTestCase {
     /// source's). Proves the whole path (chip tap → euclidFrom set → the display reads the effective line).
     func testTappingAFromChipMakesTheLaneFollowAndShowTheSourcesSteps() {
         let app = XCUIApplication.fresh()
-        let chip = need(app.laneCard(2).buttons["Lane 1"].firstMatch, "a FROM chip for lane 1 on another lane's EUCLID tab")
-        XCTAssertFalse(chip.isSelected, "no lane follows lane 1 yet")
+        openEuclid(app)
+        func chip() -> XCUIElement { app.buttons.matching(NSPredicate(format: "label == 'Lane 1'")).firstMatch }      // lane 1's own card has no such chip, so the first one is lane 2's
+        need(chip(), "a FROM chip for lane 1 on another lane's EUCLID tab")
+        XCTAssertFalse(chip().isSelected, "no lane follows lane 1 yet")
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label ENDSWITH %@", "lane 1's")).firstMatch.exists,
                        "nothing reads 'lane 1's' before any lane follows")
-        chip.tap()
-        XCTAssertTrue(app.laneCard(2).buttons["Lane 1"].firstMatch.isSelected, "the chip lit — a lane now follows lane 1")
+        chip().tap()
+        XCTAssertTrue(chip().isSelected, "the chip lit — a lane now follows lane 1")
         let borrowed = need(app.descendants(matching: .any).matching(NSPredicate(format: "label ENDSWITH %@", "lane 1's")).firstMatch,
                             "a HITS/STEPS value now reading '…, lane 1's' — the follower shows the SOURCE's count")
         XCTAssertTrue(borrowed.label.contains("lane 1's"), "the follower's display speaks the source: \(borrowed.label)")
@@ -89,22 +97,17 @@ final class FourfoldTapTests: XCTestCase {
         need(app.buttons["Kit"], "the KIT grid segment again")
         XCTAssertTrue(app.buttons["Kit"].isSelected, "DRUM opens on KIT again, not the VEL/GATE grid it was left on"); XCTAssertTrue(pool().isSelected)
     }
-    /// STACK GRID (2026-11-08): the grid's cells are the NOTES selection — a tap on lane 1's rank 3 cell turns it on (and the NOTES keys show it lit), a tap on that NOTES key turns it off and the cell shows off; one tap each way is one undo step.
-    func testAStackGridCellAndTheNotesKeyAreOneSelection() {
+    /// STACK GRID (2026-11-08): the grid's cells are the lane's notes. The STACK tab has no keys for them any more (2026-11-17), so the grid is the one place: a tap lights a cell, a second one puts it out, each is one undo step, and no other lane changes.
+    func testAStackGridCellIsATogglesOneUndoStep() {
         let app = XCUIApplication.fresh()
         app.buttons["Stack"].firstMatch.tap()
-        func cell() -> XCUIElement { app.els(prefix: "Lane 1, rank 3,").firstMatch }
-        need(cell(), "lane 1's rank 3 cell on the STACK grid"); XCTAssertEqual(value(cell()), "off")
-        for lane in 1...4 { need(app.els(prefix: "Lane \(lane), top,").firstMatch, "lane \(lane)'s TOP cell") }
-        cell().tap()
-        XCTAssertEqual(value(cell()), "on", "the tap lit the cell")
-        app.els(prefix: "Stack, ").firstMatch.tap()   // the strip's STACK tab (the NOTES keys)
-        let key = need(app.els(prefix: "Rank 3, ").element(boundBy: 0), "lane 1's NOTES key 3")
-        XCTAssertTrue(key.label.contains(", lit"), "the NOTES key shows what the grid wrote: \(key.label)")
-        key.tap()
-        XCTAssertEqual(value(cell()), "off", "a NOTES toggle shows on the grid at once")
-        app.buttons["Undo"].tap()
-        XCTAssertEqual(value(cell()), "on", "one undo step brings the NOTES toggle back")
+        func cell(_ lane: Int, _ rank: Int = 3) -> XCUIElement { app.els(prefix: "Lane \(lane), rank \(rank),").firstMatch }
+        for lane in 1...4 { need(cell(lane, 8), "lane \(lane)'s top cell"); XCTAssertEqual(value(cell(lane)), "off") }
+        cell(1).tap(); XCTAssertEqual(value(cell(1)), "on", "the tap lit the cell")
+        for lane in 2...4 { XCTAssertEqual(value(cell(lane)), "off", "lane \(lane)'s is its own") }
+        app.buttons["Undo"].tap(); XCTAssertEqual(value(cell(1)), "off", "one undo step")
+        app.buttons["Redo"].tap(); XCTAssertEqual(value(cell(1)), "on")
+        cell(1).tap(); XCTAssertEqual(value(cell(1)), "off", "a second tap puts it out")
     }
     /// With the debug flag the header is RIFF · POLY · STACK and RIFF / POLY switch the lane's riff mode as MONO / POLY did.
     func testThePolyControlFlagBringsBackThePolySegment() {
@@ -121,15 +124,18 @@ final class FourfoldTapTests: XCTestCase {
         app.buttons["Poly"].tap()
         func cell(_ step: Int, rowFromTop: Int) -> XCUIElement { app.els(prefix: "Step \(step),").element(boundBy: rowFromTop) }
         need(cell(3, rowFromTop: 0), "the POLY grid's cell, step 3 on the top row")
-        XCTAssertEqual(cell(3, rowFromTop: 0).value as? String, "off", "rank 8 is empty in the seeded riff")
+        XCTAssertEqual(cell(3, rowFromTop: 0).value as? String, "off", "the seeded riff has nothing on rank 8 before step 8")
         cell(3, rowFromTop: 0).tap()
         XCTAssertEqual(cell(3, rowFromTop: 0).value as? String, "note, length 1")
         cell(3, rowFromTop: 0).tap()
         XCTAssertEqual(cell(3, rowFromTop: 0).value as? String, "off", "a second tap takes the note away")
-        cell(4, rowFromTop: 0).press(forDuration: 0.1, thenDragTo: cell(8, rowFromTop: 0))
-        XCTAssertEqual(cell(4, rowFromTop: 0).value as? String, "note, length 5")
-        XCTAssertEqual(cell(6, rowFromTop: 0).value as? String, "held from step 4")
-        XCTAssertEqual(cell(9, rowFromTop: 0).value as? String, "off")
+        cell(2, rowFromTop: 0).press(forDuration: 0.1, thenDragTo: cell(6, rowFromTop: 0))
+        XCTAssertEqual(cell(2, rowFromTop: 0).value as? String, "note, length 5")
+        XCTAssertEqual(cell(4, rowFromTop: 0).value as? String, "held from step 2")
+        XCTAssertEqual(cell(7, rowFromTop: 0).value as? String, "off")
+        // step 8 has a note of its own (the seeded riff climbs to rank 8 there): a stretch ends before it
+        cell(2, rowFromTop: 0).press(forDuration: 0.1, thenDragTo: cell(10, rowFromTop: 0))
+        XCTAssertEqual(cell(8, rowFromTop: 0).value as? String, "note, length 1", "the next note keeps its step")
     }
 
     /// The POLY grid's cells that carry a lane arrow right now, per step — read from ONE accessibility snapshot of the whole screen (a live query resolves element by element while the arrows move).
@@ -206,6 +212,7 @@ final class FourfoldTapTests: XCTestCase {
 
     func testStepsUndoAndRedoGoThroughTheEngineAndBack() {
         let app = XCUIApplication.fresh()
+        openEuclid(app)
         app.buttons["More steps, now 8"].firstMatch.tap()
         need(app.buttons["More steps, now 9"].firstMatch, "lane 1 at 9 steps after one + tap")
         app.buttons["Undo"].tap()
@@ -216,12 +223,14 @@ final class FourfoldTapTests: XCTestCase {
         need(app.buttons["More steps, now 8"].firstMatch, "8 steps after the − button")
     }
 
-    func testDraggingTheHitsFaderChangesTheHitCount() {
-        let app = XCUIApplication.fresh()
-        let hits = need(app.otherElements.matching(NSPredicate(format: "label == %@", "HITS")).firstMatch, "the HITS fader")
-        XCTAssertEqual(value(hits), "3")
-        hits.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).press(forDuration: 0.05, thenDragTo: hits.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)))
-        XCTAssertNotEqual(value(app.otherElements.matching(NSPredicate(format: "label == %@", "HITS")).firstMatch), "3", "dragging the HITS fader up should add hits")
+    func testDraggingTheHitsBoxChangesTheHitCount() {
+        let app = XCUIApplication.fresh(); openEuclid(app)
+        func hits() -> XCUIElement { app.els(prefix: "Hits, ").firstMatch }
+        XCTAssertEqual(need(hits(), "lane 1's HITS").label, "Hits, 3")
+        let from = hits().coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -60)))
+        XCTAssertGreaterThan(Int(hits().label.dropFirst(6)) ?? 0, 3, "dragging HITS up adds hits: \(hits().label)")
+        app.buttons["Undo"].tap(); XCTAssertEqual(hits().label, "Hits, 3", "the drag is one undo step")
     }
 
     /// TAP A STEP (2026-11-08): one tap on a lane card's strip toggles that step's hit and the HITS number follows (lane 1 starts 3 of 8, hits on steps 1, 4, 7); each tap is its own undo step.
@@ -276,134 +285,53 @@ final class FourfoldTapTests: XCTestCase {
 
     func testDraggingOffsetMovesThePattern() {
         let app = XCUIApplication.fresh()
+        openEuclid(app)
         let offset = need(app.otherElements.matching(NSPredicate(format: "label == %@", "OFFSET")).firstMatch, "the OFFSET slider")
         XCTAssertEqual(value(offset), "0 steps")
         offset.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).press(forDuration: 0.05, thenDragTo: offset.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)))
         XCTAssertNotEqual(value(app.otherElements.matching(NSPredicate(format: "label == %@", "OFFSET")).firstMatch), "0 steps")
     }
 
-    func testSoloLatchesAndReleases() {
-        let app = XCUIApplication.fresh()
-        let solo = need(app.switches["Solo lane 1"], "the lane 1 SOLO switch")
-        XCTAssertEqual(value(solo), "off")
-        solo.tap()
-        XCTAssertEqual(value(app.switches["Solo lane 1"]), "on")
-        app.switches["Solo lane 1"].tap()
-        XCTAssertEqual(value(app.switches["Solo lane 1"]), "off")
-    }
+    // SOLO left the lane cards for PLAY STACK (PLAY BUTTONS, 2026-11-08): `testSoloLatchesAndReleases` is retired. MIX's S buttons have their own tests, which skip while MIX has no tab.
 
+    /// TAB STRIP (2026-10-29): one strip chooses the tab for all four cards.
     func testEveryLaneTabOpensItsOwnContent() {
         let app = XCUIApplication.fresh()
-        // TAB STRIP (2026-10-29): one strip chooses the tab for all four cards
-        app.els(prefix: "Riff, ").firstMatch.tap()
-        need(app.el("Advance every"), "the RIFF tab's ADVANCE EVERY row")   // (the WALK strip above it is dropped on a card too short for it — the iPad mini — so it is not the thing to look for)
-        app.els(prefix: "Stack, ").firstMatch.tap()
-        need(app.el("Notes layer, off, 0 notes lit"), "the NOTES tab's layer switch")
-        app.els(prefix: "Pool, ").firstMatch.tap()   // POOL → INPUTS → LANE MODE (Paul 2026-11-25)
-        need(app.els(prefix: "Now, lane 1").firstMatch, "the LANE MODE tab's NOW row")
-        need(app.el("Canon delay, lane 1"), "the LANE MODE tab's CANON row")
-        app.buttons["Euclid"].tap()
-        need(app.otherElements.matching(NSPredicate(format: "label == %@", "HITS")).firstMatch, "the RHYTHM tab again")
+        func shows(_ label: String, _ what: String) { need(app.els(prefix: label).firstMatch, what) }
+        shows("Pool, lane 1", "the POOL tab, which the page opens on"); shows("MIDI in, lane 4", "its SOURCES row, on every lane")
+        openEuclid(app); shows("Hits, ", "the EUCLID tab's HITS"); shows("OFFSET", "its OFFSET"); gone(app.els(prefix: "Pool, lane 1").firstMatch, "the POOL tab")
+        app.els(prefix: "Riff, ").firstMatch.tap(); shows("Advance every", "the RIFF tab's ADVANCE EVERY")
+        app.els(prefix: "Stack, ").firstMatch.tap(); shows("Order, 1 of 1", "the STACK tab's ORDER"); shows("Voices, 1 of 1", "its VOICES")
+        app.buttons["Resets"].firstMatch.tap(); shows("Lane 1 restarts", "the RESETS tab's card"); shows("Reset all lanes every 1 bar", "its ALL row")
+        openEuclid(app); shows("Hits, ", "the EUCLID tab again")
     }
 
     // ANSWER tab REMOVED from the strip (Paul 2026-11-25): the UI test that drove the ANSWER editor
     // (testTheAnswerSwitchesCycleAndTradeAndTheirUndo) is gone — there is no tab to reach it. The ANSWER
     // engine (CYCLE / TRADE / COPY / FILL) still PLAYS a saved document and is covered by AnswerRouterTests.
 
-    /// INPUTS (ferry 2026-11-06; the POOL tab renamed, now LANE MODE): the tab's SOURCES toggles and each lane's MIDI mode edit through the document and back through undo (one step each); NOW reads the pool; the grid's lane picker steps
-    /// 1 → 2 → 3 → 4 → 1 and the NOTES keys carry their rank numbers in their names.
-    func testTheInputsTabSwitchesSourcesMidiModeAndTheGridPicker() {
-        let app = XCUIApplication.fresh(["--autoplay"])   // a stopped engine has no pools to show (as before the ferry: the old shared pool was only refreshed while playing)
-        Thread.sleep(forTimeInterval: 1.5)
-        app.els(prefix: "Pool, ").firstMatch.tap()
-        need(app.els(prefix: "Now, lane 1").firstMatch, "the NOW row (a leaf: the status feed does not re-run the page)")
-        // SOURCES: a toggle is one undo step, the lane's name is in its label
-        XCTAssertEqual(value(need(app.el("Key, lane 1"), "lane 1's KEY toggle")), "on")
-        app.el("Key, lane 1").tap()
-        XCTAssertEqual(value(app.el("Key, lane 1")), "off")
-        app.buttons["Undo"].tap()
-        XCTAssertEqual(value(app.el("Key, lane 1")), "on", "a source toggle is one undo step")
-        // TWO CHORD GRIDS: CHORD 1 and CHORD 2 are mutually exclusive; the lit one tapped again turns chords off for the lane
-        func lit(_ name: String) -> Bool { value(app.el(name)).hasPrefix("on") }
-        XCTAssertTrue(need(app.el("Chords 1, lane 1"), "lane 1's CHORD 1 toggle").exists); XCTAssertTrue(need(app.el("Chords 2, lane 1"), "lane 1's CHORD 2 toggle").exists)
-        app.el("Chords 1, lane 1").tap(); Thread.sleep(forTimeInterval: 0.7)
-        if !lit("Chords 1, lane 1") { app.el("Chords 1, lane 1").tap(); Thread.sleep(forTimeInterval: 0.7) }   // a fresh document has CHORDS off on every lane (the old panel's switch): light CHORD 1 first
-        XCTAssertTrue(lit("Chords 1, lane 1")); XCTAssertFalse(lit("Chords 2, lane 1"))
-        app.el("Chords 2, lane 1").tap()
-        XCTAssertTrue(lit("Chords 2, lane 1")); XCTAssertFalse(lit("Chords 1, lane 1"), "lighting CHORD 2 puts CHORD 1 out")
-        app.buttons["Undo"].tap()
-        XCTAssertTrue(lit("Chords 1, lane 1")); XCTAssertFalse(lit("Chords 2, lane 1"), "the pick is one undo step")
-        app.el("Chords 1, lane 1").tap()
-        XCTAssertFalse(lit("Chords 1, lane 1")); XCTAssertFalse(lit("Chords 2, lane 1"), "the lit one tapped again: chords off for the lane")
-        app.buttons["Undo"].tap()
-        // MIDI: three segments a lane, a tap selects (one undo step), the readout is hidden outside ROOT
+    /// POOL: each lane's SOURCES toggles, its chord grid and its MIDI mode edit through the document and back through undo (one step each), on that lane only. (The grid's lane picker and the NOW row went with POOL OUTPUTS and INPUTS v2.)
+    func testThePoolTabSwitchesALanesSourcesChordGridAndMidiMode() {
+        let app = XCUIApplication.fresh()
+        func on(_ name: String) -> Bool { value(app.el(name)).hasPrefix("on") }
         func selected(_ name: String) -> Bool { app.el(name).isSelected }
-        XCTAssertTrue(need(app.el("Add, lane 2"), "lane 2's ADD segment").exists); XCTAssertTrue(selected("Add, lane 2"), "a fresh document is in ADD")
-        app.el("Replace, lane 2").tap(); Thread.sleep(forTimeInterval: 0.7)
-        XCTAssertTrue(selected("Replace, lane 2")); XCTAssertFalse(selected("Add, lane 2"))
-        XCTAssertTrue(selected("Add, lane 3"), "…on that lane only")
-        XCTAssertFalse(app.els(prefix: "Root transpose").firstMatch.exists, "no readout outside ROOT")
-        app.el("Root, lane 3").tap(); Thread.sleep(forTimeInterval: 0.7)
-        XCTAssertTrue(selected("Root, lane 3"))
-        need(app.els(prefix: "Root transpose").firstMatch, "ROOT's readout (\"Root transpose, zero\" with nothing latched)")
-        app.buttons["Undo"].tap()
-        XCTAssertFalse(selected("Root, lane 3")); XCTAssertTrue(selected("Add, lane 3"), "one undo step"); XCTAssertTrue(selected("Replace, lane 2"), "…the earlier edit stays")
-        app.buttons["Undo"].tap()
-        XCTAssertTrue(selected("Add, lane 2"), "a second step back")
-        // the grid's picker
-        XCTAssertEqual(value(need(app.el("Notes shown for"), "the lane picker beside the MONO | POLY control")), "lane 1")
-        XCTAssertFalse(app.els(prefix: "Rank 1, no note").firstMatch.exists, "lane 1's pool has notes: its chips name them")
-        app.el("Notes shown for").tap()
-        XCTAssertEqual(value(app.el("Notes shown for")), "lane 2")
-        // the grid names the PICKED lane's pool: with lane 2's KEY off nothing feeds it (nothing is held), so lane 2's chips have no notes
-        app.el("Key, lane 2").tap()
-        let empty = app.els(prefix: "Rank 1, no note").firstMatch
-        XCTAssertTrue(empty.waitForExistence(timeout: 4), "the grid names lane 2's (empty) pool, not lane 1's")
-        app.el("Key, lane 2").tap()   // back on: lane 2's pool returns
-        for _ in 0..<3 { app.el("Notes shown for").tap() }
-        XCTAssertFalse(app.els(prefix: "Rank 1, no note").firstMatch.exists, "back on lane 1 (and lane 2's KEY on again): notes")
-        _ = empty
-        XCTAssertEqual(value(app.el("Notes shown for")), "lane 1", "1 → 2 → 3 → 4 → 1")
-        need(app.els(prefix: "Rank 1, ").firstMatch, "the grid's label chips read \"Rank n, <note>\"")
-        // the NOTES keys
-        app.els(prefix: "Stack, ").firstMatch.tap()
-        need(app.els(prefix: "Rank 1, ").firstMatch, "the NOTES keys keep their \"Rank n, …\" names")
+        func press(_ name: String) { need(app.el(name), name).tap(); Thread.sleep(forTimeInterval: 0.7) }
+        need(app.el("Key, lane 1"), "lane 1's KEY toggle"); let key = on("Key, lane 1"), other = on("Key, lane 2")
+        press("Key, lane 1"); XCTAssertEqual(on("Key, lane 1"), !key); XCTAssertEqual(on("Key, lane 2"), other, "on that lane only")
+        app.buttons["Undo"].tap(); XCTAssertEqual(on("Key, lane 1"), key, "a source toggle is one undo step")
+        // the chord grids: one or the other
+        XCTAssertTrue(on("Chords, lane 1")); XCTAssertTrue(selected("Grid 1, lane 1")); XCTAssertFalse(selected("Grid 2, lane 1"))
+        press("Grid 2, lane 1"); XCTAssertTrue(selected("Grid 2, lane 1")); XCTAssertFalse(selected("Grid 1, lane 1"), "picking grid 2 leaves grid 1"); XCTAssertTrue(selected("Grid 1, lane 2"))
+        app.buttons["Undo"].tap(); XCTAssertTrue(selected("Grid 1, lane 1"), "the pick is one undo step")
+        // MIDI: three segments a lane, a tap selects
+        XCTAssertTrue(selected("Add, lane 2"), "a fresh document is in ADD")
+        press("Replace, lane 2"); XCTAssertTrue(selected("Replace, lane 2")); XCTAssertFalse(selected("Add, lane 2")); XCTAssertTrue(selected("Add, lane 3"), "…on that lane only")
+        press("Root, lane 3"); XCTAssertTrue(selected("Root, lane 3"))
+        app.buttons["Undo"].tap(); XCTAssertTrue(selected("Add, lane 3"), "one undo step"); XCTAssertTrue(selected("Replace, lane 2"), "…the earlier edit stays")
+        app.buttons["Undo"].tap(); XCTAssertTrue(selected("Add, lane 2"), "a second step back")
     }
 
-    /// CHORD CANON (2026-10-31; SLIP removed by the INPUTS ferry, 2026-11-06): the CANON row on the INPUTS tab — a lane's DELAY steps through the engine and back through undo; the UNIT is one value shared by all four rows (and undoable). The row works with
-    /// every source (the factory document has MIDI IN and KEY on), so it reports no "no effect" reason. The value follows a tap a moment later (the edit goes through the document and back), so each check waits for it.
-    func testTheCanonRowStepsDelayAndTheSharedUnit() {
-        let app = XCUIApplication.fresh()
-        app.els(prefix: "Pool, ").firstMatch.tap()   // the POOL tab renamed INPUTS; CANON lives there
-        func waitValue(_ label: String, _ prefix: String, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
-            let end = Date().addingTimeInterval(4)
-            while !value(app.el(label)).hasPrefix(prefix) && Date() < end { Thread.sleep(forTimeInterval: 0.1) }
-            XCTAssertTrue(value(app.el(label)).hasPrefix(prefix), "\(what) — \(label) reads \"\(value(app.el(label)))\", wanted \"\(prefix)…\"", file: file, line: line)
-        }
-        func tapUp(_ label: String) { need(app.el(label), label).coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap() }   // the › zone is the stepper's right 30 pt
-        let delay = need(app.el("Canon delay, lane 1"), "lane 1's CANON DELAY stepper")
-        XCTAssertTrue(value(delay).hasPrefix("off"), "DELAY starts off — \(value(delay))")
-        XCTAssertFalse(value(delay).contains("no effect"), "the factory sources (MIDI IN, KEY) are live for the canon — \(value(delay))")
-        tapUp("Canon delay, lane 1"); waitValue("Canon delay, lane 1", "1 pass", "› steps DELAY to 1 pass")
-        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'CANON UNUSED'")).firstMatch.exists, "no \"unused\" footer while a source is on")
-        XCTAssertFalse(app.el("Canon slip, lane 1").exists, "SLIP is gone from the row")
-        Thread.sleep(forTimeInterval: 0.7)
-        app.buttons["Undo"].tap()
-        waitValue("Canon delay, lane 1", "off", "an undo puts DELAY back")
-        app.buttons["Redo"].tap()
-        waitValue("Canon delay, lane 1", "1 pass", "a redo brings it back")
-        // the unit is shared: one tap on lane 1's UNIT moves all four rows
-        let units = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Canon unit, all lanes"))
-        XCTAssertEqual(units.count, 4, "every lane's card carries the shared UNIT stepper")
-        XCTAssertEqual(value(units.element(boundBy: 0)), "passes")
-        units.element(boundBy: 0).coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
-        waitValue("Canon unit, all lanes", "bars", "› moves the UNIT to bars")
-        for i in 0..<4 { XCTAssertEqual(value(units.element(boundBy: i)), "bars", "lane \(i + 1)'s UNIT followed") }
-        waitValue("Canon delay, lane 1", "1 bar", "the lane's DELAY is now counted in bars")
-        app.buttons["Undo"].tap()
-        waitValue("Canon unit, all lanes", "passes", "undo puts the unit back")
-        XCTAssertEqual(value(units.element(boundBy: 2)), "passes", "…on every row")
-    }
+    // CANON (later DELAY CHORD) is switched off since 2026-12-09 (Paul, POOL OUTPUTS §2.1: no row, and the engine applies no delay): `testTheCanonRowStepsDelayAndTheSharedUnit` is retired. It is in git, should the row come back.
 
     /// CARD BACKS §8: the MIX tab is gone, and so is FX (retired 2026-11-07) — the lower-right panel is OUT | RATCH | CC | SCENES, and opens on OUT (OUT GRID, 2026-12-24; it was MUTE).
     func testTheSequencerPanelSwitchesBetweenOutAndRatchAndHasNoFxTab() {
@@ -433,6 +361,7 @@ final class FourfoldTapTests: XCTestCase {
         app.buttons["Undo"].tap()
         XCTAssertEqual(value(app.el("Ratchet on emitter A")), "off", "a toggle tap is one undo step")
         app.el("Ratchet on emitter A").tap()
+        app.buttons["Configure emitter A"].tap()      // CHANCE is on the emitter's own page (RATCH v2)
         // drag A's CHANCE cell down 30 pt: it falls (CHANCE moves 5 per 3 pt)
         let chance = need(app.el("Emitter A chance 100 percent"), "A's CHANCE cell")
         let from = chance.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
@@ -454,24 +383,26 @@ final class FourfoldTapTests: XCTestCase {
         XCTAssertEqual(value(app.el("Ratchet on emitter A")), "on")
     }
 
-    /// CC tab (2026-11-10): the number on an emitter's page slides — up raises it, down lowers it, a whole slide is one undo step — and leaving the tab and coming back shows the four rows, not the page that was open.
+    /// CC tab (2026-11-10, CC SLOTS): a tap on a slot turns it on, a hold opens its page. The number there slides — up raises it, down lowers it, a whole slide is one undo step — and leaving the tab and coming back shows the rows, not the page that was open.
     func testTheCCNumberSlidesAndTheTabReopensOnItsRows() {
         let app = XCUIApplication.fresh()
         app.buttons["C C emitters"].firstMatch.tap()
-        need(app.els(prefix: "Emitter A CC").firstMatch, "emitter A's row").tap()
-        let number = need(app.el("CC number"), "the CC number on emitter A's page")
-        XCTAssertEqual(value(number), "74", "emitter A starts on CC 74")
-        let from = number.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))   // the group is CC ‹ number › — its middle is the number's plate
+        func slot() -> XCUIElement { app.els(prefix: "Output A, CC 74").firstMatch }
+        XCTAssertEqual(value(need(slot(), "output A's first slot")), "off"); slot().tap(); XCTAssertEqual(value(slot()), "on", "a tap turns the slot on")
+        app.buttons["Undo"].tap(); XCTAssertEqual(value(slot()), "off", "one undo step")
+        slot().press(forDuration: 0.8)
+        let number = need(app.el("Controller number"), "the CC number on the slot's page")
+        XCTAssertEqual(value(number), "74")
+        let from = number.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))   // the group is ‹ CC number › — its middle is the number
         from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -45)))
-        let raised = Int(value(app.el("CC number"))) ?? -1
-        XCTAssertGreaterThan(raised, 74 + 5, "sliding up raised the number (45 pt ≈ 15 steps)")
+        XCTAssertGreaterThan(Int(value(app.el("Controller number"))) ?? -1, 74 + 5, "sliding up raised the number (45 pt ≈ 15 steps)")
         app.buttons["Undo"].tap()
-        XCTAssertEqual(value(app.el("CC number")), "74", "the whole slide was one undo step")
+        XCTAssertEqual(value(app.el("Controller number")), "74", "the whole slide was one undo step")
         from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 45)))
-        XCTAssertLessThan(Int(value(app.el("CC number"))) ?? 999, 74 - 5, "sliding down lowered it")
+        XCTAssertLessThan(Int(value(app.el("Controller number"))) ?? 999, 74 - 5, "sliding down lowered it")
         app.buttons["Out"].tap(); app.buttons["C C emitters"].firstMatch.tap()
-        need(app.els(prefix: "Emitter A CC").firstMatch, "the four rows again after leaving and returning")
-        XCTAssertFalse(app.el("CC number").exists, "the editing page is not what comes back")
+        need(app.els(prefix: "Output A, CC 71").firstMatch, "the rows again after leaving and returning")
+        XCTAssertFalse(app.el("Controller number").exists, "the editing page is not what comes back")
     }
 
     /// A small window (AUM's minimized plugin window, Stage Manager, Split View) must stay the live, interactive page — there is no "resize to continue" screen any more.
@@ -505,38 +436,30 @@ final class FourfoldTapTests: XCTestCase {
 
     // MARK: RESTART UNITS (2026-11-04)
 
-    /// RESTARTS EDITOR V2 (2026-11-06): the restart editor through the real engine — a tile opens it; the FREE pill is lit; a unit chip (RIFF) selects AND wakes the chain (§3, FREE now off, a link of 1 appended) and reveals the source squares; PASS
-    /// shows the squares with the lane itself unavailable, a square selects; the link row toggles WITH RHYTHM; a count-chip tap steps the value; the header carries no instruction text; the close button closes it. (Each tap is one undo step.)
-    /// NOTE: not run this session (no iOS simulator runtime installed) — the labels/flow match the V2 design; device-verify.
-    func testTheRestartEditorFreePillUnitChipsSourcesAndLinks() {
+    /// RESETS (the lane tab, v3): RESET RHYTHM wakes lane 1's rhythm at every 1 bar and opens its count strip, a count sets it, and the ALL row sets all four lanes at once. Each tap is one undo step, on that lane only.
+    /// (The restart editor this stood for, a tile and a dialog of its own, can no longer be opened from the page.)
+    func testTheResetsTabWakesARhythmSetsItsCountAndTheAllRow() {
         let app = XCUIApplication.fresh()
-        Thread.sleep(forTimeInterval: 1)
-        let tile = app.buttons.matching(NSPredicate(format: "label == %@", "Rhythm restarts, free")).element(boundBy: 0)
-        need(tile, "lane 1's RHYTHM restart tile").tap()
-        let editor = need(app.el("Restarts for lane 1"), "the editor dialog")
-        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "TAP + TO ADD")).count > 0, "no instruction text in the header")
-        func any(_ label: String) -> XCUIElement { editor.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch }
-        need(any("Rhythm free, on"), "the FREE pill, lit (the chain is free)")
-        let squares = { editor.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Lane ")).count }
-        XCTAssertEqual(squares(), 4, "RHYTHM BAR reads no lane (no squares); MELODY PASS reads its own (four)")
-        let riff = need(editor.buttons["Count riffs"], "the RIFF chip"); riff.tap()
-        XCTAssertTrue(editor.buttons["Count riffs"].isSelected, "tapping a unit chip selects it")
-        need(any("Rhythm free, off"), "§3: the unit tap woke the chain — FREE is now off")
-        need(any("Rhythm link 1, 1 riff"), "waking the chain appended a link of 1")
-        XCTAssertEqual(squares(), 8, "RIFF reads a lane — the RHYTHM row now shows its four squares too")
-        XCTAssertTrue(editor.buttons.matching(NSPredicate(format: "label == %@", "Lane 1")).element(boundBy: 0).isSelected, "its own lane by default")
-        editor.buttons.matching(NSPredicate(format: "label == %@", "Count passes")).element(boundBy: 0).tap()   // the RHYTHM row's chip (MELODY has its own)
-        need(editor.buttons["Lane 1, unavailable"], "RHYTHM PASS: the lane itself is unavailable")
-        let l3 = need(editor.buttons.matching(NSPredicate(format: "label == %@", "Lane 3")).element(boundBy: 0), "lane 3's square (the RHYTHM row's first)"); l3.tap()
-        XCTAssertTrue(editor.buttons.matching(NSPredicate(format: "label == %@", "Lane 3")).element(boundBy: 0).isSelected, "a source square selects")
-        let withRhythm = need(any("Melody restarts with the rhythm, off"), "the link row"); withRhythm.tap()
-        need(any("Melody restarts with the rhythm, on"), "WITH RHYTHM is on")
-        any("Rhythm link 1, 1 pass").tap()
-        need(any("Rhythm link 1, 2 passes"), "a count-chip tap steps the value")
-        editor.buttons["Close restarts"].tap()
-        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.el("Restarts for lane 1"))
-        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 2.5), .completed, "the close button closes the editor")
-        need(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Rhythm restarts every 2 passes of lane 3")).element(boundBy: 0), "the tile now reads the new restart")
+        need(app.buttons["Resets"].firstMatch, "the RESETS tab").tap()
+        func rhythm(_ lane: Int) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label == 'Reset rhythm'")).element(boundBy: lane - 1) }
+        let free = "Rhythm, 8 of 8 steps, free; melody, 8 of 8 notes, free"
+        need(app.el("Lane 1 restarts"), "lane 1's card"); need(app.el(free), "lane 1's map: both free")
+        XCTAssertFalse(rhythm(1).isSelected)
+        rhythm(1).tap()
+        need(app.el("Every 1 bar, expanded"), "RESET RHYTHM starts at every 1 bar, its strip open")
+        XCTAssertTrue(rhythm(1).isSelected); XCTAssertFalse(rhythm(2).isSelected, "lane 2 stays free")
+        XCTAssertTrue(app.buttons["Count bars"].firstMatch.isSelected, "it counts bars")
+        // the strip's 2: the page has other buttons that read "2", so it is found on the strip's own row
+        let row = need(app.buttons["Delete this count"].firstMatch, "the strip's delete").frame.midY
+        guard let two = app.buttons.matching(NSPredicate(format: "label == '2'")).allElementsBoundByIndex.first(where: { abs($0.frame.midY - row) < 4 }) else { return XCTFail("no 2 on the count strip") }
+        two.tap(); need(app.els(prefix: "Every 2 bars").firstMatch, "the count is 2")
+        app.buttons["Undo"].tap(); need(app.els(prefix: "Every 1 bar").firstMatch, "the count is one undo step")
+        app.buttons["Undo"].tap(); need(app.el(free), "waking it is one undo step"); XCTAssertFalse(rhythm(1).isSelected)
+        // the ALL row
+        need(app.el("All lanes free"), "the ALL row, free")
+        need(app.buttons["Reset all lanes every 2 bars"], "its 2 BARS").tap()
+        need(app.els(prefix: "Every 2 bars").firstMatch, "the ALL row reads every 2 bars"); gone(app.el("All lanes free"), "FREE")
+        app.buttons["Undo"].tap(); need(app.el("All lanes free"), "one undo step frees all four again")
     }
 
     // MARK: MIX ROWS (2026-11-03)
@@ -670,6 +593,7 @@ final class FourfoldTapTests: XCTestCase {
     func testALaneSoloAndThePartSolosOnMixAreOneThing() throws {
         let app = XCUIApplication.fresh(["--autoplay"])
         Thread.sleep(forTimeInterval: 1)
+        guard app.switches["Solo lane 2"].waitForExistence(timeout: 3) else { throw XCTSkip("the cards have no SOLO in this build, and MIX no tab") }
         func v(_ label: String) -> String? { app.switches[label].value as? String }
         need(app.switches["Solo lane 2"], "lane 2's SOLO on the cards").tap()
         XCTAssertEqual(v("Solo lane 2"), "on")
@@ -694,36 +618,7 @@ final class FourfoldTapTests: XCTestCase {
         need(app.switches["Solo riff, lane 2"], "lane 2's riff S")
         XCTAssertEqual(v("Solo riff, lane 2"), "off"); XCTAssertEqual(v("Solo notes, lane 2"), "off", "both S buttons cleared with it")
     }
-    /// The riff grid's label column names what the PICKED lane's riff will SOUND: lane 1's riff OCT −2 moves its first label's octave down by two; another lane's OCT (and the NOTES part's) changes nothing; picking that lane shows its own.
-    func testTheRiffGridsLabelColumnFollowsThePickedLanesRiffOctave() {
-        let app = XCUIApplication.fresh(["--autoplay"])      // the pool (and so the names) exists only while the transport runs
-        Thread.sleep(forTimeInterval: 1)
-        func first() -> (label: String, octave: Int)? {
-            let l = app.els(prefix: "Rank 1, ").firstMatch.label
-            guard let last = l.split(separator: " ").last, let o = Int(last.replacingOccurrences(of: "\u{2212}", with: "-")) else { return nil }
-            return (l, o)
-        }
-        need(app.els(prefix: "Rank 1, ").firstMatch, "the label column's rank 1 chip")
-        for _ in 0..<20 where first() == nil { Thread.sleep(forTimeInterval: 0.3) }
-        guard let start = first() else { return XCTFail("the first label has no octave: \(app.els(prefix: "Rank 1, ").firstMatch.label)") }
-        let o0 = start.octave
-        app.els(prefix: "Riff, ").firstMatch.tap()                               // the RIFF tab: each card has its OCT boxes
-        let octs = app.els(prefix: "Riff octave")
-        need(octs.element(boundBy: 0), "lane 1's riff OCT boxes")
-        octs.element(boundBy: 0).coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.5)).tap()      // the −2 box
-        XCTAssertEqual(octs.element(boundBy: 0).label, "Riff octave \u{2212}2")
-        XCTAssertEqual(first()?.octave, o0 - 2, "lane 1 is picked: its first label reads two octaves lower (was \(o0), now \(first()?.label ?? "?"))")
-        octs.element(boundBy: 1).coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()      // lane 2's riff +2
-        XCTAssertEqual(first()?.octave, o0 - 2, "another lane's OCT does not move lane 1's labels")
-        app.els(prefix: "Stack, ").firstMatch.tap()                               // the NOTES tab's OCT is the notes part's own
-        let nocts = app.els(prefix: "Notes octave")
-        if nocts.element(boundBy: 0).waitForExistence(timeout: 3) {
-            nocts.element(boundBy: 0).coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
-            XCTAssertEqual(first()?.octave, o0 - 2, "the NOTES part's OCT is not the riff's")
-        }
-        app.el("Notes shown for").tap()                                           // pick lane 2
-        XCTAssertEqual(first()?.octave, o0 + 2, "picking lane 2 shows its own riff OCT (+2)")
-    }
+    // The riff grid's label column shows rank numbers only since 2026-11-09 (Paul: one grid for four lanes, so no one lane's notes): `testTheRiffGridsLabelColumnFollowsThePickedLanesRiffOctave` is retired with the lane picker it used.
     /// Random mode started from MIX shows the cards (their random faces) and finishing returns to the panel.
     func testRandomModeStartedFromMixShowsTheCardsAndReturnsToThePanel() throws {
         let app = XCUIApplication.fresh(["--autoplay"])
@@ -749,7 +644,7 @@ final class FourfoldTapTests: XCTestCase {
         XCTAssertFalse(app.buttons["Hold"].isSelected, "HOLD and LATCH are mutually exclusive")
         // the HARMONY button: a tap opens the page over the lane cards, a second tap closes it
         let button = need(app.buttons["Harmony"], "the header HARMONY button")
-        XCTAssertTrue((button.value as? String ?? "").hasPrefix("C minor, MIDI IN "), "its value starts with the key and the four pips: \(button.value as? String ?? "")")
+        XCTAssertTrue((button.value as? String ?? "").hasPrefix("C minor, grid 1, "), "its value starts with the key and the grid: \(button.value as? String ?? "")")
         button.tap()
         need(app.buttons["Close harmony"], "the page's close button")
         XCTAssertTrue(app.buttons["Harmony"].isSelected || (app.buttons["Harmony"].value as? String ?? "").hasSuffix("expanded"), "the button reads as open")
@@ -771,25 +666,18 @@ final class FourfoldTapTests: XCTestCase {
         XCTAssertTrue((app.buttons["Harmony"].value as? String ?? "").hasPrefix("C major"), "the root was one undo step")
     }
 
-    func testTheSwingPopoverMovesTheSwing() {
-        let app = XCUIApplication.fresh()
-        app.buttons["Swing, straight"].tap()
-        let slider = need(app.sliders.element(boundBy: 1), "the swing slider")
-        slider.adjust(toNormalizedSliderPosition: 0.8)
-        XCTAssertFalse(app.buttons["Swing, straight"].exists, "the swing button should now name a swing amount")
-        XCTAssertTrue(app.els(prefix: "Swing, ").firstMatch.exists)
-    }
+    // SWING left the header with HEADER v2 (2026-11-19, `49c58c79`): `testTheSwingPopoverMovesTheSwing` is retired. A stored swing still plays; whether it gets a control is a DECIDE in Docs/pending-tasks.md.
 
     func testThePresetBrowserLoadsAPreset() {
         let app = XCUIApplication.fresh()
-        // TAB STRIP (2026-10-29): the lane tabs' "Rhythm, n of m hits" labels are gone — RHYTHM is showing on all four cards, so read each lane's HITS fader and STEPS stepper
-        func lanes() -> [String] { (0..<4).map { "\(app.otherElements.matching(NSPredicate(format: "label == %@", "HITS")).element(boundBy: $0).value as? String ?? "?") / \(app.els(prefix: "More steps, now ").element(boundBy: $0).label)" } }
+        openEuclid(app)
+        func lanes() -> [String] { (0..<4).map { "\(app.els(prefix: "Hits, ").element(boundBy: $0).label) / \(app.els(prefix: "Steps, ").element(boundBy: $0).label)" } }
         let before = lanes()
         app.buttons["Presets"].tap()
         need(app.staticTexts["PRESETS"], "the preset browser")
         need(app.buttons["FIVE ON EIGHT, factory preset"], "a factory preset row").tap()
         gone(app.staticTexts["PRESETS"], "the preset browser after choosing a preset")
-        let after = lanes()
+        openEuclid(app); let after = lanes()
         XCTAssertNotEqual(before, after, "loading FIVE ON EIGHT should change the lanes")
     }
 
@@ -963,8 +851,8 @@ final class FourfoldTapTests: XCTestCase {
         app.buttons["Reel"].tap()
         XCTAssertEqual(value(need(app.el("Loop position"), "the session recorded before the relaunch")), "bars 3 to 10, stopped", "and the window it was left on"); XCTAssertFalse(app.staticTexts["Tape empty"].exists)
         // PLAY after a relaunch starts a new session: the strip is about that one, from its own bar 1
-        app.buttons["Close the reel"].tap(); need(app.buttons["Play"], "the transport bar").tap(); Thread.sleep(forTimeInterval: 5); app.buttons["Stop"].tap(); Thread.sleep(forTimeInterval: 0.5); app.buttons["Reel"].tap()
-        XCTAssertEqual(value(need(app.el("Loop position"), "the new session")), "bars 1 to 2, stopped", "2.5 bars were played: the longest loop they fill")
+        app.buttons["Close the reel"].tap(); need(app.buttons["Play"], "the transport bar").tap(); Thread.sleep(forTimeInterval: 3.8); app.buttons["Stop"].tap(); Thread.sleep(forTimeInterval: 0.5); app.buttons["Reel"].tap()
+        XCTAssertEqual(value(need(app.el("Loop position"), "the new session")), "bars 1 to 2, stopped", "two bars and a bit were played (the taps themselves take up to 2 s): the longest loop they fill")
     }
 
     func testAFreshLaunchStartsWithAnEmptyReel() {                       // the control for the test above: the empty state only shows while the tape is empty
@@ -979,13 +867,13 @@ final class FourfoldTapTests: XCTestCase {
     }
 
     func testAnEditSurvivesAForceQuitAndRelaunch() {
-        var app = XCUIApplication.fresh()
+        var app = XCUIApplication.fresh(); openEuclid(app)
         app.buttons["More steps, now 8"].firstMatch.tap()
         need(app.buttons["More steps, now 9"].firstMatch, "9 steps")
         XCUIDevice.shared.press(.home)          // leaving the foreground saves the session
         Thread.sleep(forTimeInterval: 1.5)
         app.terminate()
-        app = XCUIApplication(); app.launchArguments = []; app.launch()
+        app = XCUIApplication(); app.launchArguments = []; app.launch(); openEuclid(app)
         need(app.buttons["More steps, now 9"].firstMatch, "the edit restored after a relaunch")
         app.buttons["Fewer steps, now 9"].firstMatch.tap()  // leave the simulator's saved session as it was
         XCUIDevice.shared.press(.home); Thread.sleep(forTimeInterval: 1.5)
@@ -1002,27 +890,28 @@ final class FourfoldTapTests: XCTestCase {
         }
     }
 
-    /// CC tab (2026-11-09): every bar slider on an emitter's page reaches both ends of its range from a drag along the bar, and the middle of the bar is the middle of the range (Paul: "does the value only go up to 50 %?").
+    /// CC tab (2026-11-09): every bar slider on a slot's page reaches both ends of its range from a drag along the bar, and half the bar is half the range (Paul: "does the value only go up to 50 %?").
+    /// The bar is RELATIVE (`CCBarSlider`): it moves by how far the finger goes, not to where it lands, so a drag the length of the bar spans the range.
     func testEveryCCSliderReachesItsWholeRange() {
         let app = XCUIApplication.fresh(["--autoplay"])
         need(app.buttons["C C emitters"], "the CC tab").tap()
-        need(app.el("Emitter A"), "emitter A's token").tap()
-        need(app.els(prefix: "Emitter A CC").firstMatch, "emitter A's row").tap()
+        need(app.els(prefix: "Output A, CC 74").firstMatch, "output A's first slot").press(forDuration: 0.8)      // a hold opens its page
+        need(app.buttons["CLIMB"].firstMatch, "the CLIMB mode").tap()                                            // the one mode that shows every slider: PASSES is CLIMB's alone
         let origin = app.coordinate(withNormalizedOffset: .zero)
-        // each slider: (label, min, max) — the element is the whole row (label · bar · number), so the bar runs from minX + 46 to maxX − 36
-        for (label, lo, hi) in [("HIGH", 0, 127), ("LOW", 0, 127), ("HOLD", 0, 100), ("RAMP", 0, 100), ("PASSES", 1, 16), ("MUTE", 0, 127)] {
+        // each slider: (label, min, max) — the element is the whole row: label 44, 6, the bar, 6, number 26
+        for (label, lo, hi) in [("HIGH", 0, 127), ("LOW", 0, 127), ("HOLD", 0, 100), ("RAMP", 0, 100), ("PASSES", 1, 16)] {
             let row = need(app.el(label), "the \(label) slider"), f = row.frame
-            let x0 = f.minX + 46, x1 = f.maxX - 36, y = f.midY
-            // SLOW drags (a real finger sends many updates, each one a document write and a re-render mid-gesture) as well as a quick one
+            let x0 = f.minX + 50, x1 = f.maxX - 32, w = x1 - x0, y = f.midY
+            // SLOW drags: a real finger sends many updates, each one a document write and a re-render mid-gesture
             func drag(_ from: CGFloat, _ to: CGFloat) { origin.withOffset(CGVector(dx: from, dy: y)).press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: to, dy: y)), withVelocity: .slow, thenHoldForDuration: 0.2) }
-            drag(x0 + (x1 - x0) * 0.5, x1 + 6)   // from the middle out past the right end
-            XCTAssertEqual(value(row), "\(hi)", "\(label): a drag to the right end should reach \(hi)")
-            drag(x1 - (x1 - x0) * 0.5, x0 - 6)   // and back out past the left end
-            XCTAssertEqual(value(row), "\(lo)", "\(label): a drag to the left end should reach \(lo)")
-            drag(x0 + (x1 - x0) * 0.25, x0 + (x1 - x0) * 0.5)   // a drag that ENDS in the middle
+            drag(x0 + 2, x1 + 10)   // the length of the bar, and out past its right end
+            XCTAssertEqual(value(row), "\(hi)", "\(label): a drag along the bar should reach \(hi)")
+            drag(x1 - 2, x0 - 10)   // and back out past the left end
+            XCTAssertEqual(value(row), "\(lo)", "\(label): a drag back along the bar should reach \(lo)")
+            drag(x0 + w * 0.25, x0 + w * 0.75)   // half the bar
             let mid = Int(value(row)) ?? -1, want = (lo + hi) / 2
-            XCTAssertLessThanOrEqual(abs(mid - want), (hi - lo) / 12, "\(label): the middle of the bar should be about \(want), got \(mid)")
-            if label == "HOLD" { drag(x1 - (x1 - x0) * 0.5, x0 - 6) }   // RAMP can only use what HOLD leaves of the gap (its readout is the EFFECTIVE ramp): put HOLD back to 0 so RAMP reaches its whole range
+            XCTAssertLessThanOrEqual(abs(mid - want), (hi - lo) / 12, "\(label): half the bar should be about \(want), got \(mid)")
+            if label == "HOLD" { drag(x1 - 2, x0 - 10) }   // RAMP can only use what HOLD leaves of the gap (its readout is the EFFECTIVE ramp): put HOLD back to 0 so RAMP reaches its whole range
         }
     }
 }

@@ -75,6 +75,15 @@ enum EuclideousStripDrawProbe {
 }
 #endif
 
+/// LANE STRIP TIDY 3.1 as amended (2026-12-27): a lane's rail gradient on a ground, made once (view bodies only: main thread). Location 0 is the rail's end at its button.
+private var laneRailGradients: [UInt64: Gradient] = [:]
+private func laneRailGradient(lane: Int, ground: EuclideousRGB) -> Gradient {
+    let key = (UInt64(UInt32(truncatingIfNeeded: lane)) << 32) | UInt64(LaneStripTidy.hex(ground))
+    if let g = laneRailGradients[key] { return g }
+    let g = Gradient(stops: LaneStripTidy.railStops(lane: lane, ground: ground).map { Gradient.Stop(color: Color(tidy: $0.colour), location: CGFloat($0.at)) })
+    laneRailGradients[key] = g
+    return g
+}
 struct EuclidLaneBox: View {
     let idx: Int
     let line: EuclidLine
@@ -251,15 +260,18 @@ struct EuclidLaneBox: View {
                 let riffRailOn = drumRails ? (strip?.playDrumOn ?? false) : (strip?.riffPartOn ?? false)
                 let stackRailOn = drumRails ? (strip?.playSwapOn ?? false) : (strip?.notesPartOn ?? false)
                 // LANE STRIP TIDY 3.1: square ended, in the row's own dimmed colour, between the buttons.
-                let rail: Color = tidyGround.map { Color(tidy: LaneStripTidy.railPair(lane: idx, ground: $0)) } ?? accent   // 8.3: fill in light
+                // 3.1 as amended (Paul 2026-12-27, "D"): each rail leaves its button in the band's colour and eases to the row's dimmed one within the first 40 % of its length (`LaneStripTidy.railStops`); 8.3: fill in light.
+                let fade = tidyGround.map { laneRailGradient(lane: idx, ground: $0) }
+                let riffRail: AnyView = fade.map { AnyView(LinearGradient(gradient: $0, startPoint: .leading, endPoint: .trailing)) } ?? AnyView(accent)
+                let stackRail: AnyView = fade.map { AnyView(LinearGradient(gradient: $0, startPoint: .trailing, endPoint: .leading)) } ?? AnyView(accent)
                 let riffX = tidyGround == nil ? 0 : leadReserve - gap - stepsIn
                 let stackEnd = tidyGround != nil && soloButton != nil ? width - soloButtonWidth : width
                 ZStack(alignment: .topLeading) {
-                    rail.frame(width: max(0, width - badgeReserve - riffX), height: railH)             // riff: top edge
+                    riffRail.frame(width: max(0, width - badgeReserve - riffX), height: railH)             // riff: top edge
                         .offset(x: riffX)
                         .opacity(riffRailOn ? 1 : 0)
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: riffRailOn)   // COMPACT+STRIP STYLE §4.3: 0.15 s (was 0.12)
-                    rail.frame(width: max(0, stackEnd - leadReserve), height: railH)               // stack: bottom edge
+                    stackRail.frame(width: max(0, stackEnd - leadReserve), height: railH)               // stack: bottom edge
                         .offset(x: leadReserve, y: max(0, height - railH))
                         .opacity(stackRailOn ? 1 : 0)
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: stackRailOn)   // COMPACT+STRIP STYLE §4.3: 0.15 s (was 0.12)

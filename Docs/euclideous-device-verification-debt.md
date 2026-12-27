@@ -1596,6 +1596,7 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - The app, and AUM: after a stop no PLAY button's triangle stays bright.
 
 ### LANE STRIP TIDY (2026-12-27; on main, in no uploaded build; a Debug build of it went to EchoPad the same day)
+- **The rails' fade (Paul's pick "D", 2026-12-27, evening; not on EchoPad yet):** each rail reads as coming out of its PLAY button (bright beside it, the row's dimmer colour from two fifths of the way on), on all four lanes, on a card and in the Controller's rows, dark and light. In light the bright end is the lane's dark ink: check that it is not too heavy. With a part switched off and on again the rail still fades in and out as before.
 - At arm's length, resting rank marks read on all four lanes, and the dimmed rails still say which parts are on.
 - The playing hit is easy to follow at fast tempos, now that resting hits are brighter.
 - Light mode reads in daylight.
