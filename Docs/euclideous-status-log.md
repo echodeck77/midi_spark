@@ -15789,3 +15789,9 @@ Paul, reminded of the three: "1, keep as it is, 2, yeah, I don't want alt or mix
 
 No code changed and nothing was run.
 
+## 2026-12-27 — DRUM RATCH: the third DECIDE answered; none is open (records only)
+
+Paul, told what BEND and DEPTH are and that the ferry's "one line" would need a new cell look: "Stacked is fine". BEND and DEPTH stay as built in an open part, the name above the value, in the cells the output ratchets have. The device-debt line that asked whether they read is gone. With the two answers above, DRUM RATCH ON THE LANES has no DECIDE left; its known limits and the store texts stand as listed in `Docs/pending-tasks.md`.
+
+No code changed and nothing was run.
+
