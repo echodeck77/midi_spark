@@ -318,8 +318,12 @@ Detail and history: the archive and the status log.
 - **Page wiring** is `Fourfold/Shared/FourfoldRootView.swift` — state in ONE `ObservableObject` on
   purpose (a big @State struct copied into 60 closures blew the extension's 1 MB main-thread stack).
   Keep new page leaves `AnyView`-returning functions; `Scripts/debug-frame-sizes.py` measures frames.
+- **What takes the finger is never inside what grows under it** (2026-12-27). Before iPadOS 18 a UIKit pan goes deaf when a `.scaleEffect` round it changes during the touch. A lane's strip grows 7 % after 0.3 s, so `EuclidLaneBox` lays the bar's pad (`EuclidCometBar.gesturePad`) over the box after the scale. Proof: `HeldDragTests`,
+  `FourfoldShortDragUITests.testTheLaneStripAfterARest` (on 17.5).
+- **A KIT box is written by `EuclidLine.setSwapBox` alone** (PICK, its count, OFFSET, DELAY), and not when it shows that value already: an unset field and its default look the same but are two documents, and two documents are an undo step.
 - **The app renders nothing while it is stopped** (IDLE RELEASE): two seconds after a stop `FourfoldEngine` stops the audio engine and lets the session go, so whatever the audio thread was asked for waits until the next PLAY. What has to happen at once goes through `renderStopped()`, one stopped buffer rendered on the main thread by the audio
   thread's own code (`renderBuffer`); ■ does (2026-12-26). It starts no hardware and makes no session active: other apps' sound isn't touched. Proof: `--return-test`, in `app-test.sh`.
+  A drum previewed on the KIT tab does too (2026-12-27): `FourfoldAudioUnit.onKitPreview`, which only the app sets, → `FourfoldEngine.preview()`: one buffer that starts the note and, 0.12 s later, the run of buffers up to its end (`endPreview`; earlier when PLAY or the release comes first). That run has no gap: the kernel's silence net takes a note that ended in a gap for a stuck one. Inside the two seconds the audio thread plays it and the two seconds start again.
 - **Ableton Link is compiled OUT until after release** (`#if FOURFOLD_LINK`). `sh Scripts/link-switch.sh
   on|off` toggles it; never commit the `on` state before release. Details in the archive. With Link enabled the ONE deciding
   function for the beat is `FourfoldTransportClock.follow` (+ `beginLink`), called from `FourfoldEngine.pumpLink`; session tempo

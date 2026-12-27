@@ -948,6 +948,26 @@ struct EuclidLine: Codable, Equatable, EuclideousFillOwnFields {
         if let o = l.swapOffset { l.swapOffset = UInt8(max(0, min(of - 1, Int(o)))) }
         if ofChanged { l.swapCustom = nil }
     }
+    /// One of the KIT card's boxes set to `raw`, clamped: 0 PICK (which clears a pattern made by hand) · 1 its count · 2 OFFSET · 3 DELAY (0…15). A box that SHOWS that value already is left as it is: storing it would make a new document, and an undo
+    /// step that shows nothing, of a touch that moved nothing (Paul 2026-12-27).
+    mutating func setSwapBox(_ field: Int, to raw: Int) {
+        switch field {
+        case 0:
+            let v = max(1, min(swapOfResolved, raw)); guard v != swapPickShown else { return }
+            swapHits = UInt8(v); swapCustom = nil
+        case 1:
+            let v = max(1, min(32, raw)); guard v != swapOfResolved else { return }
+            swapOf = UInt8(v); Self.swapClamp(&self, ofChanged: true)
+        case 2:
+            let v = max(0, min(swapOfResolved - 1, raw)); guard v != swapOffsetResolved else { return }
+            swapOffset = UInt8(v)
+        default:
+            let v = max(0, min(15, raw)); guard v != swapDelayResolved else { return }
+            swapDelay = UInt8(v)
+        }
+    }
+    /// What PICK shows: the cells picked by hand, or the count.
+    var swapPickShown: Int { swapCustomResolved?.filter { $0 }.count ?? swapHitsResolved }
     // DRUM LADDER (ferry 2026-11-29, §1.1): each rank of a DRUM lane plays a ROLE from a fixed intensity ladder; DYN sets the loudness spread.
     // Additive-Optional, declared with the swap fields; the custom decoder reads each; the engine reads the render-ready `EuclideousKitSnap` (roles → velocity + flam/roll). §1.2 defaults below.
     var ladderRoles: [EuclideousDrumRole]? = nil   // 8 entries; nil ⇒ the default ladder

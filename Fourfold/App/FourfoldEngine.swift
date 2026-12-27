@@ -69,11 +69,16 @@ final class FourfoldEngine {
     // IDLE RELEASE (2026-11-13): the engine + shared session are held ONLY while playing. A short grace keeps them warm across a rapid stop→start so we don't re-setup on every transport nudge.
     private var releaseWork: DispatchWorkItem?
     private static let stopGrace: TimeInterval = 2.0
+    // A drum previewed while the song is stopped (`preview`): what ends its note, and when the last buffer was rendered for one.
+    private var previewEnd: DispatchWorkItem?
+    private var previewAt: TimeInterval = 0
+    private static let previewSeconds = 0.12      // the Router's gate for it
+    private static let stoppedFrames = 512
 
     // ── audio-thread state (written only inside `pump`; the host blocks read it from within the AU's render call on the same thread) ──
     private var clock: FourfoldTransportClock
     private var sampleRate: Double
-    private var lastSampleTime = 0.0
+    private var lastSampleTime = 0.0, lastFrames = 0.0      // the last buffer: where it began, how long it was
     private var bufferSample = 0.0
     private var bufferHost: UInt64 = 0
     private let timebase: (numer: UInt32, denom: UInt32)
@@ -117,6 +122,7 @@ final class FourfoldEngine {
         }
         for i in 0..<2 { scratch[i] = AudioBuffer(mNumberChannels: 1, mDataByteSize: Self.maxFrames * 4, mData: scratchData[i]) }
         installHostBlocks()
+        au.onKitPreview = { [weak self] in self?.preview() }
         // Incoming MIDI is processed only while PLAYING (the engine renders only then — idle release). Dropping it when stopped also stops stale events queueing up and firing as stuck notes on the next play. The exception, the release
         // of a key the engine holds, is `FourfoldInputGate`'s.
         midi.onInput = { [weak self] bytes, length in
@@ -140,6 +146,7 @@ final class FourfoldEngine {
     }
 
     func setPlaying(_ on: Bool) {
+        if on { endPreview() }
         mailbox.playing = on
         #if FOURFOLD_LINK
         if mailbox.linkFollows { mailbox.requestLinkPlaying(on) }
@@ -162,18 +169,37 @@ final class FourfoldEngine {
     func returnToStart() {
         au.euclideousAllNotesOff()        // note-offs + CC123 per output channel (Router.process's euclideousAllNotesOff branch)
         mailbox.returnRequested = true    // the next buffer resets the beat to 0 (only while stopped)
-        renderStopped()
+        if !engine.isRunning, !mailbox.playing { au.setEuclideousKitAudition(lane: 0, note: 0, vel: 0, seq: 0) }      // (0 = none) one asked for while a phone call had the audio was not heard: it must not come out with ■
+        renderStopped(after: Double(Self.maxFrames))
     }
     /// Is the audio held at this moment? (IDLE RELEASE; asked by the self-test.)
     var audioRuns: Bool { engine.isRunning }
     /// ■ takes effect in the audio thread's next buffer, and two seconds after a stop there is no next one (IDLE RELEASE): the song stayed where it had stopped, and the outputs heard nothing of it, until PLAY (Paul 2026-12-26). So that one buffer is
     /// rendered here, as the audio thread would. No session is made active and no hardware started: other apps' sound isn't touched. MAIN THREAD, where the engine is started and stopped too, so there is no audio thread beside it.
-    private func renderStopped() {
+    /// `after`: how many samples after the start of the last buffer; 0 = right behind it.
+    private func renderStopped(after samples: Double = 0) {
         guard !engine.isRunning, !mailbox.playing, let render = renderBlock else { return }
-        au.setEuclideousKitAudition(lane: 0, note: 0, vel: 0, seq: 0)      // (0 = none) a drum previewed since the audio went has not been heard: it must not come out with ■
-        lastSampleTime += Double(Self.maxFrames)      // past every buffer there has been
+        lastSampleTime += max(lastFrames, samples); lastFrames = Double(Self.stoppedFrames)      // past every buffer there has been
         var ts = AudioTimeStamp(); ts.mFlags = [.sampleTimeValid, .hostTimeValid]
-        _ = renderBuffer(render, &ts, frames: 512, sample: lastSampleTime, host: mach_absolute_time())
+        _ = renderBuffer(render, &ts, frames: AVAudioFrameCount(Self.stoppedFrames), sample: lastSampleTime, host: mach_absolute_time())
+    }
+    /// A drum tapped on the KIT tab while the song is stopped (Paul 2026-12-27). Once the audio has been let go nothing rendered it, and the last one tapped came out with the next PLAY. As with ■ the buffer that starts its note is rendered here, and
+    /// the rest when the note is due to end: no session is made active, so other apps' sound isn't touched. Inside the grace the audio thread plays it, and the grace starts again, so that the audio is not let go between a note and its end. MAIN THREAD.
+    private func preview() {
+        guard !mailbox.playing else { return }
+        let now = ProcessInfo.processInfo.systemUptime, runs = engine.isRunning
+        if runs { if !wantsHardware { scheduleRelease() } } else { renderStopped(after: previewEnd == nil ? Double(Self.maxFrames) : (now - previewAt) * sampleRate) }      // (another lane's note may still be sounding: it keeps its length)
+        previewAt = now; previewEnd?.cancel()
+        let end = DispatchWorkItem { [weak self] in self?.endPreview() }
+        previewEnd = end
+        DispatchQueue.main.asyncAfter(deadline: .now() + (runs ? 4 : 1) * Self.previewSeconds, execute: end)
+    }
+    /// Its note ends: when it is due; or before, as PLAY starts the audio thread or the app lets it go. (With the audio thread running that one ends it.)
+    private func endPreview() {
+        guard let end = previewEnd else { return }
+        end.cancel(); previewEnd = nil
+        // Buffer after buffer up to the note's end, with no gap: the engine's silence net takes a note that ended in a gap for a stuck one (a debug build stops there, `Kernel.healStuckNotes`).
+        for _ in 0..<(Int(Self.previewSeconds * sampleRate) / Self.stoppedFrames + 2) { renderStopped() }
     }
     #if FOURFOLD_LINK
     /// Ableton's own switch changed (or was read at launch). MAIN THREAD, like everything in this block.
@@ -193,6 +219,7 @@ final class FourfoldEngine {
     /// Another app started or stopped the shared transport. The session already says so (the pump reads it there); this keeps the hardware and the MIDI-input gate in step, and asks Link for nothing.
     func linkTransportChanged(_ on: Bool) {
         guard mailbox.linkFollows else { return }
+        if on { endPreview() }
         mailbox.playing = on; presence.playing = on; applyPresence()
     }
     /// The session's tempo in Fourfold's range, or nil while a tempo the user has just picked is still on its way there (the older value would make the readout step back).
@@ -292,7 +319,7 @@ final class FourfoldEngine {
         guard let render = renderBlock, frameCount <= Self.maxFrames else { return noErr }
         var ts = timestamp.pointee
         let t = ts.mSampleTime
-        lastSampleTime = t
+        lastSampleTime = t; lastFrames = Double(frameCount)
         let host = ts.mFlags.contains(.hostTimeValid) ? ts.mHostTime : mach_absolute_time()
         #if FOURFOLD_LINK
         if let linkRef { return pumpLink(linkRef, render, &ts, frameCount, host) }
@@ -453,6 +480,7 @@ final class FourfoldEngine {
     private func releaseNow() {
         releaseWork?.cancel(); releaseWork = nil
         engine.stop()
+        endPreview()
         Self.deactivateSession()
         #if FOURFOLD_LINK
         flushLinkRequests()   // anything the pump had not picked up yet

@@ -194,6 +194,20 @@ struct EuclidLaneBox: View {
         let lockReserve: CGFloat = (soloButton != nil && lockBadge != nil) ? (gap + EuclideousLockBadge.size - 2 * lockPull) : 0
         let badgeReserve: CGFloat = soloButton != nil ? (gap + soloButtonWidth + lockReserve) : (stepCountBadge == nil ? 0 : (gap + stepCountBadgeWidth))
         let leadReserve: CGFloat = compact ? EuclideousLaneCardMetrics.playButtonW + EuclideousLaneCardMetrics.columnGap : 64   // PLAY RIFF and g
+        let bar = EuclidCometBar(pulses: patternOverride.map { $0.filter { $0 }.count } ?? line.pulses,
+                           steps: patternOverride?.count ?? line.steps,
+                           rotate: patternOverride != nil ? 0 : line.rotate,
+                           invert: patternOverride != nil ? false : line.invert, dir: dirOverride ?? line.directionResolved,
+                           rate: rate, spanN: spanN, tilt: patternOverride != nil ? 0 : line.tiltResolved,
+                           missStyle: patternOverride != nil ? false : line.patternMissResolved,
+                           customHits: patternOverride ?? line.customHitsResolved(max(2, min(16, line.steps))),
+                           strip: strip, stripCurrent: stripCurrent, riffHeld: riffHeld, stackHeld: stackHeld, ccInput: ccInput, pulseFeed: pulseFeed, pulseLane: pulseLane, hitColourLane: hitColourLane, pulseScale: pulseScale, pulseLive: pulseLive, flipping: flipping, exactStyle: compact, grouped: grouped,
+                           subBeatsOverride: rateBeatsOverride, cellTint: cellTint, cellFade: cellFade,
+                           restartChains: restartChains, fillLine: line, mutedAt: mutedAt, suppressMuteDim: stripDim, cellsOnlyDim: partsOffDim, soloSilencedWords: soloSilenced,
+                           riffBandFrac: (strip?.riffPartOn ?? true) ? 1 : 0, stackBandFrac: (strip?.notesPartOn ?? true) ? 1 : 0, ground: tidyGround ?? LaneStripTidy.cardGround,   // PLAY BUTTONS RAIL+NOTE §3: an off part's band collapses (the ease is attached below)
+                           tint: accent, lanePlaying: on, clock: clock, width: max(1, width - leadReserve - badgeReserve),
+                           onRotateDelta: onRotateDelta, onHitsDelta: onHitsDelta, onStepsDelta: onStepsDelta,
+                           onAllRotateDelta: onAllRotateDelta, onAllHitsDelta: onAllHitsDelta, onDragState: onDragState, onTapStep: onTapStep, padApart: compact)
         HStack(spacing: gap) {   // PLAY BUTTONS AMENDMENT 1 §A1.3: g between every item of the top row
             if let leadTile {
                 leadTile   // §4.2: PLAY RIFF never dims
@@ -207,20 +221,7 @@ struct EuclidLaneBox: View {
             // rotate-drag sensitivity) from the SAME width it will actually render at, no approximation.
             // `patternOverride` is already FINISHED (partner's pattern, this lane's own OFFSET + INV baked in), so it goes in as a
             // hand-edited pattern with nothing left to rotate, tilt or invert — the bar's own customHits path replaces generation.
-            EuclidCometBar(pulses: patternOverride.map { $0.filter { $0 }.count } ?? line.pulses,
-                           steps: patternOverride?.count ?? line.steps,
-                           rotate: patternOverride != nil ? 0 : line.rotate,
-                           invert: patternOverride != nil ? false : line.invert, dir: dirOverride ?? line.directionResolved,
-                           rate: rate, spanN: spanN, tilt: patternOverride != nil ? 0 : line.tiltResolved,
-                           missStyle: patternOverride != nil ? false : line.patternMissResolved,
-                           customHits: patternOverride ?? line.customHitsResolved(max(2, min(16, line.steps))),
-                           strip: strip, stripCurrent: stripCurrent, riffHeld: riffHeld, stackHeld: stackHeld, ccInput: ccInput, pulseFeed: pulseFeed, pulseLane: pulseLane, hitColourLane: hitColourLane, pulseScale: pulseScale, pulseLive: pulseLive, flipping: flipping, exactStyle: compact, grouped: grouped,
-                           subBeatsOverride: rateBeatsOverride, cellTint: cellTint, cellFade: cellFade,
-                           restartChains: restartChains, fillLine: line, mutedAt: mutedAt, suppressMuteDim: stripDim, cellsOnlyDim: partsOffDim, soloSilencedWords: soloSilenced,
-                           riffBandFrac: (strip?.riffPartOn ?? true) ? 1 : 0, stackBandFrac: (strip?.notesPartOn ?? true) ? 1 : 0, ground: tidyGround ?? LaneStripTidy.cardGround,   // PLAY BUTTONS RAIL+NOTE §3: an off part's band collapses (the ease is attached below)
-                           tint: accent, lanePlaying: on, clock: clock, width: max(1, width - leadReserve - badgeReserve),
-                           onRotateDelta: onRotateDelta, onHitsDelta: onHitsDelta, onStepsDelta: onStepsDelta,
-                           onAllRotateDelta: onAllRotateDelta, onAllHitsDelta: onAllHitsDelta, onDragState: onDragState, onTapStep: onTapStep)
+            bar
                 // THE STEP ROW IS 44pt TALL (2026-10-13 ferry): compact has zero self-padding, so the comet
                 // bar gets the FULL `height` directly; non-compact keeps its original 6pt top+bottom padding
                 // derivation (56−12=44, unchanged for the regular BUILD-page editor).
@@ -281,6 +282,8 @@ struct EuclidLaneBox: View {
         // draws slightly over its own margin. `.zIndex` keeps a touched lane drawing OVER its neighbours so the
         // overlap (if any, at this modest scale) never reads as clipped.
         .scaleEffect(touched ? 1.07 : 1.0)
+        // What takes the finger lies ABOVE what grows, not in it (Paul 2026-12-27): before iPadOS 18 the strip's pan heard nothing more once the box round it had been scaled, so a drag after a rest of 0.3 s did nothing.
+        .overlay(alignment: .topLeading) { if compact { bar.gesturePad.frame(width: bar.width, height: max(20, height)).offset(x: leadReserve) } }
         .zIndex(touched ? 1 : 0)
         .animation(.easeOut(duration: 0.12), value: touched)
         .contentShape(Rectangle())
@@ -445,6 +448,22 @@ struct EuclidCometBar: View {
     let onDragState: (CGPoint?, Bool) -> Void
     /// A tap on step `i` (0-based, the strip's column) — nil: the bar takes no taps.
     var onTapStep: ((Int) -> Void)? = nil
+    /// The caller lays `gesturePad` over this bar itself.
+    var padApart = false
+
+    /// GESTURES: 1-finger drag left/right = Δrotate, up/down = Δhits (this lane); 2-finger drag does the same but to EVERY lane (the caller's own `onAllRotateDelta`/`onAllHitsDelta`). PINCH = ΔSTEPS is the only way to change STEPS from this bar.
+    /// ROTATE-DRAG SENSITIVITY (Paul 2026-10-06): "the distance the finger moves should line up with the number of spaces a hit moves" — one step's pitch of travel = one step (the horizontal axis only), from the SAME step positions the Canvas draws
+    /// (grouped, or the plain uniform pitch: with xs[i] = i×pitch, (xs[n-1]-xs[0])/(n-1) = pitch).
+    /// STEP-TAP HIT AREA (2026-11-16): the pad spans the cells exactly; `euclideousStripStepAtX` maps a tap to the NEAREST column, so every point in the strip toggles a step.
+    var gesturePad: EuclidGesturePad {
+        let n = max(2, min(16, steps)), inset: CGFloat = exactStyle ? 0 : 6, usable = max(1, width - 2 * inset)
+        let group = grouped ? euclidColumnGeometry(strip: hasStrip, n: n, g: euclidStepGroupSize(forRate: rate), usableWidth: usable) : nil, box = euclidBoxGeometry(n: n, usableWidth: usable)
+        let xs: [CGFloat] = (group?.xs ?? (0..<n).map { CGFloat($0) * box.pitch }).map { inset + $0 }, columnW: CGFloat = group?.stepW ?? box.boxW
+        return EuclidGesturePad(onRotateDelta: onRotateDelta, onHitsDelta: onHitsDelta, onStepsDelta: onStepsDelta,
+                                onAllRotateDelta: onAllRotateDelta, onAllHitsDelta: onAllHitsDelta, onDragState: onDragState,
+                                rotateStepPt: (xs[n - 1] - xs[0]) / CGFloat(n - 1),
+                                onTap: onTapStep.map { tapStep in { p in if let i = euclideousStripStepAtX(p.x, columnMinXs: xs, columnW: columnW) { tapStep(i) } } })
+    }
 
     /// A getter of its own so the optional plan (a big value) is only ever copied in this tiny frame, not in the deep draw closures (DEBUG stack, 1 MB).
     private var hasStrip: Bool { strip != nil }
@@ -459,24 +478,14 @@ struct EuclidCometBar: View {
         // stopped lane freezes/hides its comet exactly like a stopped transport does, regardless of whether OTHER
         // lanes (or the transport itself) are still running.
         let running = clock.playing && lanePlaying
-        // ROTATE-DRAG SENSITIVITY (Paul 2026-10-06): "the distance the finger moves should line up with the
-        // number of spaces a hit moves" — one finger-pitch of travel = one step, matching what's actually on
-        // screen for THIS lane's own step count, instead of a fixed point distance regardless of N/width.
         let insetL: CGFloat = exactStyle ? 0 : 6, insetR: CGFloat = exactStyle ? 0 : 6
         // SAME FORMULA the Canvas below independently recomputes from `size.width` (which `.frame(width:
         // width)` at the very end of this body pins to this SAME `width` — the two can't disagree) — reused
-        // here, at body scope, only for the gesture's rotate-sensitivity below, which has no access to the Canvas's own local `size`.
+        // here, at body scope, only for the leftover rule below, which has no access to the Canvas's own local `size`.
         let usableOuter = max(1, width - insetL - insetR)
         let groupSize = euclidStepGroupSize(forRate: rate)
         // CLARITY PASS (2026-10-23) §1.1: the Euclideous lane strip has NO group gaps (evenly spaced columns, the beat groups are shaded instead); every other caller keeps the grouped geometry
         let groupGeo = grouped ? euclidColumnGeometry(strip: hasStrip, n: n, g: groupSize, usableWidth: usableOuter) : nil
-        let boxGeo = euclidBoxGeometry(n: n, usableWidth: usableOuter)
-        // STEP-GROUPS (2026-10-14 ferry): one shared step-position list for both the gesture's rotate-
-        // sensitivity — `groupGeo` when grouped, else the plain
-        // uniform-pitch list, which reduces `rotateStepPt` below to EXACTLY `boxGeo.pitch` (byte-identical
-        // for every ungrouped caller, not a special case: with xs[i] = i×pitch, (xs[n-1]-xs[0])/(n-1) = pitch).
-        let stepXs: [CGFloat] = groupGeo?.xs ?? (0..<n).map { CGFloat($0) * boxGeo.pitch }
-        let rotateStepPt: CGFloat = n > 1 ? (stepXs[n - 1] - stepXs[0]) / CGFloat(n - 1) : boxGeo.pitch
         // the lane's position in its pass at a UI beat: with an active restart chain it is measured from the RHYTHM origin (the engine's own core); with both chains FREE it is the legacy span formula
         let fillLine = self.fillLine
         let cometRawAt: (Double) -> Double = { b in
@@ -743,20 +752,7 @@ struct EuclidCometBar: View {
             .animation(.easeInOut(duration: EuclideousLaneDimStyle.easeSeconds), value: mutedNow && !suppressMuteDim)
             .allowsHitTesting(false)
         }
-        // GESTURES: 1-finger drag left/right = Δrotate, up/down = Δhits (this lane); 2-finger drag does the same
-        // but to EVERY lane (the caller's own `onAllRotateDelta`/`onAllHitsDelta`). PINCH = ΔSTEPS is the only way
-        // to change STEPS from this bar. `rotateStepPt` (box-pitch-matched) governs the horizontal axis only.
-        // STEP-TAP HIT AREA (2026-11-16): was 14, which padded the gesture pad 14 pt in from each edge of the strip — so the
-        // left (and right) ~14 pt of the strip had NO recognizer and the leftmost/rightmost step wouldn't toggle near its edge.
-        // The pad now spans the cells exactly (0); `euclideousStripStepAtX` already maps a tap to the NEAREST column, so every
-        // point in the strip toggles a step. (The tiles are separate views with their own gestures, so no edge conflict.)
-        let padInset: CGFloat = 0
-        let columnXs: [CGFloat] = stepXs.map { insetL + $0 }, columnW: CGFloat = groupGeo?.stepW ?? boxGeo.boxW
-        EuclidGesturePad(onRotateDelta: onRotateDelta, onHitsDelta: onHitsDelta, onStepsDelta: onStepsDelta,
-                         onAllRotateDelta: onAllRotateDelta, onAllHitsDelta: onAllHitsDelta, onDragState: onDragState,
-                         rotateStepPt: rotateStepPt,
-                         onTap: onTapStep.map { tapStep in { p in if let i = euclideousStripStepAtX(p.x + padInset, columnMinXs: columnXs, columnW: columnW) { tapStep(i) } } })
-            .padding(.horizontal, padInset)
+        if !padApart { gesturePad }
         // THE STRIP'S VOICEOVER (LANE STRIP ferry §6, replacing the per-step footer labels and the NOTES tab's "the notes play on hits…" value): ONE element, its value each hit in step order from the pass the
         // footers show (built per body by the caller), then — read at this body's evaluation — "on step N" while the lane plays and "silent at this step" while the LANES grid mutes it.
         if let strip {

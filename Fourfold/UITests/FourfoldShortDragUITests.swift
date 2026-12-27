@@ -107,10 +107,8 @@ final class FourfoldShortDragUITests: XCTestCase {
     // The two strips have UIKit's own pan, which no tap of SwiftUI's holds back. It counts from where it was recognised: some 10 points on, and later when the page is busy, on every system (a slow finger's 26 points are no step there, and one time in
     // sixteen 35 were none). So 50 points here, and only that something changed.
     func testTheLaneStrip() { follows("the lane strip", euclid, "label == 'Lane 1 step strip'", by: 0, -50) }
-    /// …and after the finger has rested on it. On iPadOS 17.5 the LANE strip then hears nothing of the drag: a rest of 0.1 s is followed, one of 0.3 s or more is not, however far the finger goes after it (found with this test, 2026-12-27; a ratchet's
-    /// strip follows after any rest, and iPadOS 18.6 and 26.5 follow). Not mended: a DECIDE in `Docs/pending-tasks.md`. Take the first line out with the cure.
+    /// …and after the finger has rested on it. On iPadOS 17.5 the lane strip heard nothing of a drag that began after 0.3 s (found with this test, 2026-12-27; cured the same day): the lane box grows then, and the pad was inside it.
     func testTheLaneStripAfterARest() {
-        if #unavailable(iOS 18) { XCTExpectFailure("before iPadOS 18 the lane strip hears nothing of a drag that begins after the finger has rested on it: Docs/pending-tasks.md") }
         follows("the lane strip, after a rest", euclid, "label == 'Lane 1 step strip'", by: 0, -50, rest: 0.5)
     }
     func testAFollowersOffset() { follows("a follower's OFFSET", { self.euclid(); self.app.buttons["Lane 1"].firstMatch.tap(); Thread.sleep(forTimeInterval: 0.6) }, "label == 'Offset'", at: 0.2, 0.5, by: Self.s, 0) }
@@ -170,8 +168,16 @@ final class FourfoldShortDragUITests: XCTestCase {
     func testADrumsNote() { follows("a drum's note", drumMode, "label == 'Drum note'", by: 0, -Self.s) }
     func testAKitNote() { follows("a kit note", drumMode, "label == 'Kit 2'", by: 0, -Self.s) }
     func testAKitVelocityTrim() { follows("a kit velocity trim", { self.drumMode(); self.tap("label == 'Kit velocities'") }, "label == 'Kit drum 2 velocity trim'", by: 0, -Self.s) }
-    // (the first touch on a box of the KIT card that was never set stores the value it shows, in a step of its own, `Docs/pending-tasks.md`: so one tap first, and the drag is the one step)
-    func testKitsDelay() { follows("KIT's DELAY", { self.kit(); self.tap("label == 'Delay'") }, "label == 'Delay'", by: 0, -Self.s) }
+    // boxes that were never set: the touch used to store the value they show, in an undo step of its own (Paul 2026-12-27), so a slow drag was two
+    func testKitsDelay() { follows("KIT's DELAY", kit, "label == 'Delay'", by: 0, -Self.s) }
+    func testKitsOffset() { follows("KIT's OFFSET", kit, "label == 'Offset'", by: 0, -Self.s) }
+    func testKitsCount() { follows("KIT's PICK, the count", kit, "label == 'Of'", by: 0, -Self.s) }
+    /// …and a tap on one is no step, nor another document.
+    func testATapOnAKitBoxIsNoUndoStep() {
+        app = XCUIApplication.fresh(["--undo-probe"]); XCTAssertTrue(probe.waitForExistence(timeout: 15)); kit()
+        let was = settled()
+        for box in ["Pick", "Of", "Offset", "Delay"] { tap("label == '\(box)'"); let now = settled(); XCTAssertEqual(now.undo, was.undo, "\(box): a tap is no undo step"); XCTAssertEqual(now.snap, was.snap, "\(box): and changes nothing") }
+    }
     // along is OFFSET, down is fewer hits (a new session has 7 of 7 there, so up has nothing to add)
     func testKitsPatternAlong() { follows("KIT's pattern, along", kit, "label == 'Second drum pattern'", at: 0.6, 0.5, by: 40, 0, .paints) }
     func testKitsPatternDown() { follows("KIT's pattern, down", kit, "label == 'Second drum pattern'", at: 0.6, 0.5, by: 0, Self.s, .paints) }

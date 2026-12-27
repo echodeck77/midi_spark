@@ -137,4 +137,12 @@ final class HeldDragTests: XCTestCase {
         }
         return out
     }
+
+    /// Before iPadOS 18 the lane strip's pan went deaf once the box round it had been scaled (Paul 2026-12-27): the pad lies over the box after its scale, never in it.
+    func testTheLaneStripsPadIsOutsideWhatGrows() throws {
+        let src = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("UI/EuclidLaneUI.swift"), encoding: .utf8)
+        let scale = try XCTUnwrap(src.range(of: ".scaleEffect(touched")), pad = try XCTUnwrap(src.range(of: "bar.gesturePad"))
+        XCTAssertLessThan(scale.lowerBound, pad.lowerBound); XCTAssertTrue(src.contains("padApart: compact"))
+        XCTAssertEqual(src.components(separatedBy: "bar.gesturePad").count, 2)
+    }
 }

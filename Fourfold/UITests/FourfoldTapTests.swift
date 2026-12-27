@@ -227,8 +227,8 @@ final class FourfoldTapTests: XCTestCase {
     /// TAP A STEP (2026-11-08): one tap on a lane card's strip toggles that step's hit and the HITS number follows (lane 1 starts 3 of 8, hits on steps 1, 4, 7); each tap is its own undo step.
     func testATapOnAStepOfTheCardStripTogglesItsHit() {
         let app = XCUIApplication.fresh()
-        func hits() -> String { value(app.otherElements.matching(NSPredicate(format: "label == %@", "HITS")).firstMatch) }
-        need(app.otherElements.matching(NSPredicate(format: "label == %@", "HITS")).firstMatch, "the HITS fader")
+        app.buttons["Euclid"].firstMatch.tap()      // (the page opens on POOL)
+        func hits() -> String { String(need(app.els(prefix: "Hits, ").firstMatch, "lane 1's HITS").label.dropFirst(6)) }
         XCTAssertEqual(hits(), "3")
         let strip = need(app.el("Lane 1 step strip"), "lane 1's step strip")
         strip.coordinate(withNormalizedOffset: CGVector(dx: 0.1875, dy: 0.5)).tap()   // step 2, a rest

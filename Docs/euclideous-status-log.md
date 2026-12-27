@@ -15916,3 +15916,33 @@ own test of it passes on 17.5), nor is the reel's strip, nor any control of a ta
 
 **Still open.** The accessibility audit beside the code before the tidy; the guide's pictures; the stage's pictures once the 17.5 strip fix (`fix/kit-tap-undo-strip`, rebased onto this) is on main.
 
+
+## THREE OLDER FAULTS: A KIT TAP AFTER A STOP, A KIT BOX'S EMPTY UNDO STEP, THE LANE STRIP AFTER A REST (2026-12-27, branch `fix/kit-tap-undo-strip`; Paul: "continue with the bug fixes identified in your previous reply")
+
+The three DECIDEs of the day before, which he was asked about as "in Fourfold next, on main". The Mini draws the same page, so it has them too. Nothing shipped.
+
+**A drum tapped on the KIT tab sounds at any time after a stop** (the app; a host renders all the time). Two seconds after a stop the app lets the audio go and nothing renders, so the tap was silent and the last one came out with the next PLAY. `FourfoldAudioUnit.onKitPreview` (only the app sets it) → `FourfoldEngine.preview()`: the buffer that
+starts the note is rendered on the main thread, as ■'s is, and the ones up to its end 0.12 s later (`endPreview`; earlier when PLAY starts the audio thread or the app lets it go). Inside the two seconds the audio thread plays it and the two seconds start again. One asked for while the audio was away and never heard (a phone call) is
+dropped by ■.
+
+**A KIT box is written only when its value changes** (`EuclidLine.setSwapBox`, for PICK, its count, OFFSET and DELAY). A touch stored the default that was already showing, and a document with it stored is another document: an undo step that showed nothing. Found with it: a touch on PICK that moved nothing also threw away a pattern made by hand.
+It no longer does; moving PICK or its count still does.
+
+**The lane strip follows a drag that begins after the finger has rested on it** (iPadOS 17.5). The pad that takes the touches (`EuclidCometBar.gesturePad`) lay inside the lane box, which grows 7 % after 0.3 s, and before iPadOS 18 its pan goes deaf when that scale changes. In the lane cards it lies over the box now, after the scale, at the same place.
+Drawing is not touched.
+
+**Met on the way.** The first version ended a preview with one buffer 0.13 s after the first. The engine's silence net takes a note whose end fell into that gap for a stuck one: a debug build stopped there (`Kernel.healStuckNotes`, reason 1), a release build would have sent the note-off through the net and counted a panic. The run of buffers has no
+gap now. `app-test.sh` had called that run a pass, since it looked for FAIL lines and the test had died before writing one: it asks for the RETURN test's last line now.
+
+**Proven.**
+- **In the running app** (`app-test.sh`, iPadOS 26.5): 27 checks, all ok: a note is heard at once and ended, none is repeated with ■ or PLAY, one at the very end of the two seconds, twenty in a second, PLAY on top of one; at the end no note is open. The audio stays off for those after the release.
+- **With fingers**, on the code as it lands (on LANE STRIP TIDY): `FourfoldShortDragUITests`, with the strip after a rest (it was the expected failure on 17.5) and KIT's OFFSET, count, DELAY and a touch that moves nothing, on 17.5, 18.6 and 26.5. On 18.6 and 26.5 also the taken-away drags and the held cells; on 26.5 the stack budget and the undo audit.
+  On 17.5 the test tool lost the app in four tests of other controls; each passed when run again.
+- `DrumSwapTests`, `HeldDragTests` (the pad is outside what grows). The golden output is the baseline's, byte for byte, with all event lists. The Mini's tests: 13 of 14 in the full run, the 14th below. The full unit suite, once: 3,949 passed, 0 failed, 7 skipped.
+
+**Two tests put right.** The Mini's `testATempoDragThatIsTakenAwayKeepsItsValue` failed once on main (`92a9ffe0`, the lane-strip session) and twice in nine runs here. A drag of the tempo counts from its first movement; with a fast simulated finger that is 12 or 24 of its points, and 3 points are 1 BPM, so two equal drags ended 4 or 5 BPM apart. The finger is slow
+now and 1 BPM is allowed (2 for the second drag): 20 of 20. The app was not changed. `FourfoldTapTests.testATapOnAStepOfTheCardStripTogglesItsHit`, one of the listed stale tests, reads the HITS box by its present name and passes on all three systems: a tap goes through the pad that moved.
+
+**Not proven.** Any of it under a real finger or with a sound app listening (device-debt list). An iPad with iPadOS 15, 16 or 17: none here.
+
+**My choices.** The KIT note does not wake the audio, which was the cure written in the DECIDE: that takes the shared audio of the iPad for one note and is slower. The pad was moved for the lane cards only; the MIX strips do not grow.

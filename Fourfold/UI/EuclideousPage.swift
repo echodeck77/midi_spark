@@ -11552,7 +11552,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// area splits at the slash (`euclideousKitPickSplitX`): left drags the pick count, right the of count.
     private func kitBoxesRow(_ idx: Int, _ line: EuclidLine, _ L: EuclideousKitCardLayout) -> AnyView {
         let row = L.rows[2], count = line.swapCountResolved, word = euclideousKitUnitWord(count)
-        let of = line.swapOfResolved, pick = line.swapCustomResolved?.filter { $0 }.count ?? line.swapHitsResolved
+        let of = line.swapOfResolved, pick = line.swapPickShown
         let delay = line.swapDelayResolved, off = line.swapOffsetResolved
         let split = euclideousKitPickSplitX(box: L.pick, pick: pick, of: of, unitWord: word) - L.pick.minX
         let ax = euclideousKitPickSpoken(pick: pick, of: of, count: count)
@@ -11994,7 +11994,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// §3.4 one of HITS · OF · OFFSET — label over value; a vertical drag changes it 1 per 16 pt (up raises), within §1.3.
     private func swapBox(_ idx: Int, _ line: EuclidLine, field: Int, on: Bool) -> some View {
         let of = line.swapOfResolved
-        let litCount = line.swapCustomResolved?.filter { $0 }.count ?? line.swapHitsResolved
+        let litCount = line.swapPickShown
         // DRUM COUNT §3.3: field 3 = DELAY (0…15).
         let (label, value): (String, Int) = field == 0 ? ("HITS", litCount) : (field == 1 ? ("OF", of) : (field == 2 ? ("OFFSET", line.swapOffsetResolved) : ("DELAY", line.swapDelayResolved)))
         return VStack(spacing: 2) {
@@ -12025,13 +12025,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         guard idx < lines.count else { return }
         let tpl = laneKitTemplate(idx)
         editStep(idx, newStep) { l in
-            switch field {
-            case 0:  l.swapHits = UInt8(max(1, min(l.swapOfResolved, raw))); l.swapCustom = nil   // §3.4 dragging HITS clears custom
-            case 1:  l.swapOf = UInt8(max(1, min(32, raw))); EuclidLine.swapClamp(&l, ofChanged: true)
-            case 2:  l.swapOffset = UInt8(max(0, min(l.swapOfResolved - 1, raw)))
-            case 4:  euclideousKitSetMax(&l, lane: idx, template: tpl, max: raw)   // KIT GRID PLAY §4.2 MAX (1…8, clamped there; §3.3 in the same step)
-            default: l.swapDelay = UInt8(max(0, min(15, raw)))   // §3.3 DELAY
-            }
+            if field == 4 { euclideousKitSetMax(&l, lane: idx, template: tpl, max: raw) }   // KIT GRID PLAY §4.2 MAX (1…8, clamped there; §3.3 in the same step)
+            else { l.setSwapBox(field, to: raw) }
         }
     }
 

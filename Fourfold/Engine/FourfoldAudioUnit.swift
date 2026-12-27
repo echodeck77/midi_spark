@@ -340,7 +340,9 @@ public class FourfoldAudioUnit: AUAudioUnit {
     func setEuclideousSoloLive(_ mask: UInt8) { kernel.setEuclideousSoloLive(mask) }
     func setEuclideousPartSoloLive(_ mask: UInt8) { kernel.setEuclideousPartSoloLive(mask) }   // PER-PART SOLO (MIX v2): the LATCHED | held part mask   // LANE SOLO (2026-10-21): the LATCHED mask
     func setEuclideousTestLive(_ lane: Int?) { kernel.setEuclideousTestLive(lane) }   // INPUTS TEST (2026-11-08): the lane auditioning its pool (nil = off)
-    func setEuclideousKitAudition(lane: Int, note: Int, vel: Int, seq: Int) { kernel.setEuclideousKitAudition(lane: lane, note: note, vel: vel, seq: seq) }   // KIT SOURCE §4.8: one-shot editor audition
+    /// The app's: a preview has been asked for (main thread). A plug-in's host renders on while it is stopped, the app does not (`FourfoldEngine.preview`).
+    var onKitPreview: (() -> Void)? = nil
+    func setEuclideousKitAudition(lane: Int, note: Int, vel: Int, seq: Int) { kernel.setEuclideousKitAudition(lane: lane, note: note, vel: vel, seq: seq); if vel > 0 { onKitPreview?() } }   // KIT SOURCE §4.8: one-shot editor audition
     /// NOTES AUDITION (2026-11-11): the held STACK cell (nil = off). A release made while an edit waits to be published (a tap that turned the cell off) follows that publish: let go first, a hit landing in between still struck the cell
     /// just turned off, and an ABS or REL length let it ring for seconds (Paul 2026-12-22). `publishNow` runs from the main queue, so a block queued after it is enough; a newer press or release wins.
     func setEuclideousNotesAuditionLive(_ v: (lane: Int, position: Int)?) {

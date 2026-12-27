@@ -164,4 +164,22 @@ final class DrumSwapTests: XCTestCase {
         XCTAssertNil(euclideousSwapLiveCell(beat: 2.0, playing: false, chains: .off, buf: buf, n: 8, dir: .fwd, sub: 1.0, of: 4), "no playhead while stopped")
         XCTAssertNil(euclideousSwapLiveCell(beat: 2.0, playing: true, chains: .off, buf: buf, n: 8, dir: .fwd, sub: 1.0, of: 0), "OF 0 ⇒ nil")
     }
+
+    /// Paul 2026-12-27: a KIT box written with the value it already shows is left as it is (a touch that has not moved made an undo step that showed nothing), and every other write is what it was.
+    func testAKitBoxIsWrittenOnlyWhenItsValueChanges() {
+        let fresh = EuclidLine(noteSel: .all)
+        func set(_ l: EuclidLine, _ field: Int, _ raw: Int) -> EuclidLine { var m = l; m.setSwapBox(field, to: raw); return m }
+        func shown(_ l: EuclidLine, _ field: Int) -> Int { [l.swapPickShown, l.swapOfResolved, l.swapOffsetResolved, l.swapDelayResolved][field] }
+        for f in 0...3 { XCTAssertEqual(set(fresh, f, shown(fresh, f)), fresh, "box \(f), never set, touched") }
+        XCTAssertEqual(set(fresh, 3, -4), fresh, "dragged down at its lowest"); XCTAssertEqual(set(fresh, 0, 0), fresh); XCTAssertEqual(set(fresh, 2, -1), fresh)
+        for f in 0...3 { for raw in -2...40 {
+            let l = set(fresh, f, raw), range = [1...fresh.swapOfResolved, 1...32, 0...(fresh.swapOfResolved - 1), 0...15][f]
+            XCTAssertEqual(shown(l, f), min(range.upperBound, max(range.lowerBound, raw)), "box \(f) to \(raw)")
+            XCTAssertEqual(shown(set(l, f, shown(fresh, f)), f), shown(fresh, f), "box \(f): and back")
+        } }
+        // a pattern made by hand: a touch on PICK leaves it, a new count replaces it, and so does a new length
+        var hand = fresh; hand.swapOf = 7; hand.swapHits = 1; hand.swapCustom = [true, false, true, true, false, false, false]
+        XCTAssertEqual(hand.swapPickShown, 3); XCTAssertEqual(set(hand, 0, 3), hand)
+        XCTAssertNil(set(hand, 0, 4).swapCustom); XCTAssertEqual(set(hand, 0, 4).swapPickShown, 4); XCTAssertNil(set(hand, 1, 9).swapCustom); XCTAssertNotNil(set(hand, 3, 2).swapCustom)
+    }
 }
