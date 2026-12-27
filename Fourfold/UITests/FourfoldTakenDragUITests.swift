@@ -75,15 +75,15 @@ final class FourfoldTakenDragUITests: XCTestCase {
         keeps("OFFSET", Stroke("label == 'OFFSET'", 0.2, 0.5, by: 60, 0), next: Stroke("label == 'OFFSET'", 0.6, 0.5, by: -40, 0))
         keeps("TILT", Stroke("label == 'TILT'", 0.5, 0.5, by: -50, 0), next: Stroke("label == 'TILT'", 0.4, 0.5, by: -30, 0))
         app.buttons["Lane 1"].firstMatch.tap(); Thread.sleep(forTimeInterval: 0.6)      // the first of that name is on lane 2's card: its pattern from lane 1, and its OFFSET is another control then
-        keeps("a follower's OFFSET", Stroke("label == 'Offset'", 0.1, 0.5, by: 60, 0), next: Stroke("label == 'Offset'", 0.6, 0.5, by: -40, 0))
+        keeps("a follower's OFFSET", Stroke("label == 'Offset'", 0.1, 0.5, by: 60, 0), next: Stroke("label == 'Offset'", 0.95, 0.5, by: -30, 0))
     }
-    /// UIKit's own gestures (`EuclidGesturePad`): that they are told when the touch is taken away was not enough.
+    /// UIKit's own gestures (`EuclidGesturePad`): that they are told when the touch is taken away was not enough. (Long strokes: the test's finger is fast, and a pan needs a second move.)
     func testTheStrips() {
         open()
         let lane = "label == 'Lane 1 step strip'", ratchet = "label BEGINSWITH 'Emitter A pattern, '"
-        keeps("a lane's strip", Stroke(lane, 0.5, 0.5, by: 0, -50), next: Stroke(lane, 0.5, 0.5, by: 0, 30))
+        keeps("a lane's strip", Stroke(lane, 0.5, 0.5, by: 0, -50), next: Stroke(lane, 0.5, 0.5, by: 0, 70))
         app.buttons["Ratchet"].firstMatch.tap(); Thread.sleep(forTimeInterval: 0.6); app.el("Ratchet on emitter A").tap()
-        keeps("a ratchet's strip", Stroke(ratchet, 0.5, 0.5, by: 0, -45), next: Stroke(ratchet, 0.5, 0.5, by: 0, 30))
+        keeps("a ratchet's strip", Stroke(ratchet, 0.5, 0.5, by: 0, -50), next: Stroke(ratchet, 0.5, 0.5, by: 0, 70))
     }
     private func pair(_ low: String, _ high: String, _ what: String) {      // (the track is the left half of each)
         keeps("\(what) \(low)", Stroke("label == '\(low)'", 0.25, 0.9, by: 0, -40), next: Stroke("label == '\(low)'", 0.25, 0.5, by: 0, -30))
@@ -110,12 +110,15 @@ final class FourfoldTakenDragUITests: XCTestCase {
         open(["--poly-control"]); tap("label == 'Poly'")
         keeps("the POLY grid", Stroke("label BEGINSWITH 'Step 3, '", 0.5, 0.5, by: 60, 0), next: Stroke("label BEGINSWITH 'Step 9, '", 0.5, 0.5, by: 45, 0))
     }
-    func testChance() {
+    /// (While a slider is there it lies over the grid's tabs, and an undo closes it.)
+    private func slider(_ name: String, _ button: String, _ ladder: String) { if !all("label == '\(name)'").firstMatch.exists { tap("label == '\(button)'"); tap("label == '\(ladder)'") } }
+    func testARanksChance() {
         open()
-        func slider(_ name: String, _ button: String, _ ladder: String) { if !all("label == '\(name)'").firstMatch.exists { tap("label == '\(button)'"); tap("label == '\(ladder)'") } }
-        keeps("a rank's chance", Stroke("label == 'Rank 8 chance'", 0.9, 0.5, by: -90, 0), next: Stroke("label == 'Rank 5 chance'", 0.9, 0.5, by: -60, 0), ready: { slider("Rank 8 chance", "Riff chance", "Chance by rank") })
-        app.buttons["Stack"].firstMatch.tap(); Thread.sleep(forTimeInterval: 0.6)
-        keeps("a lane's chance", Stroke("label == 'Lane 2 chance'", 0.5, 0.1, by: 0, 70), next: Stroke("label == 'Lane 3 chance'", 0.5, 0.1, by: 0, 110), ready: { slider("Lane 2 chance", "Stack chance", "Chance by lane") })
+        keeps("a rank's chance", Stroke("label == 'Rank 8 chance'", 0.9, 0.5, by: -90, 0), next: Stroke("label == 'Rank 5 chance'", 0.9, 0.5, by: -60, 0), ready: { self.slider("Rank 8 chance", "Riff chance", "Chance by rank") })
+    }
+    func testALanesChance() {
+        open(); tap("label == 'Stack'")
+        keeps("a lane's chance", Stroke("label == 'Lane 2 chance'", 0.5, 0.1, by: 0, 70), next: Stroke("label == 'Lane 3 chance'", 0.5, 0.1, by: 0, 110), ready: { self.slider("Lane 2 chance", "Stack chance", "Chance by lane") })
     }
     func testAltAndOctave() {
         open(); laneTab("Alt")
@@ -150,12 +153,15 @@ final class FourfoldTakenDragUITests: XCTestCase {
         let was = loop(); draw(on); let lifted = loop(); XCTAssertNotEqual(lifted, was, "dragged"); draw(back); XCTAssertEqual(loop(), was, "and back")
         taken(on, "the strip", by: "leaveSoon", hold: 5); XCTAssertEqual(loop(), lifted, "the finger was taken away, and the loop stays"); draw(back); XCTAssertEqual(loop(), was, "the next drag is a new one")
     }
-    /// The app's tempo slider, the system's own control. It is hidden from VoiceOver (the readout before it is the element), so it is reached from there: 12 points past it, 260 wide.
+    /// The app's tempo slider, the system's own control. It is hidden from VoiceOver (the readout before it is the element), so it is reached from there: 12 points past it, 260 wide. On iPadOS 26 it glides on after a lift, so a lift can't say what is right
+    /// to the beat; but a drag to the LEFT can't end higher than it began.
     func testTheAppsTempoSlider() {
         open(); let tempo = "label BEGINSWITH 'Tempo, '", w = Double(need(all(tempo).firstMatch, "the tempo").frame.width)
         func bpm() -> Double { Thread.sleep(forTimeInterval: 0.8); return Double(all(tempo).firstMatch.label.components(separatedBy: " ")[1]) ?? -1 }
         func from(_ t: Double, by dx: Double) -> Stroke { Stroke(tempo, (w + 12 + 16 + (t - 30) / 270 * 228) / w, 0.5, by: dx, 0) }      // the thumb's middle
-        let was = bpm(); draw(from(was, by: 60)); let lifted = bpm(); XCTAssertGreaterThan(lifted, was + 30, "dragged"); draw(from(lifted, by: -60)); let again = bpm(); XCTAssertEqual(again, was, accuracy: 10, "and back")
-        taken(from(again, by: 60), "the tempo", by: "leaveSoon", hold: 5); XCTAssertEqual(bpm(), lifted, accuracy: 10, "the finger was taken away, and the tempo stays")
+        let was = bpm(); draw(from(was, by: 60)); let up = bpm(); XCTAssertGreaterThan(up, was + 30, "dragged")
+        taken(from(up, by: -60), "the tempo", by: "leaveSoon", hold: 5); let left = bpm()
+        XCTAssertLessThan(left, up - 25, "the finger was taken away, and the tempo it had set stays"); XCTAssertGreaterThan(left, up - 80)
+        draw(from(left, by: 40)); let next = bpm(); XCTAssertGreaterThan(next, left + 15, "the thumb is where the tempo says, and the next drag takes it from there"); XCTAssertLessThan(next, left + 110)
     }
 }

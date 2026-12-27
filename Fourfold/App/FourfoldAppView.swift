@@ -24,6 +24,7 @@ struct FourfoldAppView: View {
     private let phone = FourfoldProduct.current == .miniMelodic
     private let pageGround = Color.fourfoldThemed(red: 0.05, green: 0.055, blue: 0.07)   // `EuclideousPage`'s own
     @State private var tempoDrag: (start: CGPoint, tempo: Double, moved: CGSize)? = nil
+    private let front = EuclideousFront.shared
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -88,7 +89,8 @@ struct FourfoldAppView: View {
             .accessibilityLabel("Tempo, \(fourfoldTempoText(model.tempo)) beats per minute")
             .accessibilityAdjustableAction { dir in model.stepTempo(up: dir == .increment) }
 
-            Slider(value: Binding(get: { model.tempo }, set: { model.setTempo($0) }), in: FourfoldTransportClock.tempoRange)
+            // As the app leaves, the system's slider takes one more move that isn't the finger's (`EuclideousFrontWatch`): it ran to 300 under a finger at rest, and the music with it. What it says then is not heard. (Not by `onEditingChanged`: on iPadOS 26 that comes in the wrong order from the second drag on.)
+            Slider(value: Binding(get: { model.tempo }, set: { if !front.leaving { model.setTempo($0) } }), in: FourfoldTransportClock.tempoRange)
                 .tint(accent).frame(maxWidth: 260)
                 .accessibilityHidden(true)
 

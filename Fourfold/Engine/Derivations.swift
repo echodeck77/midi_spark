@@ -6730,10 +6730,8 @@ struct EuclideousFrontWatch: Equatable {
     mutating func leaves(at t: Double) { left += 1; leftAt = t }
     mutating func isBack() { leftAt = nil }
     /// The mark of a drag that begins at `t`. A drag that waits for the finger to move first (`waits`) can BEGIN with that last move, under a finger that only rested there: while the app is leaving, such a drag is deaf from its first word.
-    func mark(at t: Double, waits: Bool) -> Int {
-        if waits, let l = leftAt, t - l < Self.leavingSeconds { return Self.deaf }
-        return left
-    }
+    func mark(at t: Double, waits: Bool) -> Int { waits && isLeaving(at: t) ? Self.deaf : left }
+    func isLeaving(at t: Double) -> Bool { leftAt.map { t - $0 < Self.leavingSeconds } ?? false }
     func hears(_ mark: Int) -> Bool { mark == left }
 }
 

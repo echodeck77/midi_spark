@@ -30,6 +30,12 @@ final class HeldDragTests: XCTestCase {
         XCTAssertFalse(front.hears(front.mark(at: 30 + EuclideousFrontWatch.leavingSeconds - 0.01, waits: true)))
         XCTAssertTrue(front.hears(front.mark(at: 30 + EuclideousFrontWatch.leavingSeconds, waits: true)))
     }
+    /// A control of the system's shows nobody its touches: all it can be asked is whether the app is leaving.
+    func testTheAppIsLeavingUntilItIsBackAndNotForLong() {
+        var front = EuclideousFrontWatch(); XCTAssertFalse(front.isLeaving(at: 5))
+        front.leaves(at: 10); XCTAssertTrue(front.isLeaving(at: 10)); XCTAssertTrue(front.isLeaving(at: 11.9)); XCTAssertFalse(front.isLeaving(at: 12))
+        front.leaves(at: 20); front.isBack(); XCTAssertFalse(front.isLeaving(at: 20.1))
+    }
 
     // MARK: the sources
 
@@ -60,6 +66,10 @@ final class HeldDragTests: XCTestCase {
             for (i, line) in lines.enumerated() where line.contains("case .changed") { asked[file, default: 0] += 1; XCTAssertTrue(lines[i + 1].contains("guard front.hears("), "\(file):\(i + 1)") }
         }
         XCTAssertEqual(asked, ["EuclidLaneUI": 2], "the pan and the pinch of `EuclidGesturePad`")
+        // …and so is a slider of the system's: the app's tempo ran to 300
+        var sliders = 0
+        for (file, lines) in try Self.sources() { for (i, line) in lines.enumerated() where line.contains(" Slider(value") { sliders += 1; XCTAssertTrue(line.contains("if !front.leaving {"), "\(file):\(i + 1)") } }
+        XCTAssertEqual(sliders, 1, "the app's tempo")
     }
 
     /// Before iPadOS 18 a tap that a view gets BEFORE its drag holds that drag back: it hears nothing until the finger has gone some 45 points, and of a shorter one nothing at all (a ratchet's value cell, 2026-12-26). A tap on the same view comes after the drag.

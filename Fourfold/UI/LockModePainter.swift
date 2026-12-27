@@ -319,6 +319,8 @@ final class EuclideousFront {
     private static func now() -> Double { ProcessInfo.processInfo.systemUptime }
     func mark(waits: Bool) -> Int { watch.mark(at: Self.now(), waits: waits) }
     func hears(_ mark: Int) -> Bool { watch.hears(mark) }
+    /// For a control of the system's, whose touches nobody else sees.
+    var leaving: Bool { watch.isLeaving(at: Self.now()) }
 }
 
 /// EVERY drag of the page that takes a value from where the finger is, or holds something while it is down: a slider, a painted grid, a rank heard alone, a value that keeps stepping. A plain `DragGesture` is not enough for those, because the SYSTEM can take a
