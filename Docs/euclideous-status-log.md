@@ -15833,3 +15833,42 @@ No code changed and nothing was run.
 **Found beside these, older, not changed** (each a DECIDE in `Docs/pending-tasks.md`): in the app, a drum tapped on the KIT tab more than two seconds after a stop isn't heard and comes out with the next PLAY; the first touch on a KIT box that was never set takes an undo step that shows nothing.
 
 **My choices.** ■ sends its note-offs and "all notes off" at the press, not at the next PLAY. "Leaving" lasts two seconds at the most, because a plug-in may not be told that its host is back: a drag begun in that time that waits for a first move, and the app's tempo slider, are not heard until then. The tempo slider's glide after a lift is the system's, and stays.
+
+## 2026-12-27 — Every dragged value tried with a short drag on iPadOS 17.5; ALT's sliders were held back there and are mended (on main, **not shipped**)
+
+**Asked (Paul).** 26 December, night: "Yes", to: shall I test the page's other drags on iPadOS 17.5 with short drags, once the Mini session's change to them is on main. 27 December, 01:05: "Yes", to: shall I fix the ALT sliders' drag for older iPadOS, the same way as the ratchet cells, once the Mini session has landed.
+
+**Why short drags.** Before iPadOS 18 a tap that a view gets before its drag holds the drag back for its first 45 points or so (the ratchet cells' entry of 26 December). Every other finger test drags far, and a drag that is held back still ends where it should, so none of them could see it.
+
+**The test** (`FourfoldShortDragUITests`, new, 39 tests): one control to a test, each from a fresh launch in portrait. A slow drag of 26 points on the screen (35 of the page's there; 50 on the two strips, whose pan is UIKit's and counts from where it was recognised) has to change the document, in one undo step. Where a touch alone
+already sets something (the four painted grids, ALT's OCT, KIT's pattern) the drag has to leave another document than a tap at the same place. A control that does not follow gets a drag three times as long, which tells "held back" from "not found". The controls and the way to each are those of the Mini session's
+`FourfoldTakenDragUITests` and `FourfoldHeldCellUITests`, which ask them another question. Added: RATCH's OFFSET and a ratchet's CHANCE, a ratchet's strip, a CC's LOW, DRUM VELOCITY's minimum, a lane ratchet's HITS, KIT's pattern down as well as along, and ALT's VEL and GATE once they are on.
+It ran first on the Mini session's branch before that landed (agreed with it, from a scratch copy: a held-back drag should show before it is on main), then on main with the fix.
+
+**Found and mended: ALT's sliders.** Once an ALT slider (VEL or GATE) was on, iPadOS 17.5 gave its drag nothing for the first 45 points or so: 26 points did nothing, 78 were followed; on 26.5 the 26 were. Its double tap, which puts the slider back to the lane's own value, was a `highPriorityGesture`, and a tap with priority over the
+drag is the same as a tap attached before it. A slider that is off has no such tap (`on ? … : nil`), so the first drag, which switches it on, was fine: a test of a new session saw nothing, and neither the search of the sources for "a tap before the drag" nor the Mini session's source test could see it. `release/1.1.0-18` has the same
+two lines. The cure is one word of `EuclideousAltSliderTile` (`Fourfold/UI/AltCardViews.swift`): the double tap is a plain `.gesture` after the drag. The Mini session's own `testAltAndOctave` had failed on 17.5 for it, at its second, 25-point stroke.
+
+**Found and not changed: the lane strip after a rest** (a DECIDE for Paul, `Docs/pending-tasks.md`). On iPadOS 17.5 a lane's strip hears nothing of a drag that begins after the finger has rested on it for 0.3 s or more: a rest of 0.1 s is followed, 0.3, 0.6 and 1.0 s are not, with 50 points and with 150. A ratchet's strip (the same gesture
+pad) follows after any rest, and 18.6 and 26.5 follow. The test's first stroke on the strip came 0.1 s after the touch and saw nothing; it showed when the finger was made to rest half a second first, on another session's advice for a different reason. The Mini session read where 0.3 s comes from (`EuclideousRingPress.holdSeconds`:
+the lane box grows 7 % and comes to the front once a finger has been on its strip that long), and a scratch copy of main as it was before the drags landed (`cbb9acb5`) with those two lines switched off by a launch argument named the one: as it is, deaf; without the `.zIndex` change, deaf; without the `.scaleEffect` change, it follows;
+without both, it follows. UIKit does not cancel the touch (a log line in `touchesCancelled` never came), so why the pan stops is not known. Older than this week, then, and by the Mini session's reading in 1.1.0 (18). The session that is redrawing the lane strips (`feature/lane-strip-tidy`, drawing only) was told; it leaves the box and its scale as they are unless Paul gives it the cure. The test of it is marked as an
+expected failure before iPadOS 18.
+
+**Proven.**
+- With the fix, `FourfoldShortDragUITests` on iPadOS 18.6 and 26.5: every test passes (38 of 38 at the time, before the lane strip's test became two; with them `FourfoldTakenDragUITests.testAltAndOctave` and the undo audit's RATCH test, 40 of 40 on each). On 17.5: ALT's VEL and GATE follow once on, the double tap still puts the slider back
+  in one undo step, and every other control follows but the lane strip after a rest (above). Four tests were ended there by the test tool in the first run; three passed in a second, the fourth is the Mini session's `testAltAndOctave`, which that system's tool cannot run to its end (twice more it ended it).
+- `HeldDragTests.testNoTapIsGivenPriorityOverAViewsOtherGestures` (new) reads the sources for a tap given to `.highPriorityGesture(`: it fails on the code as it was (`AltCardViews:81`) and passes now.
+- The Mini's 14 tests (iPhone 17 Pro, iOS 26.5): 0 failures. Type-checked for the extension, the harness and the Mini. The full unit suite, once: 3,939 passed, 0 failed, 6 skipped.
+- The lane strip's two tests and a ratchet's strip in their final form, once more on all three: 3 of 3 on each, the lane strip after a rest as the expected failure on 17.5.
+
+**Also seen, and not faults of 17.5** (the same on 26.5; both are the Mini session's to carry, in `Docs/pending-tasks.md`): the first touch on a box of the KIT card that was never set takes an undo step of its own, so DELAY counted two for one drag; and KIT's pattern dragged up does nothing in a new DRUM session because it has 7 hits of 7 there.
+
+**The test tool on 17.5.** With several controls to a test it ended three launches of the first run; with one control to a test nearly every one comes through, and the few it ends pass when run again. So the test is built that way, and `OS_ACTIVITY_MODE` is switched off in the simulator before a run.
+
+**Not proven.** A real iPad with iPadOS 15, 16 or 17: none here. That a double tap on an ALT slider still works with a finger that is not quite still, and that two quick short drags don't count as one (device-debt list). The app's tempo slider is not in this test (hidden from VoiceOver, so a test cannot find it by name; the Mini session's
+own test of it passes on 17.5), nor is the reel's strip, nor any control of a tab that no build shows.
+
+**Other sessions.** The Mini session landed its change at 05:26 (`c01f541c`), four hours later than it had planned; this work waited for it, since it rewrote the same drags. It left ALT's line to this session at Paul's word. Three sessions shared the Mac all night, one build and one simulator at a time.
+
+**My choices.** For ALT's double tap: after the drag and without priority (the ratchet cells' shape, which is what Paul was asked), not together with it as BEND's is. 26 points for a short drag. Marking the lane strip's test as an expected failure before iPadOS 18, so that the finding stays in the code until it is decided.

@@ -78,7 +78,9 @@ struct EuclideousAltSliderTile: View {
         .frame(width: frame.width, height: frame.height)
         .contentShape(Rectangle())
         .modifier(drag(trackW))   // Paul 2026-11-16: draggable even when OFF — the first write enables the pill (the caller's onWrite ensures it on)
-        .highPriorityGesture(on ? TapGesture(count: 2).onEnded { onReset() } : nil)
+        // The double tap AFTER the drag and with no priority over it (2026-12-27). It was a `highPriorityGesture`, which before iPadOS 18 is the same as a tap attached before the drag: once the slider was on, iPadOS 17.5 gave the drag nothing for
+        // its first 45 points or so (a ratchet's value cells had the like, `EmitterRatchetCell`). Held by `HeldDragTests`; a finger says so in `FourfoldShortDragUITests` on a 17.5 simulator.
+        .gesture(on ? TapGesture(count: 2).onEnded { onReset() } : nil)
         .offset(x: frame.minX, y: frame.minY)
         .accessibilityElement(children: .ignore).accessibilityLabel(axLabel)
     }

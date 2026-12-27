@@ -1575,6 +1575,9 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 ### A ratchet's value cells on iPadOS before 18 (2026-12-26; on main, in no build)
 - On an iPad with iPadOS 15, 16 or 17 (none here: EchoPad runs 26, and the oldest simulator is 17.5): on RATCH, drag STEPS, HITS or OFFSET of an output a finger's width up or down. The value follows from the start, one step for every 10 points, with no jump; a double tap puts it back. The same for CHANCE and RESTART on the ratchet's own page, and for a DRUM lane's on its RATCH tab.
 - On EchoPad (iPadOS 26), the same cells: a drag still begins after 6 points, a double tap still resets, and two short drags one right after the other do NOT reset the value (the cell's double tap now comes after its drag; no test tool here makes two touches that fast).
+- The same on the ALT tab (2026-12-27): drag VEL once, which switches the slider on, then drag it a finger's width. On an iPad with iPadOS 15, 16 or 17 it follows from the start, with no jump. The same for GATE.
+- On EchoPad (iPadOS 26), ALT tab, a slider that is on: a double tap still puts it back to the lane's own value, also with a finger that is not quite still; and two short drags one right after the other do not put it back (its double tap comes after its drag now, with no priority over it).
+- On an iPad with iPadOS 15, 16 or 17 (none here), EUCLID tab: rest a finger on a lane's strip for a second, until the lane grows a little, then drag up. On the 17.5 simulator nothing happens until the finger is lifted and put down again (a DECIDE in `Docs/pending-tasks.md`, 2026-12-27). Does a real iPad do the same?
 - On EchoPad, on a ratchet's own page: flick BEND up a little twice, quickly, as fast as a double tap. Does it end at 0? Then its double tap takes two short drags for itself (`Docs/pending-tasks.md`, the reviews of 2026-12-24); the same on DEPTH.
 
 ### SCENE PICTURES (2026-12-26; on main, in no build)

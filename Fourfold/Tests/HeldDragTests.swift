@@ -88,6 +88,27 @@ final class HeldDragTests: XCTestCase {
         XCTAssertGreaterThan(drags, 25, "the sources were read"); XCTAssertEqual(wrong, [])
     }
 
+    /// …and no tap is given PRIORITY over a view's other gestures. `.highPriorityGesture(TapGesture…)` holds a drag on the same view back before iPadOS 18 just as a tap attached before it does: ALT's sliders had it for the double tap that puts them back,
+    /// once they were on (2026-12-27, found by `FourfoldShortDragUITests` on the 17.5 simulator). The test above cannot see it: it looks up from the drag, and the sliders' drag comes from a function of its own.
+    func testNoTapIsGivenPriorityOverAViewsOtherGestures() throws {
+        var seen = 0, wrong: [String] = []
+        for (file, lines) in try Self.sources() {
+            for (i, line) in lines.enumerated() {
+                guard let from = line.range(of: ".highPriorityGesture(") else { continue }
+                seen += 1
+                var text = "", depth = 0, k = i
+                repeat {      // to the bracket that closes it
+                    let l = k == i ? String(line[from.lowerBound...]) : lines[k]
+                    for ch in l { if ch == "(" { depth += 1 } else if ch == ")" { depth -= 1; if depth == 0 { break } } }
+                    text += l; k += 1
+                } while depth > 0 && k < lines.count
+                if text.contains("TapGesture") || text.contains("LongPressGesture") { wrong.append("\(file):\(i + 1)") }
+            }
+        }
+        XCTAssertGreaterThan(seen, 1, "the sources were read")
+        XCTAssertEqual(wrong, [], "a tap with priority over the drag on the same view: attach it after the drag with `.gesture` or `.onTapGesture`, without priority")
+    }
+
     /// The views, the app and the Controller, line by line, without their comments.
     private static func sources() throws -> [(file: String, lines: [String])] {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
