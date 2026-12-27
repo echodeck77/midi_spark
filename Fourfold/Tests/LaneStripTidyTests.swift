@@ -5,6 +5,37 @@ final class LaneStripTidyTests: XCTestCase {
     typealias T = LaneStripTidy
     private func hex(_ c: EuclideousRGB) -> String { String(format: "#%02X%02X%02X", c.r, c.g, c.b) }
 
+    /// 3.1 as amended (Paul 2026-12-27, "D"): a rail leaves its button in the band's colour and is the row's "lane 42 %" from 40 % of its length on.
+    func testARailLeavesItsButtonInTheBandsColour() {
+        func h(_ v: UInt32) -> String { String(format: "#%06X", v) }
+        for ground in [T.cardGround, T.compactGround, EuclideousRGB(r: 0x20, g: 0x22, b: 0x28)] {
+            for lane in 0..<4 {
+                let stops = T.railStops(lane: lane, ground: ground), end = T.railPair(lane: lane, ground: ground), what = "lane \(lane + 1) on \(hex(ground))"
+                XCTAssertEqual(stops.count, T.railFadeSteps + 2, what)
+                XCTAssertEqual(stops.first?.at, 0); XCTAssertEqual(stops.last?.at, 1)
+                XCTAssertEqual(stops.first.map { h($0.colour.dark) }, hex(T.lane(lane)), "\(what): at the button the rail is the band's lane100")
+                XCTAssertEqual(stops.first?.colour.light, fourfoldLightHex(T.hex(T.lane(lane))), "\(what): in light, the band's own light colour")
+                XCTAssertEqual(stops[T.railFadeSteps], T.RailStop(at: T.railFadeShare, colour: end), "\(what): the row's colour from 40 % on")
+                XCTAssertEqual(stops.last?.colour, end, "\(what): and to the far end, as before")
+                for (p, q) in zip(stops, stops.dropFirst()) {
+                    XCTAssertLessThanOrEqual(p.at, q.at, what)
+                    // each step moves every channel towards the row's colour, never past it or back
+                    for shift in [16, 8, 0] as [UInt32] {
+                        func ch(_ v: UInt32) -> Int { Int((v >> shift) & 0xFF) }
+                        for (a, b, e) in [(p.colour.dark, q.colour.dark, end.dark), (p.colour.light, q.colour.light, end.light)] {
+                            XCTAssertLessThanOrEqual(abs(ch(b) - ch(e)), abs(ch(a) - ch(e)), what)
+                        }
+                    }
+                }
+                XCTAssertTrue(stops.allSatisfy { $0.colour.darkAlpha == 1 && $0.colour.lightAlpha == 1 }, "\(what): opaque")
+            }
+        }
+        // the ease is fastest beside the button: by a quarter of the fade the rail has covered 7/16 of the way (lane 1 on a card: #F25959 towards #733437)
+        XCTAssertEqual(T.railStops(lane: 0).map { h($0.colour.dark) }.prefix(3).map { $0 }, ["#F25959", "#D45051", "#BA494A"])
+        XCTAssertEqual(T.railStops(lane: 0)[2].at, 0.1, accuracy: 1e-12)
+        XCTAssertEqual(T.railStops(lane: 5), T.railStops(lane: 1), "a lane's number wraps as elsewhere")
+    }
+
     /// 2.1, 3.1, 5.1, 5.4, 5.5: the mixed colours on a card, lanes 1 to 4, and the radius rule.
     func testTheFerrysColoursOnACard() {
         XCTAssertEqual((0..<4).map { hex(T.buttonFill(lane: $0)) }, ["#43262A", "#243A48", "#433A25", "#2E3F2F"], "2.1: lane 20 %")

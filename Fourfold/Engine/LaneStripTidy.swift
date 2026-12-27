@@ -22,6 +22,9 @@ enum LaneStripTidy {
     // MARK: §3 the rails
     /// 3.1: along the row a rail is "lane 42 %".
     static let railShare = 0.42
+    /// 3.1 as Paul amended it on 2026-12-27 (his pick "D" of five mock-ups, `Docs/lane-strip-tidy/mock/`): a rail leaves its button in the band's own colour and eases down to "lane 42 %" within the first 40 % of its length;
+    /// from there on it is as it was. The ease is laid out in `railFadeSteps` straight pieces.
+    static let railFadeShare = 0.4, railFadeSteps = 8
 
     // MARK: §4 chips
     /// 4.2: at rest a chip's colour is mixed 26 % towards the ground. 4.3: its digits are one of these two. 4.5: no digits in a segment under 5.5 wide.
@@ -102,6 +105,26 @@ enum LaneStripTidy {
     static func buttonFillPair(lane: Int, ground: EuclideousRGB = cardGround) -> Pair { Pair(dark: hex(buttonFill(lane: lane, ground: ground)), light: FourfoldLaneTone.lightHex(lane: l(lane), role: .fill2)) }
     /// 8.3: the rail along the row is fill.
     static func railPair(lane: Int, ground: EuclideousRGB = cardGround) -> Pair { Pair(dark: hex(rail(lane: lane, ground: ground)), light: FourfoldLaneTone.lightHex(lane: l(lane), role: .fill)) }
+    /// 3.1 (amended) and 8.3: a rail's colours along its length, 0 at its button and 1 at its far end. It begins in the button's band (lane100; in light that colour's own light value, which is what the band shows there),
+    /// falls to `railPair` by `railFadeShare`, fastest beside the button (1 − (1 − u)²), and keeps `railPair` to the end. Each stop is a straight mix of the two, 8 bits a channel.
+    struct RailStop: Hashable { var at: Double; var colour: Pair }
+    static func railStops(lane: Int, ground: EuclideousRGB = cardGround) -> [RailStop] {
+        if ground == cardGround { return railStopsOnCard[l(lane)] }
+        if ground == compactGround { return railStopsOnCompact[l(lane)] }
+        return makeRailStops(lane: lane, ground: ground)
+    }
+    private static let railStopsOnCard = railStopsTable(on: cardGround)
+    private static let railStopsOnCompact = railStopsTable(on: compactGround)
+    private static func railStopsTable(on ground: EuclideousRGB) -> [[RailStop]] { (0..<4).map { makeRailStops(lane: $0, ground: ground) } }
+    private static func makeRailStops(lane: Int, ground: EuclideousRGB) -> [RailStop] {
+        let band = self.lane(lane), bandLight = rgb(fourfoldLightHex(hex(band))), end = railPair(lane: lane, ground: ground)
+        var out: [RailStop] = (0..<railFadeSteps).map { k in
+            let u = Double(k) / Double(railFadeSteps), s = 1 - (1 - u) * (1 - u)
+            return RailStop(at: u * railFadeShare, colour: Pair(dark: hex(mix(rgb(end.dark), share: s, over: band)), light: hex(mix(rgb(end.light), share: s, over: bandLight))))
+        }
+        out.append(RailStop(at: railFadeShare, colour: end)); out.append(RailStop(at: 1, colour: end))
+        return out
+    }
     /// 5.1, 5.2 and 8.4: a hit's two colours. Dark: at rest lane100 × 0.76 → × 0.62; playing, the built lane100 → mid.
     static func hitPairs(lane: Int, playing: Bool) -> (top: Pair, bottom: Pair) {
         let i = l(lane), rest = hit(lane: lane)
