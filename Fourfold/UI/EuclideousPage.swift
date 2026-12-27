@@ -8693,7 +8693,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             return CGRect(x: c.minX + EuclideousLaneCardMetrics.inset, y: c.minY + EuclideousLaneCardMetrics.inset,
                           width: EuclideousLaneCardMetrics.innerWidth(cardWidth: c.width), height: max(1, c.height - EuclideousLaneCardMetrics.inset * 2))
         }
-        let page = pageGeometry(box).page
+        let page = popupPage(box)
         let card = page.lanes[max(0, min(page.lanes.count - 1, lane))], lb = page.laneBox
         return CGRect(x: card.minX + EuclideousLaneCardMetrics.inset, y: card.minY + EuclideousLaneCardMetrics.bodyTop,
                       width: EuclideousLaneCardMetrics.innerWidth(cardWidth: lb.width), height: EuclideousLaneCardMetrics.contentAreaH(cardHeight: lb.height))
@@ -13274,7 +13274,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let pool = riffLivePool
         // LIVE STATE (rule, "Live states" §1): MIDI IN with nothing held — no arrows anywhere on the grid. An empty pool means NO rank can resolve a note at all,
         // so the ARROWS are suppressed outright below; the RAILS keep drawing (RIFF PANEL ferry §6.4).
-        let midiEmpty = source == .midi && pool.isEmpty
+        let midiEmpty = FourfoldFeatures.current.input && source == .midi && pool.isEmpty
         // RIFF PANEL ferry: the arrows and rails re-derive from the lanes' walk plans EVERY FRAME in `riffPanelOverlay`; this snapshot (taken at body evaluation) feeds only
         // the static VoiceOver text — the cells' arrow phrases and each rail's label. The played sets come from the riff ferry's readout (what the mini-grid dims), once per body.
         let beatNow = walkTagBeat(at: Date())
@@ -13505,7 +13505,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let cellH = layout.cellH
         let source = noteSource
         let pool = riffLivePool
-        let midiEmpty = source == .midi && pool.isEmpty
+        let midiEmpty = FourfoldFeatures.current.input && source == .midi && pool.isEmpty
         let ranks = polyRiff.topRanks
         let beatNow = walkTagBeat(at: Date())
         let frameNow = riffLaneFrames(ranks: ranks, beat: beatNow)

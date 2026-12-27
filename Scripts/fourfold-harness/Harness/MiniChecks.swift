@@ -278,8 +278,33 @@ extension Host {
                 let l = now(); check(!l.euclideousLocksResolved.contains { $0.isLocked } && l.fourfoldSceneRevert == nil && l.fourfoldSeqOn == nil && l.fourfoldScenes != nil, "locked lanes, REVERT and a running sequence are off as it opens, and its scenes are kept")
                 self.au.editDocument { var ls = $0.euclideousLinesResolved; for i in 0..<4 { ls[i].steps = 11 + i; ls[i].pulses = 3 + i }; $0.euclideousLines = ls }
                 before = now(); self.playMini(bars: 64)
-                check(now() == before, "an edit of all four lanes is still there 64 bars later")
+                check(now() == before, "an edit of all four lanes is still in the document 64 bars later")
             }
+            // ── every road: the document arrives as a session would bring it, and is HEARD so. Each plays against the same document set as a host's session, whose take-in and sound the lines above prove.
+            let hard: () -> PluginState = { var d = self.preset(base); scenes(&d, middle: self.preset(base)); locked(&d); d.fourfoldSeqOn = true; if !drums { sources(&d, [midi, pick, keyBit, two]) }; return d }
+            let roads: [(String, () -> Void)] = [
+                ("LOAD, a user preset", { _ = PresetStore.save(hard(), as: minePreset); self.au.loadPreset(named: minePreset) }),
+                ("the host's menu, a user preset", { self.au.currentPreset = self.au.userPresets.first { $0.name == minePreset } }),
+                ("LOAD, a factory preset", { self.au.loadFactoryPreset(named: mine) }),
+                ("the host's menu, a factory preset", { self.au.currentPreset = self.au.factoryPresets?.last }),
+                ("a new session", { self.au.loadNewSession() }),
+            ]
+            for (name, load) in roads {
+                var road: [String] = [], came = PluginState.makeInit()
+                steps.append { self.au.fullState = [key: docs[0].data] }      // something else first
+                steps.append { load() }
+                steps.append {
+                    came = now(); var again = came
+                    check(!fourfoldTakeIn(&again) && fourfoldOpens(came), "\(name): nothing is left to take in")
+                    road = self.take { self.playMini(keys: false) }
+                    self.au.fullState = [key: bytes(came)]
+                }
+                steps.append {
+                    let session = self.take { self.playMini(keys: false) }
+                    check(!road.isEmpty && self.firstOther(road, session) == nil, "…and it is heard as that document set as a session is (\(road.count) messages)\(self.firstOther(road, session).map { ": " + $0 } ?? "")")
+                }
+            }
+            steps.append { self.au.deletePreset(named: minePreset) }
             // ── test 4: no input
             steps.append {
                 self.au.fullState = [key: docs[0].data]

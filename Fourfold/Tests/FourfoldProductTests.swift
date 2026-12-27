@@ -43,10 +43,17 @@ final class FourfoldProductTests: XCTestCase {
 
     /// §1.6: "The render code never reads it" — a document sounds the same in every product because nothing that makes sound asks which one is running.
     func testTheSoundEngineNeverReadsTheProduct() throws {
-        for f in ["Router", "Kernel", "SnapshotBuilder", "Snapshot", "SnapshotStore", "Emission", "Models", "FourfoldCompose", "PolyRiff", "CanonHistory", "OutputMute", "EuclideousLock", "RestartSchedule", "RestartUnits", "PlayAsRows",
-                  "FillRegion", "DrumRiff", "DrumKitPhrase", "SessionTape", "ReelLooper", "FourfoldScenes", "FourfoldSeq", "FourfoldParam", "PresetStore", "MidiFile"] {
-            let s = try text("Fourfold/Engine/\(f).swift")
-            XCTAssertFalse(s.contains("FourfoldProduct") || s.contains("FourfoldFeatures"), "\(f).swift asks which product is running")
+        // Every engine file, so that a new one can't slip by: these ask, for the page, the presets or a document's opening, and no other does.
+        let ask: Set<String> = ["FourfoldProduct", "FourfoldAudioUnit", "UnreadableState", "EuclideousPresetsExtended", "PhoneLayout", "LaneViewStrip", "ScenesPanelLayout", "LaneStripTidy", "FillTabV2", "KitCardRows", "PlayAsRowsUI", "PolyRiffEdit", "Derivations"]
+        var found = Set<String>()
+        for f in try FileManager.default.contentsOfDirectory(atPath: repo.appendingPathComponent("Fourfold/Engine").path) where f.hasSuffix(".swift") {
+            let s = try text("Fourfold/Engine/\(f)"); if s.contains("FourfoldProduct") || s.contains("FourfoldFeatures") { found.insert(String(f.dropLast(6))) }
+        }
+        XCTAssertEqual(found, ask)
+        // Derivations.swift holds the engine's sums and the page's in one file: there the product may only be a page function's default, or the page's own question.
+        let page = ["func euclideousRiffPanelLayout(", "static func visible(fxAvailable:", "func euclideousRiffTabLayout(", "func euclideousDrumKitCardLayout(", "func euclideousVelGatePanelLayout("]
+        for l in try text("Fourfold/Engine/Derivations.swift").components(separatedBy: "\n").map({ $0.trimmingCharacters(in: .whitespaces) }) where l.contains("FourfoldProduct") || l.contains("FourfoldFeatures") {
+            XCTAssertTrue(page.contains { l.hasPrefix($0) }, l)
         }
     }
 
@@ -208,7 +215,7 @@ final class FourfoldProductTests: XCTestCase {
         XCTAssertTrue(shared.contains("TARGETED_DEVICE_FAMILY: \"1,2\""), "§1.4: iPhone and iPad"); XCTAssertFalse(shared.contains("SWIFT_ACTIVE_COMPILATION_CONDITIONS"), "each target sets its product's flag")
         for (name, id, icon, flag) in [("FourfoldMini", "com.paulbarrett.FourfoldMini", "Mini Melodic", "FOURFOLD_MINI_MELODIC"), ("FourfoldMiniDrums", "com.paulbarrett.FourfoldMiniDrums", "Mini Drums", "FOURFOLD_MINI_DRUMS")] {
             let app = try block(name), au = try block(name + "AU")
-            XCTAssertTrue(app.contains("PRODUCT_BUNDLE_IDENTIFIER: \(id)\n") && au.contains("PRODUCT_BUNDLE_IDENTIFIER: \(id).AU\n")); XCTAssertTrue(app.contains("CFBundleDisplayName: \"\(icon)\""))
+            XCTAssertTrue(app.contains("PRODUCT_BUNDLE_IDENTIFIER: \(id)\n") && au.contains("PRODUCT_BUNDLE_IDENTIFIER: \(id).AU\n")); XCTAssertTrue(app.contains("CFBundleDisplayName: \"\(icon)\"")); XCTAssertTrue(FourfoldProduct.allCases.contains { $0.iconName == icon })
             for t in [app, au] { XCTAssertTrue(t.contains("\"$(inherited) FOURFOLD \(flag)\"") && t.contains("deploymentTarget: \"15.0\"") && t.contains("ASSETCATALOG_COMPILER_APPICON_NAME: MiniAppIcon")) }
             XCTAssertFalse(au.contains("\n    info:"), "the extension's Info.plist stays hand-maintained"); XCTAssertTrue(app.contains("- target: \(name)AU\n"))
             // §1.4: upright and both sides on iPhone, every way up on iPad

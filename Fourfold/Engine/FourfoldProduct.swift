@@ -32,6 +32,8 @@ struct FourfoldFeatures: Equatable {
     static let miniDrums = FourfoldFeatures(melodicMode: false, drumMode: true, mix: false, alt: false, ratch: false, cc: false, scenes: false, reel: false, harmony: false, input: false, randomAndLock: false)
     /// The running product's.
     static let current = FourfoldProduct.current.features
+    /// §9.4: the mode a Mini hasn't got, as the header's switch writes it: DRUM in Mini Melodic, MELODIC in Mini Drums.
+    var otherMode: String { melodicMode ? "DRUM" : "MELODIC" }
 }
 
 // MARK: - §1 the product
@@ -53,6 +55,8 @@ enum FourfoldProduct: CaseIterable {
 
     /// The name in a sentence, and in front of the app's MIDI ports (§1.3).
     var name: String { switch self { case .fourfold: return "Fourfold"; case .miniMelodic: return "Fourfold Mini Melodic"; case .miniDrums: return "Fourfold Mini Drums" } }
+    /// The name under the icon (1.3), which the Files app gives the app's folder too: `CFBundleDisplayName`.
+    var iconName: String { switch self { case .fourfold: return "Fourfold"; case .miniMelodic: return "Mini Melodic"; case .miniDrums: return "Mini Drums" } }
     /// §1.2 — the audio unit's subtype: the same four letters as the product's own `Info.plist`. PROVISIONAL for the Minis until Paul confirms them: they can never change once released, and no two products share one.
     var audioUnitSubtype: String { switch self { case .fourfold: return "Frfd"; case .miniMelodic: return "Frfm"; case .miniDrums: return "Frfk" } }
     /// The first of the app's fixed CoreMIDI ids (+0…4 the sources, +10 Fourfold's destination): another app remembers a connection by them, and an iPad can run all three apps at once, so the ranges never touch.

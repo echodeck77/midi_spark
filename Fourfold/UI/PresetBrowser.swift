@@ -168,14 +168,14 @@ struct PresetBrowser: View {
         .padding(.horizontal, 10).padding(.vertical, 8)
         .background(RoundedRectangle(cornerRadius: 6).fill(ink.opacity(isCurrent ? 0.08 : 0.03)))
     }
-    /// FOURFOLD MINI §2.6: a DRUM preset, listed greyed with DRUM after its name. It can still be deleted, as any of the user's own files.
+    /// FOURFOLD MINI §2.6: a preset of the mode the product hasn't got, listed greyed with that mode after its name. It can still be deleted, as any of the user's own files.
     private func drumName(_ name: String) -> some View {
         HStack(spacing: 8) {
             Text(name).font(.system(size: 12, weight: .semibold, design: .monospaced)).foregroundColor(ink.opacity(0.35))
-            Text("DRUM").font(.system(size: 9, weight: .heavy, design: .monospaced)).tracking(1).foregroundColor(ink.opacity(0.35)).fixedSize()
+            Text(FourfoldFeatures.current.otherMode).font(.system(size: 9, weight: .heavy, design: .monospaced)).tracking(1).foregroundColor(ink.opacity(0.35)).fixedSize()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .ignore).accessibilityLabel("\(name), drum").accessibilityAddTraits(.isButton)
+        .accessibilityElement(children: .ignore).accessibilityLabel("\(name), \(FourfoldFeatures.current.otherMode.lowercased())").accessibilityAddTraits(.isButton)
         .disabled(true)
     }
 }

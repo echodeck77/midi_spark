@@ -64,7 +64,10 @@ Paul: the slots' pictures "to show something that looks more like the actual lan
 The work stops after the ferry's step 7, with pictures, for Paul's word. Steps 8 (LOAD and settings) and 9 (VoiceOver, light mode, the remaining tests) come after it.
 - [ ] DECIDE (Paul), before any upload: the identities, which can never change once released. Mini Melodic `com.paulbarrett.FourfoldMini[.AU]`, `Frfm`, "Paul Barrett: Fourfold Mini Melodic"; Mini Drums `com.paulbarrett.FourfoldMiniDrums[.AU]`, `Frfk`, "Paul Barrett: Fourfold Mini Drums".
 - [x] (Paul, 27 December, passed on by the lane-strip session) The metronome of 4.7 is left out: Fourfold's app has none to copy and a new one needs a sound.
-- [ ] DECIDE (Paul): the Bluetooth button, which 4.7 doesn't name. Kept in the app's transport row.
+- [ ] DECIDE (Paul): the Bluetooth button, which 4.7 doesn't name. Kept in the app's transport row. In a Mini a paired device connects to nothing in the app: it opens no input, and its outputs are ports other apps listen to.
+- [ ] DECIDE (Paul): on a 375-wide phone's app (SHORT strips upright) settings stands first in the header, over the edit buttons, where 4.1 has it at the end: there the key button would be 67 wide.
+- [ ] DECIDE (Paul): in UPRIGHT and SIDE the key button shows the playing chord only where the progression's longest name fits: not on 375, 390 and 393 wide phones. The key itself always shows.
+- [ ] (Found by the review, small, left.) The TIME pop-over on CHORDS closes by a tap in the box, not by one on the lanes. A 667 × 280 window takes STRIP at 0.80 where SIDE would be 0.87 (3.3 taken literally). Quick chord taps within half a second are one undo step, as on HARMONY.
 - [x] (Paul, 27 December, passed on by the same session) A Fourfold session opened in Mini Melodic plays every lane from grid 1. The host gets its own bytes back until something is edited; after that it is stored with every lane on grid 1.
 - [ ] DECIDE (Paul): the words when a session of the other mode is refused, now that both modes have a Mini.
 - [ ] DECIDE (Paul): a new Mini Drums session has KIT on and no kit ranks lit, so its kit is silent, as in Fourfold.

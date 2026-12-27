@@ -27,7 +27,7 @@
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Fourfold Mini Drums uses Bluetooth to send MIDI to Bluetooth instruments.</string>
+	<string>Fourfold Mini Drums uses Bluetooth to pair Bluetooth MIDI devices.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

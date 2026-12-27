@@ -342,7 +342,7 @@ struct EuclideousPhoneChordsLayout: Equatable {
     var gridH: CGFloat { 8 * rowH + 7 * Self.rowGap }
     /// 7.4: a chord's name in a lit cell; nil: it doesn't fit, and is left out.
     var nameSize: CGFloat { cellW < 28 ? 9 : 12.5 }
-    func nameFits(_ name: String) -> Bool { CGFloat(name.count) * nameSize * EuclideousHeaderStatusMetrics.statusAdvance <= cellW - 1 }
+    func nameFits(_ name: String) -> Bool { CGFloat(name.count) * nameSize * EuclideousHeaderStatusMetrics.statusAdvance <= cellW - 0.5 }
     /// The cell under a finger, clamped to the grid once a drag is in it; nil over the labels.
     func cell(at p: CGPoint) -> (column: Int, row: Int)? {
         guard p.x >= colsLeft - EuclideousRiffPanelMetrics.labelGap / 2 else { return nil }
@@ -394,15 +394,19 @@ struct EuclideousPhoneResets: Equatable {
     var allRow: CGRect?                                                                               // nil: no room
     var cardY: CGFloat = 0
     static let gap: CGFloat = 4, allH: CGFloat = 46, under: CGFloat = 6
+    /// The card with both its parts on, its rows `gap` apart.
+    static let tallest = euclideousResetsCardLayoutV3(size: CGSize(width: 360, height: 300), rhythmActive: true, melodyActive: true, withRhythm: false, gap: 4).contentBottom
 }
-func euclideousPhoneResets(body: CGSize, rhythmActive: Bool, melodyActive: Bool, withRhythm: Bool, openStrip: EuclideousResetsStripSide? = nil, allOnTop: Bool = false) -> EuclideousPhoneResets {
+func euclideousPhoneResets(body: CGSize, rhythmActive: Bool, melodyActive: Bool, withRhythm: Bool, openStrip: EuclideousResetsStripSide? = nil, allOnTop: Bool = false, grow: Bool = FourfoldProduct.current.isMini) -> EuclideousPhoneResets {
     typealias P = EuclideousPhoneResets
     let y = allOnTop ? euclideousPhoneResetsCardY(viewH: body.height) : 0, size = CGSize(width: body.width, height: body.height - y)
+    // 6.8, a Mini: what the view has over the card at its tallest (both parts on) goes to its five gaps, up to 12 each, then to the buttons and the four rows, up to 12 taller. By the view alone, so nothing moves as a part goes on or off.
+    let spare = grow ? max(0, size.height - P.tallest) : 0, gap = min(12, P.gap + spare / 5), taller = min(12, max(0, spare - 5 * (gap - P.gap)) / 5)
     func card(_ strip: EuclideousResetsStripSide?, inPlace: Bool = false) -> EuclideousResetsCardLayoutV3 {
-        euclideousResetsCardLayoutV3(size: size, rhythmActive: rhythmActive, melodyActive: melodyActive, withRhythm: withRhythm, openStrip: strip, gap: P.gap, stripInPlace: inPlace)
+        euclideousResetsCardLayoutV3(size: size, rhythmActive: rhythmActive, melodyActive: melodyActive, withRhythm: withRhythm, openStrip: strip, gap: gap, stripInPlace: inPlace, taller: taller)
     }
     var c = card(openStrip)
-    if openStrip != nil, c.contentBottom > size.height { c = card(openStrip, inPlace: true) }
+    if openStrip != nil, c.contentBottom > size.height + 0.01 { c = card(openStrip, inPlace: true) }
     if allOnTop { return EuclideousPhoneResets(card: c, allRow: y > 0 ? CGRect(x: 0, y: 0, width: body.width, height: P.allH) : nil, cardY: y) }
     let all = c.contentBottom + P.gap + P.allH <= body.height
     return EuclideousPhoneResets(card: c, allRow: all ? CGRect(x: 0, y: body.height - P.allH, width: body.width, height: P.allH) : nil)
@@ -410,8 +414,7 @@ func euclideousPhoneResets(body: CGSize, rhythmActive: Bool, melodyActive: Bool,
 /// Where the card starts in a Mini's view: under the ALL row, or at the top where there is no room for one.
 func euclideousPhoneResetsCardY(viewH: CGFloat) -> CGFloat {
     let y = EuclideousPhoneResets.allH + EuclideousPhoneResets.under, room = viewH - y
-    let tallest = euclideousResetsCardLayoutV3(size: CGSize(width: 360, height: max(1, room)), rhythmActive: true, melodyActive: true, withRhythm: false, gap: EuclideousPhoneResets.gap).contentBottom
-    return tallest <= room + 0.01 ? y : 0
+    return EuclideousPhoneResets.tallest <= room + 0.01 ? y : 0
 }
 
 /// The ALL row at the box's width: Fourfold's (`euclideousAllRowLayout`) with a smaller ALL and value, so that the eight lengths are still a finger wide. The value goes (`.zero`) where a sixth link would touch it.

@@ -300,14 +300,14 @@ struct EuclideousResetsCardLayoutV3: Equatable {
     var contentBottom: CGFloat
 }
 /// AMEND 2 §1/§3 — the card's tile + the three reset buttons + one labelled control section per LIT button (LANE · RHYTHM · MELODY in order). A part's unit chips + sources sit on row 1 (x 64; the label at x 10), the count chips + add on row 2; `openStrip` opens a value-strip row under its part's counts. None lit ⇒ no sections (§3.2). The link button and the linked/split views are gone (§3.3).
-/// `gap` (between the rows) and `stripInPlace` (the open value strip takes its part's own unit row, so no row moves) are the Mini's (`euclideousPhoneResets`); Fourfold's card leaves both alone.
-func euclideousResetsCardLayoutV3(size: CGSize, rhythmActive: Bool, melodyActive: Bool, withRhythm: Bool, openStrip: EuclideousResetsStripSide? = nil, gap: CGFloat = 8, stripInPlace: Bool = false) -> EuclideousResetsCardLayoutV3 {
+/// `gap` (between the rows), `taller` (each row and the buttons) and `stripInPlace` (the open value strip takes its part's own unit row, so no row moves) are the Mini's (`euclideousPhoneResets`); Fourfold's card leaves both alone.
+func euclideousResetsCardLayoutV3(size: CGSize, rhythmActive: Bool, melodyActive: Bool, withRhythm: Bool, openStrip: EuclideousResetsStripSide? = nil, gap: CGFloat = 8, stripInPlace: Bool = false, taller: CGFloat = 0) -> EuclideousResetsCardLayoutV3 {
     let TW = max(1, size.width)
     let tileH = EuclideousResetsTileMetrics.height
-    let rowH: CGFloat = 28, rowGap = gap, stripH: CGFloat = 28
+    let rowH: CGFloat = 28 + taller, rowGap = gap, stripH = rowH
     let unitW: CGFloat = 40, unitGap: CGFloat = 4, srcW: CGFloat = 20, srcGap: CGFloat = 4, countW: CGFloat = 36, countGap: CGFloat = 4, labelW: CGFloat = 54, unitsToSrc: CGFloat = 10
     let labelX: CGFloat = 10, splitX: CGFloat = 64   // §3.1: label at x 10 (the tile's label x), controls from x 64
-    let buttonsH: CGFloat = 40, buttonGap: CGFloat = 6, estLabelW: CGFloat = 86   // §1.1: "RESET MELODY" at 10 pt heavy (an estimate — the exact text width is device-owed)
+    let buttonsH: CGFloat = 40 + taller, buttonGap: CGFloat = 6, estLabelW: CGFloat = 86   // §1.1: "RESET MELODY" at 10 pt heavy (an estimate — the exact text width is device-owed)
     // §1.1: the three buttons, sp8 under the tile
     let buttonsTop = tileH + gap
     let eqW = (TW - 2 * buttonGap) / 3

@@ -84,6 +84,36 @@ final class FourfoldMiniUITests: XCTestCase {
     }
     private func keyButton(_ app: XCUIApplication) { tap(app, node(app, "the key button") { $0.label == "Key" && $0.button }) }
 
+    /// Test 8, 3.9: the device is turned and turned back. The box, its tab, the lane being edited, an open pop-up and undo all stay.
+    func testATurnKeepsEverything() {
+        let app = open(), there: UIDeviceOrientation = Self.side ? .portrait : .landscapeLeft, back: UIDeviceOrientation = Self.side ? .landscapeLeft : .portrait
+        func turn(_ to: UIDeviceOrientation) {
+            XCUIDevice.shared.orientation = to; Thread.sleep(forTimeInterval: 1.5)
+            let page = app.frame, one = named(app, "Edit lane 1").frame
+            XCTAssertEqual(page.width > page.height, to == .landscapeLeft); XCTAssertTrue(page.contains(one), "the lanes are on the page")
+        }
+        func holds(_ what: String) { let shown = box(app), was = probe(app); for o in [there, back] { turn(o); XCTAssertEqual(box(app), shown, what); let now = probe(app); XCTAssertEqual([now["undo"], now["doc"]], [was["undo"], was["doc"]], what) } }
+        boxTab(app, "Out"); holds("a grid")
+        tap(app, "Edit lane 3"); boxTab(app, "Fill"); holds("a lane's tab")
+        if drums { fillPool(app); turn(there); XCTAssertTrue(look(app).contains { $0.label == "Fill pool, lane 3" }, "the open pop-up stays"); turn(back) } else { keyButton(app); holds("the key panel") }
+    }
+    private func fillPool(_ app: XCUIApplication) { tap(app, node(app, "FILL's POOL button") { $0.label.hasPrefix("Fill pool") && $0.button }) }
+
+    /// 6.8: Mini Drums' fill pool opens inside the view, with every control a finger's width apart; on every lane.
+    func testTheFillPool() throws {
+        if !drums { throw XCTSkip("Mini Drums'") }
+        let app = open()
+        for n in 1...4 {
+            tap(app, "Edit lane \(n)"); boxTab(app, "Fill"); let area = node(app, "the box") { $0.label == "Lane \(n)" && $0.frame.height > 200 }.frame
+            fillPool(app)
+            let pop = named(app, "Fill pool, lane \(n)").frame, inside = look(app).filter { $0.inside.contains("Fill pool, lane \(n)") && $0.button && $0.frame.width > 0 }
+            XCTAssertTrue(area.insetBy(dx: -1, dy: -1).contains(pop), "lane \(n): \(pop) in \(area)"); XCTAssertGreaterThan(pop.width, 300); XCTAssertGreaterThan(pop.height, 220); XCTAssertGreaterThan(inside.count, 5)
+            for (i, a) in inside.enumerated() { XCTAssertTrue(pop.insetBy(dx: -1, dy: -1).contains(a.frame), a.label); for b in inside[(i + 1)...] { let o = a.frame.intersection(b.frame); XCTAssertFalse(o.width > 1 && o.height > 1, "\(a.label) over \(b.label)") } }
+            tap(app, "Edit lane \(n)"); XCTAssertFalse(look(app).contains { $0.label.hasPrefix("Fill pool, lane") }, "the edit button closes it")
+            if box(app).state != "Grids" { tap(app, "Edit lane \(n)") }
+        }
+    }
+
     /// Test 9: the masters stand over the strips' PLAY buttons.
     func testTheMastersLineUp() {
         let app = open(), a = drums ? "drum" : "riff", b = drums ? "kit" : "stack"
@@ -210,7 +240,7 @@ final class FourfoldMiniUITests: XCTestCase {
     /// Test 5: nothing of §2.4 is anywhere on the page, in any state of the box, stopped or playing.
     func testNothingLeftOutCanBeReached() {
         var long = Set<String>()
-        let out: Set<String> = Set(["mix", "ratch", "ratchet", "ratchets", "cc", "scene", "scenes", "reel", "melodic", "random", "lock", "latch", "help", "alt", "pick", "input", "inputs"] + (drums ? ["stack", "riff", "chord", "chords", "harmony", "key"] : ["drum", "drums", "kit", "pool"]))
+        let out: Set<String> = Set(["mix", "ratch", "ratchet", "ratchets", "cc", "scene", "scenes", "reel", "melodic", "random", "lock", "latch", "hold", "seq", "sequence", "copy", "compare", "help", "alt", "pick", "input", "inputs"] + (drums ? ["stack", "riff", "chord", "chords", "harmony", "key"] : ["drum", "drums", "kit", "pool"]))
         for extra in [[], ["--autoplay"]] {
             let app = open(extra)
             func check(_ at: String) {

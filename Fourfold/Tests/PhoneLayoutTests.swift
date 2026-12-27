@@ -201,12 +201,20 @@ final class PhoneLayoutTests: XCTestCase {
     // MARK: test 8 — there and back
 
     func testAResizeThereAndBackIsAFreshPage() {
-        var box = EuclideousPhoneBox(product: .miniMelodic); box.tapGrid(.out); box.tapEdit(2)
-        let before = box, up = room(402, 874, top: 62, bottom: 34, app: true), side = room(874, 402, bottom: 20, side: 62, app: true), wide = room(1194, 335, app: false), strip = room(1194, 270, app: false)
+        // (That the box, the tabs, the open lane and undo stay is `FourfoldMiniUITests.testATurnKeepsEverything`: it takes a page.)
+        let up = room(402, 874, top: 62, bottom: 34, app: true), side = room(874, 402, bottom: 20, side: 62, app: true), wide = room(1194, 335, app: false), strip = room(1194, 270, app: false)
         let fresh = [up, side, wide, strip].map(euclideousPhoneLayout)
         XCTAssertEqual(fresh.map(\.shape), [.upright, .side, .side, .strip])
         for (a, b) in [(0, 1), (2, 3)] { let r = [up, side, wide, strip]; _ = euclideousPhoneLayout(r[b]); XCTAssertEqual(euclideousPhoneLayout(r[a]), fresh[a]); XCTAssertEqual(euclideousPhoneLayout(r[b]), fresh[b]) }
-        XCTAssertEqual(box, before, "the box's state has nothing to do with the size")
+    }
+
+    /// 3.3: 6 from a side with no safe-area inset, and hard against one that has it: a notch on one side alone.
+    func testAnInsetOnOneSide() {
+        for (lead, trail) in [(true, false), (false, true), (true, true), (false, false)] {
+            let L = euclideousPhoneLayout(EuclideousPhoneRoom(size: CGSize(width: 800, height: 382), insetLeading: lead, insetTrailing: trail, app: true, key: true))
+            XCTAssertEqual(L.shape, .side); XCTAssertEqual(L.scale, 1)
+            XCTAssertEqual(L.lanesPanel.minX, lead ? 0 : 6, accuracy: eps); XCTAssertEqual(L.box.maxX, trail ? 800 : 794, accuracy: eps); XCTAssertEqual(L.box.minX - L.lanesPanel.maxX, 6, accuracy: eps); XCTAssertEqual(L.box.width, L.lanesPanel.width, accuracy: eps)
+        }
     }
 
     // MARK: §4, test 15 — the header's words
@@ -299,6 +307,7 @@ final class PhoneLayoutTests: XCTestCase {
         XCTAssertEqual(euclideousPhoneChords(view: v, steps: 10).gap, 3); XCTAssertEqual(euclideousPhoneChords(view: v, steps: 11).gap, 2)
         // 7.4: names. At 16 STEPS a cell has no room for three letters, so none is drawn over its edge
         XCTAssertEqual(C.nameSize, 12.5); XCTAssertTrue(C.nameFits("Cm7")); XCTAssertEqual(euclideousPhoneChords(view: v, steps: 16).nameSize, 9); XCTAssertTrue(euclideousPhoneChords(view: v, steps: 16).nameFits("Cm")); XCTAssertFalse(euclideousPhoneChords(view: v, steps: 16).nameFits("C\u{266F}dim"))
+        for w in [CGFloat(348), 351, 352, 360, 378] { XCTAssertTrue(euclideousPhoneChords(view: CGSize(width: w, height: 292), steps: 16).nameFits("C\u{266F}m"), "test 15: three characters at 16 STEPS, \(w) wide") }
         // a tap writes what HARMONY's grid writes
         var p = MachineParams(), h = p
         for (c, row) in [(0, 4), (3, 7), (15, 2)] { euclideousPhoneSetChord(&p, column: c, row: row); var a = h.chordsDegreesResolved16(); a[c] = euclideousChordsRowDegree(row == 7 ? 11 : row)!; h.chordsDegrees = a }
@@ -398,9 +407,12 @@ final class PhoneLayoutTests: XCTestCase {
             XCTAssertEqual(y, h >= 270 ? 52 : 0, "\(h)")
             for (r, m, w) in [(false, false, false), (true, false, true), (true, false, false), (false, true, false), (true, true, false)] {
                 for open in [nil, EuclideousResetsStripSide.rhythm, .melody] as [EuclideousResetsStripSide?] where open == nil || (open == .rhythm ? r : m) {
-                    let c = euclideousPhoneResets(body: b, rhythmActive: r, melodyActive: m, withRhythm: w, openStrip: open, allOnTop: true)
+                    let c = euclideousPhoneResets(body: b, rhythmActive: r, melodyActive: m, withRhythm: w, openStrip: open, allOnTop: true, grow: true)
                     XCTAssertEqual(c.cardY, y); XCTAssertEqual(c.allRow, y > 0 ? CGRect(x: 0, y: 0, width: 378, height: 46) : nil); XCTAssertLessThanOrEqual(c.cardY + c.card.contentBottom, h + eps, "\(h)"); if open != nil { XCTAssertTrue(inside(c.card.stripRow.offsetBy(dx: 0, dy: y), area)) }
-                    XCTAssertEqual(c.card, euclideousPhoneResets(body: CGSize(width: 378, height: h - y), rhythmActive: r, melodyActive: m, withRhythm: w, openStrip: open).card, "what the card draws in the room it is given")
+                    XCTAssertEqual(c.card, euclideousPhoneResets(body: CGSize(width: 378, height: h - y), rhythmActive: r, melodyActive: m, withRhythm: w, openStrip: open, grow: true).card, "what the card draws in the room it is given")
+                    // 6.8: the buttons and gaps take the extra, by the view alone
+                    XCTAssertEqual(c.card.buttons, euclideousPhoneResets(body: b, rhythmActive: true, melodyActive: true, withRhythm: false, allOnTop: true, grow: true).card.buttons)
+                    if r, m, open == nil { let full = y + 218 + 100; XCTAssertEqual(c.cardY + c.card.contentBottom, min(h, full), accuracy: 0.01, "\(h)") }
                 }
             }
         }

@@ -255,7 +255,7 @@ struct FourfoldAppView: View {
                 .modifier(PhoneTransportSlot(slot: slot))
         }
         .accessibilityLabel("Bluetooth MIDI devices")
-        .accessibilityHint("Opens the screen for pairing a Bluetooth MIDI keyboard or controller.")
+        .accessibilityHint(FourfoldFeatures.current.input ? "Opens the screen for pairing a Bluetooth MIDI keyboard or controller." : "Opens the screen for pairing Bluetooth MIDI devices.")
         .sheet(isPresented: $showBluetooth) {   // on the button itself: SwiftUI before iOS 16 keeps only the last .sheet on one view
             NavigationView {
                 FourfoldBluetoothMIDIView()

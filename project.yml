@@ -269,7 +269,7 @@ targets:
         LSApplicationCategoryType: public.app-category.music
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
-        NSBluetoothAlwaysUsageDescription: "Fourfold Mini Melodic uses Bluetooth to send MIDI to Bluetooth instruments."
+        NSBluetoothAlwaysUsageDescription: "Fourfold Mini Melodic uses Bluetooth to pair Bluetooth MIDI devices."
         UIBackgroundModes: [audio]
         UISupportedInterfaceOrientations:   # §1.4: upright and both sides on iPhone, every way up on iPad
           - UIInterfaceOrientationPortrait
@@ -332,7 +332,7 @@ targets:
         LSApplicationCategoryType: public.app-category.music
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
-        NSBluetoothAlwaysUsageDescription: "Fourfold Mini Drums uses Bluetooth to send MIDI to Bluetooth instruments."
+        NSBluetoothAlwaysUsageDescription: "Fourfold Mini Drums uses Bluetooth to pair Bluetooth MIDI devices."
         UIBackgroundModes: [audio]
         UISupportedInterfaceOrientations:   # §1.4: upright and both sides on iPhone, every way up on iPad
           - UIInterfaceOrientationPortrait
