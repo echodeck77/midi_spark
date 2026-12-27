@@ -15989,3 +15989,13 @@ Paul: "Yes" to "Do you want me to update those outdated tests and land them on m
 - **The present Mini, an iPhone-only app, is listed in AUM on EchoPad** ("Mini is listed"). So an iPhone-only app's plug-in does show in an iPad host, at least in AUM on this iPad; the paper doubted it could be relied on. Not looked at: whether it loads and at what size, and other hosts.
 
 **Not proven:** nothing was run. Both facts are Paul's word.
+
+## 2026-12-27, late evening — LANE STRIP TIDY: Paul's verdict on the iPad, and a new ask for the lane's bars (records and a mock-up only)
+
+**Paul, with main on EchoPad:** "It all looks good." That answers the five readings kept for his eye (findings 8, 14, 19, 20, 21 of `Docs/lane-strip-tidy-findings.md`): they stand as built. Finding 20 (on the Mini's TALL strip PLAY RIFF's band cannot meet its rail) ends with FOURFOLD MINIS 5.3, which puts the edit button under PLAY RIFF.
+
+**His new ask:** "Maybe it would be nice to have the bottom and top bars of the Euclid lanes to match the bar on the button that lights at the top for riff and bottom for stack … Maybe some gradient could make it look like the bar is emitting from the button." As built (ferry 2.1 and 3.1) the button's band is the lane's colour and the lane's rail is "lane 42 %" on its ground, both 2 tall and meeting at the button's inner edge.
+
+**Shown, not built** (the rule: a picture before a look is built): `Docs/lane-strip-tidy/mock/rail-mock-dark.png` and `rail-mock-light.png`, five ways painted over the kept stage pictures (`after/strips-m8*.png`, rows 1 and 6 and the joint at 4×): A as built; B the rail in the band's colour all the way; C a fade from the band's colour at the button to today's 42 % at the far end; D the same fade within the first 40 % of the row; E a fade to nothing. The fades are straight mixes of the two colours in the picture, 8 bits a channel; a built one may differ by a level or two. In light mode the band is the lane's ink and the rail its fill, so every way but A darkens the rail there.
+
+**Not done:** no code, no build, no test. Not looked at: Compact's ground, the Mini's strips, DRUM lanes, a soloed-out lane (the rail dims to 42 % there, the band does not).
