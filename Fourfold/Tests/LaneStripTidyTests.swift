@@ -111,6 +111,12 @@ final class LaneStripTidyTests: XCTestCase {
         }
         for column in 1...8 { for rank in 1...8 { check(riffMapColour(column: column, rank: rank), "riff \(column)/\(rank)") } }
         for rank in 1...8 { check(stackRankColour(rank: rank), "stack \(rank)") }
+        // the table gives what the rule gives, the second time as the first, and for more colours than it holds
+        for round in 0..<2 { for v in stride(from: 0, to: 3 * T.chipMemoLimit, by: 7) {
+            let c = EuclideousRGB(r: v & 0xFF, g: (v >> 3) & 0xFF, b: (v * 5) & 0xFF), p = T.chipPairs(c, sounding: v % 2 == 0, ground: T.compactGround)
+            let drawn = v % 2 == 0 ? c : T.chipAtRest(c, ground: T.compactGround)
+            XCTAssertEqual(p.fill.dark, T.hex(drawn), "round \(round)"); XCTAssertEqual(p.digits.dark, T.hex(T.digits(on: drawn)))
+        } }
         print("TIDY digits, light: the lowest contrast is \(String(format: "%.2f", worst)):1 (\(said))")
     }
     /// §7: a DRUM lane's rows (7.4), its number's pill and digits (7.3), its sounding band (7.2).

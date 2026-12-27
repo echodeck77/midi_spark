@@ -79,6 +79,12 @@ final class FourfoldReferenceCaptureTests: XCTestCase {
                 }
                 for g in (mode == "Drum" ? ["Kit", "Velocity and gate"] : ["Riff", "Stack", "Velocity and gate"]) where wanted(tag + "-") { bare(g, tag, "grid") }
                 for p in ["Out", "Ratch", "CC", "Scenes"] where !(ref == "compact" && p == "Scenes") && !(mode == "Drum" && p == "Ratch") && wanted(tag + "-") { bare(p, tag, "panel") }
+                // LANE STRIP TIDY (2026-12-27) §1.2 / 7.4: a part that is off leaves no rail and no row. Lane 1's first part off and lane 2's second part changed (MELODIC: PLAY STACK off; DRUM: PLAY KIT on, which a
+                // fresh drum lane has off); lanes 3 and 4 as they open. Last, so that no picture before it changes.
+                if wanted(tag + "-parts-off") {
+                    let first = mode == "Drum" ? "Play drum, lane 1" : "Play riff, lane 1", second = mode == "Drum" ? "Play kit, lane 2" : "Play stack, lane 2"
+                    if hit(app.buttons[first].firstMatch), hit(app.buttons[second].firstMatch) { shot("\(tag)-parts-off") } else { missing.append("\(tag) parts off") }
+                }
                 app.terminate()
             }
             if wanted("\(ref)-harmony") {

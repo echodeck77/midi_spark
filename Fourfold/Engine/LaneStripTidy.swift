@@ -4,6 +4,7 @@
 
 import Foundation
 import CoreGraphics
+import os
 
 enum LaneStripTidy {
     // MARK: the grounds a strip sits on
@@ -118,11 +119,21 @@ enum LaneStripTidy {
     }
     /// §4 and 8.7: a chip as it is drawn and its digits. Dark: `colour` (the riff map's, the grey ramp's, a drum button's), at rest mixed 26 % towards its ground. Light: that colour's own light value (the light riff map and
     /// grey ramp), by the same rule on the light ground. The digits are chosen in each appearance against the chip as drawn there.
+    /// Worked out once for each colour, look and ground (§10 test 7: a painter asks for every chip at every frame), then looked up.
     static func chipPairs(_ colour: EuclideousRGB, sounding: Bool, ground: EuclideousRGB = cardGround) -> (fill: Pair, digits: Pair) {
+        let key = UInt64(hex(colour)) << 25 | UInt64(hex(ground)) << 1 | (sounding ? 1 : 0)
+        os_unfair_lock_lock(&chipMemoLock); defer { os_unfair_lock_unlock(&chipMemoLock) }
+        if let known = chipMemo[key] { return known }
         let lightColour = rgb(fourfoldLightHex(hex(colour)))
         let dark = sounding ? colour : chipAtRest(colour, ground: ground), light = sounding ? lightColour : chipAtRest(lightColour, ground: lightGround)
-        return (Pair(dark: hex(dark), light: hex(light)), Pair(dark: hex(digits(on: dark)), light: hex(lightDigits(on: light))))
+        let made = (fill: Pair(dark: hex(dark), light: hex(light)), digits: Pair(dark: hex(digits(on: dark)), light: hex(lightDigits(on: light))))
+        if chipMemo.count >= chipMemoLimit { chipMemo.removeAll(keepingCapacity: true) }   // a DRUM button's chip colour travels with its pitch: the table never grows without end
+        chipMemo[key] = made
+        return made
     }
+    private static var chipMemo: [UInt64: (fill: Pair, digits: Pair)] = [:]
+    private static var chipMemoLock = os_unfair_lock()
+    static let chipMemoLimit = 2048
     /// 4.3 in light: ink or white, whichever contrasts more with the chip as it is drawn.
     static func lightDigits(on chip: EuclideousRGB) -> EuclideousRGB { contrast(lightDigitLight, chip) > contrast(lightDigitDark, chip) ? lightDigitLight : lightDigitDark }
 
