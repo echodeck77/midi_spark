@@ -73,7 +73,7 @@ tests, docs or refactors.
 - New: Fourfold Mini Melodic Sequencer, an app and a plug-in for iPhone. Fourfold's four melodic lanes stay on screen, with their PLAY RIFF and PLAY STACK buttons, over one box: the RIFF, STACK, VEL/GATE and OUT grids, or one lane's nine tabs. No DRUM, MIX, RATCH, CC, SCENES or reel. Fourfold itself doesn't change. (device check owed)
 - Its version is 1.0.0 (1) in `project.yml`; `bump-build.sh` changes Fourfold's alone.
 
-## 1.1.0 (18) — 2026-12-23, cut from `release/1.1.0-18` (build 17's code and the HOLD fix; the REEL LOOPS work that was on main by then is not in it); uploaded 2026-12-23
+## 1.1.0 (18) — 2026-12-23, cut from `release/1.1.0-18` (build 17's code and the HOLD fix; the REEL LOOPS work that was on main by then is not in it); uploaded 2026-12-23; live on the App Store (Paul said so on 2026-12-27; the day it went live is not recorded here)
 - Fixed: HOLD keeps the whole chord when your fingers lift at slightly different times (up to 50 ms apart). It used to keep only the last note or two. (device check owed)
 - HOLD also catches a chord so short that it starts and ends inside one audio buffer.
 

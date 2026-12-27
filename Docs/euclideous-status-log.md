@@ -15979,3 +15979,13 @@ Paul: "Yes" to "Do you want me to update those outdated tests and land them on m
 - **Retired:** SOLO on the lane cards (2026-11-08), CANON (2026-12-09), the swing button (2026-11-19), the riff grid's note names (rank numbers only since 2026-11-09). The file says so where each stood. The solo-and-MIX test skips while MIX has no tab.
 
 **Proven:** 51 tests: 41 pass, 10 skip, 0 fail. 38 of them passed in one run of the whole file; the other three failed in it, were corrected and passed on a second run of those three alone. The full unit suite was not run: only UI tests changed.
+
+## 2026-12-27, evening — 1.1.0 is live; the Mini's plug-in is listed in AUM on the iPad (records only)
+
+**Asked (Paul):** whether the FOURFOLD MINIS ferry and the paper behind it ("Fourfold on iPhone: what it would take") contradict what he has decided. Read against the records; nothing built by this session. The ferry is being built by the Mini session on `feature/minis`; Paul's two answers (the conversion on load is accepted in the Minis; no metronome) and my notes went to it by message.
+
+**Two facts from Paul, asked because the records and the paper disagreed:**
+- **1.1.0 is live on the App Store** ("Yes, it's live"). The records said "1.1.0 (18), in submission" and called 0.3.0 the public version. No build was cut after (18), so every line marked "(1.1.0 has this too)" in `Docs/release-changes.md` is now a fault of the public version, and PAGE HEIGHT's question (let 1.1.0 go out with the squashed page, or cut a build) is overtaken. The day it went live is not recorded. `fix/load-silent-lane` asks the same question on its own branch: only "land it?" is left of it.
+- **The present Mini, an iPhone-only app, is listed in AUM on EchoPad** ("Mini is listed"). So an iPhone-only app's plug-in does show in an iPad host, at least in AUM on this iPad; the paper doubted it could be relied on. Not looked at: whether it loads and at what size, and other hosts.
+
+**Not proven:** nothing was run. Both facts are Paul's word.
