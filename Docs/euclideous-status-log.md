@@ -15968,3 +15968,14 @@ now and 1 BPM is allowed (2 for the second drag): 20 of 20. The app was not chan
 **A mistake of mine on the way.** The first run of the audit on the older code ran no test: started with the simulator shut down, the test runner was refused ("Application failed preflight checks"). Booted first, it ran.
 
 **Not done.** The frame's cost in a Release build on an iPad. Nothing of `a84cf176`, and none of the new guide pictures, is on EchoPad: it has `92a9ffe0`.
+
+## 2026-12-27 — The outdated tap tests read the page as it is (tests and records only; no app code)
+Paul: "Yes" to "Do you want me to update those outdated tests and land them on main?" 21 of `FourfoldTapTests` still looked for controls by old names or places. No fault of the app was behind any of them.
+
+- **Updated, checking what they checked:** the page opens on POOL, so EUCLID's tests open EUCLID first (steps, HITS, OFFSET, a FROM chip, a preset, the relaunch) · ■ is "Return to start" when stopped, and the position is "bar n, beat n" · HARMONY's value starts "C minor, grid 1" · RATCH's CHANCE is behind "Configure emitter A" · the CC number is on the page a held slot opens · the POLY riff's seeded note on step 8 ends a stretch, which is now checked too.
+- **Updated, checking something else now:** the INPUTS test (KEY, the chord grid and the MIDI mode of one lane; the grid's lane picker and NOW are gone) · the STACK grid (each cell a switch of its own; the NOTES keys are gone) · the restart editor's test is a RESETS test (RESET RHYTHM, its count, the ALL row, one undo step each).
+- **CC sliders:** the bar is relative, so half a bar moves half the range. The old test dragged half a bar and expected an end. It now drags the length of the bar, in CLIMB, the one mode that shows PASSES. MUTE is not on that page any more.
+- **The reel after a relaunch** failed once in this run and had passed that morning: its 5 s of play plus slow taps went past 6 s, a fourth bar began, and the strip rightly showed four. It plays 3.8 s now.
+- **Retired:** SOLO on the lane cards (2026-11-08), CANON (2026-12-09), the swing button (2026-11-19), the riff grid's note names (rank numbers only since 2026-11-09). The file says so where each stood. The solo-and-MIX test skips while MIX has no tab.
+
+**Proven:** 51 tests: 41 pass, 10 skip, 0 fail. 38 of them passed in one run of the whole file; the other three failed in it, were corrected and passed on a second run of those three alone. The full unit suite was not run: only UI tests changed.
