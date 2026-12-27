@@ -211,6 +211,21 @@ final class FourfoldMiniUITests: XCTestCase {
         }
     }
 
+    /// The same drag, and another app takes the finger away in the middle of it: the tempo stays what the finger had made it, and the next drag goes on from there (Paul 2026-12-26; the page's own drags: Fourfold's `FourfoldTakenDragUITests`).
+    func testATempoDragThatIsTakenAwayKeepsItsValue() {
+        let other = XCUIApplication(bundleIdentifier: "com.apple.Preferences"); var app = open()
+        func bpm() -> Int { Thread.sleep(forTimeInterval: 0.5); return Int(node(app, "the tempo") { $0.label.hasPrefix("Tempo, ") }.label.split(separator: " ").dropFirst().first ?? "") ?? -1 }
+        func drag(_ dx: CGFloat, hold: Double = 0.1) {
+            let f = node(app, "the tempo") { $0.label.hasPrefix("Tempo, ") }.frame, from = point(app, f.midX, f.midY)
+            from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: dx, dy: 0)), withVelocity: .fast, thenHoldForDuration: hold)
+        }
+        drag(-60); let lifted = bpm(); XCTAssertLessThan(lifted, 110); drag(-30); let twice = bpm(); XCTAssertLessThan(twice, lifted)
+        app.terminate(); app = open(); XCTAssertEqual(bpm(), 120); other.terminate(); Thread.sleep(forTimeInterval: 0.5)
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("com.paulbarrett.fourfold.undoprobe.leaveSoon" as CFString), nil, nil, true)
+        drag(-60, hold: 5); XCTAssertTrue(other.wait(for: .runningForeground, timeout: 10), "the app was left"); app.activate(); Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertEqual(bpm(), lifted, "the finger was taken away"); drag(-30); XCTAssertEqual(bpm(), twice, "the next drag goes on from there")
+    }
+
     /// §8.1–§8.3: the order VoiceOver goes through the page, the lanes' group and the words of the edit button and the count, the box's name, and its tabs as a tab bar. The app writes its own order (`FourfoldUndoProbeHost.writeReadingOrder`):
     /// a UI test's tree is not in it.
     func testVoiceOver() throws {

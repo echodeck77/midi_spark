@@ -6715,6 +6715,26 @@ func euclideousMixPadValues(of line: EuclidLine, notes: Bool) -> (gate: Double, 
     notes ? (line.notesGateResolved, line.notesVelocityResolved) : (line.gateResolved, line.velocityAbsoluteResolved)
 }
 
+// ── which drags are still heard as the app leaves the front (2026-12-26; the views' side is `EuclideousHoldDrag`) ─────────
+
+/// As the app, or the host that shows the plug-in, stops being the one in front, SwiftUI tells each drag under a finger of ONE MORE MOVE, with the finger's place in the window instead of on the control, and takes the touch away a moment after:
+/// a value dragged to +3 fell to 0. The system says that it is leaving first (70 to 250 ms before that move, seen in the app and in a host). So a drag is marked as it begins, and heard for as long as its mark is the newest.
+struct EuclideousFrontWatch: Equatable {
+    /// The mark of a drag that is never heard.
+    static let deaf = -1
+    /// "It is leaving" lasts until the system says that the app is in front again, and never longer than this: a plug-in may not be told.
+    static let leavingSeconds = 2.0
+    /// How often the front has been left.
+    private(set) var left = 0
+    private var leftAt: Double? = nil
+    mutating func leaves(at t: Double) { left += 1; leftAt = t }
+    mutating func isBack() { leftAt = nil }
+    /// The mark of a drag that begins at `t`. A drag that waits for the finger to move first (`waits`) can BEGIN with that last move, under a finger that only rested there: while the app is leaving, such a drag is deaf from its first word.
+    func mark(at t: Double, waits: Bool) -> Int { waits && isLeaving(at: t) ? Self.deaf : left }
+    func isLeaving(at t: Double) -> Bool { leftAt.map { t - $0 < Self.leavingSeconds } ?? false }
+    func hears(_ mark: Int) -> Bool { mark == left }
+}
+
 // ── one undo step per TOUCH (§4.3/§4.4) ───────────────────────────────────────────────────────────────────────────
 
 /// The page's `edit()` funnel records with one fixed coalesce key, and `UndoStack` coalesces on key equality alone — so consecutive

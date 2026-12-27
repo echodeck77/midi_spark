@@ -161,7 +161,19 @@ final class FourfoldEngine {
     /// sounding note + CC123 on every output channel, via the existing `euclideousAllNotesOff` path). Only meaningful stopped.
     func returnToStart() {
         au.euclideousAllNotesOff()        // note-offs + CC123 per output channel (Router.process's euclideousAllNotesOff branch)
-        mailbox.returnRequested = true    // the pump resets the beat to 0 next buffer (only while stopped)
+        mailbox.returnRequested = true    // the next buffer resets the beat to 0 (only while stopped)
+        renderStopped()
+    }
+    /// Is the audio held at this moment? (IDLE RELEASE; asked by the self-test.)
+    var audioRuns: Bool { engine.isRunning }
+    /// ■ takes effect in the audio thread's next buffer, and two seconds after a stop there is no next one (IDLE RELEASE): the song stayed where it had stopped, and the outputs heard nothing of it, until PLAY (Paul 2026-12-26). So that one buffer is
+    /// rendered here, as the audio thread would. No session is made active and no hardware started: other apps' sound isn't touched. MAIN THREAD, where the engine is started and stopped too, so there is no audio thread beside it.
+    private func renderStopped() {
+        guard !engine.isRunning, !mailbox.playing, let render = renderBlock else { return }
+        au.setEuclideousKitAudition(lane: 0, note: 0, vel: 0, seq: 0)      // (0 = none) a drum previewed since the audio went has not been heard: it must not come out with ■
+        lastSampleTime += Double(Self.maxFrames)      // past every buffer there has been
+        var ts = AudioTimeStamp(); ts.mFlags = [.sampleTimeValid, .hostTimeValid]
+        _ = renderBuffer(render, &ts, frames: 512, sample: lastSampleTime, host: mach_absolute_time())
     }
     #if FOURFOLD_LINK
     /// Ableton's own switch changed (or was read at launch). MAIN THREAD, like everything in this block.
@@ -285,9 +297,14 @@ final class FourfoldEngine {
         #if FOURFOLD_LINK
         if let linkRef { return pumpLink(linkRef, render, &ts, frameCount, host) }
         #endif
-        clock.sync(desiredPlaying: mailbox.playing, desiredTempo: mailbox.tempo, at: t)
+        return renderBuffer(render, &ts, frames: frameCount, sample: t, host: host)
+    }
+
+    /// One whole buffer on the internal transport: the clock takes up what the UI asked for since the last one, then the AU renders. (The audio thread; or, when there is none, `renderStopped`.)
+    private func renderBuffer(_ render: AURenderBlock, _ ts: inout AudioTimeStamp, frames: AVAudioFrameCount, sample: Double, host: UInt64) -> OSStatus {
+        clock.sync(desiredPlaying: mailbox.playing, desiredTempo: mailbox.tempo, at: sample)
         returnIfAsked()
-        return renderPart(render, &ts, frames: frameCount, sample: t, host: host)
+        return renderPart(render, &ts, frames: frames, sample: sample, host: host)
     }
 
     /// HEADER v2 §6.2: ■ while stopped → bar 1 beat 1 (the note-off/CC123 silence rode the main-thread euclideousAllNotesOff)
@@ -320,9 +337,7 @@ final class FourfoldEngine {
             if changed { ABLLinkCommitAudioSessionState(linkRef, state) }
             if linkWasFollowing { linkWasFollowing = false; linkWasPlaying = false; clock.leaveLink(at: t) }
             _ = mailbox.takeLinkPlaying()
-            clock.sync(desiredPlaying: mailbox.playing, desiredTempo: mailbox.tempo, at: t)
-            returnIfAsked()
-            return renderPart(render, &ts, frames: frameCount, sample: t, host: host)
+            return renderBuffer(render, &ts, frames: frameCount, sample: t, host: host)
         }
         linkWasFollowing = true
         let session = ABLLinkGetTempo(state), ratio = FourfoldLinkTempo.ratio(session: session), quantum = FourfoldLinkTempo.quantum(session: session)

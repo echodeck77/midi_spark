@@ -321,7 +321,7 @@ struct FourfoldReelBrowser: View {
             ReelStripPicture(activity: s.activity, loop: p.loop, stripBars: reelStripBars(p.loop, lastBar: p.session.lastBar), barBeats: p.barBeats, looping: p.phase != .counting, kept: s.kept)
                 .frame(width: L.strip.width, height: L.strip.height)
                 .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0).onChanged { g in s.strip(from: g.startLocation, to: g.location.x, width: L.strip.width) }.onEnded { _ in s.letGo() })
+                .modifier(EuclideousHoldDrag(onChanged: { g in s.strip(from: g.startLocation, to: g.location.x, width: L.strip.width) }, onEnd: { _ in s.letGo() }))
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Loop position")
                 .accessibilityValue(reelStripSpoken(p.loop, p.phase, follow: p.follow))

@@ -32,7 +32,6 @@ struct CCBarSlider: View {
     var hi = 127
     var dimmed = false
     let onChange: (Int, Bool) -> Void   // (new value, newStep)
-    @GestureState private var dragging = false
     @State private var startValue: Int? = nil
     @State private var burstOpen = false
     private func finish() { startValue = nil; burstOpen = false }
@@ -49,18 +48,17 @@ struct CCBarSlider: View {
                 }
                 .frame(maxHeight: .infinity, alignment: .center)
                 .contentShape(Rectangle())   // the whole (tall) row is grabbable
-                .gesture(DragGesture(minimumDistance: 1).updating($dragging) { _, s, _ in s = true }
-                    .onChanged { g in
+                .modifier(EuclideousHoldDrag(minimum: 1,      // (a touch the system takes away ends it too: the next drag would have begun from this one's start, with no step of its own)
+                    onChanged: { g in
                         if startValue == nil { startValue = value }
                         let base = startValue ?? value
                         let delta = Int((g.translation.width / max(1, geo.size.width) * CGFloat(hi - lo)).rounded())   // RELATIVE: a 1-bar-width drag spans the full range; no jump to the finger
                         let v = max(lo, min(hi, base + delta))
-                        // The first write of a drag opens its undo step; the rest join it. (Review 2026-12-26: this asked `!dragging`, which the same event has set just before, so no drag along a bar ever opened a step: it went back together with
+                        // The first write of a drag opens its undo step; the rest join it. (Review 2026-12-26: this asked whether a finger was down, which the same event has set just before, so no drag along a bar ever opened a step: it went back together with
                         // whatever had been done before it, and as the first edit of a session it could not be taken back at all. `FourfoldUndoAuditTests.testCC_…`.)
                         if v != value { onChange(v, !burstOpen); burstOpen = true }
-                    }
-                    .onEnded { _ in finish() })
-                .onChange(of: dragging) { live in if !live { finish() } }   // the system took the touch away (Control Center, the window closing under it): `onEnded` never runs then, and the next drag would have begun from this one's start, with no step of its own
+                    },
+                    onEnd: { _ in finish() }))
             }
             .frame(height: 26)   // a tall, easy touch target
             Text("\(value)").font(heavyMonoCC(12)).foregroundColor(P.text).frame(width: 26, alignment: .trailing)
@@ -82,7 +80,6 @@ struct CCNumberSlider: View {
     var colour: Color = P.text
     @State private var start: Int? = nil
     @State private var burstOpen = false
-    @GestureState private var gestureLive = false
 
     var body: some View {
         Group {
@@ -99,17 +96,15 @@ struct CCNumberSlider: View {
             }
         }
         .contentShape(Rectangle().inset(by: -4))
-        .gesture(DragGesture(minimumDistance: 3)
-            .updating($gestureLive) { _, live, _ in live = true }
-            .onChanged { g in
+        .modifier(EuclideousHoldDrag(minimum: 3,
+            onChanged: { g in
                 if start == nil { start = value }
                 let v = emitterCCNumberDrag(start: start ?? value, travelUp: -g.translation.height)
                 guard v != value else { return }
                 onChange(v, !burstOpen)   // the first write of a drag opens its undo step; the rest join it
                 burstOpen = true
-            }
-            .onEnded { _ in finish() })
-        .onChange(of: gestureLive) { live in if !live { finish() } }   // the system cancelled the touch: the next drag starts fresh
+            },
+            onEnd: { _ in finish() }))      // lifted, or taken away by the system: the next drag starts fresh
     }   // (VoiceOver: the stepper group around it is the one adjustable "CC number" element)
     private func finish() { start = nil; burstOpen = false }
 }

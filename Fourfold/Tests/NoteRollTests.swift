@@ -106,6 +106,25 @@ final class NoteRollTests: XCTestCase {
         m.prune(before: 7); XCTAssertTrue(m.parts[2].isEmpty); XCTAssertEqual(m.parts[0].count, 1)
         m.clear(); XCTAssertTrue(m.parts.allSatisfy { $0.isEmpty }); XCTAssertEqual(m.lastOnBeat[0], -.infinity)
     }
+    /// A PLAY button's triangle is lit while its part sounds, and it could stay lit after a stop (Paul 2026-12-26). The stop ends what sounds at the very beat where the song then stands, and a record's length is a Float: about half of those notes end a hair
+    /// after that beat, and none of them is ever drawn past it.
+    func testAPlayButtonIsDarkWhileTheSongStands() {
+        let stop = 38.123456789, routed: UInt8 = 0b0001
+        func note(_ on: Double, _ flags: UInt8, length: Float = .infinity) -> NoteRollRecord { NoteRollRecord(onBeat: on, length: length, pitch: 60, velocity: 90, part: 0, flags: flags, rank: 1) }
+        var cut = NoteRollModel()
+        for i in 1...200 { let on = stop - 0.0101 * Double(i); cut.ingest([note(on, routed | NoteRollRecord.heldFlag), note(on, routed | NoteRollRecord.endFlag, length: Float(stop - on))]) }
+        XCTAssertEqual(cut.openCount, 0, "the stop ended every one")
+        let late = cut.parts[0].filter { euclideousMixNoteSounds($0, at: stop) }.count
+        XCTAssertGreaterThan(late, 50, "and yet these still sound at that beat, by their rounded ends"); XCTAssertLessThan(late, 150)
+        XCTAssertFalse(euclideousPartPlaySounds(cut.parts[0], at: stop, playing: false), "the song stands: dark")
+        // while the song plays it is the held notes that light it, as ever
+        func lit(_ flags: UInt8, at now: Double, secondDrum: Bool? = nil) -> Bool { var m = NoteRollModel(); m.ingest([note(8, flags, length: 1)]); return euclideousPartPlaySounds(m.parts[0], at: now, playing: true, secondDrum: secondDrum) }
+        XCTAssertFalse(lit(routed, at: 7.9)); XCTAssertTrue(lit(routed, at: 8)); XCTAssertTrue(lit(routed, at: 8.9)); XCTAssertFalse(lit(routed, at: 9), "over")
+        XCTAssertFalse(lit(0, at: 8.5), "a note that goes to no output lights nothing")
+        XCTAssertTrue(lit(routed, at: 8.5, secondDrum: false)); XCTAssertFalse(lit(routed, at: 8.5, secondDrum: true), "on a DRUM lane PLAY KIT is dark while only the drum sounds…")
+        XCTAssertTrue(lit(routed | NoteRollRecord.secondDrumFlag, at: 8.5, secondDrum: true)); XCTAssertFalse(lit(routed | NoteRollRecord.secondDrumFlag, at: 8.5, secondDrum: false), "…and the other way round")
+    }
+
     func testTheModelKeepsOnlyTheNewestNotesOfAPart() {
         var m = NoteRollModel()
         m.ingest((0..<(NoteRollModel.perPartCap + 50)).map { rec($0, part: 1) })

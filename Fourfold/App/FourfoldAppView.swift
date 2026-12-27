@@ -24,6 +24,7 @@ struct FourfoldAppView: View {
     private let phone = FourfoldProduct.current == .miniMelodic
     private let pageGround = Color.fourfoldThemed(red: 0.05, green: 0.055, blue: 0.07)   // `EuclideousPage`'s own
     @State private var tempoDrag: (start: CGPoint, tempo: Double, moved: CGSize)? = nil
+    private let front = EuclideousFront.shared
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -88,7 +89,8 @@ struct FourfoldAppView: View {
             .accessibilityLabel("Tempo, \(fourfoldTempoText(model.tempo)) beats per minute")
             .accessibilityAdjustableAction { dir in model.stepTempo(up: dir == .increment) }
 
-            Slider(value: Binding(get: { model.tempo }, set: { model.setTempo($0) }), in: FourfoldTransportClock.tempoRange)
+            // As the app leaves, the system's slider takes one more move that isn't the finger's (`EuclideousFrontWatch`): it ran to 300 under a finger at rest, and the music with it. What it says then is not heard. (Not by `onEditingChanged`: on iPadOS 26 that comes in the wrong order from the second drag on.)
+            Slider(value: Binding(get: { model.tempo }, set: { if !front.leaving { model.setTempo($0) } }), in: FourfoldTransportClock.tempoRange)
                 .tint(accent).frame(maxWidth: 260)
                 .accessibilityHidden(true)
 
@@ -145,7 +147,7 @@ struct FourfoldAppView: View {
                     stepButton("minus") { model.stepTempo(up: false) }.offset(y: t.minus.minY)
                     tempoReadout
                         .frame(width: t.tempo.width, height: t.tempo.height).contentShape(Rectangle())
-                        .gesture(DragGesture(minimumDistance: 4).onChanged(dragTempo).onEnded { _ in tempoDrag = nil })
+                        .modifier(EuclideousHoldDrag(minimum: 4, onChanged: dragTempo, onEnd: { _ in tempoDrag = nil }))
                         .offset(x: t.tempo.minX - group.minX)
                     stepButton("plus") { model.stepTempo(up: true) }.offset(x: t.plus.minX - group.minX, y: t.plus.minY)
                 }

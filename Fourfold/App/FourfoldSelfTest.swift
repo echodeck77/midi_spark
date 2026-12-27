@@ -12,6 +12,7 @@ final class FourfoldSelfTest {
     private var inPort = MIDIPortRef(), outPort = MIDIPortRef()
     private let lock = NSLock()
     private var ons = [Int](repeating: 0, count: FourfoldPorts.cableCount), offs = [Int](repeating: 0, count: FourfoldPorts.cableCount)
+    private var allNotesOffs = [Int](repeating: 0, count: FourfoldPorts.cableCount), previews = 0      // CC 123 per source; and the note `returnTest` previews, on any
     private var leadMs: [Double] = []
     private let timebase: mach_timebase_info_data_t = { var t = mach_timebase_info_data_t(); mach_timebase_info(&t); return t }()
 
@@ -77,6 +78,40 @@ final class FourfoldSelfTest {
         step(0.5) { [self] in check("let go again", 0); log("SELFTEST HELD KEY: done") }
     }
 
+    /// `--return-test` (with `--autoplay --midi-selftest`): ■ while the song is stopped, once inside the 2 s grace and once later, when the audio has been released and nothing renders. Both times the song must be at its start at once and outputs A to D must
+    /// hear CC 123 at once (All never does), with no note; later than the grace the audio must stay released. A drum previewed while nothing rendered was not heard, and must come out neither with ■ nor with the next PLAY.
+    func returnTest(engine: FourfoldEngine) {
+        guard CommandLine.arguments.contains("--return-test") else { return }
+        let preview = 119      // no lane of the starting document plays it
+        var t = 11.0, was = (ons: [Int](), offs: [Int]())
+        func step(_ wait: TimeInterval, _ body: @escaping () -> Void) { t += wait; DispatchQueue.main.asyncAfter(deadline: .now() + t, execute: body) }
+        func beat() -> Double { engine.au.kernelDiagnostics().beat }
+        func heard() -> (ons: [Int], offs: [Int], previews: Int) { lock.lock(); defer { lock.unlock() }; return (ons, allNotesOffs, previews) }
+        func check(_ what: String, _ ok: Bool, _ got: String) { log("SELFTEST RETURN: \(what): \(got) \(ok ? "ok" : "FAIL")") }
+        func press(_ when: String, audio: Bool) {
+            check("\(when), before", beat() > 0 && engine.audioRuns == audio, "beat \(beat()), audio \(engine.audioRuns ? "on" : "off")")
+            let h = heard(); was = (h.ons, h.offs); engine.returnToStart()
+        }
+        func pressed(_ when: String, audio: Bool) {
+            let h = heard()
+            check("\(when), the song", beat() == 0, "beat \(beat())")
+            check("\(when), the outputs", h.ons == was.ons && zip(h.offs, was.offs).dropFirst().allSatisfy { $0 > $1 }, "note-ons \(was.ons) → \(h.ons), CC 123 \(was.offs) → \(h.offs)")
+            check("\(when), the audio", engine.audioRuns == audio, engine.audioRuns ? "on" : "off")
+        }
+        step(0) { engine.setPlaying(false) }
+        step(0.7) { press("inside the grace", audio: true) }
+        step(0.4) { pressed("inside the grace", audio: true); engine.setPlaying(true) }
+        step(3.3) { engine.setPlaying(false) }
+        step(3.5) { engine.au.setEuclideousKitAudition(lane: 0, note: preview, vel: 100, seq: 1) }
+        step(0.3) { press("later", audio: false) }
+        step(0.4) { pressed("later", audio: false); check("the preview, with ■", heard().previews == 0, "\(heard().previews) heard"); was.ons = heard().ons; engine.setPlaying(true) }
+        step(1.2) {
+            check("PLAY again", engine.audioRuns && beat() > 0.5 && beat() < 3 && heard().ons != was.ons, "beat \(beat()), note-ons \(was.ons) → \(heard().ons)")
+            check("the preview, with PLAY", heard().previews == 0, "\(heard().previews) heard"); engine.au.setEuclideousKitAudition(lane: 0, note: preview, vel: 100, seq: 2)
+        }
+        step(0.5) { [self] in check("a preview while it plays", heard().previews > 0, "\(heard().previews) heard"); log("SELFTEST RETURN: done") }
+    }
+
     /// CARD BACKS: `--route-test riffMask:notesMask` (bit n = output A + n, e.g. `5:2` = riff on A and C, notes on B; `0:0` = both parts routed nowhere): a second after launch, route lane 1's two parts the way a jack tap does
     /// (the lane's `riffOutMask` / `notesOutMask` through `editDocument`, with the notes part switched on and a note lit), so the SELFTEST OUT line shows which of the five outputs the real engine, in the real app, sounds on.
     func routeTest(engine: FourfoldEngine) {
@@ -132,12 +167,12 @@ final class FourfoldSelfTest {
                         let st = b[i] & 0xF0
                         lock.lock()
                         if st == 0x90 && b[i + 2] > 0 {
-                            ons[source] += 1
+                            ons[source] += 1; if b[i + 1] == 119 { previews += 1 }
                             if source == 1, packet.pointee.timeStamp != 0 {
                                 let ticks = Double(Int64(bitPattern: packet.pointee.timeStamp) - Int64(bitPattern: now))
                                 leadMs.append(ticks * Double(timebase.numer) / Double(timebase.denom) / 1_000_000)
                             }
-                        } else if st == 0x80 || st == 0x90 { offs[source] += 1 }
+                        } else if st == 0x80 || st == 0x90 { offs[source] += 1 } else if st == 0xB0, b[i + 1] == 123 { allNotesOffs[source] += 1 }
                         lock.unlock()
                         i += 3
                     }

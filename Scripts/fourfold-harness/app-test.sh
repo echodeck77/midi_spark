@@ -28,6 +28,10 @@ sleep 7; xcrun simctl terminate "$UDID" com.paulbarrett.Fourfold 2>/dev/null || 
 sleep 5; xcrun simctl terminate "$UDID" com.paulbarrett.Fourfold 2>/dev/null || true
 grep -ah "^SELFTEST STATE" "$OUT/state-write.log" "$OUT/state-read.log" || echo "no STATE lines"
 echo "screenshot: $OUT/app-shot.png"
+# ■ WHILE STOPPED (2026-12-26), inside the two seconds the app keeps its audio and later, when nothing renders: the song at its start, CC 123 on outputs A to D, no note, the audio still released. Every line ends in "ok".
+(xcrun simctl launch --console "$UDID" com.paulbarrett.Fourfold --autoplay --midi-selftest --return-test > "$OUT/return.log" 2>&1 &)
+sleep 27; xcrun simctl terminate "$UDID" com.paulbarrett.Fourfold 2>/dev/null || true
+grep -ah "^SELFTEST RETURN" "$OUT/return.log" || echo "no RETURN lines"
 # CARD BACKS: ROUTING in the real app — lane 1 alone, its parts routed by `--route-test riffMask:notesMask` (bit n = output A + n). Each line is the SELFTEST OUT counts [All,A,B,C,D].
 for R in "1:1" "5:2" "0:0"; do
   xcrun simctl terminate "$UDID" com.paulbarrett.Fourfold 2>/dev/null || true

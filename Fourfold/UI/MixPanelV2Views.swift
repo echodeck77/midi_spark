@@ -917,7 +917,6 @@ struct EuclideousOctaveBoxes: View {
     let onSelect: (Int, Bool) -> Void
 
     @State private var touch = EuclideousOctaveTouch()
-    @GestureState private var gestureLive = false
 
     var body: some View {
         let selected = euclideousOctSelectedIndex(value: value)
@@ -941,14 +940,12 @@ struct EuclideousOctaveBoxes: View {
         }
         .frame(width: size.width, height: target, alignment: .topLeading)
         .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 0)
-            .updating($gestureLive) { _, live, _ in live = true }
-            .onChanged { d in
+        .modifier(EuclideousHoldDrag(
+            onChanged: { d in
                 let i = euclideousOctIndex(x: d.location.x, width: size.width)
                 if let w = touch.move(to: i, current: value) { onSelect(w.value, w.newStep) }
-            }
-            .onEnded { _ in touch.end() })
-        .onChange(of: gestureLive) { live in if !live { touch.end() } }
+            },
+            onEnd: { _ in touch.end() }))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityAdjustableAction { direction in

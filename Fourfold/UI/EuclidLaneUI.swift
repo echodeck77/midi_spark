@@ -877,15 +877,20 @@ struct EuclidGesturePad: UIViewRepresentable {
         private var appliedPinchSteps = 0
         private var pinchStartDist: CGFloat = 0
         private let stepPt = euclidDragStepPt
+        /// UIKit, too, tells a drag of one more move that isn't one as the app, or the host that shows the plug-in, stops being in front (`EuclideousFrontWatch`): the pattern jumped, long after the finger had come to rest and so with an undo step of its own.
+        private let front = EuclideousFront.shared
+        private var panMark = EuclideousFrontWatch.deaf, pinchMark = EuclideousFrontWatch.deaf
         init(_ o: EuclidGesturePad) { owner = o }
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
         @objc func handlePan(_ g: UIPanGestureRecognizer) {
             switch g.state {
             case .began:
+                panMark = front.mark(waits: true)
                 twoFinger = g.numberOfTouches >= 2
                 appliedX = 0; appliedY = 0
                 owner.onDragState(g.location(in: g.view?.window), twoFinger)
             case .changed:
+                guard front.hears(panMark) else { return }
                 let t = g.translation(in: g.view)
                 let stepsX = Int((t.x / owner.rotateStepPt).rounded())   // box-pitch-matched — Paul 2026-10-06
                 let stepsY = Int((-t.y / stepPt).rounded())   // screen-down is +y; dragging UP should INCREASE
@@ -912,10 +917,12 @@ struct EuclidGesturePad: UIViewRepresentable {
         @objc func handlePinch(_ g: UIPinchGestureRecognizer) {
             switch g.state {
             case .began:
+                pinchMark = front.mark(waits: true)
                 appliedPinchSteps = 0
                 pinchStartDist = pinchTouchDistance(g)
                 owner.onDragState(g.location(in: g.view?.window), false)   // pinch is always scoped to this lane — no "all lanes" steps mode; position set ONCE, not re-tracked below
             case .changed:
+                guard front.hears(pinchMark) else { return }
                 let delta = pinchStartDist * (g.scale - 1)
                 let steps = Int((delta / stepPt).rounded())
                 if steps != appliedPinchSteps {
