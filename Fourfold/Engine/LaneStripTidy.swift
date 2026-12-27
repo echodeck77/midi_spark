@@ -28,6 +28,13 @@ enum LaneStripTidy {
     static let chipRestTowardsGround = 0.26, digitDark = EuclideousRGB(r: 0x0D, g: 0x0F, b: 0x14), digitLight = EuclideousRGB(r: 0xF2, g: 0xF4, b: 0xF7), segmentDigitsMinW: CGFloat = 5.5
     /// The sounding ring inside a chip's edge (as built), which the digits keep clear of.
     static let ringW: CGFloat = 1
+    /// 4.5: where a segment's digit is centred, along the chip (chip-local x). On its own segment, unless that would bring it to the ring: then it moves inward until its box (the heavy monospaced digit's advance,
+    /// `LaneStripBandMetrics.chipLabelAdvance` × its size) is `digitClearOfRing` inside the ring's inner edge. The same at rest, when no ring is drawn, so that a digit does not move as its chip starts to sound.
+    static let digitClearOfRing: CGFloat = 0.5
+    static func digitCentre(segmentX: CGFloat, segmentWidth: CGFloat, chipWidth: CGFloat, digitSize: CGFloat) -> CGFloat {
+        let half = LaneStripBandMetrics.chipLabelAdvance * digitSize / 2, lo = ringW + digitClearOfRing + half, hi = chipWidth - ringW - digitClearOfRing - half, mid = segmentX + segmentWidth / 2
+        return lo <= hi ? min(max(mid, lo), hi) : mid
+    }
     /// 4.4: which stack chips carry their number — every one that is drawn, on hits and on gaps, whatever the chip before it shows. `sets`: per step the ranks its chip draws (played, else predicted); nil or empty = a slot that
     /// can't be predicted, blank until it plays.
     static func stackChipsLabelled(_ sets: [[Int]?]) -> [Bool] { sets.map { !($0 ?? []).isEmpty } }

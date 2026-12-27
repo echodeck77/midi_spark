@@ -500,16 +500,16 @@ func laneStripDrawFooterChip(_ ctx: inout GraphicsContext, slot: CGRect, steps: 
     let frame = laneStripChipFrame(slot: slot)
     guard frame.width > 1, frame.height > 1, opacity > 0 else { return }
     let radius = slim ? M.slimChipRadius : M.chipRadius
-    let size = labelSize ?? laneStripChipLabelSize(steps: steps), inside = frame.insetBy(dx: LaneStripTidy.ringW, dy: 0)
+    let size = labelSize ?? laneStripChipLabelSize(steps: steps)
     let memo = memo ?? LaneStripFrameMemo()                                  // a PLAY button's chip is drawn alone
     for seg in laneStripFooterSegments(frameWidth: frame.width, ranks: ranks) {
         let rect = CGRect(x: frame.minX + seg.x, y: frame.minY, width: seg.width, height: frame.height)
         let look = memo.chip(stackRankColour(rank: seg.rank), sounding: sounding, ground: ground)   // 8.7: the light grey ramp by the same rule
         ctx.fill(RoundedRectangle(cornerRadius: radius).path(in: rect), with: .color(opacity == 1 ? look.fill : look.fill.opacity(opacity)))
         guard !slim, labelled, rect.width >= LaneStripTidy.segmentDigitsMinW else { continue }   // §1.3: no labels on a slim band · TIDY 4.5: nor in a segment under 5.5
-        let label = "\(seg.rank)", room = rect.intersection(inside)                               // 4.5: a digit is centred in what the ring leaves of its segment
+        let label = "\(seg.rank)", x = frame.minX + LaneStripTidy.digitCentre(segmentX: seg.x, segmentWidth: seg.width, chipWidth: frame.width, digitSize: size)   // 4.5: on its segment, and clear of the ring
         // 4.5 is the whole rule for a segment (a rank is one digit): the built "narrower than the label + 2" left a PLAY button's three voices blank, which 2.3 gives 8 pt digits
-        ctx.draw(memo.text(label, size: size, ink: look.digits, opacity: opacity, in: ctx), at: CGPoint(x: room.midX, y: rect.midY), anchor: .center)
+        ctx.draw(memo.text(label, size: size, ink: look.digits, opacity: opacity, in: ctx), at: CGPoint(x: x, y: rect.midY), anchor: .center)
     }
     if sounding, opacity > 0.5 { laneStripDrawSoundStroke(&ctx, frame, radius: radius) }   // §2.4 · TIDY 4.7: a slim chip's ring too
 }

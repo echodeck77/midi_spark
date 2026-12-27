@@ -119,6 +119,27 @@ final class LaneStripTidyTests: XCTestCase {
         } }
         print("TIDY digits, light: the lowest contrast is \(String(format: "%.2f", worst)):1 (\(said))")
     }
+    /// 4.5: a digit is centred on its segment where there is room, and nowhere touches the ring.
+    func testDigitsStandClearOfTheRing() {
+        func boxes(chip w: CGFloat, voices n: Int, size: CGFloat) -> [(lo: CGFloat, hi: CGFloat, mid: CGFloat, segMid: CGFloat)] {
+            laneStripFooterSegments(frameWidth: w, ranks: Array(1...n)).map { seg in
+                let c = T.digitCentre(segmentX: seg.x, segmentWidth: seg.width, chipWidth: w, digitSize: size), half = LaneStripBandMetrics.chipLabelAdvance * size / 2
+                return (c - half, c + half, c, seg.x + seg.width / 2)
+            }
+        }
+        // a PLAY button's chip of three voices: 20 wide, 8 pt digits, segments 6 wide. Each box is half a point inside the ring, and the digits keep their order with room between them
+        let tight = boxes(chip: 20, voices: 3, size: 8)
+        XCTAssertEqual(tight.count, 3)
+        XCTAssertGreaterThanOrEqual(tight[0].lo, T.ringW + 0.5 - 1e-9); XCTAssertLessThanOrEqual(tight[2].hi, 20 - T.ringW - 0.5 + 1e-9)
+        XCTAssertEqual(tight[1].mid, 10, accuracy: 1e-9, "the middle digit is on its segment")
+        XCTAssertLessThan(tight[0].hi, tight[1].lo); XCTAssertLessThan(tight[1].hi, tight[2].lo)
+        // the same segments in a row's chip (12 steps on a card)
+        for b in boxes(chip: 20, voices: 3, size: 8) + boxes(chip: 20, voices: 2, size: 9) + boxes(chip: 14, voices: 2, size: 8) {
+            XCTAssertGreaterThanOrEqual(b.lo, T.ringW + 0.5 - 1e-9); XCTAssertLessThanOrEqual(abs(b.mid - b.segMid), 1.0, "a digit never leaves its segment's middle by more than a point")
+        }
+        // where there is room a digit is on its segment's middle
+        for b in boxes(chip: 42, voices: 3, size: 8) + boxes(chip: 31, voices: 2, size: 8) + boxes(chip: 20, voices: 1, size: 9) { XCTAssertEqual(b.mid, b.segMid, accuracy: 1e-9) }
+    }
     /// §7: a DRUM lane's rows (7.4), its number's pill and digits (7.3), its sounding band (7.2).
     func testDrumLanes() {
         for drum in [false, true] { for swap in [false, true] { for kit in [false, true] { for dm in [false, true] { for km in [false, true] {
