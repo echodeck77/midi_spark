@@ -82,7 +82,8 @@ struct StripStage: View {
                 Case(name: "a soloed-out lane", lane: 1, hits: h, playhead: 4, soloedOut: true),
                 Case(name: "EUCLID FROM: lane 1's card, the hits in lane 3's colour", hits: h, playhead: 4, hitLane: 2),
                 Case(name: "DRUM on the RATCH tab: ticks for the drum and the kit", lane: 2, hits: h, drum: true, playhead: 5, kit: [2, 5], layer: true, ratchDrum: [2, 0, 3, 0, 4, 2, 0, 3], ratchKit: [0, 0, 2, 0, 0, 3, 0, 0]),
-                Case(name: "DRUM on the RATCH tab, PLAY KIT off", lane: 3, hits: h, drum: true, stackOn: false, playhead: 5, kit: [2, 5], layer: true, ratchDrum: [2, 0, 3, 0, 4, 2, 0, 3], ratchKit: [0, 0, 2, 0, 0, 3, 0, 0])]
+                Case(name: "DRUM on the RATCH tab, PLAY KIT off", lane: 3, hits: h, drum: true, stackOn: false, playhead: 5, kit: [2, 5], layer: true, ratchDrum: [2, 0, 3, 0, 4, 2, 0, 3],
+                     ratchKit: [0, 0, 0, 0, 0, 0, 0, 0])]   // a kit that cannot sound has no ticks: the page gives none (`laneRatchetStripTicks`)
     }
     /// `cost` (with `--strip-probe`): four lanes at 16 steps with both parts on, the playhead on a hit — §10 test 7. The clock runs (tempo 120), so the strips redraw every frame; after 20 s the mean time of a draw goes to the
     /// console.
