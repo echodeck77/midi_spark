@@ -122,7 +122,14 @@ if [ "$1" = "--strips" ]; then
   # LANE STRIP TIDY (2026-12-27): the lane strip in set states (Harness/StripStage.swift). A picture: build/fourfold-harness/strips-<page>[-light].png
   for i in $(seq 1 60); do grep -aq "^STRIPS on stage" "$OUT/console.log" && break; sleep 1; done; sleep 2
   NAME="strips-${2:-m8}"; case " $* " in *" --light "*) NAME="$NAME-light";; esac
-  xcrun simctl io "$UDID" screenshot "$OUT/$NAME.png" >/dev/null 2>&1
+  # the stage writes its own picture at the screen's own pixels and says where; the simulator's screenshot (1.39 px a point for this landscape app on an upright iPad) is the fallback
+  rm -f "$OUT/$NAME.png"
+  if [ "$2" != "cost" ]; then
+    for i in $(seq 1 20); do grep -aq "^STRIPS png:" "$OUT/console.log" && break; sleep 1; done
+    PNG=$(grep -a "^STRIPS png: /" "$OUT/console.log" | tail -1 | sed 's/^STRIPS png: //')
+    [ -n "$PNG" ] && [ -f "$PNG" ] && cp "$PNG" "$OUT/$NAME.png"
+  fi
+  [ -f "$OUT/$NAME.png" ] || { xcrun simctl io "$UDID" screenshot "$OUT/$NAME.png" >/dev/null 2>&1; echo "STRIPS: the simulator's own screenshot (the stage wrote none)"; }
   # `--strips cost --strip-probe` (test 7): the mean time of a strip's draw over 20 s goes to the console
   if [ "$2" = "cost" ]; then for i in $(seq 1 60); do grep -aq "^STRIPS cost" "$OUT/console.log" && break; sleep 1; done; fi
   grep -a "^STRIPS\|Fatal error" "$OUT/console.log"; exit 0

@@ -81,7 +81,12 @@ final class LaneStripTidyTests: XCTestCase {
         XCTAssertEqual((0..<4).map { h(T.railPair(lane: $0).light) }, ["#FDB1AB", "#8AD2F9", "#E1C482", "#AAD69D"], "8.3: the rail is fill")
         XCTAssertEqual((0..<4).map { h(T.hitPairs(lane: $0, playing: false).top.light) + " " + h(T.hitPairs(lane: $0, playing: false).bottom.light) }, ["#FCA29C #EF8F89", "#71CAF8 #55BAEC", "#DDB968 #CFA84D", "#9BCF8A #88C075"])
         XCTAssertEqual((0..<4).map { h(T.hitPairs(lane: $0, playing: true).top.light) + " " + h(T.hitPairs(lane: $0, playing: true).bottom.light) }, ["#E97873 #D76964", "#19ACE7 #009CD6", "#C59711 #B58700", "#71B259 #62A34A"])
-        XCTAssertEqual(T.glowPair(lane: 0, alpha: 0.4).lightAlpha, 0, "8.4: no glow"); XCTAssertEqual(T.glowPair(lane: 0, alpha: 0.4).darkAlpha, 0.4)
+        XCTAssertEqual(T.lightGlowOpacity, 0, "8.4: no glow")
+        // 6.6: the ring is the middle of the hit as drawn — at rest, playing, and dimmed over its ground
+        XCTAssertEqual(h(T.markRingPair(lane: 0).dark), h(T.hex(T.hitMid(lane: 0)))); XCTAssertEqual(h(T.markRingPair(lane: 0).light), "#F69993")
+        XCTAssertEqual(h(T.markRingPair(lane: 0, playing: true).dark), h(T.hex(T.mix(T.lane(0), share: 0.5, over: stripHitMidColour(lane: 0))))); XCTAssertEqual(h(T.markRingPair(lane: 0, playing: true).light), "#E0716C")
+        XCTAssertEqual(h(T.markRingPair(lane: 1, dim: 0.42, ground: T.compactGround).dark), h(T.hex(T.mix(T.hitMid(lane: 1), share: 0.42, over: T.compactGround))))
+        XCTAssertEqual(h(T.markRingPair(lane: 1, dim: 0).dark), "#17191E", "a hit at no strength is its ground")
         XCTAssertEqual(h(T.restPair(atPlayhead: false).light), "#DFE2E7", "8.5: rest cell B"); XCTAssertEqual(h(T.restPair(atPlayhead: true).light), "#B9BEC8")
         XCTAssertEqual(h(T.markPair(lane: 2, sounding: true).light), "#15171C", "8.5: a sounding mark is the sounding token")
         let rest = T.markPair(lane: 2, sounding: false); XCTAssertEqual(h(rest.light), "#8C6000", "8.6: the lane's ink"); XCTAssertEqual(rest.lightAlpha, 0.72); XCTAssertEqual(rest.darkAlpha, 0.5); XCTAssertEqual(h(rest.dark), "#0D0F14")

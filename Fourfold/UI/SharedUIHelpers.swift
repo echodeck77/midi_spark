@@ -70,8 +70,12 @@ extension Color {
     }
     /// A lane role by lane number (0…3). Dark is the lane accent's exact components, as the page has always drawn it.
     static func fourfoldLaneThemed(_ lane: Int, _ role: FourfoldLaneRole, darkAlpha: Double = 1, lightAlpha: Double = 1) -> Color {
+        fourfoldLaneThemed(lane, light: FourfoldLaneTone.lightHex(lane: max(0, min(3, lane)), role: role), darkAlpha: darkAlpha, lightAlpha: lightAlpha)
+    }
+    /// LANE STRIP TIDY 5.2 / 8.4: the same, with a light value that is no role's (the strip's playing hit). Dark is still the lane accent's exact components.
+    static func fourfoldLaneThemed(_ lane: Int, light: UInt32, darkAlpha: Double = 1, lightAlpha: Double = 1) -> Color {
         let l = max(0, min(3, lane)), comp = euclideousLaneAccentComponents[l]
-        let key = FourfoldThemeKey(dark: UInt32(l) | 0xFF000000, light: FourfoldLaneTone.lightHex(lane: l, role: role), da: UInt16(max(0, min(1, darkAlpha)) * 65535), la: UInt16(max(0, min(1, lightAlpha)) * 65535))
+        let key = FourfoldThemeKey(dark: UInt32(l) | 0xFF000000, light: light & 0xFFFFFF, da: UInt16(max(0, min(1, darkAlpha)) * 65535), la: UInt16(max(0, min(1, lightAlpha)) * 65535))
         os_unfair_lock_lock(&fourfoldThemeLock); defer { os_unfair_lock_unlock(&fourfoldThemeLock) }
         if let c = fourfoldThemeCache[key] { return c }
         let d = UIColor(red: CGFloat(comp.r), green: CGFloat(comp.g), blue: CGFloat(comp.b), alpha: CGFloat(darkAlpha)), lt = UIColor(fourfoldRGB: key.light, alpha: lightAlpha)

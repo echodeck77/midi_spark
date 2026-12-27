@@ -100,8 +100,8 @@ enum LaneStripTidy {
         if playing { return (Pair(dark: hex(self.lane(lane)), light: lightHitPlaying[i].top), Pair(dark: hex(stripHitMidColour(lane: lane)), light: lightHitPlaying[i].bottom)) }
         return (Pair(dark: hex(rest.top), light: lightHit[i].top), Pair(dark: hex(rest.bottom), light: lightHit[i].bottom))
     }
-    /// 8.4: the playing hit's glow, as built in dark; none in light.
-    static func glowPair(lane: Int, alpha: Double) -> Pair { Pair(dark: hex(self.lane(lane)), light: lightHitPlaying[l(lane)].top, darkAlpha: alpha, lightAlpha: 0) }
+    /// 8.4: the playing hit's glow has no strength in light (in dark it is as built: the painter draws the card's own lane colour).
+    static let lightGlowOpacity = 0.0
     /// 5.5 and 8.5: a rest is rest cell B in light; under the playhead #B9BEC8.
     static func restPair(atPlayhead: Bool) -> Pair { atPlayhead ? Pair(dark: hex(restAtPlayhead), light: lightRestAtPlayhead) : Pair(dark: hex(rest), light: FourfoldStyle.Tone.restB.light) }
     /// 6.5, 8.5 and 8.6: a rank mark — at rest #0D0F14 at 50 % (light: the lane's ink at 72 %); sounding #FFFFFF (light: the sounding token). `dim` multiplies a resting mark (a withheld note's 42 %).
@@ -109,10 +109,12 @@ enum LaneStripTidy {
         sounding ? Pair(dark: hex(markSounding), light: FourfoldStyle.Tone.sounding.light)
                  : Pair(dark: hex(markRest), light: FourfoldLaneTone.lightHex(lane: l(lane), role: .ink), darkAlpha: markRestOpacity * dim, lightAlpha: lightMarkRestOpacity * dim)
     }
-    /// 6.6: the ring round a stack mark beside the riff's line, the middle of the hit under it.
-    static func markRingPair(lane: Int) -> Pair {
-        let i = l(lane), a = rgb(lightHit[i].top), b = rgb(lightHit[i].bottom)
-        return Pair(dark: hex(hitMid(lane: lane)), light: hex(mix(a, share: 0.5, over: b)))
+    /// 6.6: the ring round a stack mark beside the riff's line: the middle colour of the hit under it, as that hit is drawn — at rest or playing, and at `dim` of its strength over the strip's ground (a hit no part plays).
+    static func markRingPair(lane: Int, playing: Bool = false, dim: Double = 1, ground: EuclideousRGB = cardGround) -> Pair {
+        let i = l(lane), lt = playing ? lightHitPlaying[i] : lightHit[i]
+        let dark = playing ? mix(self.lane(lane), share: 0.5, over: stripHitMidColour(lane: lane)) : hitMid(lane: lane), light = mix(rgb(lt.top), share: 0.5, over: rgb(lt.bottom))
+        let d = max(0, min(1, dim))
+        return Pair(dark: hex(mix(dark, share: d, over: ground)), light: hex(mix(light, share: d, over: lightGround)))
     }
     /// §4 and 8.7: a chip as it is drawn and its digits. Dark: `colour` (the riff map's, the grey ramp's, a drum button's), at rest mixed 26 % towards its ground. Light: that colour's own light value (the light riff map and
     /// grey ramp), by the same rule on the light ground. The digits are chosen in each appearance against the chip as drawn there.

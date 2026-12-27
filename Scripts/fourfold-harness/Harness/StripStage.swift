@@ -1,11 +1,14 @@
 //  StripStage.swift
 //  LANE STRIP TIDY (ferry 2026-12-26) §10 test 5: the lane strip in set states, for pictures taken before and after the ferry.
 //    sh Scripts/fourfold-harness/run.sh --strips m8|m12|m16|drum [--light]        a picture: build/fourfold-harness/strips-<page>[-light].png
+//  The picture is the stage's OWN: its window as the screen draws it, at the screen's own pixels (two a point). A simulator's screenshot of this landscape app on an upright iPad is scaled down to 1.39 pixels a point, too
+//  coarse to judge a half point by; it is kept only as the fallback.
 //  Every row is the REAL `EuclidLaneBox` with the real `EuclideousPartPlayButton`s, as the lane card mounts them, given a hand-made plan, hand-made notes and a clock at tempo 0, which holds the playhead on one step: the
 //  same frame at every launch. Left column: a card's ground at the FULL card's width. Right column: Compact's ground at Compact's width. The grey captions are the harness's own, outside the strips.
 //  What it cannot show is the page's own wiring (its strip plan is private to the page): stopped shots of the real page go beside these pictures.
 
 import SwiftUI
+import UIKit
 
 struct StripStage: View {
     private static func has(_ a: String) -> Bool { CommandLine.arguments.contains(a) }
@@ -125,6 +128,22 @@ struct StripStage: View {
                              partsOffDim: !c.riffOn && !c.stackOn, compact: true, grouped: true, patternOverride: c.hits, tidyGround: ground)
             .frame(width: width, height: EuclideousLaneCardMetrics.cometRowH)
     }
+    /// The stage's own picture, written to the app's temporary folder (a folder of the Mac's under a simulator); `run.sh` copies it out. Cropped to the rows, at the screen's own pixels.
+    private static func writePicture() {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
+        guard let window = windows.first(where: { $0.isKeyWindow }) ?? windows.first else { print("STRIPS png: none (no window)"); return }
+        let format = UIGraphicsImageRendererFormat(); format.scale = window.screen.scale; format.opaque = true
+        let area = CGRect(x: 0, y: 0, width: min(window.bounds.width, pictureSize.width), height: min(window.bounds.height, pictureSize.height))
+        let image = UIGraphicsImageRenderer(bounds: area, format: format).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+        let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("strips-\(page)\(has("--light") ? "-light" : "").png")
+        do {
+            guard let png = image.pngData() else { print("STRIPS png: none (no data)"); return }
+            try png.write(to: url)
+            print("STRIPS png: \(url.path)")
+            print("STRIPS png size: \(Int(area.width * format.scale)) x \(Int(area.height * format.scale)) px, window \(Int(window.bounds.width)) x \(Int(window.bounds.height)) pt at \(format.scale)x")
+        } catch { print("STRIPS png: none (\(error))") }
+    }
+    private static let pictureSize = CGSize(width: 748, height: 812)                 // the two columns and nine rows, with the stage's margins
     private static let fullWidth: CGFloat = 360.667                                  // the FULL card's content width at the landscape reference (380.667 less 10 a side)
     private static let compactWidth: CGFloat = 300                                   // PLAY RIFF, steps and PLAY STACK of a Compact strip (sixteen steps are slim there)
     var body: some View {
@@ -147,6 +166,7 @@ struct StripStage: View {
         .background(FourfoldAppearanceAnchor(raw: Self.appearance).frame(width: 0, height: 0))    // dark or light, as the root view sets it
         .onAppear {
             print("STRIPS on stage: \(Self.page), \(Self.cases.count) rows")
+            if Self.page != "cost" { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { Self.writePicture() } }   // once the strips have drawn their held frame
             #if DEBUG
             if EuclideousStripDrawProbe.enabled {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 3) { EuclideousStripDrawProbe.reset() }       // after the launch has settled
