@@ -163,7 +163,7 @@ struct StripStage: View {
     private static func writePicture() {
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
         guard let window = windows.first(where: { $0.isKeyWindow }) ?? windows.first else { print("STRIPS png: none (no window)"); return }
-        let format = UIGraphicsImageRendererFormat(); format.scale = window.screen.scale; format.opaque = true
+        let format = UIGraphicsImageRendererFormat(); format.scale = window.screen.scale; format.opaque = true; format.preferredRange = .standard   // plain sRGB, eight bits a channel: a colour in the file is the colour asked for
         let area = CGRect(x: 0, y: 0, width: min(window.bounds.width, pictureSize.width), height: min(window.bounds.height, pictureSize.height))
         let image = UIGraphicsImageRenderer(bounds: area, format: format).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
         let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("strips-\(page)\(has("--light") ? "-light" : "").png")
