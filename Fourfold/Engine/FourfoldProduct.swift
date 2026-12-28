@@ -57,7 +57,7 @@ enum FourfoldProduct: CaseIterable {
     var name: String { switch self { case .fourfold: return "Fourfold"; case .miniMelodic: return "Fourfold Mini Melodic"; case .miniDrums: return "Fourfold Mini Drums" } }
     /// The name under the icon (1.3), which the Files app gives the app's folder too: `CFBundleDisplayName`.
     var iconName: String { switch self { case .fourfold: return "Fourfold"; case .miniMelodic: return "Mini Melodic"; case .miniDrums: return "Mini Drums" } }
-    /// §1.2 — the audio unit's subtype: the same four letters as the product's own `Info.plist`. PROVISIONAL for the Minis until Paul confirms them: they can never change once released, and no two products share one.
+    /// §1.2 — the audio unit's subtype: the same four letters as the product's own `Info.plist`. FINAL, the Minis' too (Paul 2026-12-28): they can never change, and no two products share one.
     var audioUnitSubtype: String { switch self { case .fourfold: return "Frfd"; case .miniMelodic: return "Frfm"; case .miniDrums: return "Frfk" } }
     /// The first of the app's fixed CoreMIDI ids (+0…4 the sources, +10 Fourfold's destination): another app remembers a connection by them, and an iPad can run all three apps at once, so the ranges never touch.
     var midiUniqueIDBase: Int32 { switch self { case .fourfold: return 0x4652_4644; case .miniMelodic: return 0x4652_4D00; case .miniDrums: return 0x4652_4B00 } }   // "FRFD" · "FRM\0" · "FRK\0"
@@ -73,6 +73,9 @@ enum FourfoldProduct: CaseIterable {
 
 /// Is this a DRUM document? One DRUM lane is enough: the page names a session's mode after lane 1, but each lane plays its own. Its captured scenes don't count — see `fourfoldRevertSlot`.
 func fourfoldDocumentIsDrum(_ d: PluginState) -> Bool { d.euclideousLinesResolved.contains { $0.laneModeResolved == .drum } }
+
+/// …and one with lanes of both modes, which only Fourfold opens.
+func fourfoldDocumentIsMixed(_ d: PluginState) -> Bool { fourfoldDocumentIsDrum(d) && !d.euclideousLinesResolved.allSatisfy { $0.laneModeResolved == .drum } }
 
 /// Does this product open the document? The ONE question every road a document arrives by asks: a user preset, a host session, a host's stored preset, the app's own session file.
 /// A session from before 2026-12-06 can hold lanes of both modes. No Mini opens one: each would have lanes it can't show.

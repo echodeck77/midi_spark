@@ -897,7 +897,7 @@ struct FourfoldRootView: View {
     private func presetBrowser(phone: CGSize? = nil) -> PresetBrowser {
         PresetBrowser(presets: presetList, factory: au?.factoryPresetNames() ?? [], current: currentPreset,
                       onSave: savePreset, onLoad: loadPreset, onLoadFactory: loadFactoryPreset, onNew: loadNewSession,
-                      onDelete: deletePreset, onClose: { showPresets = false }, phone: phone, drum: m.drumPresets)
+                      onDelete: deletePreset, onClose: { showPresets = false }, phone: phone)
     }
     /// FOURFOLD MINI §3.1: PHONE is the Mini's page, at every size.
     private static let phone = FourfoldProduct.current.isMini
@@ -1058,26 +1058,26 @@ struct FourfoldRootView: View {
 
     // ── presets ──
     func openPresets() {
-        presetList = au?.listPresets() ?? []
+        listPresets()
         currentPreset = au?.uiCurrentPreset() ?? ""
-        findDrumPresets()
         showPresets = true
     }
     func savePreset(_ name: String) {
         au?.savePreset(named: name)
-        presetList = au?.listPresets() ?? []
+        listPresets()
         currentPreset = au?.uiCurrentPreset() ?? ""
-        findDrumPresets()
     }
-    /// FOURFOLD MINI §2.6: which of the listed presets are DRUM. Each file has to be read to know, so that is done behind the list; a tap on one that isn't greyed yet changes nothing either (`loadPreset`).
-    private func findDrumPresets() {
-        guard FourfoldProduct.current.isMini else { return }
-        let files = presetList.compactMap { name in PresetStore.existingURL(for: name).map { (name: name, url: $0) } }, m = self.m
-        m.drumSearch &+= 1
-        let search = m.drumSearch
+    /// The user presets LOAD lists. A Mini lists its own mode's alone (FOURFOLD MINIS §9.4; Paul 2026-12-28: "hide them"). Each file has to be read to know, so there that is done behind the list, which stands as it was until it is; the
+    /// loader refuses the other mode's too (`loadPreset`). SAVE still asks before it writes over one that isn't shown (`PresetStore.exists`).
+    private func listPresets() {
+        let all = au?.listPresets() ?? []
+        guard FourfoldProduct.current.isMini else { presetList = all; return }
+        let files = all.map { (name: $0, url: PresetStore.existingURL(for: $0)) }, m = self.m
+        m.presetSearch &+= 1
+        let search = m.presetSearch
         DispatchQueue.global(qos: .userInitiated).async {
-            let drum = Set(files.filter { (try? Data(contentsOf: $0.url)).flatMap(PresetStore.decode).map { !fourfoldOpens($0) } ?? false }.map(\.name))
-            DispatchQueue.main.async { if m.drumSearch == search, m.drumPresets != drum { m.drumPresets = drum } }
+            let own = files.filter { $0.url.flatMap { try? Data(contentsOf: $0) }.flatMap(PresetStore.decode).map { fourfoldOpens($0) } ?? true }.map(\.name)
+            DispatchQueue.main.async { if m.presetSearch == search, m.presetList != own { m.presetList = own } }
         }
     }
     func loadPreset(_ name: String) {
@@ -1114,7 +1114,7 @@ struct FourfoldRootView: View {
     }
     func deletePreset(_ name: String) {
         au?.deletePreset(named: name)
-        presetList = au?.listPresets() ?? []
+        listPresets()
         currentPreset = au?.uiCurrentPreset() ?? ""
     }
 
@@ -2102,8 +2102,7 @@ final class FourfoldModel: ObservableObject {
     @Published var showPresets: Bool = false
     @Published var presetList: [String] = []
     @Published var currentPreset: String = ""
-    @Published var drumPresets: Set<String> = []   // FOURFOLD MINI §2.6: the listed presets it doesn't open; always empty in Fourfold
-    var drumSearch = 0                             // …and which search of them is the latest
+    var presetSearch = 0                           // FOURFOLD MINIS §9.4: a Mini's latest reading of which presets are its own mode's
     @Published var reelShowPopup: Bool = false
     @Published var reelState: Int = 0    // 0 off · 1 armed · 2 replaying (polled)
     @Published var hostHalted: Bool = false

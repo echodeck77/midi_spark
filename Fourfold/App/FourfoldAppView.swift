@@ -187,7 +187,6 @@ struct FourfoldAppView: View {
             .accessibilityLabel("Tempo, \(fourfoldTempoText(model.tempo)) beats per minute")
             .accessibilityAdjustableAction { dir in model.stepTempo(up: dir == .increment) }
             .offset(x: group.minX)
-            bluetoothButton(t.bluetooth.size).offset(x: t.bluetooth.minX)
             TimelineView(.periodic(from: .now, by: 0.1)) { _ in positionReadout(width: t.position.width) }
                 .frame(width: t.position.width, height: t.position.height)
                 .offset(x: t.position.minX)
@@ -247,15 +246,14 @@ struct FourfoldAppView: View {
     #endif
 
     /// Opens Apple's Bluetooth MIDI pairing screen (a sheet, in a navigation bar with Done — the way CoreAudioKit wants it shown).
-    private func bluetoothButton(_ slot: CGSize? = nil) -> some View {
+    private func bluetoothButton() -> some View {
         Button { showBluetooth = true } label: {
             Image(systemName: "antenna.radiowaves.left.and.right").font(.system(size: 14, weight: .bold)).foregroundColor(dim)
-                .frame(width: slot?.width ?? 44, height: 36)
+                .frame(width: 44, height: 36)
                 .background(RoundedRectangle(cornerRadius: 8).fill(panel))
-                .modifier(PhoneTransportSlot(slot: slot))
         }
         .accessibilityLabel("Bluetooth MIDI devices")
-        .accessibilityHint(FourfoldFeatures.current.input ? "Opens the screen for pairing a Bluetooth MIDI keyboard or controller." : "Opens the screen for pairing Bluetooth MIDI devices.")
+        .accessibilityHint("Opens the screen for pairing a Bluetooth MIDI keyboard or controller.")
         .sheet(isPresented: $showBluetooth) {   // on the button itself: SwiftUI before iOS 16 keeps only the last .sheet on one view
             NavigationView {
                 FourfoldBluetoothMIDIView()

@@ -15208,14 +15208,14 @@ private extension EuclideousPage {
         }
     }
 
-    /// §4.5: the key, and grid 1's chord as Fourfold's header has it. What fits is decided from the longest name the progression holds.
+    /// §4.5: the key, and grid 1's chord as Fourfold's header has it: both always (`euclideousPhoneKeyFit`).
     func phoneKeyButton(_ L: EuclideousPhoneLayout) -> AnyView {
         typealias M = EuclideousHeaderStatusMetrics
         let set = chordSets.first ?? MachineParams(), degrees = set.chordsDegreesResolved16(), colours = set.chordsColoursResolved16(), steps = set.chordsStepsResolved, running = clock.playing
         let reads = (0..<4).map { $0 < lines.count && !lines[$0].euclideousFixedLane && lines[$0].poolChordsOn }
         let longest = (0..<max(1, steps)).map { euclideousChordHeaderName(column: $0, degrees: degrees, colours: colours, steps: steps, keyRoot: keyRoot, keyType: keyType).name.count }.max() ?? 0
         let chordW = M.statusTextWidth(longest, size: M.nameSize)
-        let fit = euclideousPhoneKeyFit(slot: L.key.width, keyW: M.keyWidth(euclideousKeyLabel(root: keyRoot, type: keyType)), chordW: chordW, nextW: M.statusTextWidth(longest + 2, size: M.nextSize), shape: L.shape)
+        let fit = euclideousPhoneKeyFit(slot: L.key.width, key: euclideousKeyLabel(root: keyRoot, type: keyType), chordW: chordW, nextW: M.statusTextWidth(longest + 2, size: M.nextSize), shape: L.shape)
         return AnyView(TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !running || !viewAppeared)) { tl in
             let beat = walkTagBeat(at: tl.date)
             let g = euclideousGridStatus(laneOnGrid: reads, laneReading: reads, running: running, column: chordsPagePlayingColumn(set: 0, beat: beat), nextColumn: chordsPageNextColumn(set: 0, beat: beat))

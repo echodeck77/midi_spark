@@ -971,20 +971,31 @@ struct EuclideousPhoneKeyButton: View {
     let open: Bool
     let onTap: () -> Void
     private typealias M = EuclideousHeaderStatusMetrics
+    private var key: some View {
+        let size = fit.stacked ? EuclideousPhoneKeyFit.smallKeySize : M.keySize
+        return Text(parts.keyLabel).font(mono(size)).tracking(M.keyTracking * size).foregroundColor(Color(h: 0xF2F4F7)).lineLimit(1).fixedSize()
+    }
+    private func chord(_ t: EuclideousHeaderToken, _ size: CGFloat) -> some View {
+        Text(t.name).font(mono(size)).foregroundColor(Color(h: t.live ? 0xD6CBFB : 0xAAB0BA)).lineLimit(1).fixedSize()
+    }
     var body: some View {
         let tok = parts.tokens.first
         return HStack(spacing: 0) {
-            Text(parts.keyLabel).font(mono(M.keySize)).tracking(M.keyTracking * M.keySize).foregroundColor(Color(h: 0xF2F4F7)).lineLimit(1).fixedSize()
-            if fit.chord, let t = tok {
-                RoundedRectangle(cornerRadius: 0.5).fill(Color(h: 0x3A3E47)).frame(width: M.dividerW, height: M.dividerH).padding(.horizontal, EuclideousPhoneKeyFit.divider)
-                Text(t.name).font(mono(M.nameSize)).foregroundColor(Color(h: t.live ? 0xD6CBFB : 0xAAB0BA)).lineLimit(1).fixedSize().frame(width: chordW, alignment: .leading)
-                if fit.next { Text("\u{203A} " + t.nextName).font(mono(M.nextSize, .semibold)).foregroundColor(Color(h: 0x5C626C)).lineLimit(1).fixedSize().padding(.leading, M.sp6) }
+            if fit.stacked {
+                VStack(alignment: .leading, spacing: EuclideousPhoneKeyFit.lineGap) { key; if let t = tok { chord(t, EuclideousPhoneKeyFit.chordSize) } }
+            } else {
+                key
+                if let t = tok {
+                    RoundedRectangle(cornerRadius: 0.5).fill(Color(h: 0x3A3E47)).frame(width: M.dividerW, height: M.dividerH).padding(.horizontal, EuclideousPhoneKeyFit.divider)
+                    chord(t, M.nameSize).frame(width: chordW, alignment: .leading)
+                    if fit.next { Text("\u{203A} " + t.nextName).font(mono(M.nextSize, .semibold)).foregroundColor(Color(h: 0x5C626C)).lineLimit(1).fixedSize().padding(.leading, M.sp6) }
+                }
             }
             Spacer(minLength: 0)
-            if fit.chevron { Image(systemName: "chevron.down").font(.system(size: 10, weight: .medium)).foregroundColor(Color(h: FourfoldStyle.label)).rotationEffect(.degrees(open ? 180 : 0)).fixedSize() }
+            Image(systemName: "chevron.down").font(.system(size: 10, weight: .medium)).foregroundColor(Color(h: FourfoldStyle.label)).rotationEffect(.degrees(open ? 180 : 0)).fixedSize()
         }
         .padding(.horizontal, fit.pad)
-        .frame(width: slot.width, height: 32)
+        .frame(width: slot.width, height: fit.stacked ? slot.height : 32)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color(h: FourfoldStyle.control)))
         .overlay(open ? RoundedRectangle(cornerRadius: 8).strokeBorder(Color(h: FourfoldStyle.selectedFill), lineWidth: 1.5) : nil)
         .frame(width: slot.width, height: slot.height)

@@ -15,8 +15,6 @@ struct PresetBrowser: View {
     let onClose: () -> Void
     /// FOURFOLD MINI §7.4: the size of the phone's page, which the card fills (`euclideousPhoneLoad`); nil is Fourfold's centred card over the dimmed page.
     var phone: CGSize? = nil
-    /// …and which of the user presets are DRUM: greyed, and a tap does nothing (§2.6, Paul 2026-12-25).
-    var drum: Set<String> = []
 
     @State private var newName = ""
     @State private var confirmDelete: String? = nil
@@ -148,14 +146,12 @@ struct PresetBrowser: View {
         let isCurrent = name == current
         let arming = confirmDelete == name
         return HStack(spacing: 10) {
-            if drum.contains(name) { drumName(name) } else {
-                Text(name).font(.system(size: 12, weight: isCurrent ? .heavy : .semibold, design: .monospaced))
-                    .foregroundColor(isCurrent ? cyan : ink.opacity(0.85))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                    .onTapGesture { onLoad(name) }
-                    .accessibilityLabel(name).accessibilityAddTraits(.isButton).accessibilityAddTraits(isCurrent ? .isSelected : [])
-            }
+            Text(name).font(.system(size: 12, weight: isCurrent ? .heavy : .semibold, design: .monospaced))
+                .foregroundColor(isCurrent ? cyan : ink.opacity(0.85))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .onTapGesture { onLoad(name) }
+                .accessibilityLabel(name).accessibilityAddTraits(.isButton).accessibilityAddTraits(isCurrent ? .isSelected : [])
             Text(arming ? "DELETE?" : "🗑")
                 .font(.system(size: arming ? 9 : 12, weight: .heavy, design: .monospaced))
                 .foregroundColor(arming ? .black : ink.opacity(0.5))
@@ -167,15 +163,5 @@ struct PresetBrowser: View {
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
         .background(RoundedRectangle(cornerRadius: 6).fill(ink.opacity(isCurrent ? 0.08 : 0.03)))
-    }
-    /// FOURFOLD MINI §2.6: a preset of the mode the product hasn't got, listed greyed with that mode after its name. It can still be deleted, as any of the user's own files.
-    private func drumName(_ name: String) -> some View {
-        HStack(spacing: 8) {
-            Text(name).font(.system(size: 12, weight: .semibold, design: .monospaced)).foregroundColor(ink.opacity(0.35))
-            Text(FourfoldFeatures.current.otherMode).font(.system(size: 9, weight: .heavy, design: .monospaced)).tracking(1).foregroundColor(ink.opacity(0.35)).fixedSize()
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .ignore).accessibilityLabel("\(name), \(FourfoldFeatures.current.otherMode.lowercased())").accessibilityAddTraits(.isButton)
-        .disabled(true)
     }
 }

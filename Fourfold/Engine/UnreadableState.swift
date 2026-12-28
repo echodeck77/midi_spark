@@ -103,11 +103,16 @@ struct UnreadableStateNotice: Equatable {
     var folder: String = FourfoldProduct.current.iconName
     /// The mode the product hasn't got: DRUM in Mini Melodic, MELODIC in Mini Drums (FOURFOLD MINIS §9.4).
     var otherMode: String = FourfoldFeatures.current.otherMode
+    /// It has lanes of both modes, so no Mini opens it.
+    var mixed = false
 
     static let title = "This session could not be opened"
     var heading: String { drum == .preset ? "This preset could not be opened" : Self.title }
     var message: String {
-        if let drum { return "This \(drum == .preset ? "preset" : "session") uses \(otherMode), which is in Fourfold." + (heldInPlace ? " The original is kept until you change something." : "") }
+        if let drum {      // Paul's words, 2026-12-28; those for a mixed one are mine
+            let what = drum == .preset ? "preset" : "session", mini = otherMode == "DRUM" ? FourfoldProduct.miniDrums : .miniMelodic
+            return (mixed ? "This \(what) has DRUM and MELODIC lanes. Open it in Fourfold." : "This is a \(otherMode) \(what). Open it in Fourfold or \(mini.name).") + (heldInPlace ? " The original is kept until you change something." : "")
+        }
         var s = "It was saved by a newer version of \(product), or its data is damaged."
         if heldInPlace { s += " Nothing has been lost: the saved session stays as it is until you change something here." }
         if copied, copyIsInFiles { s += " A copy is in the Files app, in \(folder)’s “\(UnreadableStateStore.folderName)” folder." }

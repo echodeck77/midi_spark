@@ -219,20 +219,22 @@ final class PhoneLayoutTests: XCTestCase {
 
     // MARK: §4, test 15 — the header's words
 
+    /// Paul 2026-12-28: "The playing chord is essential". Every key with every length of chord name, both in full, at every size.
     func testTheKeyButton() {
-        typealias H = EuclideousHeaderStatusMetrics
+        typealias H = EuclideousHeaderStatusMetrics; typealias F = EuclideousPhoneKeyFit
         let keys = (0..<12).flatMap { root in ScaleType.allCases.map { euclideousKeyLabel(root: root, type: $0) } }, longest = keys.max { $0.count < $1.count }!
+        XCTAssertEqual(longest, "C# CHROMATIC")
         for c in cases() where c.room.key {
-            let L = euclideousPhoneLayout(c.room)
-            for k in keys { for n in [2, 4, 6] {
-                let w = H.keyWidth(k), cw = H.statusTextWidth(n, size: H.nameSize), nw = H.statusTextWidth(n + 2, size: H.nextSize), a = euclideousPhoneKeyFit(slot: L.key.width, keyW: w, chordW: cw, nextW: nw, shape: L.shape)
-                let used = w + 2 * a.pad + (a.chevron ? 16 : 0) + (a.chord ? 13 + cw : 0) + (a.next ? 6 + nw : 0)
-                XCTAssertLessThanOrEqual(used, L.key.width + eps, "\(c.name): \(k)"); if a.next { XCTAssertEqual(L.shape, .strip) }
+            let L = euclideousPhoneLayout(c.room), slot = L.key.width
+            for k in keys { for n in 1...F.longestChord {
+                let cw = H.statusTextWidth(n, size: H.nameSize), nw = H.statusTextWidth(n + 2, size: H.nextSize), a = euclideousPhoneKeyFit(slot: slot, key: k, chordW: cw, nextW: nw, shape: L.shape)
+                let used = a.stacked ? max(F.smallKeyWidth(k), H.statusTextWidth(n, size: F.chordSize)) : H.keyWidth(k) + 13 + cw + (a.next ? 6 + nw : 0)
+                XCTAssertLessThanOrEqual(used + 2 * a.pad + 16, slot + eps, "\(c.name): \(k), \(n)"); XCTAssertGreaterThanOrEqual(a.pad, 2)
+                XCTAssertEqual(a.stacked, slot < F.lineMinW, "\(c.name): the look is the slot's alone"); if a.next { XCTAssertEqual(L.shape, .strip) }
             } }
-            let plain = euclideousPhoneKeyFit(slot: L.key.width, keyW: H.keyWidth("C MINOR"), chordW: H.statusTextWidth(2, size: H.nameSize), nextW: H.statusTextWidth(4, size: H.nextSize), shape: L.shape)
-            if L.key.width >= 112 { XCTAssertTrue(plain.chord, c.name) }; if L.shape == .strip { XCTAssertTrue(plain.next || L.key.width < 160, c.name) }
         }
-        print("MINIS key: the longest is \(longest), \(f(H.keyWidth(longest))) wide")
+        XCTAssertLessThanOrEqual(F.smallKeySize * 1.2 + F.lineGap + F.chordSize * 1.2, EuclideousPhoneMetrics.headerH, "two lines in the header's height")
+        print("MINIS key: the longest is \(longest), \(f(H.keyWidth(longest))) wide; one line from \(f(F.lineMinW))")
     }
 
     /// §6.8: STACK, FILL, RIFF and Mini Drums' POOL and KIT end at the view's bottom in every size, nothing under Fourfold's own; and Fourfold's own are as they were.
@@ -352,9 +354,9 @@ final class PhoneLayoutTests: XCTestCase {
     func testTheTransportRow() {
         for w in stride(from: CGFloat(360), through: 600, by: 0.5) {
             let t = euclideousPhoneTransport(width: w), r = t.all, row = CGRect(x: 0, y: 0, width: w, height: 44)
-            XCTAssertTrue(r.allSatisfy { inside($0, row) && $0.height == 44 }); XCTAssertEqual(r[0].minX, 0); XCTAssertEqual(r[6].maxX, w, accuracy: eps)
-            XCTAssertEqual(zip(r, r.dropFirst()).map { $1.minX - $0.maxX }.map { ($0 * 1000).rounded() / 1000 }, [4, 10, 0, 0, 10, 10]); XCTAssertEqual([t.play, t.stop, t.minus, t.plus, t.bluetooth, t.position].map(\.width), [44, 44, 44, 44, 40, 76])
-            XCTAssertGreaterThanOrEqual(t.tempo.width, 24)
+            XCTAssertTrue(r.allSatisfy { inside($0, row) && $0.height == 44 }); XCTAssertEqual(r[0].minX, 0); XCTAssertEqual(r[5].maxX, w, accuracy: eps)
+            XCTAssertEqual(zip(r, r.dropFirst()).map { $1.minX - $0.maxX }.map { ($0 * 1000).rounded() / 1000 }, [4, 10, 0, 0, 10]); XCTAssertEqual([t.play, t.stop, t.minus, t.plus, t.position].map(\.width), [44, 44, 44, 44, 76])
+            XCTAssertGreaterThanOrEqual(t.tempo.width, 74)
         }
         let range = 30.0...300.0
         XCTAssertEqual(euclideousPhoneTempoDrag(from: 120, dx: 30, dy: 0, range: range), 130, "right is faster"); XCTAssertEqual(euclideousPhoneTempoDrag(from: 120, dx: 0, dy: -30, range: range), 130, "up is faster")

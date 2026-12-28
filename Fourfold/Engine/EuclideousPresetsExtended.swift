@@ -27,6 +27,12 @@ extension EuclideousPresets {
         "EUCLID FOLLOW", "ALT OCTAVE BARS", "ALT ECHO OUTPUT", "RATCH ROLLS", "CC RIFF FILTER", "CC HIT RAMP", "DRUM RATCH HATS",
         // …and these sound different when every lane plays chord grid 1 alone (`--mini-presets`, 2026-12-27: "DIFFERS")
         "PARALLEL FIFTH", "SCALE WALK", "EUCLID OFFSETS", "CHORD 4 AGAINST 3", "MIDI SOLO LANE",
+        // …and these are built on something no control in a Mini reaches (Paul 2026-12-28: "Remove presets with unreachable controls"): coloured, borrowed and ADD9 chords…
+        "COLOUR CHORDS", "STACK STRUM", "CHORD BORROWED", "HELD CHORDS",
+        // …MIDI IN…
+        "REHARMONIZE", "ROOT FOLLOW", "MIDI ADD COLOUR",
+        // …the canon's delay, a riff's rests that hold the note, an output's painted mutes
+        "CANON", "HELD RIFF", "FILL BREAK STUTTER",
     ]
 
     static let extendedMelodic: [(name: String, make: () -> PluginState)] = [

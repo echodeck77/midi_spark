@@ -32,7 +32,7 @@ enum EuclideousPhoneMetrics {
     // §4 the header
     static let headerH: CGFloat = 44, headerGap: CGFloat = 4, masterW: CGFloat = 44, drumIconMax: CGFloat = 76
     static func iconW(_ s: EuclideousPhoneShape) -> CGFloat { s == .strip ? 44 : 36 }
-    /// The longest key there is ("C# CHROMATIC") with 2 to spare on both sides. 4.5: never the key; where a narrow header would leave it less, its icons give up what is missing (36 to 34.4 at the least, 44 to 38).
+    /// The longest key there is ("C# CHROMATIC") and the longest chord name, one over the other (`EuclideousPhoneKeyFit`), with 2 to spare on both sides. Where a narrow header would leave the button less, its icons give up what is missing (36 to 34.4 at the least, 44 to 38).
     static let keyMinW: CGFloat = 98
     // §5 the lanes: the panel, its strips, a strip's parts
     static let stripGap: CGFloat = 3, stripRadius: CGFloat = 10, panelRadius: CGFloat = 12
@@ -196,17 +196,17 @@ func euclideousPhoneCount(lane: Int, lines: [EuclidLine]) -> (text: String, spok
 
 // MARK: - §3.3 the app's transport row
 
-/// §4.7: play 44, 4, stop 44, 10, the tempo with 44-wide − and + taking the rest, 10, a 40-wide place, 10, bar · beat in 76. Local to the row. The 40 is the metronome's in the ferry; Fourfold's app has none, and the built row's
-/// Bluetooth button isn't in the ferry (both DECISIONs), so for now Bluetooth stands there.
+/// §4.7: play 44, 4, stop 44, 10, the tempo with 44-wide − and + taking the rest, 10, bar · beat in 76. Local to the row. The ferry's metronome isn't there (Fourfold's app has none) and neither is Fourfold's Bluetooth button
+/// (Paul 2026-12-28: "No Bluetooth": a Mini has no input for a paired device to play into); the tempo has their room.
 struct EuclideousPhoneTransport: Equatable {
-    var play: CGRect, stop: CGRect, minus: CGRect, tempo: CGRect, plus: CGRect, bluetooth: CGRect, position: CGRect
-    var all: [CGRect] { [play, stop, minus, tempo, plus, bluetooth, position] }
+    var play: CGRect, stop: CGRect, minus: CGRect, tempo: CGRect, plus: CGRect, position: CGRect
+    var all: [CGRect] { [play, stop, minus, tempo, plus, position] }
 }
 func euclideousPhoneTransport(width: CGFloat) -> EuclideousPhoneTransport {
     let h = EuclideousPhoneMetrics.transportH, b: CGFloat = 44, g: CGFloat = 10
     func at(_ x: CGFloat, _ w: CGFloat) -> CGRect { CGRect(x: x, y: 0, width: max(1, w), height: h) }
-    let play = at(0, b), stop = at(play.maxX + 4, b), position = at(width - 76, 76), blue = at(position.minX - g - 40, 40), minus = at(stop.maxX + g, b), plus = at(blue.minX - g - b, b)
-    return EuclideousPhoneTransport(play: play, stop: stop, minus: minus, tempo: at(minus.maxX, plus.minX - minus.maxX), plus: plus, bluetooth: blue, position: position)
+    let play = at(0, b), stop = at(play.maxX + 4, b), position = at(width - 76, 76), minus = at(stop.maxX + g, b), plus = at(position.minX - g - b, b)
+    return EuclideousPhoneTransport(play: play, stop: stop, minus: minus, tempo: at(minus.maxX, plus.minX - minus.maxX), plus: plus, position: position)
 }
 /// Dragging on the tempo: one beat a minute for every 3 pt to the right or up (the row is at the top of the screen, so up alone would run out of room). Whole numbers, as − and + give.
 func euclideousPhoneTempoDrag(from start: Double, dx: CGFloat, dy: CGFloat, range: ClosedRange<Double>) -> Double {
@@ -215,18 +215,24 @@ func euclideousPhoneTempoDrag(from start: Double, dx: CGFloat, dy: CGFloat, rang
 
 // MARK: - §4.5 what the key button shows
 
-/// The key always, in full. Then, as far as the slot goes: the chevron, the chord playing now, and in STRIP the next one. `chordW` and `nextW` are the widest names the progression holds, so nothing comes and goes as it plays.
-struct EuclideousPhoneKeyFit: Equatable { var chord = false, next = false, chevron = true, pad: CGFloat = 8 }
-func euclideousPhoneKeyFit(slot: CGFloat, keyW: CGFloat, chordW: CGFloat, nextW: CGFloat, shape: EuclideousPhoneShape) -> EuclideousPhoneKeyFit {
-    typealias M = EuclideousHeaderStatusMetrics
-    let divider = 2 * EuclideousPhoneKeyFit.divider + M.dividerW, chevron = M.sp6 + M.chevronW, bare = keyW + 16
-    if shape == .strip, chordW > 0, bare + chevron + divider + chordW + M.sp6 + nextW <= slot { return EuclideousPhoneKeyFit(chord: true, next: true) }
-    if chordW > 0, bare + chevron + divider + chordW <= slot { return EuclideousPhoneKeyFit(chord: true) }
-    if chordW > 0, keyW + 10 + chevron + divider + chordW <= slot { return EuclideousPhoneKeyFit(chord: true, pad: 5) }      // SIDE's 114: "C MINOR" and a two-letter chord, 5 in from the ends
-    if bare + chevron <= slot { return EuclideousPhoneKeyFit() }
-    return EuclideousPhoneKeyFit(chevron: false, pad: max(2, min(8, (slot - keyW) / 2)))
+/// The key and the chord playing now, both in full, always (Paul 2026-12-28: "The playing chord is essential"; the ferry's 4.5 let the chord go). A slot that holds the longest key beside the longest chord name shows them on one line, in
+/// STRIP with the next chord where that fits too; a narrower one shows the key small over the chord. Which of the two is the slot's alone, so the button doesn't change its look with the key or the progression.
+/// `chordW` and `nextW` are the widest names the progression holds, so nothing moves as it plays.
+struct EuclideousPhoneKeyFit: Equatable { var stacked = false, next = false, pad: CGFloat = 8 }
+func euclideousPhoneKeyFit(slot: CGFloat, key: String, chordW: CGFloat, nextW: CGFloat, shape: EuclideousPhoneShape) -> EuclideousPhoneKeyFit {
+    typealias M = EuclideousHeaderStatusMetrics; typealias F = EuclideousPhoneKeyFit
+    let more = 2 * F.divider + M.dividerW, chevron = M.sp6 + M.chevronW
+    if slot >= F.lineMinW { return F(next: shape == .strip && M.keyWidth(key) + 16 + chevron + more + chordW + M.sp6 + nextW <= slot) }
+    return F(stacked: true, pad: max(2, min(8, (slot - chevron - max(F.smallKeyWidth(key), M.statusTextWidth(F.longestChord, size: F.chordSize))) / 2)))
 }
-extension EuclideousPhoneKeyFit { static let divider: CGFloat = 6 }
+extension EuclideousPhoneKeyFit {
+    static let divider: CGFloat = 6
+    /// Stacked: the key at 9 pt, the chord at 15 under it. The namer's longest chord is six characters ("C♯maj9").
+    static let smallKeySize: CGFloat = 9, chordSize: CGFloat = 15, lineGap: CGFloat = 1, longestChord = 6
+    static func smallKeyWidth(_ key: String) -> CGFloat { EuclideousHeaderStatusMetrics.statusTextWidth(key.count, size: smallKeySize, tracking: EuclideousHeaderStatusMetrics.keyTracking) }
+    /// "C# CHROMATIC", the divider, six characters and the chevron on one line, 8 in from both ends.
+    static var lineMinW: CGFloat { typealias M = EuclideousHeaderStatusMetrics; return M.keyWidth("C# CHROMATIC") + 16 + M.sp6 + M.chevronW + 2 * divider + M.dividerW + M.nameW }
+}
 
 // MARK: - §6.2, §6.3 the box's tabs
 

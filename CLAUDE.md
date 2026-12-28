@@ -148,8 +148,8 @@ Partner-Claude inbox/outbox (`_dear_claude_code/`, `_dear_claude/`, gitignored, 
   unless it asks. After a change to the page: `Scripts/fourfold-harness/mini-tests.sh`.
   Fourfold compiles ONLY `Fourfold/` (`Engine`, `UI`, `Shared`, `AU`, `App`, `Tests`).
 - **Identity (the one-way door — never change):** `aumi` / `Frfd` / `PBrt`, bundle IDs
-  `com.paulbarrett.Fourfold[.AU]`, team `U9LCUSTWSQ`. The AUM display name is free to change. The Mini's (`Frfm`,
-  `com.paulbarrett.FourfoldMini[.AU]`) is PROVISIONAL until Paul confirms it, and must be confirmed before its first upload.
+  `com.paulbarrett.Fourfold[.AU]`, team `U9LCUSTWSQ`. The AUM display name is free to change. The Minis' are
+  FINAL too (Paul 2026-12-28): `Frfm`, `com.paulbarrett.FourfoldMini[.AU]` and `Frfk`, `com.paulbarrett.FourfoldMiniDrums[.AU]`.
 - **Compile:** `DEVELOPER_DIR=… xcodebuild -project MidiSpark.xcodeproj -scheme Fourfold -destination
   'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build`.
 - **Tests:** `sh Scripts/run-fourfold-tests.sh` (see "Pace"). Delete a test only when it exercises

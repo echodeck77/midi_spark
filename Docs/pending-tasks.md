@@ -61,17 +61,18 @@ Paul: the slots' pictures "to show something that looks more like the actual lan
   guard at the top of `sceneDrain` is here already, word for word. **Its `run.sh --page` is a run of its own, here `--page` is a part of `--controller`: one of the two has to be renamed**, or the stage for the finger tests runs its checks. Then both sets: `--page`, `--grids`, `--instances`, `controller-ui.sh`, `two-plugins.sh`. FOURFOLD MINI adds no clash of its own (dry run, 2026-12-25; the project file aside), but its checks belong to that merge too: `--mini`, `mini-tests.sh`.
 
 ## ★ FOURFOLD MINIS: Mini Melodic and Mini Drums (2026-12-27; **on `feature/minis`, not merged, not shipped**; ferry `Docs/ferry-minis.md`; findings `Docs/minis-findings.md`)
-The work stops after the ferry's step 7, with pictures, for Paul's word. Steps 8 (LOAD and settings) and 9 (VoiceOver, light mode, the remaining tests) come after it.
-- [ ] DECIDE (Paul), before any upload: the identities, which can never change once released. Mini Melodic `com.paulbarrett.FourfoldMini[.AU]`, `Frfm`, "Paul Barrett: Fourfold Mini Melodic"; Mini Drums `com.paulbarrett.FourfoldMiniDrums[.AU]`, `Frfk`, "Paul Barrett: Fourfold Mini Drums".
+Steps 1 to 7 are done, and Paul has seen the pictures (2026-12-28, "yes"); steps 8 (LOAD and settings) and 9 (VoiceOver, light mode, the remaining tests) follow.
+- [x] (Paul, 2026-12-28: "Final") The identities, which can never change once released. Mini Melodic `com.paulbarrett.FourfoldMini[.AU]`, `Frfm`, "Paul Barrett: Fourfold Mini Melodic"; Mini Drums `com.paulbarrett.FourfoldMiniDrums[.AU]`, `Frfk`, "Paul Barrett: Fourfold Mini Drums".
 - [x] (Paul, 27 December, passed on by the lane-strip session) The metronome of 4.7 is left out: Fourfold's app has none to copy and a new one needs a sound.
-- [ ] DECIDE (Paul): the Bluetooth button, which 4.7 doesn't name. Kept in the app's transport row. In a Mini a paired device connects to nothing in the app: it opens no input, and its outputs are ports other apps listen to.
-- [ ] DECIDE (Paul): on a 375-wide phone's app (SHORT strips upright) settings stands first in the header, over the edit buttons, where 4.1 has it at the end: there the key button would be 67 wide.
-- [ ] DECIDE (Paul): in UPRIGHT and SIDE the key button shows the playing chord only where the progression's longest name fits: not on 375, 390 and 393 wide phones. The key itself always shows.
+- [x] (Paul, 2026-12-28: "No Bluetooth") The Minis' transport row has no Bluetooth button; the tempo has its room. The pairing screen's code is still in the shared app source, so the Bluetooth line stays in their Info.plists: look at it again when an upload is prepared.
+- [x] (Paul, 2026-12-28: "hide them") LOAD in a Mini lists only its own mode's presets. SAVE onto the name of a hidden one still asks OVERWRITE? first. A host's own preset menu is not filtered (choosing one there is refused with the alert).
+- [x] (Paul, 2026-12-28: "yes") On a 375-wide phone's app (SHORT strips upright) settings stands first in the header, over the edit buttons, where 4.1 has it at the end: there the key button would be 67 wide.
+- [x] (Paul, 2026-12-28: "The playing chord is essential") The key button shows the playing chord at every size, for every key: one line where the slot is wide, the key small over the chord where it isn't.
 - [ ] (Found by the review, small, left.) The TIME pop-over on CHORDS closes by a tap in the box, not by one on the lanes. A 667 × 280 window takes STRIP at 0.80 where SIDE would be 0.87 (3.3 taken literally). Quick chord taps within half a second are one undo step, as on HARMONY.
 - [x] (Paul, 27 December, passed on by the same session) A Fourfold session opened in Mini Melodic plays every lane from grid 1. The host gets its own bytes back until something is edited; after that it is stored with every lane on grid 1.
-- [ ] DECIDE (Paul): the words when a session of the other mode is refused, now that both modes have a Mini.
-- [ ] DECIDE (Paul): a new Mini Drums session has KIT on and no kit ranks lit, so its kit is silent, as in Fourfold.
-- [ ] DECIDE (Paul): ALT, RATCH and CC of a loaded document play though nothing on the page shows them (9.2 asks for it).
+- [x] (Paul, 2026-12-28) The words when a session of the other mode is refused: "This is a DRUM session. Open it in Fourfold or Fourfold Mini Drums. The original is kept until you change something." A session with lanes of both modes, which no Mini opens, says "…has DRUM and MELODIC lanes. Open it in Fourfold." (my words).
+- [x] (Paul, 2026-12-28: "Same defaults as fourfold drum mode") A new Mini Drums session is what Fourfold's DRUM switch makes: KIT on, no kit ranks lit. As built.
+- [x] (Paul, 2026-12-28: "Remove presets with unreachable controls") Ten more factory presets are out of Mini Melodic's list, 29 are left; Mini Drums keeps its 12. A SESSION or preset file that holds such settings still opens and plays them (9.2).
 - [ ] Device checks: the lines under FOURFOLD MINIS in the device-debt list.
 
 ## ★ FOURFOLD MINI MELODIC SEQUENCER (2026-12-25; **on main since that day, on Paul's word; not shipped**; ferry `Docs/ferry-mini-melodic.md`; findings `Docs/mini-melodic-findings.md`; log of the same day)

@@ -1648,7 +1648,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
             onMain { [weak self] in
                 guard let self else { return }
                 if let p = newValue, p.number < 0, !self.opensPreset(p.name) {   // FOURFOLD MINI §2.6: a DRUM preset from the host's menu — the session and the host's choice stay as they were, and the page says why
-                    self.unreadableNotice = UnreadableStateNotice(heldInPlace: false, copied: false, copyIsInFiles: false, drum: .preset)
+                    self.unreadableNotice = UnreadableStateNotice(heldInPlace: false, copied: false, copyIsInFiles: false, drum: .preset, mixed: PresetStore.load(p.name).map(fourfoldDocumentIsMixed) ?? false)
                     self.willChangeValue(forKey: "currentPreset"); self.didChangeValue(forKey: "currentPreset")
                     return
                 }
@@ -1721,11 +1721,11 @@ public class FourfoldAudioUnit: AUAudioUnit {
     }
     /// FOURFOLD MINI §2.6 — a DRUM session arrived in a product without DRUM. Nothing on screen changes. On an instance nobody has touched (a host opening its saved session: a new instance, then its state) the
     /// session's bytes are held as an unreadable one's are, so a save writes them back until something is changed. On one in use they are not held — the next save would write them over the work on screen.
-    private func refuseDrumSession(_ data: Data) {
+    private func refuseDrumSession(_ data: Data, mixed: Bool) {
         dispatchPrecondition(condition: .onQueue(.main))
         let now = encodeDocument
         keepUnreadableState(data, kind: .document, holdInPlace: unreadableHold.map { !$0.shown && $0.bytes(savingOver: now) != nil } ?? (untouchedDocument == now))
-        unreadableNotice?.drum = .session
+        unreadableNotice?.drum = .session; unreadableNotice?.mixed = mixed
     }
     /// The new session this instance opened with, for as long as it is on screen unchanged; kept only by a product that refuses sessions (nil in Fourfold).
     private var untouchedDocument: PluginState? = nil
@@ -1797,7 +1797,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
                 onMain { [weak self] in self?.keepUnreadableState(data, kind: .document, holdInPlace: true) }
                 return
             }
-            guard fourfoldOpens(doc) else { onMain { [weak self] in self?.refuseDrumSession(data) }; return }   // FOURFOLD MINI §2.6
+            guard fourfoldOpens(doc) else { let mixed = fourfoldDocumentIsMixed(doc); onMain { [weak self] in self?.refuseDrumSession(data, mixed: mixed) }; return }   // FOURFOLD MINI §2.6
             doc.migrateLegacyRoutingIfNeeded()   // old saved AUM sessions → v3 schema on load (mandatory)
             doc.normalizeLocksAtLoad()           // LANE LOCK 3.5: a session always opens at its locked states
             doc.normalizeRiffsAtLoad()           // POLY RIFF: the four riff boxes are gone — the riff that was active is the one riff

@@ -76,10 +76,13 @@ final class FourfoldMiniCaptureTests: XCTestCase {
         if drums, tap("Fill pool", starts: true) { shot("37-fill-pool"); app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: env["FOURFOLD_MINI_SHAPE"] == "strip" ? 0.15 : 0.3)).tap(); Thread.sleep(forTimeInterval: 0.5) }
         if tap("Resets"), tap("Reset rhythm", starts: true) { tap(drums ? "Reset kit" : "Reset melody", starts: true); shot("38-lane-resets-both") }
         if !drums, tap("Key") { shot("39-key-over-a-lane"); tap("Key") }
+        if tap("Presets") { shot("50-load"); tap("Close presets") }
+        if tap("Settings") { for (i, t) in ["PORTS", "CLOCK"].enumerated() where tap(t) { shot("5\(i + 1)-settings-\(t.lowercased())") }; tap("Close settings") }
         let lane = (tabs.count - 1) % 4 + 1; tap("Edit lane \(lane)")
         guard app.buttons["Play"].exists else { return }                                              // as a plug-in nothing plays without a host
         tap("Play"); Thread.sleep(forTimeInterval: 2.3)
         for (i, g) in grids.enumerated() where tap(g) { Thread.sleep(forTimeInterval: 0.6); shot("4\(i)-playing-\(file(g))", still: false) }
+        tap("Edit lane 2"); for (i, t) in tabs.enumerated() where tap(t) { Thread.sleep(forTimeInterval: 0.6); shot("6\(i)-playing-lane2-\(file(t))", still: false) }
         tap("Stop")
     }
 

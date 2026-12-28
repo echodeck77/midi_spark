@@ -90,6 +90,23 @@ final class FourfoldProductTests: XCTestCase {
         for (i, p) in all.enumerated() { XCTAssertEqual(EuclideousPresets.number(of: p.name), i, "a host's number names the same preset in every product") }
     }
 
+    /// Paul 2026-12-28, "Remove presets with unreachable controls": what a listed preset is built on can be changed in the Mini that lists it.
+    func testAListedPresetUsesNothingAMiniCantReach() {
+        for f in [FourfoldFeatures.miniMelodic, .miniDrums] { for p in EuclideousPresets.listed(f) {
+            let d = p.make(), lanes = d.euclideousLinesResolved
+            if f.melodicMode {
+                let g = d.euclideousChordSetsResolved[0], n = g.chordsStepsResolved
+                XCTAssertTrue(g.chordsDegreesResolved16().prefix(n).allSatisfy { (0...7).contains($0) }, "\(p.name): a borrowed chord"); XCTAssertTrue(g.chordsColoursResolved16().prefix(n).allSatisfy { $0 == 0 }, "\(p.name): a coloured chord")
+                XCTAssertNotEqual(g.chordsVoicing, .add9, p.name); XCTAssertEqual(d.euclideousKeyTypeResolved.intervals.count, 7, "\(p.name): a scale the key panel hasn't got")
+            }
+            for l in lanes {
+                XCTAssertTrue(l.midiMode == nil || l.midiMode == .add, "\(p.name): MIDI IN"); XCTAssertEqual(l.chordDelayResolved, 0, "\(p.name): the canon"); XCTAssertNotEqual(l.riffOnRestResolved, .tie, "\(p.name): held rests")
+                XCTAssertTrue(l.altRiff == nil && l.altNotes == nil, "\(p.name): ALT")
+            }
+            XCTAssertTrue((d.euclideousOutputMutes ?? EuclideousOutputMutes()).asArray.allSatisfy { $0 == EuclideousOutputMute() }, "\(p.name): painted mutes")
+        } }
+    }
+
     // MARK: §9.4 a document of the other mode (test 14's pure half)
 
     func testOneDrumLaneMakesADrumDocument() throws {
@@ -172,14 +189,18 @@ final class FourfoldProductTests: XCTestCase {
         XCTAssertNil(fourfoldRevertSlot(active: nil, scenes: bank, features: .miniMelodic))
     }
 
+    /// Paul 2026-12-28.
     func testTheWordsForADrumSession() {
-        let held = UnreadableStateNotice(heldInPlace: true, copied: true, copyIsInFiles: false, drum: .session)
-        XCTAssertEqual(held.heading, "This session could not be opened")
-        XCTAssertEqual(held.message, "This session uses DRUM, which is in Fourfold. The original is kept until you change something.")
-        XCTAssertEqual(UnreadableStateNotice(heldInPlace: false, copied: true, copyIsInFiles: false, drum: .session).message, "This session uses DRUM, which is in Fourfold.", "nothing is promised that isn't so")
-        let preset = UnreadableStateNotice(heldInPlace: false, copied: false, copyIsInFiles: false, drum: .preset)
-        XCTAssertEqual(preset.heading, "This preset could not be opened"); XCTAssertEqual(preset.message, "This preset uses DRUM, which is in Fourfold.")
-        XCTAssertEqual(UnreadableStateNotice(heldInPlace: true, copied: true, copyIsInFiles: false, drum: .session, otherMode: "MELODIC").message, "This session uses MELODIC, which is in Fourfold. The original is kept until you change something.")
+        func notice(_ d: UnreadableStateNotice.Drum, held: Bool, _ mode: String, mixed: Bool = false) -> UnreadableStateNotice { UnreadableStateNotice(heldInPlace: held, copied: held, copyIsInFiles: false, drum: d, otherMode: mode, mixed: mixed) }
+        let held = notice(.session, held: true, "DRUM"), preset = notice(.preset, held: false, "DRUM")
+        XCTAssertEqual(held.heading, "This session could not be opened"); XCTAssertEqual(preset.heading, "This preset could not be opened")
+        XCTAssertEqual(held.message, "This is a DRUM session. Open it in Fourfold or Fourfold Mini Drums. The original is kept until you change something.")
+        XCTAssertEqual(notice(.session, held: false, "DRUM").message, "This is a DRUM session. Open it in Fourfold or Fourfold Mini Drums.", "nothing is promised that isn't so")
+        XCTAssertEqual(notice(.session, held: true, "MELODIC").message, "This is a MELODIC session. Open it in Fourfold or Fourfold Mini Melodic. The original is kept until you change something.")
+        XCTAssertEqual(preset.message, "This is a DRUM preset. Open it in Fourfold or Fourfold Mini Drums.")
+        for m in ["DRUM", "MELODIC"] { XCTAssertEqual(notice(.session, held: true, m, mixed: true).message, "This session has DRUM and MELODIC lanes. Open it in Fourfold. The original is kept until you change something.") }
+        var d = PluginState.makeInit(), ls = d.euclideousLinesResolved; XCTAssertFalse(fourfoldDocumentIsMixed(d))
+        for i in 0..<4 { ls[i].laneMode = .drum; d.euclideousLines = ls; XCTAssertEqual(fourfoldDocumentIsMixed(d), i < 3) }
         // Fourfold's own notice, word for word as it was
         let was = UnreadableStateNotice(heldInPlace: true, copied: true, copyIsInFiles: true)
         XCTAssertEqual(was.heading, UnreadableStateNotice.title)

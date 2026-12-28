@@ -174,7 +174,7 @@ extension Host {
         }
 
         // ── test 14: a document of the other mode, on every road (Fourfold opens each)
-        let mine = drums ? "DRUM LIMBS" : "STACK STRUM", used = drums ? "DRUM TOM FILL" : "RIFF WINDOWS", otherDoc = preset(drums ? "STACK STRUM" : "DRUM KIT ROTATION"), otherData = bytes(otherDoc)
+        let mine = drums ? "DRUM LIMBS" : "STACK ROLES", used = drums ? "DRUM TOM FILL" : "RIFF WINDOWS", otherDoc = preset(drums ? "STACK STRUM" : "DRUM KIT ROTATION"), otherData = bytes(otherDoc)
         let otherPreset = "FF mini other check", minePreset = "FF mini own check"
         var before = PluginState.makeInit(), mineFile: Data?, fresh: FourfoldAudioUnit?, chosen: AUAudioUnitPreset?
         func isOther(_ d: PluginState) -> Bool { fourfoldDocumentIsDrum(d) != drums }
