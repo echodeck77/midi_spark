@@ -117,6 +117,24 @@ final class HoldReleaseTests: XCTestCase {
         }
     }
 
+    /// …nor when the keys are still down as it stops, and lifted after it (a chord track in the same host sends its key-ups a buffer later), or pressed after it. With the window closed nobody halts the plug-in's own clock at a host stop, and since
+    /// 2026-12-25 what HOLD or LATCH keeps held that clock up: it played on without end. Half a second after the last key it stands still, as in 1.1.0. (Before the host has ever started, a kept chord does play on: the test above.)
+    func testKeysLiftedAfterTheHostStopLeaveNothingPlaying() {
+        func keys(_ status: UInt8) -> [(Int, UInt8, [UInt8])] { [60, 64, 67].map { (0, 0, [status, $0, 100]) } }
+        let down = keys(0x90), up = keys(0x80)
+        for mode in [EuclideousHoldLatchMode.hold, .latch, nil] { for f in sizes { for again in [false, true] {
+            let h = Host(HardeningCorpus.box(for: document(mode))), at = "\(mode.map { "\($0)" } ?? "neither"), buffer \(f), \(again ? "pressed after the stop" : "held over the stop")"
+            h.kernel.setFreeRunEnabled(true)
+            h.render(f, midi: down); h.run(24_000 / f, frames: f)
+            if again { h.render(f, midi: up) }
+            h.playing = false; h.render(f)
+            if again { h.render(f, midi: down); h.run(24_000 / f, frames: f) }
+            h.render(f, midi: up); let lifted = Int(h.sampleTime); h.run(96_000 / f, frames: f)
+            XCTAssertEqual(struck(h, from: lifted + ms(600)), [], at); XCTAssertFalse(h.kernel.diag.effectivePlaying, "\(at): its clock stands")
+            XCTAssertTrue(HardeningInvariants.checkBalance(h.events).isEmpty, "\(at): nothing left sounding")
+        } } }
+    }
+
     // MARK: the rule's edges
 
     func testTheGraceEndsAtFiftyMilliseconds() {
