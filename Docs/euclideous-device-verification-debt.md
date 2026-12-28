@@ -1559,6 +1559,8 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - The Minis in AUM on an iPhone, upright and on its side, and in Logic for iPad: write down the real window size (there is no info.json yet). (AUM on EchoPad lists the present, iPhone-only Mini: Paul, 27 December, passed on by the lane-strip session; not said whether it was loaded.)
 - Nothing sits under the Dynamic Island or the home indicator, either way round.
 - Everything reads in light mode.
+- The playing chord, small under the key on a narrow phone, reads at arm's length while it changes.
+- Settings on an iPad fill the box: PORTS and CLOCK are not stretched too thin to read across.
 - The Minis on an iPad, full screen and in a window: iPadOS' window controls are clear of the transport row.
 - Dragging on the BPM number changes the tempo at a comfortable pace (3 pt a beat, right or up).
 - CHORDS at 16 STEPS on the narrowest phone: a cell can be hit, and a drag draws along a row.

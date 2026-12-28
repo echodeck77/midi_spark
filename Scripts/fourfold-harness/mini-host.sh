@@ -28,7 +28,7 @@ WAS_BOOTED=$(xcrun simctl list devices booted | grep -c "$UDID" || true)
 xcrun simctl boot "$UDID" 2>/dev/null || true
 xcrun simctl bootstatus "$UDID" -b > /dev/null 2>&1 || true
 xcrun simctl uninstall "$UDID" com.example.MiniHost 2>/dev/null || true
-xcrun simctl uninstall "$UDID" com.paulbarrett.$PRODUCT 2>/dev/null || true
+for P in $PRODUCT FourfoldMini FourfoldMiniDrums; do xcrun simctl uninstall "$UDID" com.paulbarrett.$P 2>/dev/null || true; done      # (a Mini left there by the UI tests is a second plug-in in the system's list)
 xcrun simctl install "$UDID" "${APP:-$OUT/app/Build/Products/Debug-iphonesimulator/$PRODUCT.app}"
 xcrun simctl install "$UDID" "$OUT/host/Build/Products/Debug-iphonesimulator/MiniHost.app"
 xcrun simctl status_bar "$UDID" override --time "9:41" 2>/dev/null || true      # (the pictures that are compared must not differ by a minute)

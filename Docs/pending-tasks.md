@@ -62,7 +62,7 @@ Paul: the slots' pictures "to show something that looks more like the actual lan
   guard at the top of `sceneDrain` is here already, word for word. **Its `run.sh --page` is a run of its own, here `--page` is a part of `--controller`: one of the two has to be renamed**, or the stage for the finger tests runs its checks. Then both sets: `--page`, `--grids`, `--instances`, `controller-ui.sh`, `two-plugins.sh`. FOURFOLD MINI adds no clash of its own (dry run, 2026-12-25; the project file aside), but its checks belong to that merge too: `--mini`, `mini-tests.sh`.
 
 ## ★ FOURFOLD MINIS: Mini Melodic and Mini Drums (2026-12-27; **on `feature/minis`, not merged, not shipped**; ferry `Docs/ferry-minis.md`; findings `Docs/minis-findings.md`)
-Steps 1 to 7 are done, and Paul has seen the pictures (2026-12-28, "yes"); steps 8 (LOAD and settings) and 9 (VoiceOver, light mode, the remaining tests) follow.
+Steps 1 to 9 are done (2026-12-28). Merging to main and a build wait for Paul's word; the full test suite runs before the merge.
 - [x] (Paul, 2026-12-28: "Final") The identities, which can never change once released. Mini Melodic `com.paulbarrett.FourfoldMini[.AU]`, `Frfm`, "Paul Barrett: Fourfold Mini Melodic"; Mini Drums `com.paulbarrett.FourfoldMiniDrums[.AU]`, `Frfk`, "Paul Barrett: Fourfold Mini Drums".
 - [x] (Paul, 27 December, passed on by the lane-strip session) The metronome of 4.7 is left out: Fourfold's app has none to copy and a new one needs a sound.
 - [x] (Paul, 2026-12-28: "No Bluetooth") The Minis' transport row has no Bluetooth button; the tempo has its room. The pairing screen's code is still in the shared app source, so the Bluetooth line stays in their Info.plists: look at it again when an upload is prepared.
@@ -74,6 +74,7 @@ Steps 1 to 7 are done, and Paul has seen the pictures (2026-12-28, "yes"); steps
 - [x] (Paul, 2026-12-28) The words when a session of the other mode is refused: "This is a DRUM session. Open it in Fourfold or Fourfold Mini Drums. The original is kept until you change something." A session with lanes of both modes, which no Mini opens, says "…has DRUM and MELODIC lanes. Open it in Fourfold." (my words).
 - [x] (Paul, 2026-12-28: "Same defaults as fourfold drum mode") A new Mini Drums session is what Fourfold's DRUM switch makes: KIT on, no kit ranks lit. As built.
 - [x] (Paul, 2026-12-28: "Remove presets with unreachable controls") Ten more factory presets are out of Mini Melodic's list, 29 are left; Mini Drums keeps its 12. A SESSION or preset file that holds such settings still opens and plays them (9.2).
+- [ ] (Seen in the pictures; Fourfold's own looks, so left.) Light mode: the parts of the FILL pool and of the TIME pop-over cast shadows on their card, and KIT's ORDER is hardly readable while no rank is lit. VoiceOver says "rank 8" twice on a KIT cell.
 - [ ] Device checks: the lines under FOURFOLD MINIS in the device-debt list.
 
 ## ★ FOURFOLD MINI MELODIC SEQUENCER (2026-12-25; **on main since that day, on Paul's word; not shipped**; ferry `Docs/ferry-mini-melodic.md`; findings `Docs/mini-melodic-findings.md`; log of the same day)

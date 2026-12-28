@@ -16111,3 +16111,30 @@ late, as `placeRun`'s `overlap` means it to; the test allows nothing.
 **Not proven.** Anything on a phone or in AUM: the lines under FOURFOLD MINIS in the device-debt list. Light mode, VoiceOver's order, LOAD and settings in the new shapes are steps 8 and 9.
 
 **My choices.** A session with lanes of both modes is refused by both Minis. A chord column that only carries the last chord on shows empty. RESETS' ALL row is left out where the view is under 270 tall and in STRIP. A drag on CHORDS draws. The first Mini's three-part HARMONY page is gone. The fill pool keeps its row heights, so some room is left under its rows.
+
+## FOURFOLD MINIS, Paul's answers and steps 8 and 9 (2026-12-28, branch `feature/minis`, with main `4b3d06b9` merged in; **not merged to main, not shipped**)
+
+**Paul's words.** "1. Final. 2. No Bluetooth. 3. Same defaults as fourfold drum mode. 5, hide them. 6. Remove presets with unreachable controls. 7. The playing chord is essential." Then "1, yes, 2, yes. 3, yes": the alert's words, settings first on 375-wide phones, and going on to steps 8 and 9.
+
+**Built.**
+- *The key button* shows the playing chord at every size: the key small over the chord where the slot is under 188 wide, one line where it is wider (`euclideousPhoneKeyFit`).
+- *The app's transport row* has no Bluetooth button; the tempo has its room.
+- *LOAD* lists only the Mini's own mode (`listPresets`). SAVE onto a hidden preset's name still asks first. Ten more factory presets are out of Mini Melodic's list (29 left); Mini Drums keeps 12.
+- *The refused session* says where it opens. One with lanes of both modes says "Open it in Fourfold." (my words).
+- *Step 8, LOAD and settings:* there since the first Mini; checked in all three shapes in both Minis. **One fault found in the pictures and fixed:** settings kept Fourfold's greatest width, 448, so in STRIP (and on an iPad) the lane's tab showed beside them. A Mini's now fill the box (10.2); Fourfold's are as they were.
+- *Step 9:* VoiceOver's order, LOAD and the refused session are now tested in Mini Drums too, upright and on the side. `mini-tests.sh shapes` also takes LOAD, typing in it, settings, the alert and the lane tabs playing; `PHONE=` takes another phone.
+
+**The merge with main.** Three conflicts: this log, the harness's flags, the generated project. A refused session returns before `letGoOfHeldFingers` and the load count, so nothing on screen changes, as before.
+
+**Mistakes of mine.** I renamed two helpers and missed the capture test that uses them: the first UI-test run compiled nothing. `testLoad` failed once on the side because it looked for a LOAD over 200 tall while the keyboard was up; the test was wrong, not the page.
+
+**Seen, and left (it is Fourfold's own look, which this job may not change).** In light mode the fill pool's and the TIME pop-over's own parts cast a shadow on their card. KIT's ORDER is hardly readable in light mode while no rank is lit. VoiceOver says "rank 8" twice on a KIT cell.
+
+**Proven (on `c3ced455`).**
+- 272 unit tests of the classes this reaches (page shapes, product, ports, derivations, unreadable sessions), 0 failed. The full suite was NOT run: it runs before a merge.
+- UI tests on the iPhone 17 simulator, before the settings fix: Mini Melodic upright 17 run, 1 skipped, 0 failed; on the side all but `testLoad`, which passes since its own limit was put right; Mini Drums 17 run, 2 skipped, 0 failed, both ways.
+- 392 pictures, every one looked at: both Minis, three shapes, dark and light, stopped and playing (STRIP is the plug-in's shape, so stopped only), and Mini Melodic on a 375-wide phone. The STRIP ones were taken again after the settings fix.
+- Fourfold's sound: golden the same, 139 lines. Fourfold's pictures against main `4b3d06b9`: 6 of 127 differ, main against itself 4, the same kind (a slider's edge on the VELOCITY and GATE tabs, the end of the CLOCK list).
+- The Minis' documents: 42 checks each, PASS, and the same events as Fourfold (112 and 310 lines). Mini golden: PASS, 119 and 13 documents.
+- Both plug-ins in a test host: 12 checks each, PASS. Mini Melodic's first run failed one, "the system lists one plug-in", because the UI tests had left Mini Drums on that simulator; `mini-host.sh` now removes both first.
+- Fourfold, Mini Melodic and Mini Drums build with their extensions.

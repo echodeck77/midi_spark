@@ -143,9 +143,9 @@ Partner-Claude inbox/outbox (`_dear_claude_code/`, `_dear_claude/`, gitignored, 
 - `AU/Info.plist` files are HAND-MAINTAINED — never add an `info:` block to an AU target (XcodeGen
   silently guts the plist).
 - **Targets:** `Fourfold` (app), `FourfoldAU` (extension), `FourfoldTests` (macOS), `FourfoldUITests`.
-  **Fourfold Mini** (iPhone, MELODIC only; not shipped): `FourfoldMini`, `FourfoldMiniAU`, `FourfoldMiniUITests`, from the same
-  folders with the flag `FOURFOLD_MINI`. What it leaves out asks `FourfoldFeatures`: a new tab, settings row or preset is in the Mini too
-  unless it asks. After a change to the page: `Scripts/fourfold-harness/mini-tests.sh`.
+  **The Minis** (iPhone and iPad; not shipped): Mini Melodic `FourfoldMini[AU]`, Mini Drums `FourfoldMiniDrums[AU]`, from the same
+  folders; their flags are read in `FourfoldProduct.swift` alone. What they leave out asks `FourfoldFeatures`: a new tab, settings row or
+  preset is in the Minis too unless it asks. After a change to the page: `Scripts/fourfold-harness/mini-tests.sh`.
   Fourfold compiles ONLY `Fourfold/` (`Engine`, `UI`, `Shared`, `AU`, `App`, `Tests`).
 - **Identity (the one-way door — never change):** `aumi` / `Frfd` / `PBrt`, bundle IDs
   `com.paulbarrett.Fourfold[.AU]`, team `U9LCUSTWSQ`. The AUM display name is free to change. The Minis' are
