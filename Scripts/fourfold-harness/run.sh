@@ -10,6 +10,7 @@
 #   sh Scripts/fourfold-harness/run.sh --instances # FOURFOLD CONTROLLER: which instances are on the list, their saved IDs, old sessions opened and saved again, and the Controller's silent unit (PASS / FAIL lines)
 #   sh Scripts/fourfold-harness/run.sh --grids    # FOURFOLD CONTROLLER §4: scenes worked from the Controller against the same touches on the instance's own tab: documents and every MIDI byte (PASS / FAIL lines)
 #   sh Scripts/fourfold-harness/run.sh --history  # FOURFOLD CONTROLLER: capture, undo and redo from the Controller against the same on the instance's own page: documents, undo steps and every MIDI byte (PASS / FAIL lines)
+#   sh Scripts/fourfold-harness/run.sh --pagechecks     # LOADED LANES PLAY: a loaded session with its window never opened, open, closed or opened mid-run sends the same (PASS / FAIL lines); --docs=N for more random sessions, --from=joins|locks|scenes to begin with a later part
 #   sh Scripts/fourfold-harness/run.sh --golden   # the sound oracle: default doc + every factory preset, 32 bars each, a hash of every MIDI byte (diff against golden.txt after an engine change)
 #   sh Scripts/fourfold-harness/run.sh --golden --frames 64   # the same documents asked for in buffers of 64 (256, 1024 …): no baseline is kept, compare with another commit's run at the same size
 #   sh Scripts/fourfold-harness/run.sh --golden --octaves-keep   # the same with MIDI IN OCTAVES forced to KEEP (the pre-2026-11-01 sound): diff against golden-keep.txt — the proof that KEEP is byte-for-byte what the engine always did
@@ -27,8 +28,8 @@ CONFIG=${CONFIG:-Debug}
 OUT="$PWD/build/fourfold-harness${MINI:+-mini-$MINI}"; mkdir -p "$OUT"
 AS=$(printf '%s\n' "$@" | sed -n 's/^--as=//p')
 rm -f "$OUT/golden.txt" "$OUT/console.log" "$OUT/alloc.txt"   # never diff a stale result against the baseline
-SIM=${SIM:-iPad Pro 11-inch}   # SIM="iPad Air 11-inch" … picks another simulator (one another session is not using), as in soak.sh
-UDID=$(xcrun simctl list devices available | grep -m1 "$SIM" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+SIM=${SIM:-iPad Pro 11-inch}   # SIM="iPad Air 11-inch" … picks another simulator (one another session is not using), as in soak.sh; UDID=… one by its id
+UDID=${UDID:-$(xcrun simctl list devices available | grep -m1 "$SIM" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')}
 [ -n "$UDID" ] || { echo "no '$SIM' simulator found"; exit 1; }
 SEQ=""; [ "$1" = "--seq" ] && SEQ=" FOURFOLD_SEQ"
 [ -n "$MINI" ] && SEQ="$SEQ FOURFOLD_MINI_$(echo $MINI | tr a-z A-Z)"
@@ -58,6 +59,8 @@ targets:
       - path: {root}/Fourfold/Shared
       - path: {root}/Fourfold/Controller
       - path: {root}/Scripts/fourfold-harness/Harness
+      - path: {root}/Fourfold/AU/FourfoldViewController.swift   # --pagechecks: the extension's own view controller makes the audio unit and its page
+      - path: {root}/Fourfold/Tests/SessionLoadSupport.swift    # --pagechecks: the emulated host, the reference engine and the random sessions of the session-load tests
     dependencies:
       - package: Atomics
         product: Atomics
@@ -159,6 +162,13 @@ if [ "$1" = "--history" ]; then
   grep -a "Fatal error" "$OUT/console.log" || true
   grep -a "^HISTORY" "$OUT/console.log" | tee "$OUT/history.txt"
   grep -aq "^HISTORY CHECKS: PASS" "$OUT/history.txt" && exit 0 || { echo "HISTORY CHECKS: FAIL (or did not finish)"; exit 1; }
+fi
+if [ "$1" = "--pagechecks" ]; then
+  # LOADED LANES PLAY (2026-12-24): the real page round the real audio unit, its window open, closed or never made (Harness/PageChecks.swift)
+  for i in $(seq 1 900); do grep -aqE "^PAGE CHECKS|Fatal error" "$OUT/console.log" && break; sleep 1; done
+  grep -a "Fatal error" "$OUT/console.log" || true
+  grep -a "^PAGE" "$OUT/console.log" | tee "$OUT/page.txt"
+  grep -aq "^PAGE CHECKS: PASS" "$OUT/page.txt" && exit 0 || { echo "PAGE CHECKS: FAIL (or did not finish)"; exit 1; }
 fi
 if [ "$1" = "--restore" ]; then
   # SOUND FOLLOWS THE DOCUMENT (2026-12-19): what the REAL audio unit sounds when the document arrives with no page to compose it (Harness/RestoreChecks.swift)

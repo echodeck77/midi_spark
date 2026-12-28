@@ -213,6 +213,9 @@ final class Router {
     private var sceneFreshLanes: UInt8 = 0
     private var sceneStepFrom = -Double.infinity                   // …and those lanes' count starts here (the line itself, or with RESTART mid-bar the bar line before it)
     private var sceneCarryFrom: Double? = nil                      // the line fell on the window's very end: the next window starts the scene there
+    // LOADED LANES PLAY (ferry 2026-12-24): which whole document the newest snapshot belongs to, and — in the one window that first reads a new one while running — the musical beat it joined at (−∞ otherwise).
+    private var documentLoadNow = 0
+    private var loadJoinBeat = -Double.infinity
 
     /// A step that began before the landing: it plays only when it belongs to the scene's own count (RESTART mid-bar) and its hit falls at or after the landing.
     @inline(__always) private func sceneStepIsOver(_ beat: Double, delay: Double) -> Bool { beat + 1e-9 < sceneTickFrom && (beat + 1e-9 < sceneStepFrom || beat + delay + 1e-9 < sceneTickFrom) }
@@ -562,6 +565,7 @@ final class Router {
         mutating func add(_ n: UInt8) { if n < 64 { lo |= UInt64(1) << UInt64(n) } else { hi |= UInt64(1) << UInt64(n & 63) } } }
     private var modeRepeats = [ModeRepeat](repeating: ModeRepeat(), count: 8)
     private var modeMinSamples: Int64 = 0        // MIN NOTE at this window's tempo
+    private var euclideousFillOriginNow = 0.0                         // the rhythm restart the slot in flight counts from
     private var euclideousFillRegionNow: EuclideousFillRegion? = nil   // the region of the slot in flight (nil on a ×1 step) — the due scan starts from it
     @inline(__always) private func partHasMode(_ i: Int) -> Bool { i >= 0 && i < 8 && (euclideousGate.modeParts >> UInt8(i)) & 1 != 0 }
     /// The off a note of part `bus` may have: its own, or the guard's gap before the same pitch strikes again from this part (never under MIN NOTE — then it ends at that strike, §2.5).
@@ -1883,6 +1887,41 @@ final class Router {
     /// then skipped its own tick 0).
     func forceTransportStartEdge() { wasPlaying = false }
 
+    /// LOADED LANES PLAY (ferry 2026-12-24, §2.3): everything the engine remembers of a run — what has struck, where the walks and holds stand — put back to how a run begins, with every sounding note ended. THE one function for a transport
+    /// edge and for a session or preset load: what a stop and start would clear, a load clears too, so a loaded document never plays on what an older one left behind. New per-run state is reset HERE
+    /// (`SessionLoadStateTests.testALoadLeavesNothingOfTheOldRunInTheEngine` finds what is not). What the player holds is not the old document's: the keys, and the chord HOLD or LATCH keeps, are not touched here.
+    private func forgetRun(out: MIDIEmitter?) {
+        allNotesOff(atSample: renderSampleImmediate, out: out)
+        resetAllTickDedup(); for r in strumProgress.indices { strumProgress[r] = 0; lastGenStep[r] = Int64.min }
+        prevEffColumn = -1
+        for i in euclideousRiffStep.indices { euclideousRiffStep[i] = -1; euclideousRiffLastOrd[i] = 0 }   // EUCLIDEOUS RIFF: a fresh play restarts every lane's walk/cursor (Paul 2026-10-06) + the markers/footers ordinal poll (2026-10-12)
+        for i in euclideousMaskOrd.indices {   // EUCLID MASK (Paul 2026-10-10): §2.5, "the global reset sets the mask to step 1, clears CLIMB/SWELL, and reseeds CHANCE" — step 1 = ordinal 0; CHANCE's seed is derived from this ordinal, so resetting it IS reseeding CHANCE, no separate mechanism needed.
+            euclideousMaskOrd[i] = 0; euclideousMaskOctUp[i] = true
+            euclideousMaskClimbOffset[i] = 0; euclideousMaskSwellOffset[i] = 0
+            euclideousLastSoundedNote[i] = -1; euclideousLastSoundedVel[i] = 0; euclideousMaskRepeatRemaining[i] = 0
+            euclideousLastSoundedCount[i] = 0   // LIT NOTES PLUS THE RIFF (Paul 2026-10-13): the widened REPEAT cache resets alongside its singular predecessor
+            euclideousHeldRiffPitch[i] = -1     // NOTES TAB: nothing is held across a fresh play/stop
+            euclideousMaskStep[i] = -1   // the UI-pollable position resets alongside the ordinal it mirrors
+        }
+        for i in 0..<4 { nvHead[i] = 0; nvNew[i] = 0 }   // NOTE VIEW: a fresh play/stop clears any stale queued events, not just future ones (Paul 2026-10-10)
+        resetCanonClock()             // CHORD CANON: a run starts at elapsed 0 with an empty history (a held chord is the first entry of the first window)
+        resetDrumLive()   // DRUM VELOCITY TAB §2.6: a fresh play/stop starts the live strips over
+        walkOriginRhythmBeat = .zero; walkOriginKitBeat = .zero   // LOADED LANES PLAY: where a DRUM lane's velocity and gate rows count from. Set at each step of the lane's own, but a TRADE partner's hit can ask before its first one, and read the old run's
+        resetEmitterRatchetOrigin()   // EMITTER RATCHET §2.5: every lane's rhythm origin restarts together at a transport edge — the four counters go back to 0 (a lane's OWN restart, an edit to STEPS / HITS / OFFSET: no)
+        lockPrevValid = false; for i in 0..<4 { lockOverrideActive[i] = false }   // LANE LOCK: a fresh play starts at L (the page has applied it) — no override, and the first window may sit on a line
+        answerResetRun()   // ANSWER: a run starts at unit 0, phase A, with no lane trading yet
+        for i in 0..<4 { euclideousFillOwnerLatches[i].reset() }   // FILL TWO §2.7: a fresh play decides every bar's fill from the host position alone (§2.2)
+        euclideousFillRegionNow = nil; euclideousFillDrumHitNow = false; for i in 0..<4 { euclideousFillFlatBar[i] = Int.min; euclideousFillGapsBar[i] = Int.min }   // LOADED LANES PLAY (2026-12-24): stopped inside a fill, the next run took every step for a filled one (OFF let through), and went on with that bar's FLAT rank and GAPS count; a filled drum hit that nobody heard left its flag up, and the next drum to sound lost its rank's velocity
+        // LISTEN REBUILT (ECHO, §4.2): a fresh play/stop drops every lane's captured strikes — no
+        // stale cycle from a previous run bleeds into the next one. Mirrors every sibling reset above
+        // (mutated in place, no re-allocation on the render thread).
+        for i in 0..<4 { euclideousEchoCurrent[i].reset(); euclideousEchoLast[i].reset(); euclideousEchoCycleNum[i] = Int64.min; euclideousEchoFollowerJ[i] = 0 }
+        for i in 0..<4 { euclideousDrumRepeatNote[i] = -1 }   // DRUM GRID §3.4: no previous hit since the transport start ⇒ REPEAT sounds nothing
+        for i in 0..<4 { euclideousDrumRateApplied[i] = 1 }; euclideousDrumRatePrevBeat = Int.min   // DRUM GRID §3.3: a run re-adopts the pad's RATE on its first window
+        clearEchoTails()                             // ECHO: transport start/stop kills tails (spec v1)
+        flushEuclideousLegato()   // MOD: reset the CC on transport edges
+    }
+
     private func performReset() {
         for i in voices.indices { voices[i].active = false; voices[i].offSample = .max; voices[i].silent = false }
         modeVoicesActive = 0; clearModeRepeats()
@@ -2133,7 +2172,7 @@ final class Router {
     /// tuple incl. `drunkPos`/`drunkLastOrd` (DRUNK's own live walk state) — simplified to just the ordinal
     /// once DRUNK was removed from Euclideous's own walk (Paul 2026-10-13 ferry, "Remove").
     func euclideousRiffWalkState() -> [Int64] {
-        (0..<4).map { i in i < euclideousRiffLastOrd.count ? euclideousRiffLastOrd[i] : 0 }
+        (0..<4).map { i in i < euclideousRiffLastOrd.count && euclideousRiffLastOrd[i] != .min ? euclideousRiffLastOrd[i] : 0 }   // .min: joined mid-run, no hit yet
     }
 
     /// NOTE VIEW drain (Paul 2026-10-10 ferry): read-and-clear, FRESH per-lane arrays (never share the
@@ -2822,12 +2861,15 @@ final class Router {
                               // RHYTHM POLISH (2026-10-22): how many STEPS into its tick cell this tick's hit sounds (0 for no hit / no timing ⇒ byte-identical). A delay is always < 1 step, so a hit stays inside its own cell; the
                               // tick is DUE when its strike beat — not its cell start — has reached the window's end, and the body is handed the strike beat.
                               strikeDelaySteps: (Int64) -> Double = { _ in 0 },
+                              // LOADED LANES PLAY (2026-12-24), read by the fill walk only: some hit of this lane sounds after its step has begun (`strikeDelaySteps` is not always 0); and the rhythm restart a beat counts from, with the one after it.
+                              lateHits: Bool = false, rhythmAt: (Double) -> (origin: Double, next: Double) = { _ in (0, .infinity) },
                               fill: EuclideousFillPlan? = nil,   // FILL ferry (2026-11-13): a per-lane fill; nil / inactive ⇒ the loop below is byte-identical to today
                               _ body: (_ tick: Int64, _ mTickBeat: Double,
                                        _ onTime: Int64, _ offTime: Int64) -> Void) {
         euclideousFillStepScaleNow = 1; euclideousFillRankOffsetNow = 0; euclideousFillVelFactorNow = 1; euclideousFillRollNow = 1; euclideousFillGateScaleNow = 1; euclideousFillHitsNow = 0; euclideousFillForceHitNow = false   // FILL: neutral for the ×1 / non-fill path; the fill loop sets them per slot (§2.3 hits, §2.4 step scale, §2.5 rank climb + roll, §2.6 swell + LAND gate/force)
         euclideousFillNotesNow = 0; euclideousFillSlotOddNow = false; euclideousFillBarNow = Int.min   // FILL TAB V2 §2.3 NOTES: neutral off a region
         euclideousFillPoolLitNow = 0; euclideousFillLandNow = false   // FILL POOL: neutral off a region (the DRUM PRODUCE branch keys on a non-zero lit set)
+        euclideousFillOriginNow = fill?.originBeat ?? 0
         let dedupSlot = row * Router.tickDedupSlotsPerRow + min(max(0, lineIndex), Router.tickDedupSlotsPerRow - 1)
         let mStartReal = musicalOf(beatPos, stepBeats: S, a: a)
         let mEndReal = musicalOf(beatPos + windowBeats, stepBeats: S, a: a)
@@ -2848,6 +2890,7 @@ final class Router {
                 let mTickBeatReal = mTickBeat
                 if mTickBeatReal + 1e-9 >= sceneTickBefore { continue }   // SCENES: the line's own tick belongs to the scene
                 if sceneFreshLanes & (UInt8(1) << UInt8(lineIndex & 7)) != 0, sceneStepIsOver(mTickBeatReal, delay: strikeDelaySteps(tick) * sub) { lastTick[dedupSlot] = tick; continue }   // …and a step that began before it is not the scene's
+                if mTickBeatReal + 1e-9 < loadJoinBeat, mTickBeatReal + strikeDelaySteps(tick) * sub + 1e-9 < loadJoinBeat { lastTick[dedupSlot] = tick; continue }   // LOADED LANES PLAY §2.2: a document loaded mid-run — this hit was over before it joined
                 if mTickBeatReal + 1e-9 < tickFrom || mTickBeatReal + 1e-9 >= tickBefore { continue }   // LANE LOCK: before the dedup, so the other segment still gets this tick
                 let delayBeats = strikeDelaySteps(tick) * sub
                 if delayBeats > 0 && mTickBeatReal + delayBeats > mEnd + 1e-9 { continue }   // RHYTHM POLISH: its strike falls in a later window — leave `lastTick` alone so that window fires it
@@ -2877,16 +2920,28 @@ final class Router {
         // unchanged, only the CONTENT tick remaps (§2.3). §2.7 BREAK skips a slot's body (the slot still counts, k advances).
         // `body` gets the synthetic tick `contentK + originHostTick` (so the chain phase's localT = contentK) and the REAL host beat.
         let L = max(1e-6, fill.beatsPerBar)
-        let o = fill.originBeat
-        let originHostTick = Int64((o / sub).rounded(.down))   // the rhythm origin in host-tick units
-        var segStart = mStart
+        // LOADED LANES PLAY (2026-12-24): a late hit (OFFSET between two steps, a fine TILT) sounds up to one step after its step begins, mostly in a LATER window than the one the step began in. The plain loop above meets that
+        // step again (`floor`). This walk starts at the first step that BEGINS in the window, so it did not: the hit was left for a later window and never struck, and a whole lane could be silent from one start and play from
+        // the next, by where its steps fell in the host's buffer. A lane with late hits is walked from one step before the window (its longest: a fill at ×½ doubles it); of those steps only a hit still to come is struck, and nothing they read is remembered.
+        // The same for a rhythm RESTART inside the window: the walk counted the whole window from the restart it began in, so the first step after the new one was struck only when a window happened to start there. Each stretch
+        // counts from its own restart now, and ends at the next.
+        // Nothing that begins before beat 0 sounds after it, so from beat 0 on the look-back stops there; a host that counts in starts below it, and the lane plays there too.
+        let longest = sub / min(1, fill.one.m, fill.two.m)
+        var segStart = !lateHits ? mStart : mStart < 0 ? mStart - longest : max(0, mStart - longest)
+        let fresh = lastTick[dedupSlot] == -1 || lastTick[dedupSlot] == Int64.min   // nothing struck yet in this run
+        let lateSlack = fresh ? 1e-9 : 2 * beatsPerSample   // a window need not begin exactly where the last one ended; what that one struck, the dedup holds back
         var segGuard = 0
         while segStart < mEnd - 1e-9, segGuard < 512 {
             segGuard += 1
+            let lookingBack = segStart < mStart - 1e-9
+            var (o, nextRestart) = rhythmAt(segStart)
+            if segStart < -1e-9, o > segStart { o = -4096 * sub }   // below beat 0 the restart it counts from is still to come, and a fill's slots, counted from it, fell in the wrong places, many at one instant: any earlier step of the lane's grid gives the same steps, in order
+            let originHostTick = Int64((o / sub).rounded(.down))   // the rhythm origin in host-tick units
             let barN = Int((segStart / L + 1e-9).rounded(.down))
             let barLineNext = Double(barN + 1) * L
             let latchLane = min(max(0, lineIndex), 3)
-            let region = fill.region(bar: barN, at: segStart, latch: &euclideousFillOwnerLatches[latchLane])   // FILL TWO §2.2 whose bar it is, §2.7 held for the bar once its region begins
+            var latchCopy = euclideousFillOwnerLatches[latchLane]
+            let region = lookingBack ? fill.region(bar: barN, at: segStart, latch: &latchCopy) : fill.region(bar: barN, at: segStart, latch: &euclideousFillOwnerLatches[latchLane])   // FILL TWO §2.2 whose bar it is, §2.7 held for the bar once its region begins
             let inFill = region.map { segStart >= $0.F - 1e-9 && segStart < $0.E - 1e-9 } ?? false
             var run = EuclideousRateRun()
             var j0: Int64 = 0, N = 0
@@ -2898,7 +2953,8 @@ final class Router {
             }
             var segEnd = min(mEnd, run.active ? run.endBeat : barLineNext)
             if !inFill, let rg = region, rg.F > segStart + 1e-9, rg.F < segEnd { segEnd = rg.F }   // a ×1 segment stops at the fill's start
-            if o > segStart + 1e-9 { segEnd = min(segEnd, o) }   // split at the origin: the restart schedule reads the real beat there
+            segEnd = min(segEnd, nextRestart)   // split at a restart: the restart schedule reads the real beat there
+            if lookingBack { segEnd = min(segEnd, mStart) }
             let subEff = run.active ? sub / run.multiplier : sub
             let rush = run.active && region?.curve == .rush   // §2.1: RUSH's rate rises F→E; the slot↔host mapping is the curve, not the linear ×m
             let runId = run.active ? run.runBarIndex : Int64(barN)
@@ -2923,13 +2979,17 @@ final class Router {
                 if hostBeat + 1e-9 >= sceneTickBefore || (sceneFreshLanes & (UInt8(1) << UInt8(lineIndex & 7)) != 0 && sceneStepIsOver(hostBeat, delay: strikeDelaySteps(tick) * slotLen)) { continue }   // SCENES
                 if hostBeat + 1e-9 < tickFrom || hostBeat + 1e-9 >= tickBefore { continue }   // LANE LOCK split segment
                 let delayBeats = strikeDelaySteps(tick) * slotLen
-                if delayBeats > 0 && hostBeat + delayBeats > mEnd + 1e-9 { continue }
+                if delayBeats > 0 && hostBeat + delayBeats > mEnd + 1e-9 { continue }   // its hit falls in a later window, which looks back for it
+                if lookingBack && (delayBeats <= 0 || hostBeat + delayBeats < mStart - lateSlack) { continue }   // it has sounded (or was over before this start)
+                if lookingBack && fresh && hostBeat < -1e-9 && hostBeat + slotLen > -1e-9 && hostBeat + 1e-9 < musicalOf(euclideousListenTransportStartBeat, stepBeats: S, a: a) { continue }   // a run that began just before beat 0 begins AT beat 0: the step it fell in is passed over (the loop above does so too, its `lastTick` starts at −1)
                 let tickStep = Int((hostBeat / S).rounded(.down))
                 let tickTrueCol = ((tickStep % columns) + columns) % columns
                 if !forceColumnHold && lapColumn(laneMask: rowHeld[row], absoluteStep: tickStep, trueColumn: tickTrueCol) != effColumn { continue }
-                let key = euclideousRateDedupKey(laneStep: k, runId: runId)   // per SLOT (k), so each slot fires once; reverse never double-fires
+                // per SLOT (k since this restart), so each slot fires once; reverse never double-fires. The restart is part of it: a rhythm that restarts on every step has the same k each time, and was silent for the rest of the bar
+                let key = euclideousRateDedupKey(laneStep: k &+ (Int64((o * 960).rounded()) &<< 20), runId: runId)
                 if key == lastTick[dedupSlot] { continue }
                 lastTick[dedupSlot] = key
+                euclideousFillOriginNow = o
                 euclideousFillStepScaleNow = slotLen / sub   // §2.4: 1/m in a STEADY region, RUSH's per-slot ratio, 1 on a ×1 segment — the body's gate + ratchet spacing read it
                 euclideousFillRegionNow = run.active ? region : nil   // GATE ABS | REL AND OFF: the due scan starts from this slot
                 if run.active {   // §2.4/§2.5/§2.6: the RANKS climb + ROLL count + SWELL factor for this time-slot (s = k − j0); the body reads them at rank→pitch, at the ratchet nRep and in strikeChord
@@ -3192,42 +3252,31 @@ final class Router {
         diag.distinctSounding = distinctSounding
         diag.floodDropped = floodDropped              // FLOOD GOVERNOR: surface the session drop total to HEALTH
 
-        // ---- transport edges: all-notes-off (§7) ----
-        if wasPlaying != playing {
+        // ---- transport edges: all-notes-off (§7) — and a new document, which is one too ----
+        // LOADED LANES PLAY (ferry 2026-12-24): a load is met in the first window that reads the new document's snapshot, not when the main thread asked (the flush below can be spent on a window that still reads the old one).
+        let edge = wasPlaying != playing, loaded = box.documentLoad != documentLoadNow
+        diag.lanePlay = box.lanePlay; diag.documentLoad = box.documentLoad
+        if edge || loaded {
             // LISTEN REBUILT fix (§3.6): stamp the START-only edge (not the stop edge too) before
             // `wasPlaying` below is overwritten — a borrowing lane's DELAY grace period reads this.
             if playing && !wasPlaying { euclideousListenTransportStartBeat = beatPos }
-            allNotesOff(atSample: renderSampleImmediate, out: out)
-            resetAllTickDedup(); for r in strumProgress.indices { strumProgress[r] = 0; lastGenStep[r] = Int64.min }
-            prevEffColumn = -1
-            for i in euclideousRiffStep.indices { euclideousRiffStep[i] = -1; euclideousRiffLastOrd[i] = 0 }   // EUCLIDEOUS RIFF: a fresh play restarts every lane's walk/cursor (Paul 2026-10-06) + the markers/footers ordinal poll (2026-10-12)
-            for i in euclideousMaskOrd.indices {   // EUCLID MASK (Paul 2026-10-10): §2.5, "the global reset sets the mask to step 1, clears CLIMB/SWELL, and reseeds CHANCE" — step 1 = ordinal 0; CHANCE's seed is derived from this ordinal, so resetting it IS reseeding CHANCE, no separate mechanism needed.
-                euclideousMaskOrd[i] = 0; euclideousMaskOctUp[i] = true
-                euclideousMaskClimbOffset[i] = 0; euclideousMaskSwellOffset[i] = 0
-                euclideousLastSoundedNote[i] = -1; euclideousLastSoundedVel[i] = 0; euclideousMaskRepeatRemaining[i] = 0
-                euclideousLastSoundedCount[i] = 0   // LIT NOTES PLUS THE RIFF (Paul 2026-10-13): the widened REPEAT cache resets alongside its singular predecessor
-                euclideousHeldRiffPitch[i] = -1     // NOTES TAB: nothing is held across a fresh play/stop
-                euclideousMaskStep[i] = -1   // the UI-pollable position resets alongside the ordinal it mirrors
-            }
-            for i in 0..<4 { nvHead[i] = 0; nvNew[i] = 0 }   // NOTE VIEW: a fresh play/stop clears any stale queued events, not just future ones (Paul 2026-10-10)
-            resetCanonClock()             // CHORD CANON: a run starts at elapsed 0 with an empty history (a held chord is the first entry of the first window)
-            resetDrumLive()   // DRUM VELOCITY TAB §2.6: a fresh play/stop starts the live strips over
-            resetEmitterRatchetOrigin()   // EMITTER RATCHET §2.5: every lane's rhythm origin restarts together at a transport edge — the four counters go back to 0 (a lane's OWN restart, an edit to STEPS / HITS / OFFSET: no)
-            euclideousHoldLatchPool.reset(); pool.forgetRelease()   // HOLD/LATCH: a fresh play/stop drops any stale frozen/latched notes (Paul 2026-10-20), and a chord let go before it
-            for i in euclideousHoldLatchPrevHeld.indices { euclideousHoldLatchPrevHeld[i] = false }   // no re-allocation on the render thread — mutate in place, matching every sibling reset above
-            lockPrevValid = false; for i in 0..<4 { lockOverrideActive[i] = false }   // LANE LOCK: a fresh play starts at L (the page has applied it) — no override, and the first window may sit on a line
-            answerResetRun()   // ANSWER: a run starts at unit 0, phase A, with no lane trading yet
-            for i in 0..<4 { euclideousFillOwnerLatches[i].reset() }   // FILL TWO §2.7: a fresh play decides every bar's fill from the host position alone (§2.2)
+            forgetRun(out: out)
             wasPlaying = playing
-            // LISTEN REBUILT (ECHO, §4.2): a fresh play/stop drops every lane's captured strikes — no
-            // stale cycle from a previous run bleeds into the next one. Mirrors every sibling reset above
-            // (mutated in place, no re-allocation on the render thread).
-            for i in 0..<4 { euclideousEchoCurrent[i].reset(); euclideousEchoLast[i].reset(); euclideousEchoCycleNum[i] = Int64.min; euclideousEchoFollowerJ[i] = 0 }
-            for i in 0..<4 { euclideousDrumRepeatNote[i] = -1 }   // DRUM GRID §3.4: no previous hit since the transport start ⇒ REPEAT sounds nothing
-            for i in 0..<4 { euclideousDrumRateApplied[i] = 1 }; euclideousDrumRatePrevBeat = Int.min   // DRUM GRID §3.3: a run re-adopts the pad's RATE on its first window
-            clearEchoTails()                             // ECHO: transport start/stop kills tails (spec v1)
-            flushEuclideousLegato()   // MOD: reset the CC on transport edges
         }
+        if edge {   // HOLD/LATCH: a fresh play/stop drops any stale frozen/latched notes (Paul 2026-10-20), and a chord let go before it. A load while running does not: the chord is the player's, and sounds on if the new document has the same switch on
+            euclideousHoldLatchPool.reset(); pool.forgetRelease()
+            for i in euclideousHoldLatchPrevHeld.indices { euclideousHoldLatchPrevHeld[i] = false }   // no re-allocation on the render thread
+        }
+        if loaded {
+            documentLoadNow = box.documentLoad
+            euclideousRootT = 0; euclideousRootNote = -1   // MIDI IN ROOT §1.4: as in the flush below
+            lastGovBeat = Int.min                          // FLOOD GOVERNOR: the old document's notes are not counted against the new one
+            if playing && !edge {   // §2.2: joined mid-run, each lane plays from its next hit — a hit already past is not struck late, and its number is worked out where it is asked for (`euclideousLastHitOrd`)
+                loadJoinBeat = musicalOf(beatPos, stepBeats: box.stepBeats, a: min(75, max(50, box.swing)) / 50.0)
+                for i in euclideousRiffLastOrd.indices { euclideousRiffLastOrd[i] = .min }
+            }
+        }
+        defer { loadJoinBeat = -Double.infinity }
         // master panel PANIC: the one hard flush — close every voice + reset the column state, hang-kit-logged.
         if panic {
             allNotesOff(atSample: renderSampleImmediate, out: out, includeBypass: true)   // the one hard flush — bypass included
@@ -3409,6 +3458,7 @@ final class Router {
         let euclideousHoldLatchActive = euProc?.euclideousHoldLatchMode != nil && (euclideousHoldLatchPool.count > 0 || (euProc?.euclideousHoldLatchMode == .hold && pool.lastUp >= 0))
         let euMidiNonEmpty = (euProc.map { pool.srcCount(chanMask: $0.globalSrcChanMask, cableMask: 0b1111) > 0 } ?? false) || euclideousHoldLatchActive
         if euMidiNonEmpty { euclideousMidiLastNonEmptySample = windowStart }
+        else if windowStart < euclideousMidiLastNonEmptySample { euclideousMidiLastNonEmptySample = .min / 2 }   // LOADED LANES PLAY (2026-12-24): a time still to come is from before the host's sample clock started over; kept, the player would count as playing, and every REPLACE lane be silent, until the new clock got there
         euclideousStackMidiPlaying = euclideousMidiPlaying(nonEmpty: euMidiNonEmpty, windowStart: windowStart, lastNonEmptySample: euclideousMidiLastNonEmptySample, sampleRate: sampleRate)
         let euPlan = euProc?.euclideousSourcePlan ?? SourcePlan()
         // Sources panel v2 §2.2/§2.3: a lower layer could contribute when its switch is on AND it is "allowed" (ADD,
@@ -4438,7 +4488,9 @@ final class Router {
                                  guard timingActive else { return 0 }
                                  let ph = euclideousLaneChainPhase(buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, sub: sub, tick: t, chains: chains, legacySpanBeats: ladderSpanBeats)
                                  return ph.rawIsHit ? euclidTickDelay[ph.raw] : 0
-                             }, fill: fillPlan) { tick, mTickBeat, _, _ in
+                             }, lateHits: timingActive,
+                             rhythmAt: { b in chains.hasRhythmRestarts ? (chains.rhythmOriginBeat(b), chains.nextRhythmRestart(after: b) ?? .infinity) : (0, .infinity) },
+                             fill: fillPlan) { tick, mTickBeat, _, _ in
                     // DRUM SWAP AMENDMENT 1 (§2.1) / DRUM COUNT (§2.4): the second drum sounds at THIS tick (the TARGET) — `layerSwapNote` = LAYER (add alongside), `hitSwapWholeNote` = SWAP (the whole hit is the second drum). Set in the DRUM COUNT block below from the BACKWARD lookup (was the source-tick swap test).
                     var layerSwapNote: Int? = nil
                     var hitSwapWholeNote: Int? = nil   // DRUM SWAP VISUAL §1: a SWAP target — marks every note of the hit as the second drum's
@@ -4625,7 +4677,8 @@ final class Router {
                                             seed: UInt64(bitPattern: Int64(riffDirSeed)), every: riffAdvanceEvery, columns: modePoly ? EuclideousPolyMetrics.columns : 8)
                     }
                     func modeScan() -> EuclideousDueScan {
-                        EuclideousDueScan(buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, sub: sub, chains: chains, legacySpanBeats: ladderSpanBeats, timing: hitTiming, tick: tick,
+                        var fillPlan = fillPlan; fillPlan?.originBeat = euclideousFillOriginNow   // the restart THIS hit counts from, which can be later than the one the window began in
+                        return EuclideousDueScan(buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, sub: sub, chains: chains, legacySpanBeats: ladderSpanBeats, timing: hitTiming, tick: tick,
                                           fill: fillPlan, region: euclideousFillRegionNow, slot: euclideousFillSlotNow, shuffle: euclideousFillRegionNow?.order == .shuffle ? euclideousFillShufBuf : nil)
                     }
                     func modeTrigger(_ ord: Int64) -> EuclideousPolyTrigger { euclideousPolyTrigger(riffDir: riffDir, length: riffLength, stride: riffStride, every: riffAdvanceEvery, ordinal: ord) }
@@ -4893,7 +4946,7 @@ final class Router {
                                                            swapOn: r0.swapOn, swapLayer: r0.swapLayer, swapDelay: r0.swapDelay, swap: r0.swap, cycleHits: cycleHits)
                             let dc = laneRatchets[lineIndex * 2], kc = laneRatchets[lineIndex * 2 + 1]
                             let r = laneRatchetCounter.advance(lane: lineIndex, dl, to: tick, restartBars: (dc.restartBars, kc.restartBars), steps: (dc.steps, kc.steps), beatsPerBar: beatsPerBar,
-                                                               fillOriginBeat: fillPlan?.originBeat, fillOriginTick: fillPlan.map { Int64(($0.originBeat / sub).rounded(.down)) } ?? 0)
+                                                               fillOriginBeat: fillPlan == nil ? nil : euclideousFillOriginNow, fillOriginTick: fillPlan == nil ? 0 : Int64((euclideousFillOriginNow / sub).rounded(.down)))   // LOADED LANES PLAY: the restart THIS step counts from, which can be another than the one the window began in
                             laneRatchValid = true; laneRatchDrumDue = r.drumDue; laneRatchKitDue = r.kitDue; laneRatchDrumV = r.drumCount; laneRatchKitV = r.kitCount
                             laneRatchetIndexLive = laneRatchetCounter.indexPacked; laneRatchetStateLive[lineIndex] = laneRatchetCounter.packed(lane: lineIndex)
                         }
@@ -7166,7 +7219,9 @@ final class Router {
                             var altNotesOct = octave, altNotesVel = notesVelocity; var altNotesGate: Double? = nil; var altNotesOut: UInt8? = nil
                             if altUses {   // ALT §5.5: STEP/BAR/PASS read the gap step's own count, the HIT unit the last hit before it (`euclideousRiffLastOrd`)
                                 let altBar = Int(((mTickBeat / max(1e-6, beatsPerBar)) + 1e-9).rounded(.down))
-                                let altX = euclideousAltX(unit: altUnitRes, hit: Int(euclideousRiffLastOrd[lineIndex]), step: Int(localT), pass: Int(cy), bar: altBar)
+                                let lastHit = euclideousRiffLastOrd[lineIndex] != .min ? euclideousRiffLastOrd[lineIndex]
+                                    : euclideousLastHitOrd(before: tick, buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, sub: sub, chains: chains, legacySpanBeats: ladderSpanBeats, advanceStep: riffAdvanceStep)
+                                let altX = euclideousAltX(unit: altUnitRes, hit: Int(lastHit), step: Int(localT), pass: Int(cy), bar: altBar)
                                 if euclideousAltState(main: altMainRes, alt: altAltRes, x: altX).isAlt {
                                     if !kitLane, altNotesPart.octActive, let v = altNotesPart.octValue { altNotesOct = v }   // KIT SOURCE §2.2: ALT octave does not move a kit note
                                     if altNotesPart.velActive, let v = altNotesPart.velValue { altNotesVel = v }

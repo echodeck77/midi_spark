@@ -16017,6 +16017,66 @@ Paul: "Yes" to "Do you want me to update those outdated tests and land them on m
 
 **My choices.** The ease (1 − (1 − u)²) and its eight pieces are the mock-up's; the 40 % is of the rail's own length, so in a narrow row the bright stretch is shorter in points. On the Mini's TALL strip the riff's fade starts where its rail starts.
 
+## 2026-12-25 — LOADED LANES PLAY: a lane that is on sounds from the first start (branch `fix/load-silent-lane`, pushed, **not merged and not shipped: Paul's word**; ferry `Docs/ferry-loaded-lanes.md`, findings `Docs/loaded-lanes-findings.md`)
+
+Paul: a session reloaded in AUM, a MELODIC instance playing behind the DRUM one, and a lane the page shows on stayed silent until AUM was stopped and started again.
+- **The cause found.** A lane with FILL on and any bar lit is walked by a loop of its own, and that loop lost hits by where the lane's steps fell in the host's buffers: hits that sound late in their step (OFFSET, a fine TILT), the first step after a RESETS restart off the lane's grid, and all but the first where the rhythm restarts on
+  every step. Such a lane can be silent from one start and play from the next. Since 2026-11-12; **1.1.0 (18) has it,** and by its code the public 0.3.0 (12) too. It is not proven that this is what Paul heard: nobody has looked at that session's FILL, OFFSET, TILT or RESETS.
+- **The fix** (`be09efbe`): the loop looks back one step for late hits, counts each stretch from the restart in force, ends it at the next, and tells steps of different restarts apart. In a host's count-in, below beat 0, a filled bar plays in time as well; its slots were counted from a beat still to come, and came out in a burst.
+  `FillLateHitTests`, seven tests; `main`'s code fails all seven. The commit stands alone. Put on 1.1.0 (18)'s code in a scratch copy it builds (only the generated project file has to be made anew), and its seven tests and that version's own 159 FILL tests pass there.
+- **A load leaves nothing behind** (`f896e142`). `Router.forgetRun` is one reset for a transport edge and a load. The snapshot says which load it belongs to, so the reset happens in the window that first reads the new document; it used to be spent by the render before it. In a running host the lanes join on their next hits. The leaks this
+  closed: a fill cut off by the stop (FLAT's rank, GAPS' count, OFF notes, a drum's velocity), what a finger held in TEST, on a ribbon or its loop, or on a STACK or KIT cell, MIDI IN's release time when the host's sample clock starts over, the flood limit's count, the beat a DRUM lane's velocity rows count from (heard only through TRADE, hidden; found by random pair 35175), and the order of a SHUFFLE fill read past its end.
+- **The page** (`715e23d0`, 12 lines in and 6 out in `FourfoldRootView`) no longer writes the old session's locked lanes into one that has just been loaded: it writes nothing of its own accord until it has read the new document.
+- **One log line** for each load and each host start, from the 2 Hz timer (`FourfoldLaneLog`): every PLAY button in the document and in the engine, the mismatches, and any part that was on through the whole run before and never heard.
+- **Tests.** The unit suite now compiles the real `FourfoldAudioUnit` (`AudioUnitTestShim` stands in for three names from the UI folders). New: `FillLateHitTests`, `SessionLoadTests`, `SessionLoadStateTests`, `SessionLoadPairTests`, `SessionNeighbourTests`, `SessionLongPlayTests`, `SessionLogTests`, and `run.sh --page` with the real page. No existing test
+  was changed.
+- **What it changes in saved sessions:** 156 of 1,000 random ones play differently from the top, every one with a FILL bar lit, and every one gets hits back that it lost; in 22 an output that was silent throughout is heard. The other 844 and all 63 factory presets are the same note for note.
+- **Not touched:** no stored field, no conversion on load, no control. What can sound different: lanes that had left hits out; a filled bar in a count-in; a session loaded while the host plays (it no longer strikes the step already begun); a RESETS restart inside a filled bar (now at its own beat, not at the next buffer); a SHUFFLE fill
+  restarted inside itself beside another lane's.
+- **Found and left alone,** each in `Docs/pending-tasks.md`: TIE doesn't carry with TRANS below 0 or on a lane that reads another's riff position; while a lane is in its fill the others play their steps at OFF too; the card draws PLAY on although the lane's own PLAY is off; FILL lanes count from their last restart outside the fill too; rolls in a count-in.
+
+**Proven,** on this branch's code:
+- Full unit suite: 3,838 passed, 0 failed, 5 skipped (the same five; `main`'s 3,807 and 31 new).
+- Random pairs of sessions (loaded before the first start, twice, over another that had played, while running; every note compared with a fresh engine): 10,000 on the final code (seeds 42001 to 52000), no failure. The 20,000 before them (22001 to 42000) had four, each run down: two were the comparison's own allowances, one the OFF steps beside a fill, one a real leftover, now fixed (the beat a DRUM lane's velocity rows count from).
+- Golden (139 lines) and its 132 event lists identical, KEEP identical; `--alloc` on Release: 112 documents, no allocation; `--restore` 26 checks; `--page` 228 checks. The Release app builds for iPad.
+- On 1.1.0 (18)'s own code: 4,000 random sessions started, stopped and started again; in eight an output stayed silent until the second start, each a lane with FILL lit. With only the FILL loop changed all eight play.
+- UI tests, iPad Air 11-inch (M4) simulator: 27 on locks, undo, preset loads, scenes, OUT and hiding the page: 24 pass. Three `FourfoldTapTests` fail as they do on `main` itself (`testAnEditSurvivesAForceQuitAndRelaunch`, `testStepsUndoAndRedoGoThroughTheEngineAndBack`, `testThePresetBrowserLoadsAPreset`): they look for "More steps, now 8" and "HITS", which the page doesn't show.
+
+**Seen on the way, not from here:** `SessionTapeTests.testAnyRunOfStopsJumpsAndSignaturesKeepsBarLinesInStep` fails about once in 200 runs (2 of 400; it draws from the system's random numbers). When the host jumps to less than 1/8 beat before a bar line just as the tape has passed one, the tape files that bar line up to one buffer
+late, as `placeRun`'s `overlap` means it to; the test allows nothing.
+
+**Not proven.** That it is what Paul heard. Anything in AUM: one line in the device-debt list.
+
+## 2026-12-28, night — LOADED LANES PLAY is on main (Paul: "land the silent lane fix"; **not shipped**, in no build, not on EchoPad)
+
+**Asked (Paul, 2026-12-27 late).** "Yes, install it, and land the silent lane fix." The install was main as it stood, for the rails' fade: Fourfold from `7168da73` went on EchoPad at 00:18 (AUM was not running; the first attempt failed to connect, the second went through). That build does not have this fix.
+
+**What landed.** The five commits of `fix/load-silent-lane` (entry of 2026-12-25 above), rebased onto `7168da73`, and two more from the session that wrote the fix, made tonight on the rebased tree:
+- `c091f8b2`: the fix and DRUM RATCH met in one line of `Router.swift` that git merged without a word. A lane's own ratchet took the RESETS restart the WINDOW began in; since the fix a step of a lane with a FILL bar lit can count from another one. On a drum lane at a dotted rate with RESETS by the bar the ratchet pattern moved by one hit after a restart, by where the host's buffers fell (20 of 48 layouts in the new test, none now). And the unit tests did not build: the fix puts the audio unit into the macOS test target, and main's DEBUG-only message channel is for iOS only now.
+- `89a17828`: `run.sh --pagechecks` judged a load over a running session with the lanes' ratchets in (they count from the load, as an output's do) and waited for the free run to end; the check was wrong twice, the engine in neither.
+- So the sentences above and in `Docs/loaded-lanes-findings.md` that say the Router merges without a conflict are true for git only.
+
+**Settled by hand in the rebase** (the project file was made again each time; in the four records both sides stay):
+- `FourfoldAudioUnit`: main had turned `letGoOfHeldFingers()` into `setHeldFingers(_:)` for the Controller. A load still calls `letGoOfHeldFingers()`, which now tells the engine that no window holds anything and takes the loop span away. On the branch a window that closed also took the loop span away, because both shared the one function; on main it does not, and I left that as main has it. `publishNow` keeps main's render-time lines and passes `documentLoad:`.
+- `FourfoldRootView.refreshFromDocument`: main's line and the fix's.
+- **The fix's run is `run.sh --pagechecks` now.** `--page` stays what it is on main, a part of `--controller`; `--controller 1190x726 --page` comes up and runs no page check.
+
+**Proven,** on `89a17828` (the code that lands; only records came after it):
+- Full unit suite, once: 3,982 passed, 0 failed, 7 skipped (the same seven); main's tests and 32 of the fix's. The as-saved pins are untouched. (One result line was cut in two by another worker's output; counted by test name.)
+- Golden: 139 lines and the event lists identical to the baseline.
+- `--pagechecks` 228, `--restore` 26, `--instances` 50, `--history` 61 (Release), `--mini` 15 through Fourfold's build and 24 through the Mini's, 41 documents the same in both products; no allocation while playing (Release).
+- By the fix's session, on `c091f8b2`, hand-built, no Xcode: 10,000 random pairs of sessions (seeds 52001 to 62000, with lane ratchets) without a failure. **What it changes in saved sessions is what it was on 25 December:** 156 of 1,000 random sessions without lane ratchets play differently, all with a FILL bar lit: 127 only gain notes, 29 gain some and lose some, none only loses, 22 had an output silent all through that is heard now. The 63 factory presets are identical at three buffer sizes.
+- With fingers, in simulators: `controller-ui.sh` 25 tests on the iPad Pro 11-inch (M5), `two-plugins.sh` (the real extension under a host of its own; 17, 16 and 17 checks), `mini-tests.sh` 14 tests on the iPhone 17. All pass.
+- `--grids` (Release): 73 of 74. The one that fails is a reading that could not be taken, not a note or a document: with both sides on RIFF and the first instance's own window open, the check's loop made 50 to 58 turns in three seconds, six times over, where it wants 60 (twice on this branch). **Main's own code, `7168da73`, fails it the same way** (53 to 56 turns), so it is not from here. The other 14 readings of the main thread were taken, 5 to 36 % busy. In Debug the run does not finish inside the script's ten minutes (41 lines, none failed).
+
+**Not proven.** That this is what Paul heard. Anything on the iPad: the line in the device-debt list. Why the grids check's loop is slow with a page's own window open, and since when: not looked at (`Docs/pending-tasks.md`, FOURFOLD CONTROLLER). The page's own UI tests and the undo audit were not run on the merged tree (27 of them passed on the branch before the rebase, 25 December). `SessionLoadPairTests` in the suite runs 48 pairs; the 10,000 are the other session's word.
+
+**Found on the way, not from here, each in `Docs/pending-tasks.md`** (the fix's session is putting the first two to Paul; a cure for each waits on a local branch of its own, in neither case part of this landing):
+- A drum lane loses its own ratchet for the whole bar while another lane plays its fill (DRUM RATCH, on main, in no public build).
+- With HOLD or LATCH on, KEEP PLAYING, the window opened once and closed, and a chord still down when the host stops, Fourfold plays on without end. Since `55b3cb24` (25 December); in no public build, but in the build on EchoPad.
+- A known limit met again: on a FILL lane at a dotted rate a rhythm restart sets the KIT's ratchet count back too.
+- 24 of 4,000 random sessions with lane ratchets differ by the host's buffer size, by a few notes.
+
 ## FOURFOLD MINIS, steps 1 to 7: Mini Melodic on its new page, and Mini Drums beside it (2026-12-27, branch `feature/minis`; ferry `Docs/ferry-minis.md`; **not merged, not shipped**; it stops here for Paul's word on the pictures)
 
 **The factory presets (9.5).** `run.sh --mini-presets` plays each of the 63 for 32 bars with no keys held: as saved, as saved again (the control), and as a Mini takes it in. Mini Melodic lists 39: left out are six that use something it hides (EUCLID FOLLOW, ALT OCTAVE BARS, ALT ECHO OUTPUT, RATCH ROLLS, CC RIFF FILTER, CC HIT RAMP) and five that sound different with every lane on chord grid 1 alone (PARALLEL FIFTH, SCALE WALK, EUCLID OFFSETS, CHORD 4 AGAINST 3, MIDI SOLO LANE). Mini Drums lists 12: DRUM RATCH HATS is left out.

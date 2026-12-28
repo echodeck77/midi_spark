@@ -105,6 +105,7 @@
 		11389DE07A052AF31C5B1535 /* Emission.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F88F1D9EB66DD5E4ECF7BA7 /* Emission.swift */; };
 		1169DC28DD189C963E514A06 /* FillTabV2.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC8317BF1DF0DE24F39C7E9D /* FillTabV2.swift */; };
 		117C62F6F152281FF91E436A /* FourfoldOutGridUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C64D7D4291E118F7E1C0AE /* FourfoldOutGridUITests.swift */; };
+		11A9F4BA29675445A4803BA9 /* AudioUnitTestShim.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81C5704C331D6007C672BDEC /* AudioUnitTestShim.swift */; };
 		11AE88EDD12DF2791A0ED6CF /* FourfoldHelpView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 977AADCBE64CACF0D33BBF46 /* FourfoldHelpView.swift */; };
 		11C6DDCB33EA17256C3E82B9 /* RestartTilePainter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33ADAC80653CA2A15DC3535E /* RestartTilePainter.swift */; };
 		1201E348FC95B54F90EE8A18 /* FillPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DBFF5E26F62376802BC80AC /* FillPreview.swift */; };
@@ -134,6 +135,7 @@
 		14E6C5BDAFD3D263E087BDBF /* StackGridViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73E8CDC7DAC3A8E23405B2E8 /* StackGridViews.swift */; };
 		1534645400510D35B93F4363 /* RandomModePainter.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCBDE4866C54153107885AD8 /* RandomModePainter.swift */; };
 		15674CF26CAA66F430DA9C5B /* ScrubTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D03C8606067E80F11BC6F80E /* ScrubTests.swift */; };
+		15E9330DCC485FC1C240B454 /* SessionLogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52B45C046F3DF919668A8152 /* SessionLogTests.swift */; };
 		163D674081DCF0A5387B1D78 /* EmitterRatchetLive.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9DD9EE712131F93295E6111 /* EmitterRatchetLive.swift */; };
 		16576019AB06134EF727E7F0 /* StackGridViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73E8CDC7DAC3A8E23405B2E8 /* StackGridViews.swift */; };
 		165888397138D1C3E68C4BD0 /* RhythmDirectionHuntTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37F40110CDBE127195284585 /* RhythmDirectionHuntTests.swift */; };
@@ -171,6 +173,7 @@
 		1B03FCF7A8F4D8CCEC21669F /* SnapshotBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF568CF69A6423C9DCB4B2DD /* SnapshotBuilder.swift */; };
 		1B24AC9CFA61BC2BE0C3CF39 /* FourfoldHelpView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 977AADCBE64CACF0D33BBF46 /* FourfoldHelpView.swift */; };
 		1B51A7F971BC14A7C4B4C1B4 /* FourfoldIconProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45F0B902136B316B40FE0EE0 /* FourfoldIconProbe.swift */; };
+		1B84EDC2E2AD44FBB27FCF7A /* SessionNeighbourTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57D06E2DA2C9E152C71F6F62 /* SessionNeighbourTests.swift */; };
 		1BBE9DA9BB490CB73B94F031 /* SeqModeLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CF1FE584F786001F133D6FD /* SeqModeLayout.swift */; };
 		1C7278C61B1F5A568DD40103 /* FourfoldViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B505AD7C314653CD2DB395CD /* FourfoldViewController.swift */; };
 		1C777E174406EFA338E6221C /* RestartScheduleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C76013EC892936A85823727 /* RestartScheduleTests.swift */; };
@@ -229,6 +232,7 @@
 		2508C373BE64543E3DF0EF23 /* FourfoldInstanceReadout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FCB0A5E19F68E91B0E317F6 /* FourfoldInstanceReadout.swift */; };
 		2510364CF4FD34154806BD3E /* DemoMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA21547ABC93C0B66BC3B0E2 /* DemoMode.swift */; };
 		251EEE0C781BF90AFBB9B99F /* FourfoldLinkSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88CB15CBF16CD2853E91702B /* FourfoldLinkSettingsView.swift */; };
+		2543C7BF2558947374CCC188 /* FourfoldLaneLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2828F0DECB72800E4A535147 /* FourfoldLaneLog.swift */; };
 		257F60797D0871B4DEA8A593 /* MixPanelV2.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA330BA092C36F9FDE1ACBE8 /* MixPanelV2.swift */; };
 		257FAF67A076AFA54B8735AC /* Router.swift in Sources */ = {isa = PBXBuildFile; fileRef = 523B1AEB32CCEF31AA60CCA9 /* Router.swift */; };
 		2592B42AFCCFECC1AA242433 /* FourfoldTouchWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = D94A784BE017DAFFA3024345 /* FourfoldTouchWatcher.swift */; };
@@ -328,6 +332,7 @@
 		359665078124DA148FE39039 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D2BF7591C6F8CC6FF5F06CF6 /* Assets.xcassets */; };
 		35CB6DD7FC7A5B6F80092961 /* BuildSelfTestMetaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAA2995A69E999F923F55E28 /* BuildSelfTestMetaTests.swift */; };
 		363F2EDF2D8C4FDA72DBFD9C /* StackGrid.swift in Sources */ = {isa = PBXBuildFile; fileRef = C02F45BADC981E9AE9B0D940 /* StackGrid.swift */; };
+		364641210D143110451FA371 /* FourfoldLaneLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2828F0DECB72800E4A535147 /* FourfoldLaneLog.swift */; };
 		3652E4A4D81C862B2FB7720E /* MixPanelV2.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA330BA092C36F9FDE1ACBE8 /* MixPanelV2.swift */; };
 		36613E5C4EE4810FF4D3EF03 /* SeqModeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5088D84DF2C1430223965559 /* SeqModeViews.swift */; };
 		368706B54B23A18EAE705127 /* MidiFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9093C469F102E1F2CCC6DF7D /* MidiFile.swift */; };
@@ -438,6 +443,7 @@
 		4713AF0D7617486D7F4715FC /* StackGridViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73E8CDC7DAC3A8E23405B2E8 /* StackGridViews.swift */; };
 		47512DDE2999ED3C2DF2464C /* SeqEditorLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13F22C21F396CD3BF802A773 /* SeqEditorLayout.swift */; };
 		4780AD48C300D2027C6DE54A /* FourfoldDropDown.swift in Sources */ = {isa = PBXBuildFile; fileRef = F746B34F7DB5503EB6C1E48C /* FourfoldDropDown.swift */; };
+		47AC94F3AD14558C14F7F587 /* SessionLoadSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BE60DC029D47DEF9E7E38FB /* SessionLoadSupport.swift */; };
 		47B1B9A847FA96AE7946AB72 /* FillTabV2.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC8317BF1DF0DE24F39C7E9D /* FillTabV2.swift */; };
 		47C29EACF7E0D356CD7DADDF /* FXPanelPainter.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD4A5B0315C96A7904CA1D0A /* FXPanelPainter.swift */; };
 		47CA95171F41A3546DCBCD6D /* Atomics in Frameworks */ = {isa = PBXBuildFile; productRef = C40FFEC9C51764F0A2A53F81 /* Atomics */; };
@@ -624,6 +630,7 @@
 		692A1708CCCE988100850092 /* PulseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B1FE1781AE0C4878A7935FE /* PulseTests.swift */; };
 		6944E8DD04279F2E35ECA922 /* NoteRollRing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B90A0E5E3C7A378FB0B7952 /* NoteRollRing.swift */; };
 		6999C2B52797AA1E94DE4BD8 /* DrumKitTabTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF8AB64A2E1394AD2C5AC63E /* DrumKitTabTests.swift */; };
+		69C4B5788CB8F8ADBFDCDA70 /* FourfoldAudioUnit.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4719CCB62E446D031068139 /* FourfoldAudioUnit.swift */; };
 		6A17D4234BFF5B8D175F6401 /* CCRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC16C1FCF618F1F29BFE95E2 /* CCRows.swift */; };
 		6A1F5727BBD5EC526B995583 /* StepAtBufferEdgeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B790E9D9D18E30D8964A0612 /* StepAtBufferEdgeTests.swift */; };
 		6A375C221E5AD79912A93116 /* CardBackViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9F426003B0AC179AD87C598 /* CardBackViews.swift */; };
@@ -704,6 +711,7 @@
 		7845E920C56504A2E624C052 /* SeqEditorViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AEEFFDCE7931381153D33A6 /* SeqEditorViews.swift */; };
 		78511070F695BACE30936CB6 /* DerivationsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98149EBE4B9E76352A457113 /* DerivationsTests.swift */; };
 		78531C71C2F3C243BC057EDF /* LaneStripTidy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6B712403E676019F3841516 /* LaneStripTidy.swift */; };
+		786ABB11ECAA315806442D52 /* SessionLoadStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3013ED12795616917D704B5 /* SessionLoadStateTests.swift */; };
 		7890DE374B82634246E0C0A8 /* Atomics in Frameworks */ = {isa = PBXBuildFile; productRef = BCAD440CD0B2A0CF0E08084B /* Atomics */; };
 		78ED1F2AFE1E6684635011CA /* OutputMute.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BFF4ABC895D8875ACBC3CA2 /* OutputMute.swift */; };
 		79236AF56EBF259E6C560868 /* FourfoldBluetoothMIDIView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91D8C6146A8A708D00931B05 /* FourfoldBluetoothMIDIView.swift */; };
@@ -741,6 +749,7 @@
 		7DAC676520FE4B5160CEA51C /* StyleTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1798771BE2116F2E07FB6C98 /* StyleTokens.swift */; };
 		7DB4F2646E77BBDA02216FB1 /* ReelHeaderIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50EAB2358FE85A312490A1FF /* ReelHeaderIcon.swift */; };
 		7DD56B3C82315E12D3A280EE /* LaneStripBandsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E7276323AD09B685069F520 /* LaneStripBandsTests.swift */; };
+		7E266B4F77C8483B4D5F5225 /* FourfoldLaneLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2828F0DECB72800E4A535147 /* FourfoldLaneLog.swift */; };
 		7E2BD2636002C70B8AF30F6D /* PlayButtonsAmendmentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED2CEDBDF7CEB5F62DCB41DA /* PlayButtonsAmendmentTests.swift */; };
 		7E76584B098A48CAE6F81A29 /* LaneLockTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16FA68D0E51F49F8F2A53556 /* LaneLockTests.swift */; };
 		7E8741BA3280F25178E77529 /* FourfoldUndoProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56273CD5B28C7640784AA413 /* FourfoldUndoProbe.swift */; };
@@ -808,6 +817,7 @@
 		87752A6A7A157E26863E3776 /* CardBackViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9F426003B0AC179AD87C598 /* CardBackViews.swift */; };
 		878E978643E602455F6FE1DC /* RiffMapPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5FFD3DBE69F844BA383682 /* RiffMapPalette.swift */; };
 		87B2D9163553B0812F3681F4 /* FourfoldParam.swift in Sources */ = {isa = PBXBuildFile; fileRef = C86A6F16D4CFCB75CB7DA2D9 /* FourfoldParam.swift */; };
+		87DBA020455A1BA629C1A0A2 /* SessionLoadTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FDD42FD19E3584BC26F1031 /* SessionLoadTests.swift */; };
 		87FF308DDE9E0C87B4806444 /* PolyRiff.swift in Sources */ = {isa = PBXBuildFile; fileRef = E73F2A52D11932A681050086 /* PolyRiff.swift */; };
 		88605E8D0B96DCDABFDD706E /* AnswerViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBA624E3B8BFEE80AECD9F1D /* AnswerViews.swift */; };
 		8927A283261FCD8BE6B7852D /* Derivations.swift in Sources */ = {isa = PBXBuildFile; fileRef = B685D12DF249234FFBB1055E /* Derivations.swift */; };
@@ -978,6 +988,7 @@
 		A7D76FBE37F0DE6321BC5885 /* FillPoolTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97C49425C0A9C467B326A1F4 /* FillPoolTests.swift */; };
 		A7D87AB9285E3EAC9E9E48B6 /* FourfoldBluetoothMIDIView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91D8C6146A8A708D00931B05 /* FourfoldBluetoothMIDIView.swift */; };
 		A7E22D10D19893DF6A2B3714 /* RestartUnits.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95AD2F96C94C50838B6D8644 /* RestartUnits.swift */; };
+		A82D0256BB43DE1A76810951 /* FourfoldLaneLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2828F0DECB72800E4A535147 /* FourfoldLaneLog.swift */; };
 		A830095D8E957C50723920F9 /* RestartUnitsGoldenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16EDCC49E0693650723FF086 /* RestartUnitsGoldenTests.swift */; };
 		A8666555E863A01CDD9B7F21 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 510B7145E7932E23ADB4D23D /* PrivacyInfo.xcprivacy */; };
 		A8BB09C8829DC1DE50D0E831 /* RibbonLoopRouterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4446467C9A874F7F99126A12 /* RibbonLoopRouterTests.swift */; };
@@ -1011,6 +1022,7 @@
 		ADFDA3C29B4203FBB6E62006 /* FourfoldApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64516CBB3BE6C619CF15CBF3 /* FourfoldApp.swift */; };
 		AEB329E63E42AA19C50B0E65 /* MixPanelViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1789A8785BE83C4F4C04A00 /* MixPanelViews.swift */; };
 		AEDC293659E259ECF4F33CB0 /* DrumRiff.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6BDA070EE94919C3C99A412 /* DrumRiff.swift */; };
+		AEFB5FE5740C781DC60CF189 /* FourfoldLaneLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2828F0DECB72800E4A535147 /* FourfoldLaneLog.swift */; };
 		AF046C17F37F7B19A79025F9 /* EmitterCCTraceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9CE70864BC305F0A2B79F94 /* EmitterCCTraceTests.swift */; };
 		AF119F2FC8011F7F64F57E81 /* SharedUIHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = F380ACB5AA7EF62B0F677A8A /* SharedUIHelpers.swift */; };
 		AF4D819C46EE645A0B4F6803 /* MixPadPainter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C449E1F7354712D6A3AE2AF8 /* MixPadPainter.swift */; };
@@ -1136,6 +1148,7 @@
 		C43D718DB33BE3D52EA0A79E /* FillStepFlashTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9188F7A070458EDDCB34B2C /* FillStepFlashTests.swift */; };
 		C43DFF9334E196B60F237673 /* LaneStripBands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53BC97CD3AF04DB5093562C9 /* LaneStripBands.swift */; };
 		C482596BFBD86094167658D1 /* FourfoldMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6397AA28EB42C5965E4A7761 /* FourfoldMark.swift */; };
+		C48AA94DE24A44E61FA7F096 /* SessionLongPlayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D72D1CC806EA56BF3AC078F /* SessionLongPlayTests.swift */; };
 		C48E31E10C5472B2C1A9C47D /* FourfoldIconProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45F0B902136B316B40FE0EE0 /* FourfoldIconProbe.swift */; };
 		C4905F1C95CA614B8B759E60 /* LiveBuffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0ABA1E475F0096ABBFBBAABB /* LiveBuffer.swift */; };
 		C49D580948A6B2F9D743E9A1 /* LaneRatchetUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B8046BBDA61D0483763E97B /* LaneRatchetUI.swift */; };
@@ -1201,6 +1214,7 @@
 		CACD5493D99CA94B42858D0F /* MutationOracleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A953ED029FC2910FF1C5C1B4 /* MutationOracleTests.swift */; };
 		CAD5208AFAFD119B887A0322 /* EuclideousPresets.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD27B9428CAA7E9A8A555CD1 /* EuclideousPresets.swift */; };
 		CB3A0A5022DD3AEE477726B1 /* FourfoldCardBackReviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FCF94D6B0B577386D2EB82A /* FourfoldCardBackReviewTests.swift */; };
+		CB68CB683BBD8F289F765F9C /* SessionLoadPairTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51A1F9FD7F713DF0B37C4F8E /* SessionLoadPairTests.swift */; };
 		CB94FD3868B139E13FADBBE0 /* FourfoldSelfTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAE73B92A4EF42A15B2A9DDF /* FourfoldSelfTest.swift */; };
 		CBB45E314B911064E7BA1992 /* FourfoldHostEmbedding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 327D0313B72B279446F317F8 /* FourfoldHostEmbedding.swift */; };
 		CBBC295B11E91C7833E213C7 /* Router.swift in Sources */ = {isa = PBXBuildFile; fileRef = 523B1AEB32CCEF31AA60CCA9 /* Router.swift */; };
@@ -1354,6 +1368,7 @@
 		E5985D7C48F716BEE83A6F87 /* LanesPanelPainter.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA2CE4922DDE31C0061FDC98 /* LanesPanelPainter.swift */; };
 		E5A524B633CE1924BADCA2FB /* PartPlayButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB8E0318D250070707593C53 /* PartPlayButton.swift */; };
 		E5C702FF665CD85E567EB080 /* ControllerTimes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07FEB37CF7A702AB1C498D90 /* ControllerTimes.swift */; };
+		E600B69AC873FDE3CCAD3127 /* FourfoldLaneLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2828F0DECB72800E4A535147 /* FourfoldLaneLog.swift */; };
 		E644382032B27E4FD3934939 /* ReelTapeAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68F897CA5367D074206AFCA5 /* ReelTapeAdapter.swift */; };
 		E6C108E83DC27EBB27958052 /* SnapshotStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA1064FD5A30CAAF595381D1 /* SnapshotStore.swift */; };
 		E701FC442C61A2A5B667E2CE /* FourfoldSoak.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E7EE844DA2AAE3D8DD7FAC2 /* FourfoldSoak.swift */; };
@@ -1436,6 +1451,7 @@
 		F35B6CDE5791BB18566B108D /* UnreadableState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54D65806099618000C3E93E0 /* UnreadableState.swift */; };
 		F3952D9EC8FE0F740BBC5454 /* MutePanelViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6DBAE3058BADDEA8F3F8260 /* MutePanelViews.swift */; };
 		F3BE1F383F1751428036C807 /* FillBlockTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E60CB6DE9B3C049B124DC771 /* FillBlockTests.swift */; };
+		F3C099B278A7D08C879754A0 /* FourfoldLaneLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2828F0DECB72800E4A535147 /* FourfoldLaneLog.swift */; };
 		F3D073F0833497296C48423A /* RatchPanelPainter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38A753F80E70DA093255A1D3 /* RatchPanelPainter.swift */; };
 		F3D99F3280A778D2A2E22668 /* FourfoldSoak.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E7EE844DA2AAE3D8DD7FAC2 /* FourfoldSoak.swift */; };
 		F3E82D02C4AC6F744A14B481 /* KitGridPlayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DD93F6D11F5E883F56F6319 /* KitGridPlayTests.swift */; };
@@ -1499,6 +1515,7 @@
 		FEF5D862E36F8C9EE46EEAB5 /* MixPanelV2.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA330BA092C36F9FDE1ACBE8 /* MixPanelV2.swift */; };
 		FF0E997F259CBFF9F2C19186 /* EuclideousPresetsExtended.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A5342918CB593DC4AE91A58 /* EuclideousPresetsExtended.swift */; };
 		FF4D5587C3F1EEBC5A9D0000 /* FillBlockViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9099B82BA8CD4AC2F0908130 /* FillBlockViews.swift */; };
+		FFAEF4E88C491662854E2C67 /* FillLateHitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD0DBEE6308D36D4467230EE /* FillLateHitTests.swift */; };
 		FFBDF1E480433FFC8F4294A9 /* UnreadableState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54D65806099618000C3E93E0 /* UnreadableState.swift */; };
 		FFC05F22CFE803CA786EC7C0 /* FourfoldInputGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5DB86634666225A4E46F40E /* FourfoldInputGate.swift */; };
 		FFCC5C43D82CB287F7398C5D /* WalkTagPainter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A54B806162177B626AC22A5D /* WalkTagPainter.swift */; };
@@ -1628,6 +1645,7 @@
 		0E0F668B86AC559602B8B4B5 /* FillRouterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FillRouterTests.swift; sourceTree = "<group>"; };
 		0EF7522350D625753BEC96C0 /* ReelLooperTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReelLooperTests.swift; sourceTree = "<group>"; };
 		0F99D3AD8D53A00781D79639 /* StylePassTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StylePassTests.swift; sourceTree = "<group>"; };
+		0FDD42FD19E3584BC26F1031 /* SessionLoadTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionLoadTests.swift; sourceTree = "<group>"; };
 		1030E14C40F09E0F78B02BF3 /* DrumRiffTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrumRiffTests.swift; sourceTree = "<group>"; };
 		104A4AA1DB1F97912B159231 /* FourfoldSeqV2Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FourfoldSeqV2Tests.swift; sourceTree = "<group>"; };
 		12A516DBE825D6D37069CE2F /* EuclideousCCSlotsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EuclideousCCSlotsTests.swift; sourceTree = "<group>"; };
@@ -1672,9 +1690,11 @@
 		270ED17376D78DA37E3D303B /* FourfoldRangeDragEndsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FourfoldRangeDragEndsUITests.swift; sourceTree = "<group>"; };
 		2723EF5DD21AF157C72E87BE /* KitSourceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KitSourceTests.swift; sourceTree = "<group>"; };
 		27A99EA407A142E2752035D5 /* PresetsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetsTests.swift; sourceTree = "<group>"; };
+		2828F0DECB72800E4A535147 /* FourfoldLaneLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FourfoldLaneLog.swift; sourceTree = "<group>"; };
 		29CF77F773CA703BF84AE945 /* PlayAsRowsAmendment3Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayAsRowsAmendment3Tests.swift; sourceTree = "<group>"; };
 		29E016452526AE786D501E59 /* FourfoldAppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FourfoldAppModel.swift; sourceTree = "<group>"; };
 		2A5CDA9228755C13703AA880 /* PlayAsSequenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayAsSequenceTests.swift; sourceTree = "<group>"; };
+		2BE60DC029D47DEF9E7E38FB /* SessionLoadSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionLoadSupport.swift; sourceTree = "<group>"; };
 		2C0D2164020E55F2DDA4914D /* HardeningCorpus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HardeningCorpus.swift; sourceTree = "<group>"; };
 		2C6E676F1410031DD753DD2B /* EmitterCCLegacy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmitterCCLegacy.swift; sourceTree = "<group>"; };
 		2C7C03AE235B053602E07E5B /* fourfold-guide */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "fourfold-guide"; path = "Docs/manual/fourfold-guide"; sourceTree = SOURCE_ROOT; };
@@ -1757,7 +1777,9 @@
 		509B7DDC7021AB0416D8EBF9 /* MixPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MixPanel.swift; sourceTree = "<group>"; };
 		50EAB2358FE85A312490A1FF /* ReelHeaderIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReelHeaderIcon.swift; sourceTree = "<group>"; };
 		510B7145E7932E23ADB4D23D /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		51A1F9FD7F713DF0B37C4F8E /* SessionLoadPairTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionLoadPairTests.swift; sourceTree = "<group>"; };
 		523B1AEB32CCEF31AA60CCA9 /* Router.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Router.swift; sourceTree = "<group>"; };
+		52B45C046F3DF919668A8152 /* SessionLogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionLogTests.swift; sourceTree = "<group>"; };
 		535740BD32C42B47DD50A313 /* PlayAsRowsAmendment1Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayAsRowsAmendment1Tests.swift; sourceTree = "<group>"; };
 		53667CCF37A3D9AB90F69959 /* HoldReleaseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoldReleaseTests.swift; sourceTree = "<group>"; };
 		53BC97CD3AF04DB5093562C9 /* LaneStripBands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaneStripBands.swift; sourceTree = "<group>"; };
@@ -1771,6 +1793,7 @@
 		56A2346CB2C876A900961902 /* Diag.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Diag.swift; sourceTree = "<group>"; };
 		56FA6C3BEB42F8356BCBDEFD /* FourfoldHeldCellUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FourfoldHeldCellUITests.swift; sourceTree = "<group>"; };
 		576484A9C2B543B32EF2D55F /* AvoidTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvoidTests.swift; sourceTree = "<group>"; };
+		57D06E2DA2C9E152C71F6F62 /* SessionNeighbourTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionNeighbourTests.swift; sourceTree = "<group>"; };
 		584924E1557A4B1355DD6C3E /* FourfoldSeqEditorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FourfoldSeqEditorTests.swift; sourceTree = "<group>"; };
 		586ABD7101A0017667893A62 /* FourfoldStackProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FourfoldStackProbe.swift; sourceTree = "<group>"; };
 		594C398B05FB437D79DB0AFA /* LaneViewStrip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaneViewStrip.swift; sourceTree = "<group>"; };
@@ -1791,6 +1814,7 @@
 		5BEA593FF5849CFB5ADE3B53 /* FourfoldScreenshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FourfoldScreenshotTests.swift; sourceTree = "<group>"; };
 		5C169CE907BA9CDA80D21519 /* MixPanelV2Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MixPanelV2Tests.swift; sourceTree = "<group>"; };
 		5CF1FE584F786001F133D6FD /* SeqModeLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeqModeLayout.swift; sourceTree = "<group>"; };
+		5D72D1CC806EA56BF3AC078F /* SessionLongPlayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionLongPlayTests.swift; sourceTree = "<group>"; };
 		5D7C93D75576EE5D4C9BF72E /* FourfoldUndoAuditTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FourfoldUndoAuditTests.swift; sourceTree = "<group>"; };
 		5DEF38D08252CA627E3AAFBF /* RestartEditorUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RestartEditorUITests.swift; sourceTree = "<group>"; };
 		5DF0A2C1D3809EFFB73B3B50 /* PolyRiffRouterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PolyRiffRouterTests.swift; sourceTree = "<group>"; };
@@ -1862,6 +1886,7 @@
 		80370E91693CA3F7A0F24FF4 /* GatePanelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatePanelTests.swift; sourceTree = "<group>"; };
 		80464AAB8EE39344FDB6CE61 /* VelocityTabV2EngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VelocityTabV2EngineTests.swift; sourceTree = "<group>"; };
 		80701821EB9AD6D1683D1DDD /* Router.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Router.swift; sourceTree = "<group>"; };
+		81C5704C331D6007C672BDEC /* AudioUnitTestShim.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioUnitTestShim.swift; sourceTree = "<group>"; };
 		8221885E2107EBA3F721C051 /* AcceptanceRatchetStrumTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AcceptanceRatchetStrumTests.swift; sourceTree = "<group>"; };
 		822BF7D9B5A9E3F09712DE8A /* EuclidLaneUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EuclidLaneUI.swift; sourceTree = "<group>"; };
 		8328A5F3C96D568F3D156565 /* PresetGoldenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetGoldenTests.swift; sourceTree = "<group>"; };
@@ -1952,6 +1977,7 @@
 		A1D6FCDD0533EF765D254DA6 /* FourfoldControllerUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FourfoldControllerUITests.swift; sourceTree = "<group>"; };
 		A1DD17EBF919E7EA11693D51 /* EuclidTabV2Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EuclidTabV2Tests.swift; sourceTree = "<group>"; };
 		A2949CD3A054D742E5C71139 /* OutGrid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutGrid.swift; sourceTree = "<group>"; };
+		A3013ED12795616917D704B5 /* SessionLoadStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionLoadStateTests.swift; sourceTree = "<group>"; };
 		A3CB81D778F201241799C1D0 /* PartPlayButtonTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PartPlayButtonTests.swift; sourceTree = "<group>"; };
 		A3CEB0F0B2A8FE770CB3444C /* HocketDecodeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HocketDecodeTests.swift; sourceTree = "<group>"; };
 		A3FB716944E87E6D0BE2C364 /* RestartEditorUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RestartEditorUI.swift; sourceTree = "<group>"; };
@@ -1983,6 +2009,7 @@
 		AC475460E77EABD72DB00A3F /* AUAssets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = AUAssets.xcassets; sourceTree = "<group>"; };
 		AC8317BF1DF0DE24F39C7E9D /* FillTabV2.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FillTabV2.swift; sourceTree = "<group>"; };
 		AD095B8B6B4600B7D9AEFDC4 /* RiffMapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RiffMapTests.swift; sourceTree = "<group>"; };
+		AD0DBEE6308D36D4467230EE /* FillLateHitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FillLateHitTests.swift; sourceTree = "<group>"; };
 		AD27B9428CAA7E9A8A555CD1 /* EuclideousPresets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EuclideousPresets.swift; sourceTree = "<group>"; };
 		ADB49F9C7D327F576D6B6F93 /* FillPoolRouterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FillPoolRouterTests.swift; sourceTree = "<group>"; };
 		AE216B742656753132B6BF90 /* RestartFlashPainter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RestartFlashPainter.swift; sourceTree = "<group>"; };
@@ -2342,6 +2369,7 @@
 				B2A551E6A367EC4C88F35764 /* AnswerTabTests.swift */,
 				D9645E965DE0DE6F90ED9E38 /* AnswerTradeReviewTests.swift */,
 				C0CC18F46C2EEF16A71C80F2 /* AppIconTests.swift */,
+				81C5704C331D6007C672BDEC /* AudioUnitTestShim.swift */,
 				576484A9C2B543B32EF2D55F /* AvoidTests.swift */,
 				B060093450A354DD1196FF73 /* BetaFixture.swift */,
 				0024C31E772682B8A6B1C552 /* CardBackReviewTests.swift */,
@@ -2394,6 +2422,7 @@
 				E60CB6DE9B3C049B124DC771 /* FillBlockTests.swift */,
 				C330C03E499AFCAE0736AD1D /* FillDrumsTests.swift */,
 				2CBBE0C6BCCAB378B92C134A /* FillEngineTests.swift */,
+				AD0DBEE6308D36D4467230EE /* FillLateHitTests.swift */,
 				ADB49F9C7D327F576D6B6F93 /* FillPoolRouterTests.swift */,
 				13973D352E06E7EB640D9AA5 /* FillPoolTabTests.swift */,
 				97C49425C0A9C467B326A1F4 /* FillPoolTests.swift */,
@@ -2559,6 +2588,13 @@
 				3F6C43BE043B3253C35B961E /* SameNoteGuardTests.swift */,
 				AA82B4BF87B1D372B0C68221 /* ScrubRouterTests.swift */,
 				D03C8606067E80F11BC6F80E /* ScrubTests.swift */,
+				51A1F9FD7F713DF0B37C4F8E /* SessionLoadPairTests.swift */,
+				A3013ED12795616917D704B5 /* SessionLoadStateTests.swift */,
+				2BE60DC029D47DEF9E7E38FB /* SessionLoadSupport.swift */,
+				0FDD42FD19E3584BC26F1031 /* SessionLoadTests.swift */,
+				52B45C046F3DF919668A8152 /* SessionLogTests.swift */,
+				5D72D1CC806EA56BF3AC078F /* SessionLongPlayTests.swift */,
+				57D06E2DA2C9E152C71F6F62 /* SessionNeighbourTests.swift */,
 				D4725DDA30BD137A2E7F2623 /* SessionTapeTests.swift */,
 				CB72B97F862EE82E9F92BEE8 /* SnapshotBuilderTests.swift */,
 				895B3CF80D62A9017460EF53 /* SourceStackTests.swift */,
@@ -2837,6 +2873,7 @@
 				E4719CCB62E446D031068139 /* FourfoldAudioUnit.swift */,
 				B3BCA11D9EF8F9648490AA2D /* FourfoldCompose.swift */,
 				A998B8FD297A356726C4076A /* FourfoldInstances.swift */,
+				2828F0DECB72800E4A535147 /* FourfoldLaneLog.swift */,
 				C86A6F16D4CFCB75CB7DA2D9 /* FourfoldParam.swift */,
 				7AB879DD278DE582F7C388DC /* FourfoldProduct.swift */,
 				E12712233F1DCB4E2F40949A /* FourfoldScenes.swift */,
@@ -3444,6 +3481,7 @@
 				63CDDB87396E41C668E4893A /* FourfoldInputGate.swift in Sources */,
 				58864AB966E9015247F2A6D9 /* FourfoldInstanceReadout.swift in Sources */,
 				BC565DFDA9362E162BE01D5F /* FourfoldInstances.swift in Sources */,
+				7E266B4F77C8483B4D5F5225 /* FourfoldLaneLog.swift in Sources */,
 				2D2C807BD115EA1695AE6009 /* FourfoldLinkSelfTest.swift in Sources */,
 				251EEE0C781BF90AFBB9B99F /* FourfoldLinkSettingsView.swift in Sources */,
 				773F692F8B836B1C245ED1F8 /* FourfoldMIDI.swift in Sources */,
@@ -3618,6 +3656,7 @@
 				3336795570DEB1456A327BD7 /* FourfoldInputGate.swift in Sources */,
 				2508C373BE64543E3DF0EF23 /* FourfoldInstanceReadout.swift in Sources */,
 				B7516E4D734167A813E7E62B /* FourfoldInstances.swift in Sources */,
+				364641210D143110451FA371 /* FourfoldLaneLog.swift in Sources */,
 				27E6A2F6C2BFC54371FCC124 /* FourfoldLinkSelfTest.swift in Sources */,
 				803FE7871517B4750C452865 /* FourfoldLinkSettingsView.swift in Sources */,
 				7F3D01DC470BB494F57E4E24 /* FourfoldMIDI.swift in Sources */,
@@ -3849,6 +3888,7 @@
 				376178F5F4A878A78427BAAD /* AnswerTabTests.swift in Sources */,
 				03C9703C81F1038A07A5F978 /* AnswerTradeReviewTests.swift in Sources */,
 				2594ED671865D7F71B005204 /* AppIconTests.swift in Sources */,
+				11A9F4BA29675445A4803BA9 /* AudioUnitTestShim.swift in Sources */,
 				B366BC763D2FD14CC1C3E557 /* AvoidTests.swift in Sources */,
 				5505833554E169DAD38BE128 /* BetaFixture.swift in Sources */,
 				25B419195913DB1102E1FD61 /* BuildModel.swift in Sources */,
@@ -3922,6 +3962,7 @@
 				F3BE1F383F1751428036C807 /* FillBlockTests.swift in Sources */,
 				7A503AE25EA4A92683092441 /* FillDrumsTests.swift in Sources */,
 				3D69F2AE2E4E4FAD31E29C37 /* FillEngineTests.swift in Sources */,
+				FFAEF4E88C491662854E2C67 /* FillLateHitTests.swift in Sources */,
 				C98D256F5102883B42C6874E /* FillPoolRouterTests.swift in Sources */,
 				5FE49886DCC47916F97CDA3A /* FillPoolTabTests.swift in Sources */,
 				A7D76FBE37F0DE6321BC5885 /* FillPoolTests.swift in Sources */,
@@ -3937,6 +3978,7 @@
 				2A38B356ADA61598427D0410 /* FillTwoRouterTests.swift in Sources */,
 				0F66FE81A7698F060F9A8A60 /* FillTwoTabTests.swift in Sources */,
 				3A985192516D5C2BA58D0785 /* FillTwoTests.swift in Sources */,
+				69C4B5788CB8F8ADBFDCDA70 /* FourfoldAudioUnit.swift in Sources */,
 				8B711DFECF2BE4E0473A0396 /* FourfoldCompose.swift in Sources */,
 				F6F02935BDFC696966E97817 /* FourfoldComposeTests.swift in Sources */,
 				1E38021A6BCADB719A5DEE03 /* FourfoldControllerTests.swift in Sources */,
@@ -3944,6 +3986,7 @@
 				DB0E851FEAA434B562D600DE /* FourfoldInputGateTests.swift in Sources */,
 				1D57E80E0768723AD9E1D27A /* FourfoldInstances.swift in Sources */,
 				46D9FB6A7AF809B98BFA5CBE /* FourfoldInstancesTests.swift in Sources */,
+				2543C7BF2558947374CCC188 /* FourfoldLaneLog.swift in Sources */,
 				3F444BB9AAF6107476254EF1 /* FourfoldLinkClockTests.swift in Sources */,
 				0E13F2E70710D92934177FA3 /* FourfoldPageSizing.swift in Sources */,
 				41EB1B53B3D2C051B2975D01 /* FourfoldParam.swift in Sources */,
@@ -4142,6 +4185,13 @@
 				2E99D7BA1F474A65028AF836 /* SeqModeLayout.swift in Sources */,
 				929F08394B922F81615EE3D3 /* SeqPanelLayout.swift in Sources */,
 				C5A5280142105F16955442C8 /* SeqPlayLayout.swift in Sources */,
+				CB68CB683BBD8F289F765F9C /* SessionLoadPairTests.swift in Sources */,
+				786ABB11ECAA315806442D52 /* SessionLoadStateTests.swift in Sources */,
+				47AC94F3AD14558C14F7F587 /* SessionLoadSupport.swift in Sources */,
+				87DBA020455A1BA629C1A0A2 /* SessionLoadTests.swift in Sources */,
+				15E9330DCC485FC1C240B454 /* SessionLogTests.swift in Sources */,
+				C48AA94DE24A44E61FA7F096 /* SessionLongPlayTests.swift in Sources */,
+				1B84EDC2E2AD44FBB27FCF7A /* SessionNeighbourTests.swift in Sources */,
 				41A2CB83CC4492FD4F601599 /* SessionTape.swift in Sources */,
 				895F99D3F9F1BE1F2238EE20 /* SessionTapeTests.swift in Sources */,
 				23F778EA380308B2D22F1CE0 /* Snapshot.swift in Sources */,
@@ -4231,6 +4281,7 @@
 				799E510CA41316334994BBD6 /* FourfoldIconProbe.swift in Sources */,
 				0F4C66AC11A56D2EBE25DBFB /* FourfoldInstanceReadout.swift in Sources */,
 				A35023CFFAB4BAF75CC0881C /* FourfoldInstances.swift in Sources */,
+				F3C099B278A7D08C879754A0 /* FourfoldLaneLog.swift in Sources */,
 				E3D9B4775C4DFD830B44E49F /* FourfoldMark.swift in Sources */,
 				05C76415532CE2AE8C33D500 /* FourfoldNoticePresenter.swift in Sources */,
 				FE4F9107781DD585B742A3B3 /* FourfoldPageSizing.swift in Sources */,
@@ -4485,6 +4536,7 @@
 				C48E31E10C5472B2C1A9C47D /* FourfoldIconProbe.swift in Sources */,
 				DA3A33D2A5F2029D5B9E2063 /* FourfoldInstanceReadout.swift in Sources */,
 				82C63FA739C41A33AC1098A0 /* FourfoldInstances.swift in Sources */,
+				E600B69AC873FDE3CCAD3127 /* FourfoldLaneLog.swift in Sources */,
 				2A8D0AB9B81E17DB2F41D122 /* FourfoldMark.swift in Sources */,
 				C84F43FB544C3D0786B8C2A8 /* FourfoldNoticePresenter.swift in Sources */,
 				2F8D1A688143E26A717DD15C /* FourfoldPageSizing.swift in Sources */,
@@ -4654,6 +4706,7 @@
 				2B704C49B8900909BF0AE00D /* FourfoldInputGate.swift in Sources */,
 				B3B0B1FA24843399CA23A909 /* FourfoldInstanceReadout.swift in Sources */,
 				520D71B4F3B5722C85B5B584 /* FourfoldInstances.swift in Sources */,
+				A82D0256BB43DE1A76810951 /* FourfoldLaneLog.swift in Sources */,
 				73BD07C303209BC0DD61C25C /* FourfoldLinkSelfTest.swift in Sources */,
 				EBE5AE9FE71CFEF2A21BB866 /* FourfoldLinkSettingsView.swift in Sources */,
 				02BDC49C07EEE417C44F2524 /* FourfoldMIDI.swift in Sources */,
@@ -4827,6 +4880,7 @@
 				1B51A7F971BC14A7C4B4C1B4 /* FourfoldIconProbe.swift in Sources */,
 				9029AA24FD3DF58688283EA5 /* FourfoldInstanceReadout.swift in Sources */,
 				E2477D70D398133DCD9013D0 /* FourfoldInstances.swift in Sources */,
+				AEFB5FE5740C781DC60CF189 /* FourfoldLaneLog.swift in Sources */,
 				C482596BFBD86094167658D1 /* FourfoldMark.swift in Sources */,
 				718F7CC7641A8922F9B2AE26 /* FourfoldNoticePresenter.swift in Sources */,
 				84BF533CDB1307118FC03B1B /* FourfoldPageSizing.swift in Sources */,

@@ -861,7 +861,7 @@ struct Switcher: View {
     @State var showReel = false
     var body: some View {
         Group {
-            if CommandLine.arguments.contains("--golden") || CommandLine.arguments.contains("--mini-presets") || CommandLine.arguments.contains("--alloc") || CommandLine.arguments.contains("--seq") || CommandLine.arguments.contains("--restore") || CommandLine.arguments.contains("--instances") || CommandLine.arguments.contains("--grids") || CommandLine.arguments.contains("--history") || CommandLine.arguments.contains("--mini") {
+            if CommandLine.arguments.contains("--golden") || CommandLine.arguments.contains("--mini-presets") || CommandLine.arguments.contains("--alloc") || CommandLine.arguments.contains("--seq") || CommandLine.arguments.contains("--restore") || CommandLine.arguments.contains("--instances") || CommandLine.arguments.contains("--grids") || CommandLine.arguments.contains("--history") || CommandLine.arguments.contains("--mini") || CommandLine.arguments.contains("--pagechecks") {
                 Color.black         // golden mode: NO page — its 4 Hz poll edits the document (restart-chain pinning) and would race the steps below
             } else if CommandLine.arguments.contains("--controller") {
                 ControllerStage()
@@ -891,6 +891,7 @@ struct Switcher: View {
         if CommandLine.arguments.contains("--history") { RunLoop.main.perform { host.historyChecks() }; return }      // (the same)
         if CommandLine.arguments.contains("--mini") { DispatchQueue.main.async { host.miniChecks() }; return }
         if CommandLine.arguments.contains("--mini-presets") { DispatchQueue.main.async { host.miniPresets() }; return }
+        if CommandLine.arguments.contains("--pagechecks") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { host.pageChecks() }; return }   // (the window exists by then)
         host.start(); fputs("HOST started\n", stderr)
     }
     var body: some Scene { WindowGroup { Switcher() } }
