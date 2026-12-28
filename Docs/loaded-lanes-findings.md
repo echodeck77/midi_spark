@@ -61,7 +61,7 @@ The other 844 (605 of them with a FILL bar lit) and all 63 factory presets (thre
 
 ## §1.3 The leads
 - **(a) Leftover runtime state: confirmed as leaks, not as the silence.** Everything marked in the table; all fixed. Scenes, REVERT, RESETS chains, HIT and pass counts, chord grids and ALT come from the position or were reset already.
-- **(b) Work that needs the window: ruled out for the silence, with one fault found.** The same notes with the window never made, never opened, open, closed, opened mid-run, and opened and closed mid-run (`run.sh --page`). But a page that is only hidden, or open and a quarter of a second behind, wrote the OLD session's
+- **(b) Work that needs the window: ruled out for the silence, with one fault found.** The same notes with the window never made, never opened, open, closed, opened mid-run, and opened and closed mid-run (`run.sh --pagechecks`, called `--page` until it landed). But a page that is only hidden, or open and a quarter of a second behind, wrote the OLD session's
   lanes into the new one: when an old locked lane came back to its state just before the load, and when a scene landed after it. Fixed in the page, since it is the page's own write (§2.3 asks for the engine; nothing there could tell).
   Still the page's alone: free-run (WHEN THE HOST STOPS), and pinning the restart chains of sessions from before 2026-10-19.
 - **(c) Host parameters: ruled out.** Item [10] of the pending tasks is about 8x8 State's file. In Fourfold every load road ends with `syncParameterTreeToDocument()` (AU:1410, 1430, 1496, 1692). A host writing the saved values back did rewrite the document (same sound); a value that is already there is no edit now.

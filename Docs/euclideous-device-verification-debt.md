@@ -1609,5 +1609,5 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - KIT: touch DELAY without moving: ↶ stays as it was. Make a pattern by hand, touch PICK without moving: the pattern stays.
 - On EchoPad (iPadOS 26): rest a finger on a lane's strip until the lane grows, then drag, pinch and tap steps: all as before, the first and the last step too.
 
-### LOADED LANES PLAY (2026-12-24; branch `fix/load-silent-lane`, not on main)
+### LOADED LANES PLAY (2026-12-24; on main since 2026-12-27, in no build)
 - In AUM: save a session with a MELODIC and a DRUM instance, all four melody lanes on. Close AUM, reopen it, press play without opening the MELODIC instance. All four lanes play. Stop and start: the same four play.

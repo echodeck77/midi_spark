@@ -26,7 +26,7 @@ Detail and history: the archive and the status log.
   The page writes nothing of its own accord from copies older than the document: `FourfoldModel.documentSeen`, set BEFORE the page reads, and `holdsTheDocument()`.
   Each load and each host start logs one line (`FourfoldLaneLog`: subsystem com.paulbarrett.Fourfold, category lanes): every PLAY button in the document and in the engine, the mismatches, and a part that was on through the run before and never heard. Written by the 2 Hz timer; the render thread only copies words.
   Proofs: the unit suite compiles the REAL audio unit (`AudioUnitTestShim`, `SessionHost`): `SessionLoadTests`, `SessionLoadStateTests` (`testALoadLeavesNothingOfTheOldRunInTheEngine` reads the engine's memory and names whatever `forgetRun` misses), `SessionLoadPairTests` (random pairs; its
-  header says how to run thousands, or one seed), `SessionNeighbourTests`, `SessionLongPlayTests`, `SessionLogTests`. With the real page: `sh Scripts/fourfold-harness/run.sh --page`.
+  header says how to run thousands, or one seed), `SessionNeighbourTests`, `SessionLongPlayTests`, `SessionLogTests`. With the real page: `sh Scripts/fourfold-harness/run.sh --pagechecks`.
 - **Session mode (DRUM | MELODIC, branch `feature/drum-header-mode`).** One header switch writes every lane
   (`euclideousSetSessionMode`); `euclideousSessionIsDrum` (lane 1) decides the VELOCITY/KIT names and the masters. The
   engine still reads each lane's `laneMode`. Proof: `DrumKitTests.testSessionModeSwitch`.

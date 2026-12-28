@@ -16046,3 +16046,33 @@ Paul: a session reloaded in AUM, a MELODIC instance playing behind the DRUM one,
 late, as `placeRun`'s `overlap` means it to; the test allows nothing.
 
 **Not proven.** That it is what Paul heard. Anything in AUM: one line in the device-debt list.
+
+## 2026-12-28, night — LOADED LANES PLAY is on main (Paul: "land the silent lane fix"; **not shipped**, in no build, not on EchoPad)
+
+**Asked (Paul, 2026-12-27 late).** "Yes, install it, and land the silent lane fix." The install was main as it stood, for the rails' fade: Fourfold from `7168da73` went on EchoPad at 00:18 (AUM was not running; the first attempt failed to connect, the second went through). That build does not have this fix.
+
+**What landed.** The five commits of `fix/load-silent-lane` (entry of 2026-12-25 above), rebased onto `7168da73`, and two more from the session that wrote the fix, made tonight on the rebased tree:
+- `c091f8b2`: the fix and DRUM RATCH met in one line of `Router.swift` that git merged without a word. A lane's own ratchet took the RESETS restart the WINDOW began in; since the fix a step of a lane with a FILL bar lit can count from another one. On a drum lane at a dotted rate with RESETS by the bar the ratchet pattern moved by one hit after a restart, by where the host's buffers fell (20 of 48 layouts in the new test, none now). And the unit tests did not build: the fix puts the audio unit into the macOS test target, and main's DEBUG-only message channel is for iOS only now.
+- `89a17828`: `run.sh --pagechecks` judged a load over a running session with the lanes' ratchets in (they count from the load, as an output's do) and waited for the free run to end; the check was wrong twice, the engine in neither.
+- So the sentences above and in `Docs/loaded-lanes-findings.md` that say the Router merges without a conflict are true for git only.
+
+**Settled by hand in the rebase** (the project file was made again each time; in the four records both sides stay):
+- `FourfoldAudioUnit`: main had turned `letGoOfHeldFingers()` into `setHeldFingers(_:)` for the Controller. A load still calls `letGoOfHeldFingers()`, which now tells the engine that no window holds anything and takes the loop span away. On the branch a window that closed also took the loop span away, because both shared the one function; on main it does not, and I left that as main has it. `publishNow` keeps main's render-time lines and passes `documentLoad:`.
+- `FourfoldRootView.refreshFromDocument`: main's line and the fix's.
+- **The fix's run is `run.sh --pagechecks` now.** `--page` stays what it is on main, a part of `--controller`; `--controller 1190x726 --page` comes up and runs no page check.
+
+**Proven,** on `89a17828` (the code that lands; only records came after it):
+- Full unit suite, once: 3,982 passed, 0 failed, 7 skipped (the same seven); main's tests and 32 of the fix's. The as-saved pins are untouched. (One result line was cut in two by another worker's output; counted by test name.)
+- Golden: 139 lines and the event lists identical to the baseline.
+- `--pagechecks` 228, `--restore` 26, `--instances` 50, `--history` 61 (Release), `--mini` 15 through Fourfold's build and 24 through the Mini's, 41 documents the same in both products; no allocation while playing (Release).
+- By the fix's session, on `c091f8b2`, hand-built, no Xcode: 10,000 random pairs of sessions (seeds 52001 to 62000, with lane ratchets) without a failure. **What it changes in saved sessions is what it was on 25 December:** 156 of 1,000 random sessions without lane ratchets play differently, all with a FILL bar lit: 127 only gain notes, 29 gain some and lose some, none only loses, 22 had an output silent all through that is heard now. The 63 factory presets are identical at three buffer sizes.
+- With fingers, in simulators: `controller-ui.sh` 25 tests on the iPad Pro 11-inch (M5), `two-plugins.sh` (the real extension under a host of its own; 17, 16 and 17 checks), `mini-tests.sh` 14 tests on the iPhone 17. All pass.
+- `--grids` (Release): 73 of 74. The one that fails is a reading that could not be taken, not a note or a document: with both sides on RIFF and the first instance's own window open, the check's loop made 50 to 58 turns in three seconds, six times over, where it wants 60 (twice on this branch). **Main's own code, `7168da73`, fails it the same way** (53 to 56 turns), so it is not from here. The other 14 readings of the main thread were taken, 5 to 36 % busy. In Debug the run does not finish inside the script's ten minutes (41 lines, none failed).
+
+**Not proven.** That this is what Paul heard. Anything on the iPad: the line in the device-debt list. Why the grids check's loop is slow with a page's own window open, and since when: not looked at (`Docs/pending-tasks.md`, FOURFOLD CONTROLLER). The page's own UI tests and the undo audit were not run on the merged tree (27 of them passed on the branch before the rebase, 25 December). `SessionLoadPairTests` in the suite runs 48 pairs; the 10,000 are the other session's word.
+
+**Found on the way, not from here, each in `Docs/pending-tasks.md`** (the fix's session is putting the first two to Paul; a cure for each waits on a local branch of its own, in neither case part of this landing):
+- A drum lane loses its own ratchet for the whole bar while another lane plays its fill (DRUM RATCH, on main, in no public build).
+- With HOLD or LATCH on, KEEP PLAYING, the window opened once and closed, and a chord still down when the host stops, Fourfold plays on without end. Since `55b3cb24` (25 December); in no public build, but in the build on EchoPad.
+- A known limit met again: on a FILL lane at a dotted rate a rhythm restart sets the KIT's ratchet count back too.
+- 24 of 4,000 random sessions with lane ratchets differ by the host's buffer size, by a few notes.
