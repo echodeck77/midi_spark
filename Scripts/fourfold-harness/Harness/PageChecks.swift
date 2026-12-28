@@ -121,11 +121,12 @@ extension Host {
                 }
             }
         }
-        /// One session loaded over another while the host runs, its window open, closed or never made: the lanes join where the document would have been (test 4's rule: RATCH and CC count from the load, so they are left out), the document
+        /// One session loaded over another while the host runs, its window open, closed or never made: the lanes join where the document would have been (test 4's rule: RATCH, an output's and a lane's, and CC count from the load, so they are left out), the document
         /// stays the loaded one, and nothing is left sounding.
         func join(_ i: Int) {
             guard i < all.count else { snapped(0); return }
-            var b = all[i].1; b.euclideousEmitterRatchets = nil; b.euclideousEmitterCCs = nil; b = SessionHost.saved(b)
+            var b = all[i].1, lanes = b.euclideousLinesResolved; for k in lanes.indices { lanes[k].drumRatch = nil; lanes[k].kitRatch = nil }
+            b.euclideousLines = lanes; b.euclideousEmitterRatchets = nil; b.euclideousEmitterCCs = nil; b = SessionHost.saved(b)
             let name = all[i].0, a = all[(i + 4) % all.count].1, rigs = [PageWindow.never, .open, .closed].map { PageRig($0) }, at = 6.0 + Double(i) * 0.37
             for r in rigs where r.window != .never { r.show(in: root) }
             stopped(rigs, 0.4) {
@@ -149,10 +150,11 @@ extension Host {
                                     r.mark = r.host.events.count
                                 }
                                 stopped(rigs, 0.4) {
-                                    for r in rigs {                                       // a second of music later: a free run ends half a second after the last key (counted, not judged: WHEN THE HOST STOPS with the window closed is Paul's to decide)
+                                    for r in rigs {                                       // a second of music later: a free run ends half a second after the last key, and with HOLD or LATCH on it doesn't end (counted, not judged: WHEN THE HOST STOPS with the window closed is Paul's to decide)
                                         let own = r.host.events[r.mark...].filter(\.isNoteOn).count
                                         if own > 0 { fputs("PAGE note \(name), \(r.window.rawValue): the host stopped with keys held, and the plug-in played on by itself (\(own) notes in 0.4 s)\n", stderr) }
                                         r.host.release(chord); for _ in 0..<120 { r.host.stop(frames) }
+                                        r.host.au.setFreeRunEnabled(false); r.host.stop(frames)          // …so its own clock is switched off here: what sounds after that is stuck
                                         let left = SessionCompare.hanging(r.host.events)
                                         check(left.isEmpty, "\(name) loaded in a run, \(r.window.rawValue): nothing is left sounding\(left.isEmpty ? "" : " — \(left.prefix(4))")"); r.hide()
                                     }
