@@ -4940,7 +4940,7 @@ final class Router {
                         // DRUM RATCH ON THE LANES §2: what this plain step is for the lane's two ratchets — due or not, and each part's count — judged here, before CHANCE, OFF, mutes, solo and PLAY are asked (§2.2), by the rule the
                         // part's gap is read by. A FILL region's slots are not judged (§3.5): the plain steps the region covered are, at the first plain step after it. No lane ratchet on ⇒ skipped, bit for bit.
                         laneRatchValid = false
-                        if isEuclideousRow, kitLane, lineIndex >= 0, lineIndex < 4, laneRatchets.laneOn(lineIndex), euclideousFillRegionNow == nil {
+                        if isEuclideousRow, kitLane, lineIndex >= 0, lineIndex < 4, laneRatchets.laneOn(lineIndex), fillPlan == nil || euclideousFillRegionNow == nil {   // (its OWN fill: with none lit, the region still standing there is another lane's)
                             let r0 = modeRule(second: false)
                             let dl = EuclideousDrumDueLane(buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, sub: sub, chains: chains, legacySpanBeats: ladderSpanBeats,
                                                            swapOn: r0.swapOn, swapLayer: r0.swapLayer, swapDelay: r0.swapDelay, swap: r0.swap, cycleHits: cycleHits)
