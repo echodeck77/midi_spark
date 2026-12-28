@@ -16016,3 +16016,38 @@ Paul: "Yes" to "Do you want me to update those outdated tests and land them on m
 **Not done.** The built-in guide's twenty strip pictures (retaken this afternoon) show the rails without the fade: at their size the difference is slight, and they were left. The Mini's and the Controller's UI tests and Apple's audit were not run again (a rail's colour only). Not on EchoPad. The frame's cost was not measured again (the rails are outside the painter that was timed).
 
 **My choices.** The ease (1 − (1 − u)²) and its eight pieces are the mock-up's; the 40 % is of the rail's own length, so in a narrow row the bright stretch is shorter in points. On the Mini's TALL strip the riff's fade starts where its rail starts.
+
+## FOURFOLD MINIS, steps 1 to 7: Mini Melodic on its new page, and Mini Drums beside it (2026-12-27, branch `feature/minis`; ferry `Docs/ferry-minis.md`; **not merged, not shipped**; it stops here for Paul's word on the pictures)
+
+**The factory presets (9.5).** `run.sh --mini-presets` plays each of the 63 for 32 bars with no keys held: as saved, as saved again (the control), and as a Mini takes it in. Mini Melodic lists 39: left out are six that use something it hides (EUCLID FOLLOW, ALT OCTAVE BARS, ALT ECHO OUTPUT, RATCH ROLLS, CC RIFF FILTER, CC HIT RAMP) and five that sound different with every lane on chord grid 1 alone (PARALLEL FIFTH, SCALE WALK, EUCLID OFFSETS, CHORD 4 AGAINST 3, MIDI SOLO LANE). Mini Drums lists 12: DRUM RATCH HATS is left out.
+
+**Two mistakes of mine in that check, found before anything was decided by it.** (1) Its first version said DIFFERS of every preset: the note-offs at a stop carry no time of their own, and the hash counted them from the take's start, which moves. (2) With that put right it said SAME of every preset, of a KEY-only one too: a plain `editDocument` is published but not heard until the lanes are composed again (`publishNowForTests`, `composeOffPage`), so the changed document never played. The same line was missing where Fourfold plays a session as a Mini takes it in (`--as=`). In the Minis themselves the change is made inside the load, which composes. The control and the masks it prints are there so that neither can come back unseen.
+
+**Built (steps 4 to 7).**
+- *One chord grid.* `fourfoldTakeIn` (FourfoldProduct.swift) sets every lane to chord grid 1 as a document loads into Mini Melodic, unlocks lanes, and turns REVERT and a running sequence off in both Minis. In memory only: no undo step, the file is not touched. A session or preset of the other mode is refused.
+- *No input.* Neither Mini listens to arriving MIDI; the app opens no input. Closed where MIDI comes in, not in the engine.
+- *The page.* `euclideousPhoneLayout` gives shape, scale and every frame: UPRIGHT, SIDE, STRIP. The table at every size is `Docs/minis/sizes.txt`; ferry 3.10's frames hold.
+- *Header, lanes, box, CHORDS, the key panel* as §4 to §7 say. CHORDS is Fourfold's chord grid 1 with a new view; the key panel writes what HARMONY's root and scale write.
+- main's faded rails came in by a merge (not a rebase: the branch was already pushed).
+
+**A third mistake of mine.** `mini-golden.sh` first said FAIL of both Minis: it counted five of the golden run's group totals as documents without a mode. The outputs themselves were the same; put right, compared again from the kept files, and one altered hash does make it fail.
+
+**A review of steps 1 to 7** (Paul asked for it; three readers, each finding checked in the code before anything was changed).
+- *Fourfold:* nothing found that changes what it shows, plays, saves or loads.
+- *Fixed:* Mini Drums' fill pool opened over the lanes, squeezed, instead of in the box (6.8); a MELODIC preset in Mini Drums' LOAD was marked DRUM; "HOLD NOTES TO PLAY" could show in Mini Melodic; the notice about an unreadable session named the wrong folder; RESETS left its spare height empty (6.8: its gaps grow to 12, then its rows and buttons by up to 12); three-character chord names were left out at 16 STEPS where they fit; the Bluetooth texts promised what a Mini doesn't do; KIT's chance button said "Stack chance" to VoiceOver.
+- *Checks that could pass while wrong, now tightened:* every load road (LOAD, the host's menu, a factory preset, a new session) is played against the same document set as a session; `mini-golden.sh` sees a load that takes nothing in; every engine file is searched for the product; UI tests for a turn of the device with things open, and for the fill pool.
+- *Left, in `pending-tasks.md`:* the TIME pop-over stays open on a tap on the lanes; 667 × 280 takes STRIP; settings first in the SHORT header; no chord in the key button on 375 to 393 wide phones.
+
+**A fourth mistake of mine.** The first four UI-test runs were one run four times (a shell loop that didn't split its words); the other three were run after it was seen.
+
+**Proven, on the code as it is pushed unless a line says otherwise.**
+- *Fourfold unchanged:* the golden run says SAME, 139 lines. Its pictures against main's: 127 compared, 6 differ, each by something that changes from run to run (a chance picture, the edge of a GATE or VELOCITY cell, the app's process number in a debug line); taken before the review's fixes and before main's rails came in. Its page's deepest stack is 305 KB of 600 (`FourfoldStackBudgetTests`, iPad Pro 11, both orientations).
+- *The Minis play what Fourfold plays:* `--mini` passes in both, 42 checks each, over 112 documents (Mini Melodic) and 310 (Mini Drums), and every document line is the one Fourfold gave. (`run.sh` ended with exit 1 after the PASS: Fourfold's kept file to compare with had been cleared, so the lines were compared from the logs.) `mini-golden.sh` passes in both, 119 and 13 documents; those outputs, and Fourfold's document lines, are from before the review's fixes.
+- *In a small host* (`mini-host.sh`): 12 checks and 24 pictures for each.
+- *Unit tests:* the classes this reaches, 116 passed. **The full suite was not run:** nothing lands yet.
+- *UI tests, iPhone 17, upright and on the side, both Minis:* all pass; the test that looks for left-out things ran on the side in an older form than upright's.
+- *Pictures:* `mini-tests.sh shapes`, both Minis in all three shapes, every grid tab and lane tab, looked at. The fill pool has a picture upright and in STRIP. **It has none on the side:** that run used an older copy of the test still on the simulator (the apps themselves are the last build). Its place there is proven by `testTheFillPool`. In the other two the pool stayed open over the next step; the script now taps the lanes to close it, **not run since**, because another session has the Mac.
+
+**Not proven.** Anything on a phone or in AUM: the lines under FOURFOLD MINIS in the device-debt list. Light mode, VoiceOver's order, LOAD and settings in the new shapes are steps 8 and 9.
+
+**My choices.** A session with lanes of both modes is refused by both Minis. A chord column that only carries the last chord on shows empty. RESETS' ALL row is left out where the view is under 270 tall and in STRIP. A drag on CHORDS draws. The first Mini's three-part HARMONY page is gone. The fill pool keeps its row heights, so some room is left under its rows.

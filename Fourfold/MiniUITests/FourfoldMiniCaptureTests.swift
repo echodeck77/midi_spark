@@ -73,6 +73,7 @@ final class FourfoldMiniCaptureTests: XCTestCase {
             let lane = i % 4 + 1; if !app.buttons[t].exists || i == 0 || i % 4 != (i - 1) % 4 { tap("Edit lane \(lane)") }
             if tap(t) { shot("3\(i)-lane\(lane)-\(file(t))") }
         }
+        if drums, tap("Fill pool", starts: true) { shot("37-fill-pool"); app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: env["FOURFOLD_MINI_SHAPE"] == "strip" ? 0.15 : 0.3)).tap(); Thread.sleep(forTimeInterval: 0.5) }
         if tap("Resets"), tap("Reset rhythm", starts: true) { tap(drums ? "Reset kit" : "Reset melody", starts: true); shot("38-lane-resets-both") }
         if !drums, tap("Key") { shot("39-key-over-a-lane"); tap("Key") }
         let lane = (tabs.count - 1) % 4 + 1; tap("Edit lane \(lane)")
