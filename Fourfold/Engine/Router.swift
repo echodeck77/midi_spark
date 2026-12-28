@@ -4946,7 +4946,7 @@ final class Router {
                                                            swapOn: r0.swapOn, swapLayer: r0.swapLayer, swapDelay: r0.swapDelay, swap: r0.swap, cycleHits: cycleHits)
                             let dc = laneRatchets[lineIndex * 2], kc = laneRatchets[lineIndex * 2 + 1]
                             let r = laneRatchetCounter.advance(lane: lineIndex, dl, to: tick, restartBars: (dc.restartBars, kc.restartBars), steps: (dc.steps, kc.steps), beatsPerBar: beatsPerBar,
-                                                               fillOriginBeat: fillPlan?.originBeat, fillOriginTick: fillPlan.map { Int64(($0.originBeat / sub).rounded(.down)) } ?? 0)
+                                                               fillOriginBeat: fillPlan == nil ? nil : euclideousFillOriginNow, fillOriginTick: fillPlan == nil ? 0 : Int64((euclideousFillOriginNow / sub).rounded(.down)))   // LOADED LANES PLAY: the restart THIS step counts from, which can be another than the one the window began in
                             laneRatchValid = true; laneRatchDrumDue = r.drumDue; laneRatchKitDue = r.kitDue; laneRatchDrumV = r.drumCount; laneRatchKitV = r.kitCount
                             laneRatchetIndexLive = laneRatchetCounter.indexPacked; laneRatchetStateLive[lineIndex] = laneRatchetCounter.packed(lane: lineIndex)
                         }

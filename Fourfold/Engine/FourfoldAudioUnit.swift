@@ -1865,7 +1865,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         didSet { let name = contextName; hostNameNow.set(name); if joinsInstances, name != oldValue { onMain { [weak self] in if let self { FourfoldInstanceList.shared.changed(self) } } } }
     }
     deinit { if joinsInstances { DispatchQueue.main.async { FourfoldInstanceList.shared.sweep() } } }
-    #if DEBUG
+    #if DEBUG && os(iOS)      // (the unit tests compile this file for macOS, without the channel's own file)
     @available(iOS 16.0, *)
     public override func messageChannel(for channelName: String) -> AUMessageChannel { channelName == Self.fourfoldReadoutChannel ? FourfoldReadoutChannel() : super.messageChannel(for: channelName) }
     #endif

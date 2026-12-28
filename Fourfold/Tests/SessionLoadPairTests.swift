@@ -53,7 +53,7 @@ struct SessionPair {
     /// key pressed under LATCH joins the chord or leaves it).
     private var played: [[UInt8]] { let c = chords.filter { $0.at < stopAt }.map(\.notes); return c[0].isEmpty && c.contains { !$0.isEmpty } ? c : [] }
     /// B as test 4 loads it: without the nine things that count or remember their own past, and so begin at a load instead of joining. Tests 1 to 3 have all nine.
-    ///   · RATCH: an output's pattern counts its hits from the load (the RATCHET ferry makes a load a count origin) · CC: a controller glides from the last hit's value · ANSWER's PITCH (in no build's tabs): the answering lane has heard
+    ///   · RATCH: an output's pattern counts its hits from the load (the RATCHET ferry makes a load a count origin), and so do a DRUM lane's own two (§2.3 of theirs) · CC: a controller glides from the last hit's value · ANSWER's PITCH (in no build's tabs): the answering lane has heard
     ///     nothing yet; the exceptions table of `RenderInvariantTests` excuses it from seeks too
     ///   · FILL's FLAT keeps the first rank it hears in a fill and a drum fill's GAPS counts its empty steps: joined in the middle, that one fill can differ (`testAFillJoinedHalfwayIsRightFromTheNextBar` has them)
     ///   · ALT counting HITs on a stack that plays in the gaps too, on a lane with FILL lit: a gap follows the last hit struck, and a fill strikes others than the rhythm does. Right from the lane's next hit on
@@ -67,6 +67,7 @@ struct SessionPair {
         var d = b, l = d.euclideousLinesResolved; d.euclideousEmitterRatchets = nil; d.euclideousEmitterCCs = nil
         let tied = l.contains { $0.riffOnRest == .tie && $0.notesOnResolved }, fills = l.contains(where: \.fillOnResolved)
         for i in 0..<4 {
+            l[i].drumRatch = nil; l[i].kitRatch = nil
             l[i].answerPitchOn = false; if tied || l[i].laneModeResolved == .drum { l[i].answerTradeOn = false }
             if fills { for part in EuclideousGatePart.allCases {
                 let k = EuclideousGateModeKeys.of(part); l[i][keyPath: k.velOff] = nil

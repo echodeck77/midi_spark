@@ -66,6 +66,7 @@ final class SessionHost: SessionPlayer {
         buf = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: 8192)!
         try! au.inputBusses[0].setFormat(fmt); try! au.outputBusses[0].setFormat(fmt)
         au.maximumFramesToRender = 8192
+        au.joinsInstances = true      // as the plug-in's view controller makes it: on the list all instances of a process share (FOURFOLD CONTROLLER)
         if allocate { self.allocate() }
     }
     /// A host hands its blocks over before every allocation (the base class drops them when the resources go).
@@ -418,6 +419,14 @@ enum SessionDocs {
         let of = g.i(2...8); l.swapOf = UInt8(of); l.swapHits = UInt8(g.i(1...of)); l.swapOffset = UInt8(g.i(0...of - 1))
         l.drumChance = g.pick([nil, nil, 50]); l.secondChance = g.pick([nil, nil, 50])
     }
+    private static func laneRatchet(_ g: inout SessionRNG) -> EmitterRatchet? {
+        guard g.b(0.6) else { return nil }
+        let n = g.i(2...16)
+        var r = EmitterRatchet(on: g.b(0.85), steps: n, hits: g.i(1...n), offset: g.i(0...n - 1), chance: g.pick([100, 100, 50]), strikes: g.i(2...4))
+        r.restartBars = g.pick([0, 0, 1, 2, 3]); r.perHit = g.b(0.2) ? true : nil; r.hitCountBits = UInt32(truncatingIfNeeded: g.next()); r.countsBits = g.pick([nil, UInt8(g.i(1...7))])
+        r.length = g.pick([nil] + EmitterStrikeLength.allCases); r.bend = g.pick([nil, g.i(-10...10) * 10]); r.vel = g.pick([nil] + EmitterStrikeVel.allCases); r.depth = g.pick([nil, g.i(0...20) * 5])
+        return r
+    }
     private static func grid(_ g: inout SessionRNG) -> EuclideousRiff {
         var r = EuclideousRiff(); r.steps = 8; r.ranks = (0..<8).map { _ in g.b(0.2) ? 0 : g.i(1...8) }; return r
     }
@@ -433,6 +442,8 @@ enum SessionDocs {
         var ls = s.euclideousLinesResolved
         if drum { ls = euclideousSetSessionMode(ls, drum: true) }
         for i in 0..<4 { ls[i] = lane(i, ls[i], &g, drum: drum); if drum { drumLane(&ls[i], &g) } }
+        var r = SessionRNG(seed ^ 0x4C41_4E45_5254_4348)      // DRUM RATCH ON THE LANES came after this generator: a row of numbers of its own, so everything else in a seed's document stays what it was
+        for i in 0..<4 { ls[i].drumRatch = laneRatchet(&r); ls[i].kitRatch = laneRatchet(&r) }      // (a MELODIC lane keeps them and does nothing with them)
         s.euclideousLines = ls
         session(&s, &g)
         if g.b(0.35) { scenes(&s, &g) }

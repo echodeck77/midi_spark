@@ -65,6 +65,26 @@ final class FillLateHitTests: XCTestCase {
         } } }
         XCTAssertTrue(bad.isEmpty, "\(bad.count) of 30:\n" + bad.joined(separator: "\n"))
     }
+    /// A DRUM lane's own ratchet (DRUM RATCH ON THE LANES) counts the lane's hits from its last restart. With a FILL bar lit a step is judged where it IS, counted from its own restart: that can be a later one than the window began in. Taken
+    /// from the window's, a step after a restart that does not meet the lane's grid was judged up to a step away: the bar's first hit lost its ratchet and the pattern moved by one until the next restart, by where the host's buffers fell.
+    func testALanesOwnRatchetFallsOnTheSameHitsWhereverTheBuffersFall() {
+        var bad: [String] = []
+        for (rate, sub) in [(ArpRate.r1_8d, 0.75), (.r1_4d, 1.5), (.r1_4t, 2.0 / 3), (.r1_8, 0.5)] { for lit in [[15], [3, 15]] { for (frames, shift) in [(256, 0), (256, 99), (64, 17), (512, 301), (1024, 1000), (2048, 77)] {
+            var d = Self.document(fill: true, lit: lit, drum: true, bars: [1], rate: rate, pulses: 8), l = d.euclideousLinesResolved
+            for i in 0..<4 { l[i].riffOn = i == 0; l[i].notesOn = false }      // (a switch to DRUM turns every lane on)
+            l[0].drumRatch = EmitterRatchet(on: true, steps: 2, hits: 1, offset: 0, strikes: 3)      // every other hit, from the bar's first, struck three times
+            d.euclideousLines = l; d = SessionHost.saved(d)
+            let beat = 60.0 / 125 * 48_000, plays = Self.ons(d, bars: 8, frames: frames, shift: shift, tempo: 125).map { Double($0.sample) / beat }.sorted()
+            var due: [Double] = []
+            for bar in 0..<8 where !lit.contains(bar) { for k in 0..<Int((4 / sub - 1e-9).rounded(.up)) { let at = Double(bar * 4) + Double(k) * sub; due += k % 2 == 1 ? [at] : (0..<3).map { at + Double($0) * sub / 3 } } }
+            func outside(_ b: Double) -> Bool { !lit.contains(Int((b + 0.001) / 4)) && b < 31.9 }      // (a filled bar is the fill's own: no lane ratchet strikes in it)
+            let want = due.filter(outside).sorted(), got = plays.filter(outside)
+            if let i = (0..<max(want.count, got.count)).first(where: { $0 >= want.count || $0 >= got.count || abs(want[$0] - got[$0]) * beat > 4 }) {
+                bad.append("\(rate), bars \(lit.map { $0 + 1 }) lit, \(frames)-frame windows, start \(shift) samples in: \(got.count) notes, not \(want.count); note \(i + 1) at beat \(i < got.count ? String(format: "%.3f", got[i]) : "-"), not \(i < want.count ? String(format: "%.3f", want[i]) : "-")")
+            }
+        } } }
+        XCTAssertTrue(bad.isEmpty, "\(bad.count) of 48:\n" + bad.joined(separator: "\n"))
+    }
     /// Lane 1, at 1/4, restarts on every pass of lane 2, whose pattern is one beat long: it plays its first step each time, FILL lit or not.
     func testARhythmThatRestartsOnEveryStepPlaysOnWithAFillLit() {
         func document(_ fill: Bool) -> PluginState {
