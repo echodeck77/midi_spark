@@ -1486,7 +1486,8 @@ public class FourfoldAudioUnit: AUAudioUnit {
             $0.normalizeRiffSourcesAtLoad()                      // RIFF SOURCE ferry (2026-11-22, §8.2)
             $0.normalizeEuclidFromAtLoad()                       // EUCLID FROM ferry (2026-11-22, §3.2)
             $0.normalizeGridChanceAtLoad()                       // GRID CHANCE (2026-11-22, §1.2)
-            if kitFollows { $0.stampNewSessionGates(); fourfoldFitNewSession(&$0) }           // GATE ABS | REL AND OFF §1.4: NEW only — a factory preset stays AS SAVED
+            if kitFollows { $0.stampNewSessionGates() }           // GATE ABS | REL AND OFF §1.4: NEW only — a factory preset stays AS SAVED
+            if kitFollows { fourfoldFitNewSession(&$0) }          // FOURFOLD MINIS §9.4: a NEW in Mini Drums starts in DRUM (nothing in Fourfold)
             fourfoldTakeIn(&$0)                                  // FOURFOLD MINIS §8.3, §9.3 (nothing in Fourfold)
             $0.euclideousMidiInChannelMask = keepMidiInMask
             $0.ignoreAllNotesOff = keepIgnoreAllNotesOff

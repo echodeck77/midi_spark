@@ -1550,7 +1550,7 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - A host other than AUM lists and loads the Controller.
 - Later, with punch (ferry §10): punching on the Controller feels as tight as on the instance · two hands, two sides, dense sessions: no dropped frames and no late notes.
 
-### FOURFOLD MINIS (2026-12-27, branch `feature/minis`, in no build; ferry `Docs/ferry-minis.md` §14)
+### FOURFOLD MINIS (on main since 2026-12-28, in no build; ferry `Docs/ferry-minis.md` §14)
 - On its side, 16 steps at under 13 wide: drags feel right, and one hit can be tapped on and off.
 - The edit button is easy to hit without catching the PLAY button beside or above it.
 - It is obvious which lane the box belongs to, and how to get back to the grids.

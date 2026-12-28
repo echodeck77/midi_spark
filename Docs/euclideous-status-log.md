@@ -16138,3 +16138,7 @@ late, as `placeRun`'s `overlap` means it to; the test allows nothing.
 - The Minis' documents: 42 checks each, PASS, and the same events as Fourfold (112 and 310 lines). Mini golden: PASS, 119 and 13 documents.
 - Both plug-ins in a test host: 12 checks each, PASS. Mini Melodic's first run failed one, "the system lists one plug-in", because the UI tests had left Mini Drums on that simulator; `mini-host.sh` now removes both first.
 - Fourfold, Mini Melodic and Mini Drums build with their extensions.
+
+## FOURFOLD MINIS lands on main (2026-12-28, on Paul's "Yes"; not shipped)
+
+The full suite's first run failed one of 3,994: `GateModesModelTests.testOnlyAFreshInstanceAndNEWStampModes`. It reads the plug-in's source for the line that gives NEW alone the new gate modes, and step 3 had put a second call on that line. What the line does was right in every product; the second call has a line of its own now and the test is unchanged. My mistake: the classes I chose while building never included that test. The second run, on what landed: 3,987 passed, 0 failed, 7 skipped. Fourfold, Mini Melodic and Mini Drums build with their extensions.
