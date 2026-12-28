@@ -4,14 +4,14 @@
 #   SIM="…" bash Scripts/fourfold-harness/mini-tests.sh pictures <out-dir> [dark|light]                                    the pictures of test 12 (PART=grids|lanes|cards|pages|music|rest|held: only those, into the same folder)
 # 402 × 874 (iPhone 17) is TALL, 375 × 667 (iPhone SE) SHORT. NOBUILD=1 uses the build of the last run, so that two simulators can run at once; LOG=<file> is where the tests' log goes.
 #   bash Scripts/fourfold-harness/mini-tests.sh shapes <out-dir> [dark|light]        FOURFOLD MINIS: both Minis in all three shapes, every grid tab and lane tab: UPRIGHT and SIDE on an iPhone 17, STRIP as a 1194 × 270 plug-in window
-#                                                                                    (PRODUCTS="melodic drums", SHAPES="upright side strip": only those)
+#                                                                                    (PRODUCTS="melodic drums", SHAPES="upright side strip": only those; PHONE="iPhone SE (3rd": another phone)
 set +e
 cd "$(dirname "$0")/../.."
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 if [ "$1" = shapes ]; then
   OUT=$(mkdir -p "$2" && cd "$2" && pwd); A=0; [ "${3:-dark}" = light ] && A=1; BUILT=""
   for S in ${SHAPES:-upright side strip}; do
-    N="iPhone 17 ("; ARGS=""; [ $S = strip ] && { N="iPad Pro 11-inch (M5)"; ARGS="--as-plug-in --window-size=1194x270"; }
+    N="${PHONE:-iPhone 17 (}"; ARGS=""; [ $S = strip ] && { N="iPad Pro 11-inch (M5)"; ARGS="--as-plug-in --window-size=1194x270"; }
     U=$(xcrun simctl list devices available | grep -m1 -F "$N" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/'); W=$(xcrun simctl list devices booted | grep -c "$U"); xcrun simctl boot "$U" 2>/dev/null; xcrun simctl bootstatus "$U" -b > /dev/null 2>&1
     D="platform=iOS Simulator,id=$U"; X="-project MidiSpark.xcodeproj -derivedDataPath build/mini-dd CODE_SIGNING_ALLOWED=NO"
     if [ -z "$BUILT$NOBUILD" ]; then

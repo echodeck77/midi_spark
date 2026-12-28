@@ -424,11 +424,11 @@ final class FourfoldMiniUITests: XCTestCase {
         try folder.addOther("Kit one", from: "Mini one", mode: Self.other)
         tap(app, "Close presets"); tap(app, "Edit lane 2"); let before = probe(app)
         tap(app, "Presets"); Thread.sleep(forTimeInterval: 0.6); _ = row(app, "Mini one"); XCTAssertFalse(look(app).contains { $0.label.contains("Kit one") }, "it isn't listed")
-        let name = app.textFields.firstMatch, kit = try Data(contentsOf: folder.file("Kit one")); name.tap(); name.typeText("Kit one"); tap(app, "Save preset"); _ = named(app, "Overwrite preset"); XCTAssertEqual(try Data(contentsOf: folder.file("Kit one")), kit)
-        XCTAssertNotNil(page(app, "Presets"), "LOAD is still open"); var now = probe(app)
+        let name = app.textFields.firstMatch, kit = try Data(contentsOf: folder.file("Kit one")); name.tap(); name.typeText("Kit one"); tap(app, "Save preset"); XCTAssertLessThan(named(app, "Overwrite preset").frame.maxY, app.keyboards.firstMatch.exists ? app.keyboards.firstMatch.frame.minY : .infinity, "OVERWRITE? is clear of the keyboard"); XCTAssertEqual(try Data(contentsOf: folder.file("Kit one")), kit)
+        XCTAssertNotNil(page(app, "Presets", tallerThan: 60), "LOAD is still open"); var now = probe(app)
         for k in ["undo", "snap", "doc"] { XCTAssertEqual(now[k], before[k], k) }
         // change something, then load the good one: one undo step, LOAD closes, the box is where it was
-        tap(app, "Close presets"); tap(app, "Play \(Self.first), lane 1"); tap(app, "Presets"); tap(app, row(app, "Mini one")); XCTAssertNil(page(app, "Presets")); XCTAssertEqual(box(app).state, "Lane 2")
+        tap(app, "Close presets"); tap(app, "Play \(Self.first), lane 1"); tap(app, "Presets"); tap(app, row(app, "Mini one")); XCTAssertNil(page(app, "Presets", tallerThan: 60)); XCTAssertEqual(box(app).state, "Lane 2")
         now = probe(app); XCTAssertEqual(now["undo"], "2"); XCTAssertEqual(now["doc"], before["doc"], "the document that was saved")
         // it can be deleted, and the hidden one stays
         tap(app, "Presets"); tap(app, row(app, "Delete Mini one")); tap(app, "Confirm delete Mini one"); Thread.sleep(forTimeInterval: 0.4)

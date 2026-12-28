@@ -79,6 +79,8 @@ tests, docs or refactors.
 - New: Fourfold Mini Melodic, an app and a plug-in for iPhone and iPad. Fourfold's four melodic lanes stay on screen, with their PLAY RIFF and PLAY STACK buttons, beside one box: the CHORDS, RIFF, STACK, VEL/GATE and OUT grids, or one lane's seven tabs. Every lane plays the one chord grid; it takes no MIDI in. (device check owed)
 - New: Fourfold Mini Drums, the same for drum sessions: KIT, VEL/GATE and OUT, or one lane's POOL, EUCLID, KIT, VELOCITY, GATE, RESETS and FILL. (device check owed)
 - Both work upright, on their side and in a short wide plug-in window. Neither has MIX, RATCH, CC, ALT, SCENES or the reel. Fourfold itself doesn't change.
+- The chord that is playing always shows beside or under the key in Mini Melodic's header. (device check owed)
+- LOAD lists only the presets the Mini can open: Fourfold's own that use nothing the Mini hides (29 in Mini Melodic, 12 in Mini Drums), and the user's in its mode. A session of the other mode isn't opened: a message says which app opens it, and the original is kept. (device check owed)
 - Their version is 1.0.0 (1) in `project.yml`; `bump-build.sh` changes Fourfold's alone.
 
 ## 1.1.0 (18) — 2026-12-23, cut from `release/1.1.0-18` (build 17's code and the HOLD fix; the REEL LOOPS work that was on main by then is not in it); uploaded 2026-12-23; live on the App Store (Paul said so on 2026-12-27; the day it went live is not recorded here)

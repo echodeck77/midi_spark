@@ -76,14 +76,18 @@ final class FourfoldMiniCaptureTests: XCTestCase {
         if drums, tap("Fill pool", starts: true) { shot("37-fill-pool"); app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: env["FOURFOLD_MINI_SHAPE"] == "strip" ? 0.15 : 0.3)).tap(); Thread.sleep(forTimeInterval: 0.5) }
         if tap("Resets"), tap("Reset rhythm", starts: true) { tap(drums ? "Reset kit" : "Reset melody", starts: true); shot("38-lane-resets-both") }
         if !drums, tap("Key") { shot("39-key-over-a-lane"); tap("Key") }
-        if tap("Presets") { shot("50-load"); tap("Close presets") }
+        if tap("Presets") {
+            shot("50-load"); let field = app.textFields.firstMatch; field.tap(); _ = app.keyboards.firstMatch.waitForExistence(timeout: 5); field.typeText("Night bus"); Thread.sleep(forTimeInterval: 0.8); shot("53-load-typing"); tap("Close presets")
+        }
         if tap("Settings") { for (i, t) in ["PORTS", "CLOCK"].enumerated() where tap(t) { shot("5\(i + 1)-settings-\(t.lowercased())") }; tap("Close settings") }
         let lane = (tabs.count - 1) % 4 + 1; tap("Edit lane \(lane)")
         guard app.buttons["Play"].exists else { return }                                              // as a plug-in nothing plays without a host
         tap("Play"); Thread.sleep(forTimeInterval: 2.3)
         for (i, g) in grids.enumerated() where tap(g) { Thread.sleep(forTimeInterval: 0.6); shot("4\(i)-playing-\(file(g))", still: false) }
         tap("Edit lane 2"); for (i, t) in tabs.enumerated() where tap(t) { Thread.sleep(forTimeInterval: 0.6); shot("6\(i)-playing-lane2-\(file(t))", still: false) }
-        tap("Stop")
+        tap("Stop"); tap("Undo"); Thread.sleep(forTimeInterval: 4); app.terminate()                    // the app writes its session every 3 s; then the same one with lanes of the other mode
+        do { try MiniSessionFile().makeOther(drums ? "MELODIC" : "DRUM") } catch { missing.append("a session of the other mode (\(error))"); return }
+        app.launchArguments.removeAll { $0 == "--fresh" }; app.launch(); if app.alerts.firstMatch.waitForExistence(timeout: 8) { shot("70-refused"); app.alerts.buttons.firstMatch.tap() } else { missing.append("the alert") }
     }
 
     /// GRIDS, stopped and playing, and the % editors.
@@ -146,7 +150,7 @@ final class FourfoldMiniCaptureTests: XCTestCase {
                 if n == names[1] { Thread.sleep(forTimeInterval: 0.6); shot("56-load-typing") }
                 tap("Save preset")
             }
-            try? folder.addDrum(names[2], from: names[0]); tap("Close presets"); tap("Presets"); Thread.sleep(forTimeInterval: 0.6)
+            try? folder.addOther(names[2], from: names[0], mode: "DRUM"); tap("Close presets"); tap("Presets"); Thread.sleep(forTimeInterval: 0.6)
             for _ in 0..<12 { app.descendants(matching: .any)["Presets"].firstMatch.exists ? app.scrollViews.firstMatch.swipeUp(velocity: .fast) : () }
             shot("57-load-a-drum-preset"); folder.clear(names)
         } else { missing.append("LOAD's folder") }
@@ -163,7 +167,7 @@ final class FourfoldMiniCaptureTests: XCTestCase {
         if tap("Harmony") { tap("Key"); tap("G♯", starts: true); tap("CHROMATIC"); tap("Close harmony"); shot("63-long-key") }
         guard let session = try? MiniSessionFile(), let folder = try? MiniPresetFolder() else { missing.append("the app's files"); return }
         launch(); app.descendants(matching: .any)["Play riff, lane 1"].firstMatch.tap(); Thread.sleep(forTimeInterval: 4); app.terminate()        // the app writes its session every 3 s
-        do { try session.makeDrum() } catch { missing.append("a DRUM session (\(error))"); return }
+        do { try session.makeOther("DRUM") } catch { missing.append("a DRUM session (\(error))"); return }
         launch(fresh: false); if app.alerts.firstMatch.waitForExistence(timeout: 6) { shot("64-drum-session"); app.alerts.buttons.firstMatch.tap() } else { missing.append("the alert for a DRUM session") }
         let kit = "Kit for the roof"; try? FileManager.default.createDirectory(at: folder.url, withIntermediateDirectories: true); try? session.document?.write(to: folder.file(kit)); defer { folder.clear([kit]) }
         app.terminate(); launch(["--undo-probe"]); post("hostUserPreset")
