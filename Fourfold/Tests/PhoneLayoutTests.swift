@@ -445,6 +445,11 @@ final class PhoneLayoutTests: XCTestCase {
 
     // MARK: §10 LOAD
 
+    /// FOURFOLD MINIS 10.2: settings fill the page or the box, however wide. Under Fourfold's cap of 448 the lane's tab showed beside it in STRIP and on an iPad (found in the pictures, 2026-12-28).
+    func testSettingsFillTheirPlace() {
+        for w: CGFloat in [300, 378, 448, 588, 820] { XCTAssertEqual(euclideousSettingsSheetWidth(containerW: w, phone: true), w); XCTAssertEqual(euclideousSettingsSheetWidth(containerW: w), min(448, w), "Fourfold's as it was") }
+    }
+
     /// 10.2, 10.4: LOAD has the page's frame; a keyboard takes from its foot alone, so the name field at its top stays where it is and in sight.
     func testLoadEndsAboveAKeyboard() {
         for c in cases() where c.room.app {

@@ -4737,7 +4737,7 @@ func euclideousListenOnAllIsLit(_ mask: UInt16) -> Bool { mask == 0xFFFF }
 /// formula, like the header ladder") is measured live instead (see `EuclideousSettingsSheet`'s own doc
 /// comment on `FFSHeightKey` for why) — a disclosed departure from "one formula," since these rows include
 /// wrapped prose a hand-rolled constant-based formula could only approximate, not reproduce exactly.
-func euclideousSettingsSheetWidth(containerW: CGFloat) -> CGFloat { min(448, containerW) }
+func euclideousSettingsSheetWidth(containerW: CGFloat, phone: Bool = false) -> CGFloat { phone ? containerW : min(448, containerW) }   // FOURFOLD MINIS 10.2: a Mini's settings fill the page or the box
 
 // MARK: - Sources panel v2 (2026-10-28): four switchable sources, colours, pips, the panel geometry
 // (HEADER STATUS ferry 2026-11-15 §1.4: EuclideousSourceLight + the pips' status/VoiceOver derivations are retired — the header shows chord tokens + a MIDI lamp instead.)

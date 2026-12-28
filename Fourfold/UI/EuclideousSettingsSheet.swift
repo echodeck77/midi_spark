@@ -103,7 +103,7 @@ struct EuclideousSettingsSheet: View {
     private let laneColours = EuclideousRingPalette.laneMark
 
     var body: some View {
-        let cardW = euclideousSettingsSheetWidth(containerW: containerW)
+        let cardW = euclideousSettingsSheetWidth(containerW: containerW, phone: phone)
         let fixedChrome: CGFloat = 44 + 8 + 36 + 8 + 16 + 8 /* title+gap+tabs+gap+footer+gap-before-footer */ + 16 /* card padding ×2, sp8 each side */
         // §6.3: PORTS is normally the tallest tab, but in DEBUG the CLASHES block makes MIDI IN taller — size to the max.
         #if DEBUG
