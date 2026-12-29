@@ -8133,7 +8133,11 @@ func euclideousRiffTabLayout(contentAreaH: CGFloat, fullWidth: CGFloat, sp4: CGF
     let directionButtonWidth: CGFloat = 34                 // §1.5 (per-button width; §4's segmented control re-splits the x4..112 cluster)
     let directionsEnd = contentInset + 3 * directionButtonWidth + 2 * 3   // §1.5 x4 .. 112 (108-wide direction cluster)
     let advanceEveryX = directionsEnd + moveGap            // §1.5 = 116
-    let advanceEveryWidth: CGFloat = 168                   // §1.5 one merged tile
+    var advanceEveryWidth: CGFloat = 168                   // §1.5 one merged tile
+    // MINI MELODIC 2 §2.4: a Mini's tab can be narrower than the 348 the band was made for (346 in AUM on a 390-wide phone). ADVANCE EVERY gives way first, down to its floor of 160 with STRIDE at its own 56 (a tab 340 wide);
+    // under that both give way in proportion, and the floor flags say so.
+    let bandRoom = (W - contentInset) - advanceEveryX - moveGap
+    if grow, bandRoom < 168 + F.strideWidth { advanceEveryWidth = bandRoom >= F.advanceEveryWidth + F.strideWidth ? bandRoom - F.strideWidth : max(1, bandRoom * F.advanceEveryWidth / (F.advanceEveryWidth + F.strideWidth)) }
     let strideX = advanceEveryX + advanceEveryWidth + moveGap   // §1.5 = 288
     let strideWidth = max(1, (W - contentInset) - strideX) // §1.5 = W − 292
     let notesCellWidth = max(1, (innerW - 3 * sp4) / 4)    // §1.6 four equal cells

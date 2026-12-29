@@ -323,10 +323,13 @@ final class MiniMelodic2LayoutTests: XCTestCase {
             XCTAssertEqual(was.rowAHeight + 2 * was.bandHeight + was.outputRowHeight + 3 * was.rowGap, h, accuracy: eps, n)
             XCTAssertGreaterThanOrEqual(r.rowAHeight, was.rowAHeight - eps, n); XCTAssertGreaterThanOrEqual(r.bandHeight, was.bandHeight - eps, "\(n): the rows above share its height")
             XCTAssertFalse(r.rowAUnderFloor, n)
+            // 2.4: the MOVE band in a tab under 348 wide: ADVANCE EVERY gives way first; from 340 up nothing is under its Fourfold size
+            XCTAssertEqual(r.strideUnderFloor || r.advanceEveryUnderFloor, w < 340, n); XCTAssertEqual(r.strideX + r.strideWidth, w - 4, accuracy: eps, n)
+            if w >= 348 { XCTAssertEqual(r.advanceEveryWidth, 168, n) }
             let s = euclideousPlayAsRowsLayout(contentAreaH: h, fullWidth: w, grow: true, emit: false), before = euclideousPlayAsRowsLayout(contentAreaH: h, fullWidth: w, grow: true, emit: true)
             XCTAssertEqual(s.emitRow, .zero, n); XCTAssertTrue(s.fits, n); XCTAssertEqual(s.bassRow.maxY, h, accuracy: eps, "\(n): six rows fill the tab"); XCTAssertEqual(before.emitRow.maxY, h, accuracy: eps, n)
             XCTAssertGreaterThan(s.rowHeight, before.rowHeight, n)
-            print("MM2 RIFF and STACK \(n): RIFF's row A \(f(was.rowAHeight)) → \(f(r.rowAHeight)), its bands \(f(was.bandHeight)) → \(f(r.bandHeight)), STRIDE \(f(r.strideWidth)) wide\(r.strideUnderFloor ? " (FLOOR 56)" : ""); STACK's rows \(f(before.rowHeight)) → \(f(s.rowHeight))")
+            print("MM2 RIFF and STACK \(n): RIFF's row A \(f(was.rowAHeight)) → \(f(r.rowAHeight)), its bands \(f(was.bandHeight)) → \(f(r.bandHeight)), ADVANCE EVERY \(f(r.advanceEveryWidth)) and STRIDE \(f(r.strideWidth)) wide\(r.strideUnderFloor || r.advanceEveryUnderFloor ? " (FLOOR 160 and 56)" : ""); STACK's rows \(f(before.rowHeight)) → \(f(s.rowHeight))")
         }
         // Fourfold's and Mini Drums' tabs are what they were: the defaults draw the rows
         let f = euclideousRiffTabLayout(contentAreaH: 232, fullWidth: 359, grow: false); XCTAssertEqual(f.outputRowHeight, 38); XCTAssertEqual(f, euclideousRiffTabLayout(contentAreaH: 232, fullWidth: 359, grow: false, outputRow: true))
