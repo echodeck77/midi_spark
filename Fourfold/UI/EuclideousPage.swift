@@ -4483,12 +4483,16 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func phoneEuclidPart(_ idx: Int, _ line: EuclidLine, _ accent: Color, notes: Bool, _ L: EuclideousPhoneEuclidLayout) -> AnyView {
         let p = notes ? 1 : 0, name = notes ? "STACK" : "RIFF", spoken = notes ? "Stack" : "Riff", built = notes ? "Notes" : "Riff", playing = !euclideousMixLayerIsOff(line, notes: notes)      // `built`: the word the RIFF and STACK tabs' own controls say (§10.5); `playing`: what the strip's PLAY button for the part shows
         let mask = notes ? line.notesOutMaskResolved(lane: idx) : line.riffOutMaskResolved(lane: idx), oct = euclideousPartOctShown(line, notes: notes), boxes = L.octBoxes[p]
+        /// The row's caption, two lines, drawn: §10.5, the groups say it ("Riff octave"), and a text hidden from VoiceOver here is read all the same, because the tab's body sets its own hiding over everything in it
+        /// (`.accessibilityHidden(borrowed)`, below; the reading-order file, 2026-12-29). A drawing has nothing to read.
         func label(_ under: String, _ r: CGRect) -> some View {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(name).font(.system(size: 8.6, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.label))
-                Text(under).font(.system(size: 8, weight: .bold, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key))
+            Canvas { ctx, size in
+                let a = ctx.resolve(Text(name).font(.system(size: 8.6, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.label)))
+                let b = ctx.resolve(Text(under).font(.system(size: 8, weight: .bold, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key)))
+                let ha = a.measure(in: CGSize(width: 200, height: 40)).height, hb = b.measure(in: CGSize(width: 200, height: 40)).height, top = (size.height - (ha + 1 + hb)) / 2
+                ctx.draw(a, at: CGPoint(x: 0, y: top), anchor: .topLeading); ctx.draw(b, at: CGPoint(x: 0, y: top + ha + 1), anchor: .topLeading)
             }
-            .lineLimit(1).fixedSize().frame(width: r.width, height: r.height, alignment: .leading).offset(x: r.minX, y: r.minY).accessibilityHidden(true)
+            .frame(width: max(r.width, 36), height: r.height).allowsHitTesting(false).offset(x: r.minX, y: r.minY)      // never narrower than "STACK" (the texts took their own width before)
         }
         let touch = max(44, boxes.height)
         return AnyView(ZStack(alignment: .topLeading) {

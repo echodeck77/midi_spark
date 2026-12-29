@@ -477,7 +477,7 @@ final class FourfoldMiniUITests: XCTestCase {
     /// a tab bar of four buttons and nothing else; the edit button says its lane's rate; rows C and D of EUCLID are four groups. (What the page announces: `MiniMelodic2LayoutTests.testOnlyOneThingIsLit`, `spoken(showing:)`.)
     private func melodicVoiceOver(_ app: XCUIApplication, said: () -> [(words: String, group: Bool, inside: [String], traits: UInt64)], order: ([String], UInt) -> Void) {
         func has(_ t: UInt64, _ trait: UIAccessibilityTraits) -> Bool { t & trait.rawValue != 0 }
-        let head = ["Play", "Return to start", "Tempo, …", "bar …"] + (Self.side ? ["Settings"] : []) + ["Play riff, all lanes", "Undo", "Redo", "Key and chords", "Presets"] + (Self.side ? [] : ["Settings"]) + ["Play stack, all lanes"]
+        let head = ["Play", "Return to start", "Tempo, …", "bar …", "Settings", "Play riff, all lanes", "Undo", "Redo", "Key and chords", "Presets", "Play stack, all lanes"]      // 2.5: the header's one order, in every shape
         let tall = named(app, "Lanes").frame.height > 280
         let strips = ["Lanes"] + (1...4).flatMap { n in ["Edit lane \(n)", "Play riff, lane \(n)", "Lane \(n) step strip"] + (tall ? ["… hits"] : []) + ["Play stack, lane \(n)"] }
         let bar = ["Grids"] + Self.grids
@@ -514,7 +514,8 @@ final class FourfoldMiniUITests: XCTestCase {
             XCTAssertTrue(all.contains { $0.group && $0.words == group && $0.inside.contains("Lane 2") }, "10.5: a group “\(group)”")
             XCTAssertTrue(all.contains { $0.inside.contains(group) && $0.words.hasPrefix(inside) }, "10.5: “\(inside)…” in “\(group)”")
         }
-        order(["Lane 2", "Riff octave", "Riff outputs", "Stack octave", "Stack outputs", "Grids"], #line)
+        order(["Lane 2", "Riff octave", "Stack octave", "Riff outputs", "Stack outputs", "Grids"], #line)      // row C, then row D
+        XCTAssertFalse(all.contains { $0.inside.contains("Lane 2") && ["RIFF", "STACK", "OCT", "OUT", ""].contains($0.words) }, "10.5: the rows' captions aren't read beside their groups, and nothing there is nameless")
 
         // 10.1 and 10.4, the key and the chords: where the lanes and the box were, and neither of those is read
         tap(app, keyButton()); all = said(); order(head + ["Key", "MAJOR", "Chords", "Column 1, …"] + bar, #line); gridBar(lit: nil)
