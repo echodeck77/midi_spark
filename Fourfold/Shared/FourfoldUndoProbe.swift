@@ -61,7 +61,7 @@ struct FourfoldUndoProbe: View {
     }
 }
 
-/// What an AUv3 HOST does behind the page's back, triggered from a UI test by a Darwin notification (so no on-screen control is needed): the host's preset menu sets `currentPreset` (→ `loadFactoryPreset`), a project load sets
+/// What an AUv3 HOST does behind the page's back, triggered from a UI test by a Darwin notification (so no on-screen control is needed): the host's preset menu sets `currentPreset` (→ `applyFactoryDocument`; the probe below calls `loadFactoryPreset`, our browser's way in, which does the same and names the preset to the host), a project load sets
 /// `fullState`. Neither goes through a page funnel. Only installed when the app was launched with `--undo-probe`.
 enum FourfoldUndoProbeHost {
     static weak var au: FourfoldAudioUnit?

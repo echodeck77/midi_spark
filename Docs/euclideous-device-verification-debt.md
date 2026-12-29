@@ -1621,6 +1621,10 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - AUM, HOLD on (then LATCH), KEEP PLAYING on, Fourfold's window opened once and closed: hold a chord, play, stop AUM with the keys still down, lift. Fourfold is silent within half a second, and stays so.
 - The other way round still holds: KEEP PLAYING on, the host not yet started, window open: a chord kept by HOLD or LATCH plays on after the fingers lift.
 
+### UNSEEN WINDOWS (2026-12-29; on main, in no build)
+- AUM, a saved session with two or more Fourfolds, playing. Open the first Fourfold's window: its lights move at once. A minute later open the second one's: its lights move at once too, at the right place in the bar, with no finger on it. Close and open each again: the same.
+- The same with a Fourfold added to a session that is already playing: its window opens with its lights moving.
+
 ### CC PARTS (2026-12-29; branch `feature/cc-parts`, not on main, in no build)
 - On a hardware drum machine over MIDI (a hat's decay on a CC, the slot FROM the lane's DRUM with VALUE GATE): each hat takes its own decay and not the last hit's.
 - In AUM, MIDI learn catches a slot while HIGH is dragged with the transport stopped (and LOW the same); nothing is sent while AUM plays.

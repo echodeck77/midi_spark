@@ -16161,6 +16161,41 @@ Asked on 28 December, answered on the 29th with the list of five jobs. Both chan
 
 **Not proven.** Nothing of this was heard on an iPad: four lines in the device-debt list.
 
+## 2026-12-29 — UNSEEN WINDOWS; the stale test records gone through (Paul: "I approve all of these"; on main, **in no build**)
+
+The rest of the five jobs of that day, after the two cures.
+
+**1. A page its host has made and not yet shown moves no light.** A host may make a plug-in's view long before it opens the window, and may never open it; the page in it ran its 30 Hz display polls and its animations all the while (the Controller session measured two such pages keeping the extension's main thread about 90 % at work, 26 December). Now `FourfoldHostEmbedding` keeps the views it has embedded and not yet seen a `viewWillAppear` for, and `FourfoldViewVisibility.hostHasShown` is false for them; `FourfoldRootView.drawn` (the app or host in front, and the window shown once) takes the place `appActive` had for the moving lights and the display polls. Everything that is heard goes on as before: the 4 Hz poll, scenes, the lock's duties, KEEP PLAYING. Where another window shows the same page (a Controller's side), the unseen page still looks for it and stands frozen, as a closed one does.
+- **Only in a host that says when it shows a window.** Whether AUM sends `viewWillAppear` to the extension has never been seen on a device (the line of 2026-11-20 in the device-debt list is still owed). So nothing is held until the host has sent one to any of our views in the process; from then on the views it has not shown wait. A host that never sends one gets every page as it always was. The cost: in a restored session nothing is held until the first window has been opened.
+- A first version held every embedded view from the start and believed the first finger on it where no `viewWillAppear` came. Dropped for the above: in such a host the lights would have stood still until a touch.
+- Not done: the Controller's own page; a host that hides a view without a word (nothing tells the extension; still in the pending list); the colour lookups of iPadOS 17 (12 % of the main thread, still in the pending list, not started).
+
+**2. What the records called stale or failing, looked at one by one.** Several were no longer so:
+- The `fullState` getter's race: done on 14 December (the entry before this one).
+- `golden.txt`, `golden-keep.txt` and `golden-events` "behind main": all three equal Release runs of main today (139 lines, 139 lines, 132 files).
+- "24 of 52 `FourfoldTapTests` fail": 51 run, 41 passed, 10 skipped (MIX has no tab), 0 failed.
+- "`run.sh --grids` fails one of 74": passes on main, 73 checks. The reading it failed on ("the first one's own window open") is held up when other simulators are at work; on a quiet machine it is 25 to 26 % busy on main and 26 % on this branch.
+- Really failing, and put right: `testAuditRiffTabPortrait` and `…Landscape` (SHIFT, TRANS and HIT flagged as clipped) and `testAuditLanesLandscape` (MELODIC | DRUM flagged; 22 texts "with no element"). All five captions are drawn whole in enlarged crops of the tests' own recordings and are on the allow-list with that said; the 22 are the OUT grid's painted numbers, letters and captions, each under a VoiceOver element, and the OUT page has the ceiling a lane tab has.
+- Really failing, and left: `testTheCCTrace` asks for the CC page of 9 November; the CC PARTS session rewrites it with its page. `testAppearanceRowSwitchesTheRunningPage` (Debug's APPEARANCE row): its taps are aimed by the row's VoiceOver frame, which lies about 44 pt below the row as drawn at the foot of the sheet. The test now tries more heights and says where the row is when it fails; whether it passes is in the entry after this one, or not known.
+- `CLAUDE.md`'s invariant 5 said Fourfold has no host parameters; it has had them since 16 November. Three stale comments (`project.yml`, the `fullState` setter, the undo probe).
+
+**Proven (Xcode 27.3; iPad Air 11-inch (M4), iPadOS 26.5; Release for the harness).**
+- `run.sh --grids`: 76 checks, PASS, three of them new: a view is not held before the host has shown one and is held after; an unseen page by itself costs the main thread 9 % against 7 % with no window; beside a grid of the same page 25 % against 26 %. Main the same quarter of an hour, nothing else running: 73 checks, PASS.
+- `run.sh --pagechecks`: 228 checks, PASS (a window never opened sends what an open one sends).
+- `--golden --octaves-keep` against `golden-keep.txt`: no difference.
+- UI tests: `FourfoldTapTests` as above; the four audits named above and `testAuditLanesPortrait` pass.
+- The full suite: 3,991 passed, 7 skipped, 0 failed.
+
+**Not proven.** Nothing of this was seen on an iPad. Whether AUM makes a Fourfold's view before its window is opened, and whether it sends `viewWillAppear`, decides whether the change does anything there; either way the page should look as it did. Two lines in the device-debt list.
+
+**A mistake of mine on the way.** I ran `--grids` from archives of two commits older than 28 December with `UDID=` set; their `run.sh` ignores it and took the first iPad Pro 11-inch, which the Mini session was using, and stopped one of its runs. The three sessions then took turns on the iMac.
+
+## 2026-12-29, later — The APPEARANCE test passes
+
+`FourfoldAppearanceTests.testAppearanceRowSwitchesTheRunningPage` passes on main `ea95e2ef` (iPad Air 11-inch (M4), iPadOS 26.5, run alone: 281 s, most of it the taps it tries before it reaches the right height). The row's VoiceOver frame lying below the row as drawn is not put right, only met; it has its line in the pending list.
+
+A Release device build of Fourfold from main `3595ac50` on Xcode 27.3: BUILD SUCCEEDED (app and extension, unsigned). What stands between main and an upload is listed at the head of `Docs/pending-tasks.md` (THE NEXT BUILD).
+
 ## 2026-12-29 — CC PARTS: a CC slot follows one part of a lane, and can read its VEL or GATE walk (branch `feature/cc-parts`, with main `572498db` merged in; **pushed, not merged, not shipped**)
 
 Ferry `Docs/ferry-cc-parts.md` (Paul, ratified 27 December; the text is in the repository as sent). Findings (a) to (i): `Docs/cc-parts-findings.md`. Open decisions: `Docs/pending-tasks.md`, CC PARTS.
