@@ -1562,6 +1562,7 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - In AUM: the plug-in's real view size on the phone, upright and on its side (the ferry has 370 × 689 with 18 at the bottom from Paul's screenshots; nothing here measures it).
 - A session made in Fourfold with FROM, FLIP HITS or TILT, opened in Mini Melodic in AUM: it sounds as it did, and HITS counts what the strip shows.
 - LET RING in a loaded session: the stack's notes ring on, GATE reads RING, and the first change on GATE ends it.
+- VoiceOver on the phone goes through Mini Melodic's page in the order the test has (transport, header, lanes, box with its tabs first, grid bar), says each lane's rate on its edit button, and announces "Riff grid", "Lane 2" and "Key and chords" when the page changes (the test reads the app's own list, not the phone's speech).
 
 ### FOURFOLD MINIS (on main since 2026-12-28, in no build; ferry `Docs/ferry-minis.md` §14)
 - On its side, 16 steps at under 13 wide: drags feel right, and one hit can be tapped on and off.
