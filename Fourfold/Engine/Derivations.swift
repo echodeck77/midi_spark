@@ -16348,7 +16348,7 @@ struct EuclideousDueRule {
 /// §2.3 the time a note is tied for (`tied`, 0 = none) and the gap from there to the part's next due step. `bounded` = nothing was due within four laps, so the gap is that bound.
 /// `rankAt(column, walk ordinal, beat)` = the written rank (a rest is < 1).
 func euclideousPartGap(_ start: EuclideousDueScan, walk w: EuclideousNotesWalk, rule: EuclideousDueRule, onset: Double, tick tick0: Int64, hitBeat: Double?, hits hits0: Int,
-                       rankAt: (Int, Int64, Double) -> Int) -> (tied: Double, gap: Double, bounded: Bool) {
+                       rankAt: (Int, Int64, Double) -> Int) -> (tied: Double, gap: Double, bounded: Bool, tick: Int64) {   // `tick` (CC PARTS §3.5): the due step's own tick, `Int64.min` where none was found
     var scan = start
     let limit = max(1, w.cycleLen) * 4 + rule.holdSteps
     func info(_ t: Int64, _ hb: Double?, _ hits: Int) -> EuclideousLaneTickInfo {
@@ -16373,13 +16373,13 @@ func euclideousPartGap(_ start: EuclideousDueScan, walk w: EuclideousNotesWalk, 
         let restarted = (tying || hold > 0 || holdSteps > 0) && melodyOrigin(st.tick, st.hitBeat) != origin0
         if holdSteps > 0 {                      // POLY, ADV STEP: the note's length is plain steps; a melody restart ends it there
             holdSteps -= 1; from = st.onset
-            if restarted { return (from - onset, 0, false) }
+            if restarted { return (from - onset, 0, false, Int64.min) }
             continue
         }
         if hold > 0 {                           // POLY, ADV HIT
             guard st.isHit else { continue }
             hold -= 1; from = st.onset
-            if restarted { return (from - onset, 0, false) }
+            if restarted { return (from - onset, 0, false, Int64.min) }
             continue
         }
         var due = false, rest = false
@@ -16401,10 +16401,10 @@ func euclideousPartGap(_ start: EuclideousDueScan, walk w: EuclideousNotesWalk, 
             let d = euclideousDrumPartsDue(drumLane, tick: st.tick, isHit: st.isHit, hostBeat: st.hitBeat); due = rule.part == .kit ? d.kit : d.drum
             if st.landStep, rule.landIsKit == (rule.part == .kit) { due = true }
         }
-        if due { return (from - onset, max(0, st.onset - from), false) }
+        if due { return (from - onset, max(0, st.onset - from), false, st.tick) }
         if tying, st.isHit { if rest && !restarted { from = st.onset } else { tying = false } }
     }
-    return (from - onset, Double(max(1, w.cycleLen) * 4) * scan.sub, true)
+    return (from - onset, Double(max(1, w.cycleLen) * 4) * scan.sub, true, Int64.min)
 }
 
 /// §2.1 / §2.3 a note's length in beats from its row's value (ms or %) and its gap. A tie: REL T + P × G2 · ABS max(length, T + min(length, G2)).

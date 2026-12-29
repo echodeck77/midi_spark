@@ -286,6 +286,8 @@ struct EmitterCCSnap: Equatable {
         set { self[o * EmitterCCSet.slotsPerEmitter + s] = newValue }
     }
     var anyOn: Bool { for i in 0..<EmitterCCSet.count where self[i].on { return true }; return false }
+    /// CC PARTS §4.3: a slot that stores a part or a walk value is on (only then the Router stages a window's messages and asks the parts for their hits).
+    var anyNewOrder: Bool { for i in 0..<EmitterCCSet.count where self[i].on && self[i].newOrder { return true }; return false }
 }
 
 /// KIT SOURCE (ferry 2026-11-23): the render-ready drum kit for the 4 Euclideous lanes. Built once per publish in

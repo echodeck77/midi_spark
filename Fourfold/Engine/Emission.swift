@@ -408,3 +408,73 @@ final class DoorRing {
     /// render thread (a torn read during a re-capture → a benign garbled bar for one frame). Mirrors ReelDeck.selectedRoll.
     struct Note: Equatable { var note: UInt8; var vel: UInt8; var start: Double; var end: Double; var chan: UInt8 }
 }
+
+// MARK: - CC PARTS (Docs/ferry-cc-parts.md) §4.1 — a new-order slot's value goes out AHEAD of every note that starts at that moment on the same output
+
+/// While a slot that stores a part or a walk value is on, the Router sends a window's messages through this stage and not straight to the host. The stage keeps them in the order they were sent, with one change made
+/// as it hands them on: a hit's own messages (a GROUP: the last of the slot's shape before the hit, then the hit's value, each on the output's cable and on ALL) are moved ahead of every note-on staged BEFORE them
+/// that starts on the hit's sample on that output's cable, or on ALL on that output's channel. So the note starts with the value, whichever lane's turn came first in the window, and the slot's own messages keep
+/// their order among themselves. Nothing else moves. Fixed-size storage made once; no allocation and no lock on the render thread. With no such slot on, the Router never touches it and every message goes to the
+/// host as it always did.
+final class CCFirstStage: MIDIEmitter {
+    static let capacity = 4096, groupCapacity = 128
+    private var times = [Int64](repeating: 0, count: capacity)
+    private var bytes = [UInt32](repeating: 0, count: capacity)                     // cable << 24 | b0 << 16 | b1 << 8 | b2
+    private var count = 0
+    // a group: the staged range it covers, the hit's sample, its output's cable and channel
+    private var groupFirst = [Int32](repeating: 0, count: groupCapacity), groupLast = [Int32](repeating: 0, count: groupCapacity)
+    private var groupSample = [Int64](repeating: 0, count: groupCapacity)
+    private var groupWire = [UInt16](repeating: 0, count: groupCapacity)            // cable << 8 | channel
+    private var groupSent = [Bool](repeating: false, count: groupCapacity)
+    private var groupCount = 0
+    private var open = -1
+    var target: MIDIEmitter? = nil
+
+    func emit(sampleTime: Int64, cable: UInt8, _ b0: UInt8, _ b1: UInt8, _ b2: UInt8) {
+        if count == Self.capacity { flush() }                                       // (more in one window than the stage holds: what is staged goes out in its order, and the rest follows)
+        times[count] = sampleTime; bytes[count] = UInt32(cable) << 24 | UInt32(b0) << 16 | UInt32(b1) << 8 | UInt32(b2)
+        count += 1
+    }
+    /// A new-order hit is about to send: what follows, up to `endGroup`, is its own.
+    func beginGroup() { open = count }
+    /// `hit`: the hit's value was sent (it changed). Otherwise what was sent since `beginGroup` stays where it is.
+    func endGroup(hit: Bool, sample: Int64, cable: UInt8, channel: UInt8) {
+        defer { open = -1 }
+        guard hit, open >= 0, count > open, groupCount < Self.groupCapacity else { return }
+        groupFirst[groupCount] = Int32(open); groupLast[groupCount] = Int32(count - 1); groupSample[groupCount] = sample
+        groupWire[groupCount] = UInt16(cable) << 8 | UInt16(channel & 0x0F); groupSent[groupCount] = false; groupCount += 1
+    }
+    @inline(__always) private func send(_ i: Int, to out: MIDIEmitter) {
+        let w = bytes[i]
+        out.emit(sampleTime: times[i], cable: UInt8(truncatingIfNeeded: w >> 24), UInt8(truncatingIfNeeded: w >> 16), UInt8(truncatingIfNeeded: w >> 8), UInt8(truncatingIfNeeded: w))
+    }
+    /// Hand everything staged to the host, in order, each hit's group ahead of the notes of its moment and its output.
+    func flush() {
+        defer { count = 0; groupCount = 0; if open >= 0 { open = 0 } }
+        guard let out = target else { return }
+        if groupCount == 0 { var i = 0; while i < count { send(i, to: out); i += 1 }; return }
+        var g = 0                                                                   // the first group that ends at or after the message in hand
+        var i = 0
+        while i < count {
+            while g < groupCount, Int(groupLast[g]) < i { g += 1 }
+            if g < groupCount, i >= Int(groupFirst[g]) {                            // one of a group's own, in its own place: sent here unless a note before it took the group ahead
+                if !groupSent[g] { send(i, to: out) }
+                i += 1; continue
+            }
+            let w = bytes[i]
+            if (w >> 16) & 0xF0 == 0x90, w & 0x7F != 0 {                            // a note-on: the groups staged after it for its sample and its output go first
+                let cable = UInt16(truncatingIfNeeded: w >> 24), channel = UInt16(truncatingIfNeeded: w >> 16) & 0x0F
+                var m = g
+                while m < groupCount {
+                    if !groupSent[m], groupSample[m] == times[i], cable == groupWire[m] >> 8 || (cable == 0 && channel == groupWire[m] & 0x0F) {
+                        var j = Int(groupFirst[m]); let last = Int(groupLast[m])
+                        while j <= last { send(j, to: out); j += 1 }
+                        groupSent[m] = true
+                    }
+                    m += 1
+                }
+            }
+            send(i, to: out); i += 1
+        }
+    }
+}

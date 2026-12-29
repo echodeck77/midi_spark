@@ -231,14 +231,14 @@ final class Router {
     func processScenes(staged: Unmanaged<FourfoldStagedScene>?, sceneLive: UInt64, box liveBox: SnapshotBox, pool: NotePool, playing: Bool, beatPos: Double, tempo: Double, beatsPerBar: Double, sampleRate: Double,
                        timestampSample: Double, frameCount: UInt32, laneMask: UInt16 = 0, panic: Bool = false, euclideousAllNotesOff: Bool = false, euclideousSoloLive: UInt16 = 0, euclideousPartSoloLive: UInt16 = 0,
                        euclideousPendingRolls: EuclideousPendingRollSlots = EuclideousPendingRollSlots(), euclideousHoldOverrides: EuclideousPendingRollSlots = EuclideousPendingRollSlots(),
-                       euclideousLockLive: UInt64 = 0, euclideousTestLive: UInt16 = 0, euclideousKitAudWord: UInt32 = 0, euclideousNotesAuditionLive: UInt16 = 0, euclideousDrumHoldLive: UInt64 = 0,
+                       euclideousLockLive: UInt64 = 0, euclideousTestLive: UInt16 = 0, euclideousKitAudWord: UInt32 = 0, euclideousCCPreviewWord: UInt32 = 0, euclideousNotesAuditionLive: UInt16 = 0, euclideousDrumHoldLive: UInt64 = 0,
                        euclideousDrumAuditionLive: UInt16 = 0, euclideousRiffColumnHold: UInt8 = 0, euclideousRiffRankHold: UInt8 = 0, euclideousStackRankHold: UInt8 = 0, euclideousLoopLo: UInt8 = 0, euclideousLoopHi: UInt8 = 0,
                        sceneFlush: Bool = false, hostPlaying: Bool = true, out: MIDIEmitter?, diag: inout KernelDiag) {
         func run(_ box: SnapshotBox, from frame: UInt32, frames: UInt32, first: Bool, _ diag: inout KernelDiag) {
             process(box: box, pool: pool, playing: playing, beatPos: frame == 0 ? beatPos : beatPos + Double(frame) * (tempo / 60.0 / sampleRate), tempo: tempo, beatsPerBar: beatsPerBar, sampleRate: sampleRate,
                     timestampSample: timestampSample + Double(frame), frameCount: frames, laneMask: laneMask, panic: first && panic, euclideousAllNotesOff: first && euclideousAllNotesOff,
                     euclideousSoloLive: euclideousSoloLive, euclideousPartSoloLive: euclideousPartSoloLive, euclideousPendingRolls: euclideousPendingRolls, euclideousHoldOverrides: euclideousHoldOverrides,
-                    euclideousLockLive: euclideousLockLive, euclideousTestLive: euclideousTestLive, euclideousKitAudWord: euclideousKitAudWord, euclideousNotesAuditionLive: euclideousNotesAuditionLive,
+                    euclideousLockLive: euclideousLockLive, euclideousTestLive: euclideousTestLive, euclideousKitAudWord: euclideousKitAudWord, euclideousCCPreviewWord: euclideousCCPreviewWord, euclideousNotesAuditionLive: euclideousNotesAuditionLive,
                     euclideousDrumHoldLive: euclideousDrumHoldLive, euclideousDrumAuditionLive: euclideousDrumAuditionLive, euclideousRiffColumnHold: euclideousRiffColumnHold, euclideousRiffRankHold: euclideousRiffRankHold,
                     euclideousStackRankHold: euclideousStackRankHold, euclideousLoopLo: euclideousLoopLo, euclideousLoopHi: euclideousLoopHi, sceneFlush: first && sceneFlush, out: out, diag: &diag)
         }
@@ -688,13 +688,17 @@ final class Router {
     @inline(__always) private func euclideousMelWalkScaled(lane x: Int, notes: Bool, mix: Int, beat: Double, beatsPerBar: Double, allChain: [UInt8], grid: SIMD8<UInt8>) -> Int {
         let i = x * 2 + (notes ? 1 : 0)
         guard x >= 0, x < 4, euclideousMelVel.active[i] else { return mix }
+        let v = partVelocity(i, rank: euclideousMelWalkRank(i, beat: beat, beatsPerBar: beatsPerBar, allChain: allChain, grid: grid), level: euclideousMelVel.level[i], accent: euclideousMelVel.accent[i], flip: euclideousMelVel.flip[i])
+        return euclideousDrumMixScaled(v, mix: mix)
+    }
+    /// The velocity grid's level (1…4; 0 = no such column) under MELODIC part `i`'s walk at `beat`: the read `euclideousMelWalkScaled` makes, lifted out so that a CC slot reads the very column the note does (CC PARTS §3.1).
+    @inline(__always) private func euclideousMelWalkRank(_ i: Int, beat: Double, beatsPerBar: Double, allChain: [UInt8], grid: SIMD8<UInt8>) -> Int {
         let anchor = euclideousAllAnchor(beat: beat, barBeats: beatsPerBar, chain: allChain, start: sceneStartNow)
         let pos16 = max(0, beat - anchor) * 4
         let k = euclideousVelWalkOrdinal(every: euclideousMelVel.every[i], positionSixteenths: pos16, beatsPerBar: beatsPerBar, stepSixteenths: velWalkStepBeats * 4, hitOrdinal: velWalkHitOrd)   // VELOCITY TAB V2 §2
         let c = euclideousVelWalkColumn(ordinal: k, direction: euclideousMelVel.dir[i], length: max(1, min(8, euclideousMelVel.len[i])),
                                         shift: euclideousMelVel.shift[i], stride: max(1, euclideousMelVel.stride[i]))
-        let v = partVelocity(i, rank: (c >= 0 && c < 8) ? Int(grid[c]) : 0, level: euclideousMelVel.level[i], accent: euclideousMelVel.accent[i], flip: euclideousMelVel.flip[i])
-        return euclideousDrumMixScaled(v, mix: mix)
+        return (c >= 0 && c < 8) ? Int(grid[c]) : 0
     }
     /// DRUM VELOCITY TAB §2.6: each DRUM lane's last SENT note-on velocity, after the whole chain — byte (lane·2 + 0 DRUM / 1 KIT), 0 = none yet.
     /// A plain fixed-size live word (invariant 1's sanctioned side channel, the `emitterIndexLive` pattern): written on the render thread
@@ -715,6 +719,13 @@ final class Router {
     /// VELOCITY GRID §1.2/§2.1: both walks are their own baked fields, and the rank at a column is the session velocity `grid`'s level (1…8) —
     /// a DRUM lane no longer reads the riff at all.
     @inline(__always) private func euclideousDrumWalkVels(lane x: Int, beat: Double, beatsPerBar: Double, allChain: [UInt8], grid: SIMD8<UInt8>) -> (drum: Int, kit: Int) {
+        let xi = max(0, min(3, x)), r = euclideousDrumWalkRanks(lane: x, beat: beat, beatsPerBar: beatsPerBar, allChain: allChain, grid: grid)
+        let d = partVelocity(xi * 2, rank: r.drum, level: euclideousKit.drumVelLevelOf(x), accent: euclideousKit.drumVelAccentOf(x), flip: euclideousKit.drumRiffFlipOf(x))
+        let k = partVelocity(xi * 2 + 1, rank: r.kit, level: euclideousKit.kitVelLevelOf(x), accent: euclideousKit.kitVelAccentOf(x), flip: euclideousKit.kitFlipOf(x))
+        return (d, k)
+    }
+    /// The velocity grid's levels (1…4; 0 = no such column) under lane `x`'s DRUM and KIT walks at `beat`: the read `euclideousDrumWalkVels` makes, lifted out so that a CC slot reads the very columns the notes do (CC PARTS §3.1).
+    @inline(__always) private func euclideousDrumWalkRanks(lane x: Int, beat: Double, beatsPerBar: Double, allChain: [UInt8], grid: SIMD8<UInt8>) -> (drum: Int, kit: Int) {
         let all = euclideousAllAnchor(beat: beat, barBeats: beatsPerBar, chain: allChain, start: sceneStartNow)
         // RESETS IN DRUM MODE D2: each row anchors on the later of the ALL reset and its own chain's origin (DRUM → RHYTHM, KIT → KIT)
         let xi = max(0, min(3, x))
@@ -725,13 +736,22 @@ final class Router {
         let dCol = euclideousVelWalkColumn(ordinal: dK, direction: euclideousKit.drumDirOf(x), length: euclideousKit.drumLenOf(x),
                                            shift: max(0, min(7, euclideousKit.drumRiffShiftOf(x))), stride: euclideousKit.drumRiffStrideOf(x))
         let dRank = (dCol >= 0 && dCol < 8) ? Int(grid[dCol]) : 0
-        let d = partVelocity(xi * 2, rank: dRank, level: euclideousKit.drumVelLevelOf(x), accent: euclideousKit.drumVelAccentOf(x), flip: euclideousKit.drumRiffFlipOf(x))
         let kK = euclideousVelWalkOrdinal(every: euclideousKit.kitEveryOf(x), positionSixteenths: pos16K, beatsPerBar: beatsPerBar, stepSixteenths: step16, hitOrdinal: velWalkHitOrd)
         let kCol = euclideousVelWalkColumn(ordinal: kK, direction: euclideousKit.kitDirOf(x), length: euclideousKit.kitLenOf(x),
                                            shift: euclideousKit.kitShiftOf(x), stride: euclideousKit.kitStrideOf(x))
         let kRank = (kCol >= 0 && kCol < 8) ? Int(grid[kCol]) : 0
-        let k = partVelocity(xi * 2 + 1, rank: kRank, level: euclideousKit.kitVelLevelOf(x), accent: euclideousKit.kitVelAccentOf(x), flip: euclideousKit.kitFlipOf(x))
-        return (d, k)
+        return (dRank, kRank)
+    }
+    /// CC PARTS §3.1: the level (1…4, after FLIP) that lane `x`'s part gets from its velocity (`gate` false) or its gate walk at `beat`, read through the notes' own readers on the hit in flight's step and counts.
+    private func ccWalkLevel(lane x: Int, second: Bool, gate: Bool, beat: Double, beatsPerBar bpb: Double, allChain: [UInt8], velocityGrid: SIMD8<UInt8>, gateGrid: SIMD8<UInt8>) -> Int {
+        guard x >= 0, x < 4 else { return 1 }
+        let i = x * 2 + (second ? 1 : 0)
+        if gate { return euclideousCCLevel(gridLevel: euclideousGateLevel(lane: x, second: second, beat: beat, beatsPerBar: bpb, allChain: allChain, grid: gateGrid), flip: euclideousGate.flip[i]) }
+        if euclideousKit.kitOn(x) {
+            let r = euclideousDrumWalkRanks(lane: x, beat: beat, beatsPerBar: bpb, allChain: allChain, grid: velocityGrid)
+            return euclideousCCLevel(gridLevel: second ? r.kit : r.drum, flip: second ? euclideousKit.kitFlipOf(x) : euclideousKit.drumRiffFlipOf(x))
+        }
+        return euclideousCCLevel(gridLevel: euclideousMelWalkRank(i, beat: beat, beatsPerBar: bpb, allChain: allChain, grid: velocityGrid), flip: euclideousMelVel.flip[i])
     }
     // EMITTER CC — CC SLOTS (2026-11-12): FOUR outputs × THREE slots = 12 CCs. Each SLOT follows its DRIVER lane's Euclid
     // hits + riff (§3), whatever the lane's routing / PLAY / mute. All OFF ⇒ `emitterCCAny` false ⇒ the whole CC path is skipped
@@ -756,8 +776,10 @@ final class Router {
     private var ccSegCurve = [Int32](repeating: 1, count: ccSlots)           // the ramp's curve: 0 LIN, 1 EXP
     private var ccRecValid: UInt16 = 0
     /// What a hit's value is made of: the riff rank, the riff ordinal and hits per pass (PING-PONG / CLIMB). `count` / `routed` are retired (CC SLOTS: HITS is HIGH on every hit) — kept at 1/1 for the shared `value(…)`.
-    private struct CCHitIn { var rank = 0, passHits = 1, count = 1, routed = 1; var ord: Int64 = 0 }
-    private struct CCRec { var sample: Int64 = 0, gap: Int64 = 1; var spanLo = 1, spanHi = 8; var cur = CCHitIn(), next = CCHitIn() }
+    private struct CCHitIn { var rank = 0, passHits = 1, count = 1, routed = 1; var ord: Int64 = 0
+        var velLevel = 0, gateLevel = 0 }   // CC PARTS §3.1: the levels (1…4 after FLIP) the part's two walks give the hit; both kept, so a VALUE tap is followed at once. 0 on a slot of the old order.
+    /// `part` (CC PARTS): the hit was taken as a new-order slot's part hit, on a DRUM lane (`drum`) or not; false = the built hit of a slot that stores neither field.
+    private struct CCRec { var sample: Int64 = 0, gap: Int64 = 1; var spanLo = 1, spanHi = 8; var cur = CCHitIn(), next = CCHitIn(); var part = false, drum = false }
     private var ccRec = [CCRec](repeating: CCRec(), count: ccSlots)     // fixed 12 elements, mutated in place: no render-time allocation
     private var ccArmedMask: UInt16 = 0     // bit k = a hit has fired on slot k since it went on / unmuted (turning on sends nothing until the next hit)
     private var ccMuteSentMask: UInt16 = 0  // bit k = LOW already sent while the output is muted (sent once, amendment 1)
@@ -767,12 +789,25 @@ final class Router {
     private(set) var ccValueLive: UInt32 = 0xFFFF_FFFF   // one byte per OUTPUT = the current CC value last sent on it (0xFF = none yet), for the UI trace (polled at 30 Hz)
     // CC RESTORE (Paul 2026-11-25): the last value an INCOMING controller was forwarded at, per output × CC number (−1 = none seen). Fed by the Kernel's controller-forward (the pre-slot wire value), NOT the slot's own emission; read ONLY when a slot is disabled, to restore the controller to how it sounded before the slot drove it (else its LOW). Fixed-size, written on the render thread; persists for the life of the Router instance (a real downstream value) — deliberately NOT cleared by transport edges / scene flush / reset, so a controller set once still restores.
     private var ccWitnessed = [Int16](repeating: -1, count: ccOutputs * 128)
+    // CC PARTS (Docs/ferry-cc-parts.md) §4. A slot that stores a part or a walk value is a NEW-ORDER slot: its hit is taken where its PART is due, at the time the part's note sounds (FEEL and NUDGE in, a deferred note's
+    // CC deferred with it), and its CC is put ahead of the notes of that sample on its output by `ccStage`. `ccFirstAny` false (no such slot on: every session saved before the ferry) ⇒ none of it is reached.
+    private var ccFirstAny = false
+    private let ccStage = CCFirstStage()
+    /// A new-order hit whose note FEEL / NUDGE put in a later window: taken when that window comes, as the note is (`drainEchoTails`). Fixed 16, mutated in place.
+    private struct CCPending { var active = false; var k = 0; var beat = 0.0; var gapBeats = 0.0; var spanLo = 1, spanHi = 8; var cur = CCHitIn(), next = CCHitIn(); var drum = false }
+    private var ccPending = [CCPending](repeating: CCPending(), count: 16)
+    private var ccPendingAny = false
+    /// §5: the page's last HIGH / LOW drag while stopped (`Kernel.setEuclideousCCPreview`), the word last seen, the value waiting for its 10 ms, and when the last one went out.
+    private var ccPreviewSeen: UInt32 = 0
+    private var ccPreviewWaiting: UInt32 = 0
+    private var ccPreviewLastSample: Int64 = Int64.min
     private func resetEmitterCC() {
         for i in 0..<Self.ccSlots {
             ccSegFrom[i] = 0; ccSegTo[i] = 0; ccSegHold[i] = 0; ccSegFromSample[i] = Int64.max; ccSegToSample[i] = Int64.max
             ccLastSentVal[i] = -1; ccLastSentSample[i] = Int64.min; ccLastHitSample[i] = Int64.min; ccSegCurve[i] = 1
         }
         ccArmedMask = 0; ccMuteSentMask = 0; ccValueLive = 0xFFFF_FFFF; ccRecValid = 0; ccPendingReset = 0
+        if ccPendingAny { for i in ccPending.indices { ccPending[i].active = false }; ccPendingAny = false }
     }
     private func resetEmitterRatchetOrigin() { emitterCounter.reset(); emitterIndexLive = emitterCounter.indexPacked; laneRatchetCounter.reset(); laneRatchetIndexLive = ~0; laneRatchetStateLive = SIMD4<UInt64>(repeating: ~0); laneRatchValid = false; resetEmitterCC() }
     /// DRUM RATCH ON THE LANES §3.9: the pending strikes of one lane ratchet (tagged 8 + slot, where an output's are tagged 0…3), dropped. Their sounding strikes end at their own offs.
@@ -799,6 +834,16 @@ final class Router {
         emitModCCWire(cable: UInt8(o + 1), ch: ch, cc: cc, value: vv, atSample: s, out: out, force: false)
         emitModCCWire(cable: 0, ch: ch, cc: cc, value: vv, atSample: s, out: out, force: false)
     }
+    /// CC PARTS §3: what a recorded hit sends under `cfg`. A slot of the old order (or a hit taken as one): the built `value`, untouched. A new-order slot's part hit: the kind its settings name now, on the hit's own inputs.
+    @inline(__always) private func ccValue(_ cfg: EmitterCCCfg, _ h: CCHitIn, span: EmitterCCRiffSpan, part: Bool, drum: Bool) -> Int? {
+        guard part, cfg.newOrder else { return cfg.value(rank: h.rank, ordinal: h.ord, span: span, passHits: h.passHits, count: h.count, routed: h.routed) }
+        let kind = euclideousCCValueKind(mode: cfg.valueMode, walk: cfg.walkValue, second: cfg.second, drum: drum)
+        return cfg.value(kind: kind, EmitterCCPartIn(rank: h.rank, level: kind == .vel ? h.velLevel : (kind == .gate ? h.gateLevel : 0), passHits: h.passHits, ordinal: h.ord), span: span)
+    }
+    @inline(__always) private func ccTo(_ cfg: EmitterCCCfg, part: Bool, drum: Bool) -> EmitterCCTo {
+        guard part, cfg.newOrder else { return cfg.effectiveTo }
+        return cfg.effectiveTo(kind: euclideousCCValueKind(mode: cfg.valueMode, walk: cfg.walkValue, second: cfg.second, drum: drum))
+    }
     /// CC RESTORE (Paul 2026-11-25): record an incoming controller's value as it was forwarded to an output (called by the Kernel's controller-forward, render thread). Lets a disabled CC slot restore the controller to its pre-slot value. cc 0…119 only (120/123 are mode messages, not continuous values a slot drives); value clamped.
     @inline(__always) func euclideousWitnessCC(output o: Int, cc: Int, value v: Int) {
         guard o >= 0, o < Self.ccOutputs, cc >= 0, cc < 128 else { return }
@@ -816,16 +861,21 @@ final class Router {
         }
     }
     /// A hit of slot k's DRIVER lane (§3): emit the ramp up to the hit, jump to the hit value, plan the shape. A RIFF rest (no rank) sends nothing and plans nothing — the current shape continues. `cur`/`next` are the driver's own hit and its next hit.
-    private func ccOnHit(_ k: Int, output o: Int, cfg: EmitterCCCfg, hitSample s: Int64, cur: CCHitIn, next: CCHitIn, span: EmitterCCRiffSpan, nextGapBeats: Double, beatsPerSample: Double, windowStart: Int64, out: MIDIEmitter?) {
+    /// `part` (CC PARTS): a new-order slot's part hit — its value by `ccValue`, sent ahead of the notes of its sample (§4.1). Everything else is the built hit.
+    private func ccOnHit(_ k: Int, output o: Int, cfg: EmitterCCCfg, hitSample s: Int64, cur: CCHitIn, next: CCHitIn, span: EmitterCCRiffSpan, nextGapBeats: Double, beatsPerSample: Double, windowStart: Int64, out: MIDIEmitter?,
+                         part: Bool = false, drum: Bool = false) {
         let bit = UInt16(1) << UInt16(k)
         guard !ccOutputFullyMuted(o) else { return }   // §3.6 / amendment 1: a fully-muted output sends only its LOW, once (the ramp pass does it) — not the hits
         guard s >= ccLastHitSample[k] else { return }
-        guard let v = cfg.value(rank: cur.rank, ordinal: cur.ord, span: span, passHits: cur.passHits, count: cur.count, routed: cur.routed) else { return }   // a RIFF rest: no new value
+        guard let v = ccValue(cfg, cur, span: span, part: part, drum: drum) else { return }   // a RIFF rest: no new value
         ccLastHitSample[k] = s
         let rate = ccRateLimitSamples(beatsPerSample)
+        if part { ccStage.beginGroup() }   // CC PARTS §4.1: what this hit sends (the end of the shape before it, then its value) goes ahead of the notes of its sample, together
         if ccArmedMask & bit != 0 { ccWalk(k, output: o, cc: cfg.ccNumber, toSample: s, windowStart: windowStart, rateSamples: rate, out: out) }   // the shape since the last emission, up to this hit
-        if Int32(v) != ccLastSentVal[k] { ccSend(k, output: o, cc: cfg.ccNumber, value: v, atSample: s, out: out) } else { ccLastSentSample[k] = s }   // the hit's jump (on a change)
-        ccRec[k] = CCRec(sample: s, gap: max(Int64(1), Int64((nextGapBeats / max(1e-12, beatsPerSample)).rounded())), spanLo: span.lo, spanHi: span.hi, cur: cur, next: next)
+        let jump = Int32(v) != ccLastSentVal[k]
+        if jump { ccSend(k, output: o, cc: cfg.ccNumber, value: v, atSample: s, out: out) } else { ccLastSentSample[k] = s }   // the hit's jump (on a change)
+        if part { ccStage.endGroup(hit: jump, sample: s, cable: UInt8(o + 1), channel: (busChannels[o] &- 1) & 15) }
+        ccRec[k] = CCRec(sample: s, gap: max(Int64(1), Int64((nextGapBeats / max(1e-12, beatsPerSample)).rounded())), spanLo: span.lo, spanHi: span.hi, cur: cur, next: next, part: part, drum: drum)
         ccRecValid |= bit
         ccBuildSegment(k, cfg: cfg)
         ccArmedMask |= bit; ccMuteSentMask &= ~bit
@@ -836,16 +886,44 @@ final class Router {
         ccSegCfg[k] = cfg
         let r = ccRec[k]
         let span = EmitterCCRiffSpan(lo: r.spanLo, hi: r.spanHi)
-        guard let v = cfg.value(rank: r.cur.rank, ordinal: r.cur.ord, span: span, passHits: r.cur.passHits, count: r.cur.count, routed: r.cur.routed) else { return }
+        guard let v = ccValue(cfg, r.cur, span: span, part: r.part, drum: r.drum) else { return }
         let s = r.sample, gap = Double(r.gap)
         let holdEnd = s &+ Int64(gap * Double(cfg.hold) / 100.0)
         let rampEnd = holdEnd &+ Int64(gap * Double(cfg.effectiveRamp) / 100.0)
         let target: Float
         if cfg.hold >= 100 { target = Float(v) }   // HOLD 100 % = steps: the hit's value stays until a new value arrives (through a RIFF rest, whose hit brings none)
-        else if cfg.effectiveTo == .rest { target = Float(cfg.low) }   // §4.4: HITS reads TO as REST (the TO control is hidden there); every other mode reads the stored TO
-        else { target = Float(cfg.value(rank: r.next.rank, ordinal: r.next.ord, span: span, passHits: r.next.passHits, count: r.next.count, routed: r.next.routed) ?? v) }
+        else if ccTo(cfg, part: r.part, drum: r.drum) == .rest { target = Float(cfg.low) }   // §4.4: HITS reads TO as REST (the TO control is hidden there); every other mode reads the stored TO
+        else { target = Float(ccValue(cfg, r.next, span: span, part: r.part, drum: r.drum) ?? v) }
         ccSegFromSample[k] = holdEnd; ccSegToSample[k] = rampEnd; ccSegFrom[k] = Float(v); ccSegTo[k] = target; ccSegHold[k] = target
         ccSegCurve[k] = cfg.curve == .lin ? 0 : 1
+    }
+    /// CC PARTS §4.2: a part hit whose note sounds at musical `beat` (FEEL and NUDGE in). In this window: taken now, at the note's own sample. Past its end (the note is deferred to the echo ring): kept, and taken by
+    /// `ccDrainPending` in the window the note fires in.
+    private func ccPartHit(_ k: Int, output o: Int, cfg: EmitterCCCfg, beat: Double, shifted: Bool, cur: CCHitIn, next: CCHitIn, span: EmitterCCRiffSpan, gapBeats: Double, drum: Bool,
+                           beatPos: Double, beatsPerSample: Double, windowStart: Int64, windowEnd: Int64, S: Double, a: Double, out: MIDIEmitter?) {
+        let s = sampleOf(musical: beat, beatPos: beatPos, beatsPerSample: beatsPerSample, windowStart: windowStart, S: S, a: a)
+        if shifted, s >= windowEnd {
+            for i in ccPending.indices where !ccPending[i].active {
+                ccPending[i] = CCPending(active: true, k: k, beat: beat, gapBeats: gapBeats, spanLo: span.lo, spanHi: span.hi, cur: cur, next: next, drum: drum); ccPendingAny = true; return
+            }
+            return                                                                   // (sixteen waiting already: this one is let go, and the slot takes its next hit)
+        }
+        ccOnHit(k, output: o, cfg: cfg, hitSample: s, cur: cur, next: next, span: span, nextGapBeats: gapBeats, beatsPerSample: beatsPerSample, windowStart: windowStart, out: out, part: true, drum: drum)
+    }
+    /// The deferred part hits whose note fires in this window (`lo`…`mEnd`, the echo drain's own half-open span), earliest first.
+    private func ccDrainPending(lo: Double, mEnd: Double, beatPos: Double, beatsPerSample: Double, windowStart: Int64, S: Double, a: Double, out: MIDIEmitter?) {
+        var left = false
+        while true {
+            var pick = -1
+            for i in ccPending.indices where ccPending[i].active && ccPending[i].beat < mEnd && (pick < 0 || ccPending[i].beat < ccPending[pick].beat) { pick = i }
+            guard pick >= 0 else { break }
+            let e = ccPending[pick]; ccPending[pick].active = false
+            guard e.beat >= lo - 1e-6, e.k >= 0, e.k < Self.ccSlots, emitterCCs[e.k].on, emitterCCs[e.k].newOrder else { continue }   // (one a window never reached, or whose slot was switched off or put back since: dropped)
+            ccOnHit(e.k, output: e.k / Self.ccSlotsPer, cfg: emitterCCs[e.k], hitSample: sampleOf(musical: e.beat, beatPos: beatPos, beatsPerSample: beatsPerSample, windowStart: windowStart, S: S, a: a), cur: e.cur, next: e.next,
+                    span: EmitterCCRiffSpan(lo: e.spanLo, hi: e.spanHi), nextGapBeats: e.gapBeats, beatsPerSample: beatsPerSample, windowStart: windowStart, out: out, part: true, drum: e.drum)
+        }
+        for i in ccPending.indices where ccPending[i].active { left = true }
+        ccPendingAny = left
     }
     /// §3.6: is output `o` FULLY muted (every cell cleared — the MIX emitter mute / token)? A PARTIAL MUTE-tab pattern does NOT gate CC.
     @inline(__always) private func ccOutputFullyMuted(_ o: Int) -> Bool { euclideousOutputMuteAny && euclideousOutputMuteCells[o] == 0 }
@@ -1822,7 +1900,8 @@ final class Router {
     private(set) var floodDropped = 0          // session total surfaced to HEALTH ("dropped N this session")
 
     private var echoTailsActive: Bool { echoTails.contains { $0.active } }
-    private func clearEchoTails() { for i in echoTails.indices { echoTails[i].active = false }; echoPrevMEnd = .nan }
+    private func clearEchoTails() { for i in echoTails.indices { echoTails[i].active = false }; echoPrevMEnd = .nan
+        if ccPendingAny { for i in ccPending.indices { ccPending[i].active = false }; ccPendingAny = false } }   // CC PARTS: a deferred hit goes with the deferred note it belongs to
     private func pushEchoTail(onset: Double, note: UInt8, vel: UInt8, rank: UInt8 = 0, busMask: UInt8, outsOverride: UInt8? = nil, outsExclude: UInt8 = 0, outsOnly: UInt8 = 0x0F, timeBeats: Double, repeats: Int,
                               feedDelay: Double, decay: Double, offset: Double, pitch: Int, gateBeats: Double, emitterOut: Int8 = -1, emitterHitBeat: Double = 0) {
         guard repeats > 0, timeBeats > 0, busMask != 0 else { return }
@@ -3103,6 +3182,7 @@ final class Router {
                  euclideousLockLive: UInt64 = 0,
                  euclideousTestLive: UInt16 = 0,   // INPUTS TEST (2026-11-08): 0 = none; 0x100 | lane auditioning its pool
                  euclideousKitAudWord: UInt32 = 0,   // KIT SOURCE §4.8: one-shot editor audition — seq(16)|lane(2)|vel(7)|note(7), played once per seq change
+                 euclideousCCPreviewWord: UInt32 = 0,   // CC PARTS §5: a HIGH / LOW drag while stopped — 0x8000_0000 | seq(8) << 16 | slot(4) << 8 | value(7); 0 = none
                  euclideousNotesAuditionLive: UInt16 = 0,   // NOTES AUDITION (2026-11-11): 0 = none; 0x100 | (lane<<4) | position — the held STACK cell, the lane's only lit note while held
                  euclideousDrumHoldLive: UInt64 = 0,   // DRUM HOLD AND KIT TRIM §1.4: per lane 16 bits, 0x8000 | selector<<8 | note (selector 0 = MAIN, 1–8 = kit rank)
                  euclideousDrumAuditionLive: UInt16 = 0,   // DRUM POOL HOLD (2026-12-08): 0 = none; 0x100 | (lane<<4) | cell (0 = DRUM, 1-8 = kit rank) — every hit of the lane plays only the held pitch
@@ -3111,8 +3191,14 @@ final class Router {
                  euclideousStackRankHold: UInt8 = 0,
                  euclideousLoopLo: UInt8 = 0, euclideousLoopHi: UInt8 = 0,   // RIBBON SETTINGS §9: the GLOBAL loop span (columns lo…hi, 1…8; 0 = no loop) — an included lane's riff reads a loop walk over it
                  sceneFlush: Bool = false,
-                 out: MIDIEmitter?,
+                 out hostOut: MIDIEmitter?,
                  diag: inout KernelDiag) {
+        // CC PARTS §4.1: while a new-order slot is on (or one of its hits waits for a later window), this window's messages pass through the stage, which puts such a slot's hit value ahead of the notes of its sample.
+        // Declared first, so that it is handed on last: after every other `defer` of this function has sent what it sends. No such slot ⇒ `out` is the host's own emitter, as it always was.
+        let ccStaged = hostOut != nil && (ccPendingAny || (box.cells[Snap.euclideousRow].procs.first?.emitterCCs.anyNewOrder ?? false))
+        if ccStaged { ccStage.target = hostOut }
+        let out: MIDIEmitter? = ccStaged ? ccStage : hostOut
+        defer { if ccStaged { ccStage.flush(); ccStage.target = nil } }
         // RESTART UNITS: the lane-clock pre-pass keeps a lane's chains between windows, and with them a reference to its restart schedule — which the snapshot box owns. Drop it before this window ends (the box is still alive then), so the render thread can
         // never be the one to release the last reference (and free the tables) when a republish retires the box.
         defer { for i in 0..<8 where laneClocks[i].chains.schedule != nil { laneClocks[i].chains.schedule = nil } }
@@ -3183,6 +3269,21 @@ final class Router {
             if seq != euclideousKitAudLastSeq {
                 euclideousKitAudLastSeq = seq
                 euclideousPlayKitAudition(lane: Int((euclideousKitAudWord >> 14) & 3), note: Int(euclideousKitAudWord & 0x7F), vel: Int((euclideousKitAudWord >> 7) & 0x7F), lines: euLines, windowStart: windowStart, windowEnd: windowEnd, out: out)
+            }
+        }
+        // CC PARTS §5: with the transport stopped, a drag of HIGH or LOW sends that value on the slot's output, channel and number. At most one message every 10 ms, and always the last value: one that comes too soon waits here.
+        if euclideousCCPreviewWord != ccPreviewSeen { ccPreviewSeen = euclideousCCPreviewWord; ccPreviewWaiting = euclideousCCPreviewWord }
+        if ccPreviewWaiting != 0 {
+            if playing { ccPreviewWaiting = 0 }                                       // §5.2: nothing changes while the transport runs
+            else if ccPreviewLastSample == Int64.min || windowStart < ccPreviewLastSample || windowStart - ccPreviewLastSample >= Int64(0.010 * sampleRate) {
+                let k = Int((ccPreviewWaiting >> 8) & 0x0F), v = Int(ccPreviewWaiting & 0x7F), o = k / Self.ccSlotsPer
+                if let cfg = box.cells[Snap.euclideousRow].procs.first?.emitterCCs[k], cfg.on, !ccOutputFullyMuted(o), let out {
+                    let ch = (busChannels[o] &- 1) & 15
+                    emitModCCWire(cable: UInt8(o + 1), ch: ch, cc: cfg.ccNumber, value: v, atSample: windowStart, out: out, force: true)
+                    emitModCCWire(cable: 0, ch: ch, cc: cfg.ccNumber, value: v, atSample: windowStart, out: out, force: true)
+                    ccPreviewLastSample = windowStart
+                }
+                ccPreviewWaiting = 0
             }
         }
         let swing = min(75, max(50, over(1, box.swing)))
@@ -3422,6 +3523,7 @@ final class Router {
         drainEchoTails(mStart: mNow, mEnd: musicalOf(beatPos + Double(frameCount) * beatsPerSample, stepBeats: S, a: a),
                        beatPos: beatPos, beatsPerSample: beatsPerSample, windowStart: windowStart, windowEnd: windowEnd,
                        S: S, a: a, out: out, diag: &diag)
+        if ccPendingAny { ccDrainPending(lo: echoLoNow, mEnd: musicalOf(beatPos + Double(frameCount) * beatsPerSample, stepBeats: S, a: a), beatPos: beatPos, beatsPerSample: beatsPerSample, windowStart: windowStart, S: S, a: a, out: out) }
         defer {   // DRUM RATCH ON THE LANES §3.2: the lane ratchets' pending strikes due in this window, after its hits (every way out of this function passes here)
             if laneRatchets.anyOn {
                 drainEchoTails(mStart: mNow, mEnd: musicalOf(beatPos + Double(frameCount) * beatsPerSample, stepBeats: S, a: a), beatPos: beatPos, beatsPerSample: beatsPerSample,
@@ -4837,6 +4939,138 @@ final class Router {
                             return
                         }
                     }
+                    // ---- CC PARTS (Docs/ferry-cc-parts.md) §2 to §4: the NEW-ORDER slots this lane drives (a slot that stores a part or a walk value), on this tick. A slot that stores neither is not touched here: it is
+                    // taken at the built site, by the built code. The part's due test is the built one (the lane's hit; `euclideousCCStackDue`; `euclideousCCKitDue`), its time to the next is `euclideousPartGap`, its levels
+                    // are the notes' own walk reads (`ccWalkLevel`), and its time is the note's (FEEL and NUDGE in). `isLaneHit` false: a step the lane doesn't hit (a GAP stack's, or a kit note that lands on a rest).
+                    func ccNewOrderHits(isLaneHit: Bool, riffRank: Int, nextRiffRank: Int, span: EmitterCCRiffSpan, advOrd: Int64) {
+                        let lane1 = lineIndex + 1, passBeats = Double(max(1, cycleLen)) * sub, hostBeat: Double? = fillPlan != nil ? mTickBeat : nil
+                        let ccRanks = p.euclideousLiveGrid.ranksResolved
+                        func rankAt(_ column: Int, _ ord: Int64, _ beat: Double) -> Int {
+                            if modePoly { return p.polyRiff.topTriggerRank(column, modeTrigger(ord)) }
+                            return euclideousLooperEffectiveRank(column: column, beat: beat, liveGrid: ccRanks, active: p.euclideousLooperActive, startBeat: p.euclideousLooperStartBeat,
+                                                                 passes: p.euclideousLooperPasses, startRanks: p.euclideousLooperStartRanks, events: p.euclideousLooperEvents, beatsPerBar: beatsPerBar)
+                        }
+                        func hitCount(_ t: Int64, _ hb: Double?) -> Int64 {     // the walks' HIT count at a step, as the notes read it
+                            max(0, euclideousLaneChainTick(buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, sub: sub, tick: t, chains: chains, legacySpanBeats: ladderSpanBeats, advanceStep: false, hostBeat: hb).advOrd)
+                        }
+                        func levels(_ second: Bool, _ beat: Double) -> (vel: Int, gate: Int) {
+                            (ccWalkLevel(lane: lineIndex, second: second, gate: false, beat: beat, beatsPerBar: beatsPerBar, allChain: p.euclideousAllChain, velocityGrid: p.euclideousVelocityGrid, gateGrid: p.euclideousGateGrid),
+                             ccWalkLevel(lane: lineIndex, second: second, gate: true, beat: beat, beatsPerBar: beatsPerBar, allChain: p.euclideousAllChain, velocityGrid: p.euclideousVelocityGrid, gateGrid: p.euclideousGateGrid))
+                        }
+                        /// The levels at a step still to come: the walks read with that step's counts and row origins, then put back (as `predictRepeat` asks `partOff` ahead).
+                        func levelsAhead(_ second: Bool, beat: Double, hitOrd: Int64, hitOrdRhythm: Int64) -> (vel: Int, gate: Int) {
+                            let keep = (velWalkHitOrd, velWalkHitOrdRhythm, walkOriginRhythmBeat[lineIndex], walkOriginKitBeat[lineIndex])
+                            velWalkHitOrd = hitOrd; velWalkHitOrdRhythm = hitOrdRhythm
+                            if kitLane { walkOriginRhythmBeat[lineIndex] = euclideousDrumWalkRowOrigin(chains: chains, beat: beat, kitRow: false); walkOriginKitBeat[lineIndex] = euclideousDrumWalkRowOrigin(chains: chains, beat: beat, kitRow: true) }
+                            let l = levels(second, beat)
+                            velWalkHitOrd = keep.0; velWalkHitOrdRhythm = keep.1; walkOriginRhythmBeat[lineIndex] = keep.2; walkOriginKitBeat[lineIndex] = keep.3
+                            return l
+                        }
+                        func stackTop(_ k: Int64) -> Int {
+                            euclideousCCRowsTopRank(euclideousRowsResolve(orderChain: notesOrderChain, voicesChain: notesVoicesChain, spreadChain: notesSpreadChain, litOrder: litOrder, roles: notesRankRoles, repeats: notesRankRepeats, bassOn: notesBassOn,
+                                                                          bassMode: notesBassMode, shiftStart: notesShiftStart, driftOn: notesDriftOn, driftStep: notesDriftStep, lane: lineIndex, hitOrdinal: k, memo: rowsMemoFor(lineIndex)))
+                        }
+                        // the second part of this lane, worked out once for all its slots (0 = not asked yet, 1 = no, 2 = yes)
+                        var secondDue = 0, secondReady = false
+                        var sCur = CCHitIn(), sNext = CCHitIn(), sGap = 0.0, sPassHits = -1, sNextPassHits = 1, sNextTick = Int64.min
+                        let rule2 = modeRule(second: true)
+                        let stackIn = kitLane ? EuclideousNotesRule() : stackRule(p, when: notesWhen, gapOn: notesGaps, firstOn: notesFirst)
+                        let stackCols = kitLane || stackIn.takesEveryHit ? EuclideousNotesColumns() : stackColumns(lineIndex, p)
+                        let walk = modeWalk()
+                        let dueLane = EuclideousDrumDueLane(buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, sub: sub, chains: chains, legacySpanBeats: ladderSpanBeats,
+                                                            swapOn: rule2.swapOn, swapLayer: rule2.swapLayer, swapDelay: rule2.swapDelay, swap: rule2.swap, cycleHits: cycleHits)
+                        func secondIsDue(_ t: Int64, isHit hit: Bool, rest: Bool, hb: Double?) -> Bool {
+                            if kitLane { return euclideousCCKitDue(dueLane, tick: t, isHit: hit, hostBeat: hb) }
+                            return euclideousCCStackDue(isHit: hit, restColumn: rest, when: notesWhen, gapOn: notesGaps, firstOn: notesFirst,
+                                                        passUsed: { euclideousNotesPassIsUsed(buf: euclidBuf, w: walk, tick: t, rule: stackIn, columns: stackCols) })
+                        }
+                        /// The second part's due steps in the pass of the lane that begins on tick `start` (at least 1). Inside a fill region: the lane's own hits a pass.
+                        func passCount(_ start: Int64, from t0: Int64) -> Int {
+                            if euclideousFillRegionNow != nil { return max(1, cycleHits) }
+                            var n = 0, u = start; let end = start + Int64(max(1, cycleLen))
+                            while u < end {
+                                let hb: Double? = fillPlan != nil ? mTickBeat + Double(u - t0) * sub : nil
+                                let pu = euclideousLaneChainTick(buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, sub: sub, tick: u, chains: chains, legacySpanBeats: ladderSpanBeats, advanceStep: riffAdvanceStep, hostBeat: hb)
+                                var rest = false
+                                if !kitLane, pu.rawIsHit, !stackIn.takesEveryHit {
+                                    rest = rankAt(euclideousRiffColumn(ordinal: pu.advOrd, every: riffAdvanceEvery, direction: riffDir, length: riffLength, stride: riffStride, shift: riffRotate, seed: walk.seed, columns: walk.columns), pu.advOrd, Double(u) * sub) < 1
+                                }
+                                if secondIsDue(u, isHit: pu.rawIsHit, rest: rest, hb: hb) { n += 1 }
+                                u += 1
+                            }
+                            return max(1, n)
+                        }
+                        for o in 0..<4 { for sl in 0..<Self.ccSlotsPer {
+                            let k = o * Self.ccSlotsPer + sl, cfg = emitterCCs[k]
+                            guard cfg.on, cfg.newOrder, euclideousCCDriver(emitter: o, slot: sl, driverLane: cfg.driverLane, laneRoutes: ccLaneRoutes) == lane1 else { continue }
+                            let second = cfg.second
+                            let shift = kitLane ? euclideousKit.padFeel(lineIndex) + euclideousNudgeBeats(ms: second ? euclideousKit.stackNudge(lineIndex) : euclideousKit.riffNudge(lineIndex), tempo: tempo) : 0
+                            if !second {
+                                // §2.1 RIFF / DRUM: the lane's own hits, as every slot follows them; the time to the next is the lane's next hit, as built (§2.5)
+                                guard isLaneHit else { continue }
+                                let l = levels(false, mTickBeat)
+                                let n = levelsAhead(false, beat: mTickBeat + nextHitGapBeats, hitOrd: velWalkHitOrd &+ 1, hitOrdRhythm: velWalkHitOrdRhythm &+ 1)
+                                let cur = CCHitIn(rank: riffRank, passHits: cycleHits, count: 1, routed: 1, ord: advOrd, velLevel: l.vel, gateLevel: l.gate)
+                                let next = CCHitIn(rank: nextRiffRank, passHits: cycleHits, count: 1, routed: 1, ord: advOrd &+ 1, velLevel: n.vel, gateLevel: n.gate)
+                                ccPartHit(k, output: o, cfg: cfg, beat: mTickBeat + shift, shifted: shift != 0, cur: cur, next: next, span: span, gapBeats: nextHitGapBeats, drum: kitLane,
+                                          beatPos: beatPos, beatsPerSample: beatsPerSample, windowStart: windowStart, windowEnd: windowEnd, S: S, a: a, out: out)
+                                continue
+                            }
+                            // §2.2 STACK / KIT: each moment the part is due by its own rules
+                            if secondDue == 0 {
+                                var due = false
+                                if kitLane {
+                                    if !rule2.swapOn { due = false }                                                        // SWAP | LAYER off (or no lit drum): the kit has no hits
+                                    else if euclideousFillRegionNow != nil { due = isLaneHit }                             // a drum fill's own hits, as the part's gap counts them
+                                    else if euclideousFillLandNow, rule2.landIsKit { due = true }
+                                    else { due = secondIsDue(tick, isHit: isLaneHit, rest: false, hb: hostBeat) }
+                                } else { due = secondIsDue(tick, isHit: isLaneHit, rest: isLaneHit && riffRank < 1, hb: hostBeat) }
+                                secondDue = due ? 2 : 1
+                            }
+                            guard secondDue == 2 else { continue }
+                            if !secondReady {
+                                secondReady = true
+                                if !isLaneHit, !kitLane {      // a GAP step: the walks read its step, and the last hit's count (as the gap strike itself sets them)
+                                    velWalkStepBeats = sub
+                                    if velHitLanes & (UInt8(1) << UInt8(lineIndex & 7)) != 0 { velWalkHitOrd = hitCount(tick, hostBeat) }
+                                }
+                                let l = levels(true, mTickBeat)
+                                var ahead = keptMemos[lineIndex & 3]                      // a copy: asking must not move the lane's own checkpoint on
+                                var ord: Int64 = 0
+                                if kitLane { ord = euclideousDrumKitStep(srcTick: tick - Int64(rule2.swapDelay), kitOrigin: ph.originTickM, shape: rule2.swap, buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, cycleHits: cycleHits, sub: sub, chains: chains) }
+                                else { ord = stackOrdinal(tick, buf: euclidBuf, w: walk, rule: stackIn, columns: stackCols, memo: &ahead) }
+                                sCur = CCHitIn(rank: kitLane ? 0 : stackTop(ord), passHits: 1, count: 1, routed: 1, ord: ord, velLevel: l.vel, gateLevel: l.gate)
+                                // its own next hit (§2.5, §3.5)
+                                let g = euclideousPartGap(modeScan(), walk: walk, rule: rule2, onset: mTickBeat, tick: tick, hitBeat: hostBeat, hits: Int(euclideousFillHitsNow), rankAt: rankAt)
+                                sGap = euclideousCCPartGap(second: true, gap: g.tied + g.gap, passBeats: passBeats)
+                                sNext = CCHitIn(rank: 0, passHits: 1, count: 1, routed: 1, ord: ord &+ 1, velLevel: 0, gateLevel: 0)
+                                sNextTick = g.tick
+                                if g.tick != Int64.min {
+                                    let nb = mTickBeat + g.tied + g.gap, nhb: Double? = fillPlan != nil ? nb : nil
+                                    let n = levelsAhead(true, beat: nb, hitOrd: hitCount(g.tick, nhb), hitOrdRhythm: velWalkHitOrdRhythm)
+                                    sNext.velLevel = n.vel; sNext.gateLevel = n.gate
+                                    if !kitLane { sNext.ord = stackOrdinal(g.tick, buf: euclidBuf, w: walk, rule: stackIn, columns: stackCols, memo: &ahead); sNext.rank = stackTop(sNext.ord) }
+                                }
+                            }
+                            var cur = sCur, next = sNext
+                            if cfg.valueMode == .climb, cfg.walkValue == nil {            // CLIMB's span: the part's own hits in the pass of the lane the hit is in (this hit's, and its next's)
+                                if sPassHits < 0 {
+                                    sPassHits = passCount(tick - Int64(ph.raw), from: tick)
+                                    sNextPassHits = sPassHits
+                                    if sNextTick != Int64.min, euclideousFillRegionNow == nil {
+                                        let np = euclideousLaneChainPhase(buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, sub: sub, tick: sNextTick, chains: chains, legacySpanBeats: ladderSpanBeats, hostBeat: fillPlan != nil ? mTickBeat + Double(sNextTick - tick) * sub : nil)
+                                        let start = sNextTick - Int64(np.raw)
+                                        if start != tick - Int64(ph.raw) { sNextPassHits = passCount(start, from: tick) }
+                                    }
+                                }
+                                cur.passHits = sPassHits; next.passHits = sNextPassHits
+                            }
+                            ccPartHit(k, output: o, cfg: cfg, beat: mTickBeat + shift, shifted: shift != 0, cur: cur, next: next, span: .full, gapBeats: sGap, drum: kitLane,
+                                      beatPos: beatPos, beatsPerSample: beatsPerSample, windowStart: windowStart, windowEnd: windowEnd, S: S, a: a, out: out)
+                        } }
+                    }
+                    // A GAP step (the lane doesn't hit, the stack may): no part of the hit block below runs for it, so the stack's slots are asked here. What stops a slot on a hit stops it here too (a lane at velocity 0).
+                    if isEuclideousRow, ccFirstAny, !isHit, !kitLane, notesGaps, velocity > 0 { ccNewOrderHits(isLaneHit: false, riffRank: 0, nextRiffRank: 0, span: .full, advOrd: 0) }
                     let secondActive = hitSwapWholeNote != nil || layerSwapNote != nil
                     // KIT HOLD EVERY STEP (Paul 2026-12-11: "I meant every step"): while a selector of this DRUM lane is held, EVERY step of the lane —
                     // rests included — runs the hit block, where the hold branch plays the held note. Drum-only, and false with no hold ⇒ byte-identical.
@@ -5268,11 +5502,14 @@ final class Router {
                                 let ccNextRank = (ccNextStep >= 0 && ccNextStep < ranks.count) ? ranks[ccNextStep] : 0
                                 for o in 0..<4 { for s in 0..<Self.ccSlotsPer {
                                     let k = o * Self.ccSlotsPer + s, cfg = emitterCCs[k]
-                                    guard cfg.on, euclideousCCDriver(emitter: o, slot: s, driverLane: cfg.driverLane, laneRoutes: ccLaneRoutes) == lineIndex + 1 else { continue }
+                                    guard cfg.on, !cfg.newOrder, euclideousCCDriver(emitter: o, slot: s, driverLane: cfg.driverLane, laneRoutes: ccLaneRoutes) == lineIndex + 1 else { continue }   // (CC PARTS §4.3: a new-order slot is taken just below)
                                     let cur = CCHitIn(rank: ccCur, passHits: cycleHits, count: 1, routed: 1, ord: advOrd)
                                     let next = CCHitIn(rank: ccNextRank, passHits: cycleHits, count: 1, routed: 1, ord: advOrd &+ 1)
                                     ccOnHit(k, output: o, cfg: cfg, hitSample: ccHitSample, cur: cur, next: next, span: ccSpan, nextGapBeats: nextHitGapBeats, beatsPerSample: beatsPerSample, windowStart: windowStart, out: out)
                                 } }
+                                if ccFirstAny { ccNewOrderHits(isLaneHit: true, riffRank: ccCur, nextRiffRank: ccNextRank, span: ccSpan, advOrd: advOrd) }
+                            } else if isEuclideousRow, ccFirstAny, kitLane {
+                                ccNewOrderHits(isLaneHit: false, riffRank: 0, nextRiffRank: 0, span: .full, advOrd: advOrd)   // a kit note that lands where the lane doesn't hit (MISSES, a DELAY onto a rest)
                             }
                             // NOTES TAB (2026-10-19, §6.7): a lit note's per-rank octave shift no longer sounds — the closure that read it is gone. `notesVel` below is the notes layer's own
                             // base velocity; the riff note keeps the lane's plain `velocityAbsolute` untouched.
@@ -7550,6 +7787,15 @@ final class Router {
                 // CC SLOTS: the only per-lane fact the DRIVER (§2.1) reads is each lane's output routing (its riff|notes parts' outputs). Built once a window while any slot is on.
                 if emitterCCAny {
                     for li in 0..<4 { ccLaneRoutes[li] = li < p.euclidLines.count ? (partOut[li * 2] | partOut[li * 2 + 1]) & 0x0F : 0 }
+                }
+                // CC PARTS §4.3: is a new-order slot on? And a lane whose walks such a slot reads pays for its hit count, as a lane with a HIT walk does (a MELODIC velocity walk at 127 / 127 is read by no note, so nobody counted for it).
+                ccFirstAny = false
+                if emitterCCAny {
+                    for k in 0..<Self.ccSlots where emitterCCs[k].on && emitterCCs[k].newOrder {
+                        ccFirstAny = true
+                        let d = euclideousCCDriver(emitter: k / Self.ccSlotsPer, slot: k % Self.ccSlotsPer, driverLane: emitterCCs[k].driverLane, laneRoutes: ccLaneRoutes)
+                        velHitLanes |= UInt8(1) << UInt8((d - 1) & 3)
+                    }
                 }
             }
             // LISTEN AVOID (rebuilt 2026-11-01): a lane whose PITCH is AVOID punches a hole in its OWN hit whenever its SOURCE lane is PLAYING (the source's step holds a hit — step-based since 2026-11-06). That needs the source's window hit-schedule known BEFORE any lane plays
