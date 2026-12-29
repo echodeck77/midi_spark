@@ -457,9 +457,14 @@ struct EuclideousHarmonyPage: View {
         AnyView(ZStack(alignment: .topLeading) {
             switch part {
             case .chords:
-                phoneChords
-                if popover != .none { catcher; phonePopover }
+                phoneChords(whole: false)
+                if popover != .none { catcher; phonePopover(whole: false) }
             case .key: phoneKeys
+            // MINI MELODIC 2 §6: the same controls in two blocks. TIME's tile is in the key block and its pop-over opens over the chord grid (6.8): the two share `popover`.
+            case .keyBlock: phoneKeyBlock
+            case .chordsWhole:
+                phoneChords(whole: true)
+                if popover != .none { catcher; phonePopover(whole: true) }
             }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
@@ -471,8 +476,8 @@ struct EuclideousHarmonyPage: View {
     }
 
     /// 7.1–7.6: grid 1 on RIFF's frame, with its own setters and its own gesture (a tap sets one cell, a drag draws).
-    private var phoneChords: AnyView {
-        let cfg = chordSets.first ?? MachineParams(), C = euclideousPhoneChords(view: size, steps: cfg.chordsStepsResolved)
+    private func phoneChords(whole: Bool) -> AnyView {
+        let cfg = chordSets.first ?? MachineParams(), C = whole ? euclideousPhoneChordsWhole(view: size, steps: cfg.chordsStepsResolved) : euclideousPhoneChords(view: size, steps: cfg.chordsStepsResolved)
         let degrees = cfg.chordsDegreesResolved16(), colours = cfg.chordsColoursResolved16(), minor = minorKey
         let names = (0..<C.steps).map { euclideousChordHeaderName(column: $0, degrees: degrees, colours: colours, steps: C.steps, keyRoot: keyRoot, keyType: keyType).name }
         return AnyView(ZStack(alignment: .topLeading) {
@@ -501,8 +506,10 @@ struct EuclideousHarmonyPage: View {
                     onEditChordSet(0) { euclideousPhoneSetChord(&$0, column: at.column, row: at.row) }
                 }, onEnd: { _ in chordDragLastCell = nil }))
                 .accessibilityHidden(true)
-            phoneTimeTile(cfg, size: C.time.size).offset(x: C.time.minX, y: C.time.minY)
-            phoneStepsTile(C.steps, size: C.stepsTile.size).offset(x: C.stepsTile.minX, y: C.stepsTile.minY)
+            if !whole {
+                phoneTimeTile(cfg, size: C.time.size).offset(x: C.time.minX, y: C.time.minY)
+                phoneStepsTile(C.steps, size: C.stepsTile.size).offset(x: C.stepsTile.minX, y: C.stepsTile.minY)
+            }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading))
     }
@@ -566,11 +573,11 @@ struct EuclideousHarmonyPage: View {
         .frame(width: size.width, height: size.height).background(RoundedRectangle(cornerRadius: 6).fill(Color(h: 0x24262C))))
     }
     /// The pill's own pop-over, inside the view: its bottom edge 6 above the foot.
-    private var phonePopover: AnyView {
+    private func phonePopover(whole: Bool) -> AnyView {
         let w = min(400, size.width), foot = euclideousPhoneChords(view: size, steps: 1).time.minY
         return AnyView(popoverSurface { pillPopoverContent(0, innerW: w - 2 * EuclideousHarmonyMetrics.popoverPad) }
             .frame(width: w, height: euclideousHarmonyPopoverHeight, alignment: .topLeading)
-            .offset(y: max(0, foot - 6 - euclideousHarmonyPopoverHeight))
+            .offset(y: whole ? 0 : max(0, foot - 6 - euclideousHarmonyPopoverHeight))      // MINI MELODIC 2 §6.8: over the chord grid, at its top, next to the key block TIME is in
             .accessibilityElement(children: .contain).accessibilityLabel("Advance and restart").accessibilitySortPriority(110))
     }
 
@@ -580,6 +587,18 @@ struct EuclideousHarmonyPage: View {
         return AnyView(ZStack(alignment: .topLeading) {
             ForEach(0..<12, id: \.self) { pc in rootKey(pc, width: K.roots[pc].width, height: K.roots[pc].height).offset(x: K.roots[pc].minX, y: K.roots[pc].minY).accessibilitySortPriority(50 - Double(pc)) }
             ForEach(0..<euclideousPhoneScales.count, id: \.self) { i in scaleChip(euclideousPhoneScales[i], width: K.scales[i].width, height: K.scales[i].height, font: 10).offset(x: K.scales[i].minX, y: K.scales[i].minY).accessibilitySortPriority(20 - Double(i)) }
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading))
+    }
+
+    /// MINI MELODIC 2 §6.6: the roots, the scales, and CHORDS' TIME and STEPS, at `euclideousPhoneKeyBlock`'s frames. The built keys and tiles, with their setters.
+    private var phoneKeyBlock: AnyView {
+        let K = euclideousPhoneKeyBlock(view: size), cfg = chordSets.first ?? MachineParams()
+        return AnyView(ZStack(alignment: .topLeading) {
+            ForEach(0..<12, id: \.self) { pc in rootKey(pc, width: K.roots[pc].width, height: K.roots[pc].height).offset(x: K.roots[pc].minX, y: K.roots[pc].minY).accessibilitySortPriority(50 - Double(pc)) }
+            ForEach(0..<euclideousPhoneScales.count, id: \.self) { i in scaleChip(euclideousPhoneScales[i], width: K.scales[i].width, height: K.scales[i].height, font: 10).offset(x: K.scales[i].minX, y: K.scales[i].minY).accessibilitySortPriority(20 - Double(i)) }
+            phoneTimeTile(cfg, size: K.time.size).offset(x: K.time.minX, y: K.time.minY).accessibilitySortPriority(5)
+            phoneStepsTile(max(1, min(16, cfg.chordsStepsResolved)), size: K.steps.size).offset(x: K.steps.minX, y: K.steps.minY).accessibilitySortPriority(4)
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading))
     }
@@ -970,10 +989,12 @@ struct EuclideousPhoneKeyButton: View {
     let keySpoken: String
     let open: Bool
     let onTap: () -> Void
+    /// MINI MELODIC 2 §6.9, §10.4: it opens the key and the chords together, and writes a sharp as the chords do.
+    var both = false
     private typealias M = EuclideousHeaderStatusMetrics
     private var key: some View {
         let size = fit.stacked ? EuclideousPhoneKeyFit.smallKeySize : M.keySize
-        return Text(parts.keyLabel).font(mono(size)).tracking(M.keyTracking * size).foregroundColor(Color(h: 0xF2F4F7)).lineLimit(1).fixedSize()
+        return Text(both ? parts.keyLabel.replacingOccurrences(of: "#", with: "\u{266F}") : parts.keyLabel).font(mono(size)).tracking(M.keyTracking * size).foregroundColor(Color(h: 0xF2F4F7)).lineLimit(1).fixedSize()
     }
     private func chord(_ t: EuclideousHeaderToken, _ size: CGFloat) -> some View {
         Text(t.name).font(mono(size)).foregroundColor(Color(h: t.live ? 0xD6CBFB : 0xAAB0BA)).lineLimit(1).fixedSize()
@@ -1000,7 +1021,7 @@ struct EuclideousPhoneKeyButton: View {
         .overlay(open ? RoundedRectangle(cornerRadius: 8).strokeBorder(Color(h: FourfoldStyle.selectedFill), lineWidth: 1.5) : nil)
         .frame(width: slot.width, height: slot.height)
         .contentShape(Rectangle()).onTapGesture(perform: onTap)
-        .accessibilityElement(children: .ignore).accessibilityLabel("Key")
+        .accessibilityElement(children: .ignore).accessibilityLabel(both ? "Key and chords" : "Key")
         .accessibilityValue(keySpoken + (tok.map { ", " + euclideousChordNameSpoken($0.name) } ?? "") + (open ? ", expanded" : ", collapsed"))
         .accessibilityAddTraits(.isButton)
     }

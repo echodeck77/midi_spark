@@ -917,8 +917,10 @@ struct FourfoldRootView: View {
             if let L = L {
                 let load = euclideousPhoneLoad(L, shown: geo.size.height)
                 ZStack(alignment: .topLeading) {
-                    if L.shape == .upright {
+                    if L.shape == .upright, L.bar == .zero || load.size.height < L.page.height - 0.5 {
                         Color.fourfoldThemed(red: 0.066, green: 0.075, blue: 0.094).padding(.top, load.origin.y).ignoresSafeArea(edges: [.horizontal, .bottom])
+                    } else if L.shape == .upright {      // MINI MELODIC 2 §4.5: LOAD ends above the grid bar, which stays in view and in reach (a keyboard, above, still has the ground down to it)
+                        Color.fourfoldThemed(red: 0.066, green: 0.075, blue: 0.094).frame(width: L.size.width * L.scale, height: (L.page.maxY - L.page.minY + EuclideousPhoneMetrics.pad(L.shape) / 2) * L.scale).offset(y: load.origin.y)
                     } else {
                         Color.fourfoldThemed(red: 0.05, green: 0.055, blue: 0.07).frame(width: L.page.width * L.scale, height: L.page.height * L.scale).offset(x: load.origin.x, y: load.origin.y)
                     }

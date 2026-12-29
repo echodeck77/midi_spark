@@ -1550,6 +1550,19 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - A host other than AUM lists and loads the Controller.
 - Later, with punch (ferry §10): punching on the Controller feels as tight as on the instance · two hands, two sides, dense sessions: no dropped frames and no late notes.
 
+### MINI MELODIC 2 (branch `feature/mini-melodic-2`, not merged; ferry `Docs/ferry-mini-melodic-2.md` §13)
+- The rate on the edit buttons can be read at arm's length (8 pt, 7 for "1/16." and "1/16T").
+- The grid bar is easy to hit without setting off the home gesture.
+- The RIFF grid's button isn't taken for a lane's RIFF tab.
+- With the key and chords open, it's obvious how to get back to the lanes.
+- TIME and STEPS, now in the key block, still read as the chords' own.
+- OFFSET, 42 tall, still drags well.
+- OCT boxes at 27.6 wide and outputs at 34.5 wide are easy to hit while playing.
+- FILL and RESETS are comfortable at 284.
+- In AUM: the plug-in's real view size on the phone, upright and on its side (the ferry has 370 × 689 with 18 at the bottom from Paul's screenshots; nothing here measures it).
+- A session made in Fourfold with FROM, FLIP HITS or TILT, opened in Mini Melodic in AUM: it sounds as it did, and HITS counts what the strip shows.
+- LET RING in a loaded session: the stack's notes ring on, GATE reads RING, and the first change on GATE ends it.
+
 ### FOURFOLD MINIS (on main since 2026-12-28, in no build; ferry `Docs/ferry-minis.md` §14)
 - On its side, 16 steps at under 13 wide: drags feel right, and one hit can be tapped on and off.
 - The edit button is easy to hit without catching the PLAY button beside or above it.

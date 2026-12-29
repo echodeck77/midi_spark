@@ -41,7 +41,7 @@ func fourfoldPageSizing(view: CGSize, bottomInset: CGFloat, compactMode: Euclide
     let inset = max(0, bottomInset), phone = product.isMini
     guard view.width.isFinite, view.height.isFinite, view.width > 0, view.height > 0 else {
         if phone {
-            let L = euclideousPhoneLayout(EuclideousPhoneRoom(size: EuclideousPhoneMetrics.minSize(.upright, app: app), app: app, key: product == .miniMelodic))
+            let L = euclideousPhoneLayout(EuclideousPhoneRoom(size: euclideousPhoneMinSize(.upright, app: app, bar: product.features.gridBar), app: app, key: product == .miniMelodic, bar: product.features.gridBar))
             return FourfoldPageSizing(view: .zero, bottomInset: inset, known: false, sizeClass: .phone, fit: L.fit, phone: L)
         }
         let ref = EuclideousScaleToFit.landscapeRef
@@ -49,7 +49,7 @@ func fourfoldPageSizing(view: CGSize, bottomInset: CGFloat, compactMode: Euclide
                                   fit: EuclideousScaleFit(renderSize: ref, scale: 1, origin: .zero, scaled: false))
     }
     if phone {
-        let L = euclideousPhoneLayout(EuclideousPhoneRoom(size: CGSize(width: view.width, height: max(1, view.height - inset)), insetLeading: insetLeading, insetTrailing: insetTrailing, app: app, key: product == .miniMelodic))
+        let L = euclideousPhoneLayout(EuclideousPhoneRoom(size: CGSize(width: view.width, height: max(1, view.height - inset)), insetLeading: insetLeading, insetTrailing: insetTrailing, app: app, key: product == .miniMelodic, bar: product.features.gridBar))
         return FourfoldPageSizing(view: view, bottomInset: inset, known: true, sizeClass: .phone, fit: L.fit, phone: L)
     }
     let cls = euclideousSizeClass(size: view, compactMode: compactMode)

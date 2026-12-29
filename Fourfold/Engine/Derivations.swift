@@ -8104,13 +8104,14 @@ struct EuclideousRiffTabLayout: Equatable {
     var underFloor: Bool
 }
 /// `grow` (FOURFOLD MINIS §6.8): height to spare goes to the pictures first (cells to 11 instead of 8), then to the two bands, two fifths of the rest each. Fourfold's stay as built.
-func euclideousRiffTabLayout(contentAreaH: CGFloat, fullWidth: CGFloat, sp4: CGFloat = 4, grow: Bool = FourfoldProduct.current.isMini) -> EuclideousRiffTabLayout {
+/// `outputRow` (MINI MELODIC 2 §8.1): the row with A to D and OCT. Where it isn't drawn (Mini Melodic has both on EUCLID) the rows above share its height, as `grow` shares any other.
+func euclideousRiffTabLayout(contentAreaH: CGFloat, fullWidth: CGFloat, sp4: CGFloat = 4, grow: Bool = FourfoldProduct.current.isMini, outputRow: Bool = FourfoldFeatures.current.partRowsOnTabs) -> EuclideousRiffTabLayout {
     typealias F = EuclideousRiffTabFloors
     let H = max(1, contentAreaH), W = max(1, fullWidth)
     let rowGap: CGFloat = 6                                  // §1.1 rows 6 apart
     var bandHeight: CGFloat = 49                             // §1.1 (from 52)
-    let outputRowHeight: CGFloat = 38
-    var rowAHeight = max(1, H - 3 * rowGap - (2 * bandHeight + outputRowHeight))   // §1.1 Row A = H − 154
+    let outputRowHeight: CGFloat = outputRow ? 38 : 0
+    var rowAHeight = max(1, H - (outputRow ? 3 : 2) * rowGap - (2 * bandHeight + outputRowHeight))   // §1.1 Row A = H − 154
     let contentInset: CGFloat = 4                           // §1.2
     let innerW = max(1, W - 2 * contentInset)               // x4 .. W−4
     let tileWalkGap: CGFloat = 8                           // §1.4 the tile↔walk gap stays 8 (the reset tick lives in it, §3.4)
@@ -8132,7 +8133,11 @@ func euclideousRiffTabLayout(contentAreaH: CGFloat, fullWidth: CGFloat, sp4: CGF
     let directionButtonWidth: CGFloat = 34                 // §1.5 (per-button width; §4's segmented control re-splits the x4..112 cluster)
     let directionsEnd = contentInset + 3 * directionButtonWidth + 2 * 3   // §1.5 x4 .. 112 (108-wide direction cluster)
     let advanceEveryX = directionsEnd + moveGap            // §1.5 = 116
-    let advanceEveryWidth: CGFloat = 168                   // §1.5 one merged tile
+    var advanceEveryWidth: CGFloat = 168                   // §1.5 one merged tile
+    // MINI MELODIC 2 §2.4: a Mini's tab can be narrower than the 348 the band was made for (346 in AUM on a 390-wide phone). ADVANCE EVERY gives way first, down to its floor of 160 with STRIDE at its own 56 (a tab 340 wide);
+    // under that both give way in proportion, and the floor flags say so.
+    let bandRoom = (W - contentInset) - advanceEveryX - moveGap
+    if grow, bandRoom < 168 + F.strideWidth { advanceEveryWidth = bandRoom >= F.advanceEveryWidth + F.strideWidth ? bandRoom - F.strideWidth : max(1, bandRoom * F.advanceEveryWidth / (F.advanceEveryWidth + F.strideWidth)) }
     let strideX = advanceEveryX + advanceEveryWidth + moveGap   // §1.5 = 288
     let strideWidth = max(1, (W - contentInset) - strideX) // §1.5 = W − 292
     let notesCellWidth = max(1, (innerW - 3 * sp4) / 4)    // §1.6 four equal cells

@@ -26,9 +26,19 @@ struct FourfoldFeatures: Equatable {
     var harmony: Bool      // the HARMONY page
     var input: Bool        // MIDI coming in, and everything that chooses a lane's source or keeps what was played: POOL in MELODIC, HOLD, LATCH, the lamp, settings' MIDI IN
     var randomAndLock: Bool
+    // MINI MELODIC 2 (ferry 2026-12-29, `Docs/ferry-mini-melodic-2.md`) §1.1. Fourfold and Mini Drums keep all of these.
+    var chordsTab = true   // CHORDS as one of a Mini's grid tabs. Off: the key button opens the key and the chords together, over the lanes and the box (§6)
+    var tilt = true        // TILT on EUCLID…
+    var euclidFrom = true  // …FROM…
+    var flipHits = true    // …FLIP HITS…
+    var letRing = true     // …and LET RING
+    var partRowsOnTabs = true   // the row with A to D and OCT on the RIFF tab, and EMIT and OCT on STACK. Off: both are on EUCLID (§7.6, §7.7)
+    /// §2: a Mini's page with the grids' buttons in a bar of their own, always on it. (Mini Drums can take it later.)
+    var gridBar = false
 
     static let fourfold = FourfoldFeatures(melodicMode: true, drumMode: true, mix: true, alt: true, ratch: true, cc: true, scenes: true, reel: true, harmony: true, input: true, randomAndLock: true)
-    static let miniMelodic = FourfoldFeatures(melodicMode: true, drumMode: false, mix: false, alt: false, ratch: false, cc: false, scenes: false, reel: false, harmony: false, input: false, randomAndLock: false)
+    static let miniMelodic = FourfoldFeatures(melodicMode: true, drumMode: false, mix: false, alt: false, ratch: false, cc: false, scenes: false, reel: false, harmony: false, input: false, randomAndLock: false,
+                                              chordsTab: false, tilt: false, euclidFrom: false, flipHits: false, letRing: false, partRowsOnTabs: false, gridBar: true)
     static let miniDrums = FourfoldFeatures(melodicMode: false, drumMode: true, mix: false, alt: false, ratch: false, cc: false, scenes: false, reel: false, harmony: false, input: false, randomAndLock: false)
     /// The running product's.
     static let current = FourfoldProduct.current.features
@@ -93,6 +103,10 @@ func fourfoldOpens(_ d: PluginState, features: FourfoldFeatures = .current) -> B
         for i in ls.indices where ls[i].poolSrcMaskResolved != euclideousPoolSrcChords1 { ls[i].poolSrcMask = euclideousPoolSrcChords1; changed = true }
         if changed { d.euclideousLines = ls }
     }
+    if !features.euclidFrom || !features.flipHits || !features.tilt {      // MINI MELODIC 2 §9.2: a lane that uses FROM, FLIP HITS or TILT is given the hits it plays as its own
+        let ls = d.euclideousLinesResolved, folded = fourfoldFoldLanes(ls)
+        if folded != ls { d.euclideousLines = folded; changed = true }
+    }
     if !features.randomAndLock, d.euclideousLocksResolved.contains(where: { $0.isLocked }) {      // a lock would snap an edit back
         d.euclideousLocks = d.euclideousLocksResolved.map { EuclideousLaneLock(on: nil, grid: $0.grid, state: nil) }; changed = true
     }
@@ -102,6 +116,61 @@ func fourfoldOpens(_ d: PluginState, features: FourfoldFeatures = .current) -> B
     }
     return changed
 }
+
+// MARK: - MINI MELODIC 2 §9 the fold
+
+/// What lane `lane` plays, as the engine builds it (`euclideousHitPatternInto` from `euclideousEffectiveEuclid`'s ingredients, exactly as `Router` hands them over): hand edits, or the Euclid hits and then TILT; OFFSET; FLIP.
+/// With FROM the shape is the lane's at the end of its chain, every relative offset added. Before FILL and RESETS.
+/// `exact`: every hit stands on a step's start; false only under a TILT the slider set (`tiltFine`), which plays between steps.
+/// `runs`: the engine's own test for a lane it plays at all (HITS above 0, or FLIP on). A lane that runs with no hit of its own still sounds wherever something plays on its rests (a fill, the stack's GAP); one that doesn't run never does.
+struct FourfoldLanePattern: Equatable { var steps: Int, cells: [Bool], exact: Bool, runs: Bool, rotate: Int, root: Int }
+func fourfoldLanePattern(_ lines: [EuclidLine], _ lane: Int) -> FourfoldLanePattern {
+    let L = lines[lane], eff = euclideousEffectiveEuclid(lines, lane), following = eff.root != lane, n = eff.steps
+    var cells = [Bool](repeating: false, count: 16), micro = [Double](repeating: 0, count: 16)
+    let runs = (following ? eff.pulses : L.pulses) > 0 || L.patternMissResolved
+    if runs { euclideousHitPatternInto(pulses: eff.pulses, steps: n, rotate: eff.rotate, tilt: L.tiltResolved, fine: L.tiltIsFine, customHits: lines[eff.root].customHits, patternMiss: L.patternMissResolved, cells: &cells, micro: &micro) }
+    return FourfoldLanePattern(steps: n, cells: Array(cells.prefix(n)), exact: !micro.prefix(n).contains { $0 != 0 }, runs: runs, rotate: ((eff.rotate % n) + n) % n, root: eff.root)
+}
+
+/// §9.2, §9.3 THE FOLD: each lane that uses FROM, FLIP HITS or TILT gets the hits it plays as its own, and those three are cleared on it: it sounds as it did, HITS counts what the strip shows and an edit changes that lane alone.
+/// All four are worked out from the lanes as saved. STEPS is the one it plays and HITS the count. A plain Euclid pattern that gives those hits at some OFFSET is stored so (the lane's own OFFSET if that is one, otherwise the lowest);
+/// otherwise the hits are hand edits, stored before OFFSET as a tap on the strip stores them. The requested HITS and OFFSET take the new values. A lane that uses none of the three is returned untouched. Pure; run again it changes nothing.
+/// TWO KINDS OF LANE CAN'T BE STORED SO AND STILL SOUND THE SAME (reported, findings 1 and 8). Both keep what they play, and FROM alone is folded on them (the lane takes its source's shape as its own):
+///  · a TILT set by the slider plays between steps, which hand edits can't hold: the lane keeps its TILT;
+///  · a lane whose every hit FLIP takes away still runs, and sounds in its fills and its stack's GAPs; with HITS at 0 the engine wouldn't run it: the lane keeps its FLIP.
+func fourfoldFoldLanes(_ lines: [EuclidLine]) -> [EuclidLine] {
+    var out = lines
+    for i in lines.indices where i < 4 {
+        let L = lines[i], P = fourfoldLanePattern(lines, i), following = P.root != i, n = P.steps
+        guard following || L.patternMissResolved || L.tiltResolved != 0 else { continue }
+        let count = P.cells.filter { $0 }.count
+        var l = L
+        if !P.exact || (P.runs && count == 0) {
+            guard following else { continue }                                                        // its own shape already
+            l.pulses = max(0, min(n, lines[P.root].pulses)); l.rotate = P.rotate; l.customHits = lines[P.root].customHits
+        } else {
+            var probe = [Bool](repeating: false, count: 16), plain: Int? = nil
+            for r in [P.rotate] + (0..<n).map({ (n - $0) % n }) {                                     // its own OFFSET, then from the lowest shown
+                euclidPatternInto(&probe, pulses: count, steps: n, rotation: 0); euclidRotateBuffer(&probe, steps: n, rotation: r)
+                if Array(probe.prefix(n)) == P.cells { plain = r; break }
+            }
+            if let r = plain { l.rotate = r; l.customHits = nil } else {
+                var c = P.cells + [Bool](repeating: false, count: 16 - n)
+                euclidRotateBuffer(&c, steps: n, rotation: -P.rotate)
+                l.rotate = P.rotate; l.customHits = Array(c.prefix(n))
+            }
+            l.pulses = count; l.patternMiss = nil; l.tilt = nil; l.tiltFine = nil
+        }
+        l.steps = n; l.offsetFraction = lines[P.root].offsetFraction; l.euclidFrom = nil; l.euclidFromOffset = nil
+        l.hitsRequested = l.pulses; l.offsetRequested = (n - l.rotate) % n
+        out[i] = l
+    }
+    return out
+}
+
+/// §9.6: LET RING has no control in Mini Melodic, and while it is on it holds the stack's notes whatever GATE says. It plays as saved until the user changes something on that lane's GATE tab: that change turns it off, in the same
+/// undo step. Every writer of the GATE tab ends with this. In Fourfold and Mini Drums it does nothing.
+func fourfoldGateTabChanged(_ l: inout EuclidLine, features: FourfoldFeatures = .current) { if !features.letRing, l.notesRing != nil { l.notesRing = nil } }
 
 /// A new session in this product: Fourfold's own; in Mini Melodic with every lane on chord grid 1 alone, in Mini Drums what the header's DRUM switch makes of it. `d` is `makeInit()` with the load normalisers run.
 func fourfoldFitNewSession(_ d: inout PluginState, features: FourfoldFeatures = .current) {
