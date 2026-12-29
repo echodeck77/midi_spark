@@ -203,6 +203,36 @@ final class LaneRatchetRouterTests: XCTestCase {
 
     // MARK: 14 — fills
 
+    /// §3.5 is about a lane's OWN fill. While lane 1 fills a bar, lane 2's ratchet strikes on as it did, whatever the host's buffers. The engine keeps one region, that of the slot in flight, and a lane with no fill lit found lane 1's
+    /// there: its ratchet was quiet for the whole bar, from a step to a step that hung on the buffer size.
+    func testAnotherLanesFillLeavesALanesRatchetAlone() {
+        func d(_ fill: Bool) -> PluginState {
+            doc(only: [0, 1], { l, i in
+                if i == 1 { l.drumRatch = self.ratchet(2, 1, 0, strikes: 3) }
+                if i == 0, fill { l.fillOn = true; l.fillBars = (0..<8).map { $0 == 1 }; l.fillSpeed = 3; l.fillLength = 0; l.fillHits = .all }
+            })
+        }
+        for frames in [64, 256, 1024, 4096] as [UInt32] {
+            let plain = play(d(false), frames: frames), beside = play(d(true), frames: frames)
+            XCTAssertGreaterThan(ons(beside, note: 36, cable: 1).count, ons(plain, note: 36, cable: 1).count, "lane 1 does fill")
+            XCTAssertEqual(ons(beside, note: 38, cable: 2), ons(plain, note: 38, cable: 2), "lane 2, \(frames)-frame windows")
+        }
+    }
+    /// The same cause, older than the lanes' ratchets (in 1.1.0 too): while lane 1 filled, lane 2's steps at OFF sounded, until lane 1's next step outside its fill. They stay silent now, whatever the host's buffers.
+    func testAnotherLanesFillLeavesALanesOffStepsSilent() {
+        func d(_ fill: Bool) -> PluginState {
+            doc(only: [0, 1], { l, i in
+                if i == 1 { l.drumGateMode = .abs; l.drumGateShortMs = 0; l.drumGateLongMs = 100 }
+                if i == 0, fill { l.fillOn = true; l.fillBars = (0..<8).map { $0 == 1 }; l.fillSpeed = 3; l.fillLength = 0; l.fillHits = .all }
+            }, state: { $0.gateGrid = [1, 4, 2, 4, 4, 1, 4, 4] })
+        }
+        for frames in [64, 256, 1024, 4096] as [UInt32] {
+            let plain = play(d(false), frames: frames), beside = play(d(true), frames: frames)
+            XCTAssertGreaterThan(ons(beside, note: 36, cable: 1).count, ons(plain, note: 36, cable: 1).count, "lane 1 does fill")
+            XCTAssertLessThan(ons(plain, note: 38, cable: 2).count, 128, "OFF withholds some of lane 2's steps")
+            XCTAssertEqual(ons(beside, note: 38, cable: 2), ons(plain, note: 38, cable: 2), "lane 2, \(frames)-frame windows")
+        }
+    }
     func testNoLaneStrikesInsideAFillOrOnLandAndThePatternFallsInPlaceAfterIt() {
         let r = ratchet(8, 1, 1)
         func d(_ fill: Bool, land: Bool = false) -> PluginState {

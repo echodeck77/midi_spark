@@ -20,6 +20,11 @@ import os
 /// FourfoldAU.cpu_resource report, 2026-11-17.)
 final class FourfoldViewVisibility: ObservableObject {
     @Published var onScreen: Bool = true
+    /// UNSEEN WINDOWS (2026-12-29): false while a host's view controller holds the page and that host has not shown it yet (`FourfoldHostEmbedding`: only in a host that says when it shows a view), true everywhere else. A host may make a plug-in's view
+    /// long before it opens its window, and may never open it. Until then the page does all its work that is heard, and moves no light: as while its host is in the background.
+    @Published var hostHasShown: Bool = true
+    /// The host has shown the view at least once (it may have done so before the page was put in it).
+    var hostAppeared = false
     // PAGE HEIGHT §2.9 (2026-12-24): plain words, not published (nothing is drawn from them). The host's view controller writes what
     // its view measures at every layout; the root view writes what the page was laid out for. `slowPoll` compares the two.
     /// The size the host says the page should fill (`fourfoldPageExpectedView`); nil where no view controller reports (the standalone app).
@@ -95,6 +100,8 @@ struct FourfoldRootView: View {
     var d: KernelDiag { get { m.d } nonmutating set { m.d = newValue } }
     var lastStuckPanics: UInt64 { get { m.lastStuckPanics } nonmutating set { m.lastStuckPanics = newValue } }
     var uiAppeared: Bool { m.windows.shows(place) }                     // this one
+    /// Somebody can see what the page draws: its app or host is in front, and the host has shown its window at least once (UNSEEN WINDOWS, 2026-12-29). False: no light moves and no display poll runs; everything that is heard goes on.
+    var drawn: Bool { appActive && visibility.hostHasShown }
     var appActive: Bool { get { m.appActive } nonmutating set { m.appActive = newValue } }
     var meters: FourfoldTelemetry { m.meters }
     var swing: Int { get { m.swing } nonmutating set { m.swing = newValue } }
@@ -200,11 +207,11 @@ struct FourfoldRootView: View {
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in appActive = false }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in appActive = true }
             .onChange(of: visibility.onScreen) { on in if on { pageIsBack() } else { pageHasGone(removed: false) } }
-            .environment(\.fourfoldViewAppeared, uiAppeared && appActive)
+            .environment(\.fourfoldViewAppeared, uiAppeared && drawn)
     }
 
     /// INVISIBLE = FROZEN, with another window showing this page: what that one keeps moving, 30 times a second, must not draw the page again in a window that is away. (With no other window nothing moves then, and nothing is held back.)
-    private func whileShown(_ page: @escaping () -> AnyView) -> some View { FourfoldFrozen(frozen: !uiAppeared && m.windows.any, content: page).equatable() }
+    private func whileShown(_ page: @escaping () -> AnyView) -> some View { FourfoldFrozen(frozen: !uiAppeared && m.windows.any || !visibility.hostHasShown && m.windows.others(than: place), content: page).equatable() }      // (…or in one its host has not yet shown: UNSEEN WINDOWS, 2026-12-29)
 
     @_optimize(speed)
     private var wholePage: some View {
@@ -242,7 +249,7 @@ struct FourfoldRootView: View {
         // reflect it into `uiAppeared` (which already freezes the polls) so a host that HIDES-without-removing the view
         // still stops the animations. On re-appearing, resync at once (as `.onAppear` does).
         .onChange(of: visibility.onScreen) { on in if on { pageIsBack() } else { pageHasGone(removed: false) } }
-        .environment(\.fourfoldViewAppeared, uiAppeared && appActive)   // the page ANDs this into `pulseLive` to pause every TimelineView while the view is hidden OR the app/host is backgrounded (`appActive`, previously set-but-unused)
+        .environment(\.fourfoldViewAppeared, uiAppeared && drawn)   // the page ANDs this into `pulseLive` to pause every TimelineView while the view is hidden OR the app/host is backgrounded (`appActive`, previously set-but-unused)
         .background(FourfoldAppearanceAnchor(raw: fourfoldAppearanceRaw).frame(width: 0, height: 0))   // LIGHT MODE SPIKE: DARK (default) · LIGHT · SYSTEM, applied to the window the page is in
         .background(FourfoldNoticePresenter(notice: $m.notice).frame(width: 0, height: 0))   // KEEP UNREADABLE STATE: the "could not be opened" message
         .background(fourfoldTouchMarksLayer)   // DEMO MODE §1: TOUCH MARKS (OFF ⇒ nothing is mounted)
@@ -649,6 +656,10 @@ struct FourfoldRootView: View {
                                                    emitterCCs = r
                                                    au?.editDocument { $0.euclideousEmitterCCs = r }
                                                    publish()
+                                               },
+                                               onCCPreview: { slot, value in   // CC PARTS §5: HIGH or LOW moved while stopped — the value goes out once (no document write; the engine keeps to one message every 10 ms and to the last value)
+                                                   m.euclideousCCPreviewSeq &+= 1
+                                                   au?.setEuclideousCCPreview(slot: slot, value: value, seq: m.euclideousCCPreviewSeq)
                                                },
                                                onEditOutputMute: { newStep, mutate in   // MUTE TAB (2026-11-02): one write + one republish, like the emitter ratchets; a cell stroke coalesces into one step via the checkpoint burst
                                                    applyLandedScene()
@@ -1837,7 +1848,8 @@ struct FourfoldRootView: View {
         guard uiAppeared, let au else { return }
     // BUG HUNT 2026-12-12: with the app / host in the background nothing is on screen — skip the display polls (they re-ran the page at up to
     // 30 Hz for nobody). The lock's document duties below still run, as they did.
-    if !appActive { applyLandedLockSnaps(); applyLockStoppedRule(); return }
+    // UNSEEN WINDOWS (2026-12-29): the same for a window its host has made and not yet shown, unless another window shows this page (a Controller's side): this one looks for all of them (`looks`), and stands frozen meanwhile (`whileShown`).
+    if !appActive || !visibility.hostHasShown && !m.windows.others(than: place) { applyLandedLockSnaps(); applyLockStoppedRule(); return }
     let rp = au.pollEuclideousRiffPositions()
     if rp != euclideousRiffPositions { euclideousRiffPositions = rp }
     let rws = au.pollEuclideousRiffWalkState()
@@ -2166,6 +2178,7 @@ final class FourfoldModel: ObservableObject {
     @Published var euclideousPartSoloMask: UInt8 = 0   // PER-PART SOLO (MIX v2): latched (saved) …
     @Published var euclideousPartSoloHeld: UInt8 = 0   // … and held (UI only)
     @Published var euclideousTestLane: Int? = nil      // INPUTS TEST (2026-11-08): the lane auditioning its pool (UI only, never saved) → a live word to the kernel
+    var euclideousCCPreviewSeq: Int = 0                 // CC PARTS §5: the stopped HIGH / LOW preview's seq (plain counter, as the kit audition's)
     var euclideousKitAudSeq: Int = 0                    // KIT SOURCE §4.8: the one-shot editor-audition seq (plain counter, not @Published — a tap bumps it and hands it to the kernel)
     @Published var euclideousLocks: [EuclideousLaneLock] = Array(repeating: EuclideousLaneLock(), count: 4)
     @Published var euclideousLockRevs: UInt32 = 0

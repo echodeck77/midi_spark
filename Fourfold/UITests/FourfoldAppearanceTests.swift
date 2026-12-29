@@ -24,7 +24,7 @@ final class FourfoldAppearanceTests: XCTestCase {
         let dark = brightness(app)
         tries = 0
         while value(row) != "LIGHT" && tries < 4 { row.accessibilityIncrementCompat(); tries += 1 }
-        XCTAssertEqual(value(row), "LIGHT")
+        XCTAssertEqual(value(row), "LIGHT", "the row is at \(row.frame) in a window of \(win.frame)")
         Thread.sleep(forTimeInterval: 1.5)
         let light = brightness(app)
         XCTAssertLessThan(dark, 90, "the page starts dark")
@@ -41,9 +41,12 @@ private extension XCUIElement {
         // segments are DARK 48 · LIGHT 56 · SYSTEM 64 wide, left-aligned in the row's control area; tap by scanning
         let order = ["DARK", "LIGHT", "SYSTEM"]
         let cur = (value as? String) ?? "DARK"; let next = order[((order.firstIndex(of: cur) ?? 0) + 1) % 3]
-        for fx in stride(from: 0.02, through: 0.98, by: 0.04) {
-            coordinate(withNormalizedOffset: CGVector(dx: fx, dy: 0.75)).tap()
-            if ((value as? String) ?? "") == next { return }
+        // (The words sit in the lower half of the row. But at the foot of the sheet, where Debug builds put this row, the frame VoiceOver is given for it lies about 44 pt below the row as drawn: 2026-12-29, pending tasks. So the upper heights are tried as well.)
+        for fy in [0.75, 0.6, 0.9, 0.45, 0.25, 0.1] {
+            for fx in stride(from: 0.02, through: 0.98, by: 0.04) {
+                coordinate(withNormalizedOffset: CGVector(dx: fx, dy: fy)).tap()
+                if ((value as? String) ?? "") == next { return }
+            }
         }
     }
 }

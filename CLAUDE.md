@@ -109,8 +109,9 @@ Partner-Claude inbox/outbox (`_dear_claude_code/`, `_dear_claude/`, gitignored, 
    `CONFIG=Release sh Scripts/fourfold-harness/run.sh --alloc` — must stay at ZERO.
 4. **No stuck notes, ever:** every transition closes sounding notes; note-offs are reference-counted
    per emitted (cable, channel, note).
-5. **Parameter addresses are STABLE forever.** Fourfold exposes NO host parameters since 2026-11-09
-   (replacement list is a DECIDE in `Docs/pending-tasks.md`); the rule holds from its first release.
+5. **Parameter addresses are STABLE forever.** Fourfold has host parameters again since 2026-11-16
+   (the one table is `fourfoldParams()` in `Fourfold/Engine/FourfoldParam.swift`, in every public build):
+   never change or reuse an address, only add new ones.
 6. A host write must marshal onto main before touching the document, and its value provider must
    never wait on main (the 2026-10-11 deadlock).
 7. **ONE pure function, shared by the engine and every display.** The recurring bug here is an

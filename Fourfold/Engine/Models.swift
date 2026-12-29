@@ -3334,6 +3334,11 @@ enum EmitterCCCurve: String, Codable, CaseIterable {
     case lin = "LIN", exp = "EXP"
     init(from decoder: Decoder) throws { self = EmitterCCCurve(rawValue: (try? decoder.singleValueContainer().decode(String.self)) ?? "") ?? .exp }
 }
+/// CC PARTS (Docs/ferry-cc-parts.md) §1.1: which part of its lane a slot follows. FIRST is RIFF on MELODIC and DRUM on DRUM, SECOND is STACK or KIT, by the session's mode, so a slot keeps its side when the mode changes.
+/// An unreadable value decodes as nil (FIRST).
+enum EmitterCCPart: String, Codable, CaseIterable { case first = "FIRST", second = "SECOND" }
+/// CC PARTS §1.2: a value read from the part's own velocity or gate walk. NOT cases of `EmitterCCValueMode`: the released version must still open the session (there an unknown mode reads as HITS; these two keys it never looks at).
+enum EmitterCCWalkValue: String, Codable, CaseIterable { case vel = "VEL", gate = "GATE" }
 struct EmitterCC: Equatable {
     var on = false
     var ccNumber = 74                               // 0…119
@@ -3347,14 +3352,23 @@ struct EmitterCC: Equatable {
     // CC page v2 amendment 1 (2026-11-15): `muteValue` is GONE. A muted output now parks each ON slot at its LOW (its resting value); the field and its MUTE slider are removed, an old document's `muteValue` key is ignored on decode (no migration).
     var passes = 1                                  // 1…16 (CLIMB): how many passes of the lane's rhythm the climb from LOW to HIGH takes
     var driverLane: Int? = nil                      // CC SLOTS (2026-11-12) §1.1: the lane (1…4) whose Euclid hits + riff drive this slot; nil = AUTO (follows routing, §2)
+    // CC PARTS §1.1 / §1.2: both additive-Optional, and nil writes no key (a new slot and every slot saved before the ferry stores neither). A slot that stores either is a NEW-ORDER slot (§4.3).
+    var part: EmitterCCPart? = nil                  // nil = FIRST. Read through `partResolved`: auto FROM is always FIRST (§1.4)
+    var walkValue: EmitterCCWalkValue? = nil        // nil = `valueMode` decides, as before. Set together with `valueMode` HITS (`setValue`)
+    /// §1.4: auto FROM (no lane picked) is always the first part.
+    var partResolved: EmitterCCPart { driverLane == nil ? .first : (part ?? .first) }
+    /// §4.3: only a slot that stores a part or a walk value takes the new order (its CC ahead of the note, at the note's own time). Every other slot is sent as before.
+    var isNewOrder: Bool { part != nil || walkValue != nil }
     static let maxCC = 119, maxPasses = 16
     /// The ramp that actually plays: the ramp can only use what the hold leaves of the gap.
     var effectiveRamp: Int { max(0, min(ramp, 100 - hold)) }
     /// CC page v2 §4.4: the ramp TARGET's TO as the engine must read it — HITS always acts as REST (NEXT there would only hold HIGH), so the TO control is hidden in HITS and never changes what's sent. Every other mode reads the stored `to`.
     var effectiveTo: EmitterCCTo { valueMode == .hits ? .rest : to }
     init() {}
-    init(on: Bool = false, ccNumber: Int = 74, valueMode: EmitterCCValueMode = .hits, high: Int = 127, low: Int = 0, hold: Int = 25, ramp: Int = 50, to: EmitterCCTo = .rest, curve: EmitterCCCurve = .exp, passes: Int = 1, driverLane: Int? = nil) {
+    init(on: Bool = false, ccNumber: Int = 74, valueMode: EmitterCCValueMode = .hits, high: Int = 127, low: Int = 0, hold: Int = 25, ramp: Int = 50, to: EmitterCCTo = .rest, curve: EmitterCCCurve = .exp, passes: Int = 1, driverLane: Int? = nil,
+         part: EmitterCCPart? = nil, walkValue: EmitterCCWalkValue? = nil) {
         self.on = on; self.ccNumber = ccNumber; self.valueMode = valueMode; self.high = high; self.low = low; self.hold = hold; self.ramp = ramp; self.to = to; self.curve = curve; self.passes = passes; self.driverLane = driverLane
+        self.part = part; self.walkValue = walkValue
     }
     func normalized() -> EmitterCC {
         var r = self
@@ -3366,8 +3380,36 @@ struct EmitterCC: Equatable {
         return r
     }
 }
+/// CC PARTS §6.3: what the VALUE row offers. RIFF reads STACK while FROM is on a stack (the stored value is the same RIFF, §1.3).
+enum EmitterCCValueChoice: Equatable, CaseIterable { case hits, riff, vel, gate, ping, climb }
+extension EmitterCC {
+    /// §1.2: choosing VEL or GATE sets the walk value, and `valueMode` to HITS (what the released version then plays); choosing any other value clears it. No case is added to `valueMode`.
+    mutating func setValue(_ c: EmitterCCValueChoice) {
+        switch c {
+        case .vel: walkValue = .vel; valueMode = .hits
+        case .gate: walkValue = .gate; valueMode = .hits
+        case .hits: walkValue = nil; valueMode = .hits
+        case .riff: walkValue = nil; valueMode = .riff
+        case .ping: walkValue = nil; valueMode = .pingPong
+        case .climb: walkValue = nil; valueMode = .climb
+        }
+    }
+    /// §1.4: picking a tile stores the lane (0-based here) and the part together.
+    mutating func setFrom(lane: Int, second: Bool) { driverLane = max(1, min(4, lane + 1)); part = second ? .second : .first }
+    /// §6.3: the segment that is lit. `drum` = the session's mode. A slot still on RIFF on a DRUM lane's first part lights none (§3.7); a STACK-value slot whose session went to DRUM shows as HITS.
+    func valueChoice(drum: Bool) -> EmitterCCValueChoice? {
+        switch euclideousCCValueKind(mode: valueMode, walk: walkValue, second: partResolved == .second, drum: drum) {
+        case .hits: return .hits
+        case .riff: return drum ? nil : .riff
+        case .vel: return .vel
+        case .gate: return .gate
+        case .ping: return .ping
+        case .climb: return .climb
+        }
+    }
+}
 extension EmitterCC: Codable {
-    enum CodingKeys: String, CodingKey { case on, ccNumber, valueMode, high, low, hold, ramp, to, curve, passes, driverLane }   // the removed level / travel / time / muteValue keys are ignored on decode and never written (amendment 1)
+    enum CodingKeys: String, CodingKey { case on, ccNumber, valueMode, high, low, hold, ramp, to, curve, passes, driverLane, part, walkValue }   // the removed level / travel / time / muteValue keys are ignored on decode and never written (amendment 1)
     init(from decoder: Decoder) throws {
         self.init()
         guard let c = try? decoder.container(keyedBy: CodingKeys.self) else { return }
@@ -3383,6 +3425,9 @@ extension EmitterCC: Codable {
         if let v = (try? c.decodeIfPresent(EmitterCCCurve.self, forKey: .curve)) ?? nil { curve = v }
         if let n = int(.passes) { passes = n }
         driverLane = int(.driverLane)   // absent ⇒ nil = AUTO (§2)
+        // CC PARTS §1.1 / §1.2: absent, or a word this version doesn't know ⇒ nil
+        part = ((try? c.decodeIfPresent(String.self, forKey: .part)) ?? nil).flatMap(EmitterCCPart.init(rawValue:))
+        walkValue = ((try? c.decodeIfPresent(String.self, forKey: .walkValue)) ?? nil).flatMap(EmitterCCWalkValue.init(rawValue:))
         self = normalized()
     }
     func encode(to encoder: Encoder) throws {
@@ -3391,6 +3436,7 @@ extension EmitterCC: Codable {
         try c.encode(high, forKey: .high); try c.encode(low, forKey: .low); try c.encode(hold, forKey: .hold); try c.encode(ramp, forKey: .ramp)
         try c.encode(self.to, forKey: .to); try c.encode(curve, forKey: .curve); try c.encode(passes, forKey: .passes)
         try c.encodeIfPresent(driverLane, forKey: .driverLane)
+        try c.encodeIfPresent(part, forKey: .part); try c.encodeIfPresent(walkValue, forKey: .walkValue)   // CC PARTS: nil writes no key
     }
 }
 /// CC SLOTS (2026-11-12; widened to FOUR slots 2026-11-13): the document's CC emitters — FOUR outputs × FOUR slots (a/b/c/d), encoded

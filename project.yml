@@ -15,7 +15,7 @@ settings:
     DEVELOPMENT_TEAM: U9LCUSTWSQ     # signing survives `xcodegen generate` (which rewrites the .xcodeproj)
     CODE_SIGN_STYLE: Automatic
   # FOURFOLD (Step 3): what BOTH Fourfold targets compile — the engine + Fourfold UI sources (AUExtension minus the 8x8 workbench) and Fourfold/Shared. The AU extension adds Fourfold/AU; the app adds Fourfold/App.
-  # A new AUExtension/*.swift file is compiled into BOTH products unless it is added to the excludes below (and Scripts/fourfold-harness reads this list too).
+  # (Since Step 4, below, neither Fourfold product compiles anything from AUExtension/: a new file there reaches 8x8 State alone.)
 targetTemplates:
   FourfoldEngine:
     # FOURFOLD (Step 4): everything both Fourfold targets compile lives under Fourfold/ — NOTHING from AUExtension/ (8x8 State's frozen sources). The AU extension adds Fourfold/AU; the app adds Fourfold/App.
@@ -42,7 +42,7 @@ targetTemplates:
         # ONE version for the app AND its embedded AU extension (App Store validation wants them to agree): MARKETING_VERSION is the user-visible version, CURRENT_PROJECT_VERSION the build
         # number that must go up on every upload. Both plists read these two (`$(MARKETING_VERSION)`); `sh Scripts/bump-build.sh` raises the build number.
         MARKETING_VERSION: "1.1.0"
-        CURRENT_PROJECT_VERSION: "18"
+        CURRENT_PROJECT_VERSION: "19"
       configs:
         Debug:
           # RENDER-THREAD STACK (2026-12-07 crash on EchoPad, AUM): the render thread iOS hands the AU (and the app's source node) has ~544 KB of stack.

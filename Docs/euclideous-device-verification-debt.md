@@ -1550,7 +1550,7 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - A host other than AUM lists and loads the Controller.
 - Later, with punch (ferry §10): punching on the Controller feels as tight as on the instance · two hands, two sides, dense sessions: no dropped frames and no late notes.
 
-### MINI MELODIC 2 (branch `feature/mini-melodic-2`, not merged; ferry `Docs/ferry-mini-melodic-2.md` §13)
+### MINI MELODIC 2 (steps 1 to 6 on main since 2026-12-29, in no uploaded build; ferry `Docs/ferry-mini-melodic-2.md` §13)
 - The rate on the edit buttons can be read at arm's length (8 pt, 7 for "1/16." and "1/16T").
 - The grid bar is easy to hit without setting off the home gesture.
 - The RIFF grid's button isn't taken for a lane's RIFF tab.
@@ -1627,3 +1627,27 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 
 ### LOADED LANES PLAY (2026-12-24; on main since 2026-12-27, in no build)
 - In AUM: save a session with a MELODIC and a DRUM instance, all four melody lanes on. Close AUM, reopen it, press play without opening the MELODIC instance. All four lanes play. Stop and start: the same four play.
+
+### The fill region is a lane's own; HOLD and LATCH after a host stop (2026-12-29; on main, in no build)
+- DRUM session in AUM, lane 1 with a FILL bar lit (bar 2, speed ×3), lane 2 with a lane ratchet (RATCH tab, STRIKES 3 on every second hit) and no FILL bar: in bar 2 lane 2 still ratchets, as in bars 1 and 3. Try AUM's buffer at 256 and 1024: the same.
+- The same with lane 2's GATE (or VELOCITY) at OFF on some steps instead of a ratchet: those steps stay silent in bar 2 as well.
+- AUM, HOLD on (then LATCH), KEEP PLAYING on, Fourfold's window opened once and closed: hold a chord, play, stop AUM with the keys still down, lift. Fourfold is silent within half a second, and stays so.
+- The other way round still holds: KEEP PLAYING on, the host not yet started, window open: a chord kept by HOLD or LATCH plays on after the fingers lift.
+
+### UNSEEN WINDOWS (2026-12-29; on main, in no build)
+- AUM, a saved session with two or more Fourfolds, playing. Open the first Fourfold's window: its lights move at once. A minute later open the second one's: its lights move at once too, at the right place in the bar, with no finger on it. Close and open each again: the same.
+- The same with a Fourfold added to a session that is already playing: its window opens with its lights moving.
+
+### CC PARTS (2026-12-29; on main the same day, in no uploaded build)
+- On a hardware drum machine over MIDI (a hat's decay on a CC, the slot FROM the lane's DRUM with VALUE GATE): each hat takes its own decay and not the last hit's.
+- In AUM, MIDI learn catches a slot while HIGH is dragged with the transport stopped (and LOW the same); nothing is sent while AUM plays.
+- The eight tiles of the picker are easy to read and hit while playing; the playing step is clear on each tile's bar.
+- Six VALUE segments (HITS · RIFF · VEL · GATE · PING · CLIMB) read and tap well at the smallest layout.
+- GATE on a decay sounds like phrasing on a drum synth app.
+- A kit that plays one pass in four opens a send (FROM its KIT, HITS) for its own notes and the send is closed again within the pass.
+- Light mode: the picker's tiles, the trace's faint level lines and the rows' STACK / KIT word read well; the eight rank lines behind RIFF and STACK are fainter than the four level lines and still visible (#CACED6 on the tile's #D5D8DF, amendment 1).
+- (Amendment 1, Paul's own check) Volca FM: CC 41 from 1 RIFF, VALUE on VEL, HOLD at 100, one tall VEL column. The accent lands on its own note, not on the note after it.
+- (Amendment 1, Paul's own check) A reverb send in AUM from a KIT: learnt by dragging HIGH while stopped; in a fill it opens on the fill's KIT-side drums only, and on a KIT-side LAND.
+- (Amendment 1) The header at the released size: every gap is 5 pt there and the stepper 86.7 wide; back, power, the stepper's ‹ and › and FROM are each easy to hit.
+- (Amendment 1) A host window 730 to 834 wide (COMPACT): the CC page's header is on two lines; at 730 VALUE is in two rows of three and each control's name is above its bar. All of it reads and taps well, and the trace under it is still worth having.
+- (Amendment 1) Every slot's trace shows the bar that is playing and steps on at the bar line, also for a slot that was on before; stopped, it shows the first bar and nothing moves.

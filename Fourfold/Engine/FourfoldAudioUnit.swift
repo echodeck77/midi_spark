@@ -344,6 +344,21 @@ public class FourfoldAudioUnit: AUAudioUnit {
     /// The app's: a preview has been asked for (main thread). A plug-in's host renders on while it is stopped, the app does not (`FourfoldEngine.preview`).
     var onKitPreview: (() -> Void)? = nil
     func setEuclideousKitAudition(lane: Int, note: Int, vel: Int, seq: Int) { kernel.setEuclideousKitAudition(lane: lane, note: note, vel: vel, seq: seq); if vel > 0 { onKitPreview?() } }   // KIT SOURCE §4.8: one-shot editor audition
+    /// CC PARTS §5: HIGH or LOW dragged with the transport stopped — the value goes out once on the slot's output (the kit preview's road, so the app's idle engine is woken the same way).
+    /// Main thread. At most one message every 10 ms by the clock as well, and always the last value: the Router spaces them by samples, which is the same thing in a host, but the app's idle engine renders one buffer a
+    /// call, so a value that comes sooner waits here for the rest of its 10 ms.
+    func setEuclideousCCPreview(slot: Int, value: Int, seq: Int) {
+        switch ccPreviewPacer.offer(slot: slot, value: value, seq: seq, now: CFAbsoluteTimeGetCurrent()) {
+        case .send: sendCCPreview()
+        case .wait(let t): DispatchQueue.main.asyncAfter(deadline: .now() + t) { [weak self] in self?.sendCCPreview() }
+        case .queued: break
+        }
+    }
+    private func sendCCPreview() {
+        guard let w = ccPreviewPacer.take(now: CFAbsoluteTimeGetCurrent()) else { return }
+        kernel.setEuclideousCCPreview(slot: w.slot, value: w.value, seq: w.seq); onKitPreview?()
+    }
+    private var ccPreviewPacer = EuclideousCCPreviewPacer()
     /// NOTES AUDITION (2026-11-11): the held STACK cell (nil = off). A release made while an edit waits to be published (a tap that turned the cell off) follows that publish: let go first, a hit landing in between still struck the cell
     /// just turned off, and an ABS or REL length let it ring for seconds (Paul 2026-12-22). `publishNow` runs from the main queue, so a block queued after it is enough; a newer press or release wins.
     func setEuclideousNotesAuditionLive(_ v: (lane: Int, position: Int)?) {
@@ -1793,7 +1808,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
             // below — so we never need the base to restore the param state at all. Keep skipping `super.fullState` entirely.
             // MAIN-THREAD MARSHALLING (2026-11-20, crash fix): the host calls this setter on a BACKGROUND XPC queue
             // (com.apple.NSXPCConnection.user.endpoint — seen in AUM AND Logic Pro), but the document and the parameter tree
-            // are main-thread-only (`syncParameterTreeToDocument`/`editDocument` assert `.onQueue(.main)`). Applying here
+            // are main-thread-only (`syncParameterTreeToDocument` asserts `.onQueue(.main)`; `editDocument` has no check of its own). Applying here
             // off-main fired a `dispatchPrecondition` SIGTRAP the instant the host restored state — DURING instantiation — so
             // the AU "appeared" in the host but crashed on create (Logic's "won't instantiate"; the AUM crash report). Decode
             // off-main (cheap, no shared state), then apply on main. Async (not sync) — a value provider/ writer must never
@@ -1955,4 +1970,29 @@ extension FourfoldAudioUnit: FourfoldInstance {
     var instanceID: String? { get { instanceIDNow.get() } set { instanceIDNow.set(newValue) } }
     var hostName: String? { hostNameNow.get() }
     var isDrumSession: Bool { euclideousSessionIsDrum(document.euclideousLinesResolved) }      // main thread, like everything that reads the document
+}
+
+/// CC PARTS §5 (a value of its own since amendment 1 §3.2, so that it has a test): HIGH or LOW dragged while stopped goes out at most once every 10 ms by the clock, and the last value always goes. `offer` takes a
+/// new value at time `now`: `.send` = send it now (`take`), `.wait(t)` = `take` it after `t` seconds, `.queued` = a send is already waiting for its time, and this value took the waiting one's place.
+struct EuclideousCCPreviewPacer {
+    static let spacing = 0.010
+    enum Step: Equatable { case send, wait(Double), queued }
+    private(set) var sentAt = -Double.infinity
+    private(set) var waiting: (slot: Int, value: Int, seq: Int)? = nil
+    private(set) var scheduled = false
+    mutating func offer(slot: Int, value: Int, seq: Int, now: Double) -> Step {
+        waiting = (slot, value, seq)
+        guard !scheduled else { return .queued }
+        let wait = Self.spacing - (now - sentAt)
+        if wait <= 0 { return .send }
+        scheduled = true
+        return .wait(wait)
+    }
+    /// The value to send now (nil: none is waiting); the next one is spaced from `now`.
+    mutating func take(now: Double) -> (slot: Int, value: Int, seq: Int)? {
+        scheduled = false
+        guard let w = waiting else { return nil }
+        waiting = nil; sentAt = now
+        return w
+    }
 }
