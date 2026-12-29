@@ -16142,3 +16142,21 @@ late, as `placeRun`'s `overlap` means it to; the test allows nothing.
 ## FOURFOLD MINIS lands on main (2026-12-28, on Paul's "Yes"; not shipped)
 
 The full suite's first run failed one of 3,994: `GateModesModelTests.testOnlyAFreshInstanceAndNEWStampModes`. It reads the plug-in's source for the line that gives NEW alone the new gate modes, and step 3 had put a second call on that line. What the line does was right in every product; the second call has a line of its own now and the test is unchanged. My mistake: the classes I chose while building never included that test. The second run, on what landed: 3,987 passed, 0 failed, 7 skipped. Fourfold, Mini Melodic and Mini Drums build with their extensions.
+
+## 2026-12-29 — The two waiting cures land, the wider one for the fill (Paul: "I approve all of these"; on main, **in no build**)
+
+Asked on 28 December, answered on the 29th with the list of five jobs. Both change what a saved session plays, which is why they waited.
+
+**1. What HOLD or LATCH keeps no longer plays on after the host has stopped** (`288fb2ae`, as written on `fix/plays-on-after-host-stop`). `Kernel.swift`: the kept chord carries the plug-in's own clock on only until the host has started once. With the window opened once and closed, KEEP PLAYING on, HOLD or LATCH on and keys still down as the host stopped, it played without end. Since `55b3cb24` (25 December), so in no public build; it is in the Debug build on EchoPad.
+
+**2. The fill region is a lane's own** (the wider form, Paul's yes). At the head of `Router.iterateTicks`, `euclideousFillRegionNow` and `euclideousFillDrumHitNow` go back to neutral with the other values a fill sets for each slot. They used to stand from the slot in flight, so a lane with no fill of its own read the filling lane's until that lane's next plain step. Two faults had this one cause: the other lanes' steps at OFF (velocity or gate) sounded meanwhile, in 1.1.0 too; and a drum lane's own ratchet was quiet for the bar (on main since DRUM RATCH, in no public build). The narrower condition of `6b0c44e3` at the lane ratchets' judgement is not needed with it and is not in; its test is, and a second one for the steps at OFF (`LaneRatchetRouterTests.testAnotherLanesFillLeavesALanesRatchetAlone`, `…LeavesALanesOffStepsSilent`, buffers of 64, 256, 1024 and 4096). Both fail on main's `Router.swift` and pass with the two lines.
+
+**What changes for saved sessions** (the counts are the LOADED LANES session's, of 28 December, not taken again): 19 of 1,000 random sessions without lane ratchets, all by losing notes, two of them a whole output; 120 of 1,000 with lane ratchets; no factory preset.
+
+**Proven (on `a9e7fece`, Xcode 27.3).** The full suite: 3,991 passed, 7 skipped, 0 failed. Golden, Release, iPad Air 11-inch (M4) on iPadOS 26.5: the same 139 lines as main `daf03714` run the same hour, and as `golden.txt` in the repository (so that file is not behind main, as the pending list had it). `--alloc`, Release: 114 documents, 0 allocations. `--pagechecks`, Release: 228 checks, PASS.
+
+**Also in this landing.** `SessionPair.failures`' grace as a plain loop (`96190054`, the Mini session's): Swift 6.4.4 of Xcode 27.3 crashed optimising the closure, and the suite did not compile on main.
+
+**Read, not built.** The DECIDE about the `fullState` getter's race (CRASH-TRAP TRACE, 13 December) was done the next day with HOST SAVE RACE and is in 1.1.0: the getter reads a locked copy, `currentPreset` sits in a locked box, `pushingToTree` is read on main only. The two lines were never ticked; they are now. I had put it to Paul as an open job, wrongly.
+
+**Not proven.** Nothing of this was heard on an iPad: four lines in the device-debt list.

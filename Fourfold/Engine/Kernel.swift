@@ -190,6 +190,7 @@ final class Kernel {
     private var freeRunEnabled = false
     private var freeRunActive = false
     private var freeRunBeat = 0.0
+    private var hostHasPlayed = false          // the host has started since this plug-in was made: from then on a chord HOLD or LATCH keeps no longer holds the clock below up (see `effHeld`)
     private var freeRunEmptyStreak: Int64 = 0   // samples the effective-held set has read empty while free-run is active — the debounce so a momentary blink doesn't stop the clock + restart the pass at column 0 (Paul 2026-09-07)
     func setFreeRunEnabled(_ b: Bool) { freeRunEnabled = b }   // main-thread bool write; a torn read is benign (one late block)
 
@@ -567,9 +568,11 @@ final class Kernel {
         // from the active play mode (PLAY THIS MIDI CHAIN / PLAY THIS PART / START THE PLAY GRID) — all off ⇒ this whole
         // block is inert ⇒ stopped is silent. It was a blanket-true-on-BUILD (the reverted held-note internal transport).
         var rPlaying = playing, rBeat = beatPos
+        if playing { hostHasPlayed = true }
         if freeRunEnabled && !playing {
             // …and a chord HOLD or LATCH keeps is held too, for as long as the switch is on: it used to go silent when the grace below ran out, though the page still showed it (review 2026-12-24). It only carries on: with nothing under the fingers it starts nothing.
-            let effHeld = pool.count > 0 || freeRunActive && euProcs.first?.euclideousHoldLatchMode != nil && router.euclideousHoldKept > 0
+            // Only until the host has started once, as was meant. With the window closed nobody halts this clock at a host stop (the page does it), and keys still down as the host stopped set it going: without end, once HOLD or LATCH had their chord (2026-12-28).
+            let effHeld = pool.count > 0 || freeRunActive && !hostHasPlayed && euProcs.first?.euclideousHoldLatchMode != nil && router.euclideousHoldKept > 0
             // DEBOUNCE + CONTINUOUS BEAT (Paul 2026-09-07 — the "drops passes" amplifier): free-run must NOT stop the instant
             // the effective-held set reads empty for a single render. With a STACCATO source the live pool is empty between
             // chords, so effHeld leans entirely on the frozen HOLD pool; a one-render blink there would otherwise stop+flush
