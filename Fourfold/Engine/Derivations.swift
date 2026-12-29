@@ -16868,3 +16868,151 @@ func euclideousDrumDueLane(cfg c: EuclideousWalkLaneConfig, line: EuclidLine, ki
     EuclideousDrumDueLane(buf: c.buf, n: c.n, dir: c.dir, cycleLen: euclidCycleLen(c.dir, n: c.n), sub: c.sub, chains: c.chains, legacySpanBeats: c.spanBeats,
                           swapOn: line.swapOnResolved && kitLit, swapLayer: line.swapModeResolved == .layer, swapDelay: line.swapDelayResolved, swap: euclideousDrumPickShape(line))
 }
+
+// MARK: - CC PARTS (Docs/ferry-cc-parts.md) §2, §3 — a part's hits and what each carries, on the walk mirror (pure; the trace and the picker read these, and the Router asks the same deciding functions on its own state)
+
+/// §6.2 the part's name: RIFF or STACK on MELODIC, DRUM or KIT on DRUM.
+func euclideousCCPartName(second: Bool, drum: Bool) -> String { drum ? (second ? "KIT" : "DRUM") : (second ? "STACK" : "RIFF") }
+
+/// §2.2 STACK: is the stack due on this step by its own rules? The built pair (`euclideousNotesStepChosen` for WHEN and GAP, and FIRST's `euclideousNotesPassIsUsed`, handed in so that it is asked only under FIRST).
+/// `isHit` = the lane's hit test there, a fill's in. `restColumn` = the riff column the hit reads holds no note.
+@inline(__always) func euclideousCCStackDue(isHit: Bool, restColumn: Bool, when: UInt8, gapOn: Bool, firstOn: Bool, passUsed: () -> Bool) -> Bool {
+    euclideousNotesStepChosen(kind: euclideousNotesStepKind(rawIsHitPostFill: isHit, isRestColumn: restColumn), when: when, gapOn: gapOn) && !(firstOn && passUsed())
+}
+/// §2.2 KIT: where the second drum's pick lands (`euclideousDrumPartsDue`, the lane ratchets' rule). With SWAP | LAYER off the kit has no hits: that function alone says "every lane hit" there, for the ratchets.
+@inline(__always) func euclideousCCKitDue(_ l: EuclideousDrumDueLane, tick: Int64, isHit: Bool, hostBeat: Double?) -> Bool {
+    l.swapOn && euclideousDrumPartsDue(l, tick: tick, isHit: isHit, hostBeat: hostBeat).kit
+}
+/// A DRUM lane's FEEL as the kit snapshot bakes it (beats), 0 off a DRUM lane or when X isn't FEEL.
+func euclideousCCLaneFeelBeats(_ l: EuclidLine) -> Double {
+    guard l.laneModeResolved == .drum else { return 0 }
+    let xp = l.drumPadXParamResolved.param
+    return xp == .feel ? euclideousDrumFeelBeats(step: l.drumPadXValue ?? euclideousDrumPadNeutralStep(xp)) : 0
+}
+
+/// What a slot's part reads of its lane: the walk mirror's lane, the line, and the session's grids and clocks.
+struct EuclideousCCLane {
+    var cfg: EuclideousWalkLaneConfig
+    var line: EuclidLine
+    var lane: Int
+    var ranks: [Int]                                // the riff grid's written ranks, as the engine holds them (MONO)
+    var poly: PolyRiffSnap? = nil
+    var kitLit = true                               // the lane's kit has a lit drum (no second drum without one)
+    var velocityGrid: [Int] = euclideousVelocityGridDefault
+    var gateGrid: [Int] = euclideousGateGridDefault
+    var beatsPerBar = 4.0
+    var allChain: [UInt8] = []
+    var sceneStart = 0.0
+    var tempo = 120.0
+    var stackColumns = EuclideousNotesColumns()
+    var isDrum: Bool { line.laneModeResolved == .drum }
+    var cycleLen: Int { euclidCycleLen(cfg.dir, n: cfg.n) }
+    var passBeats: Double { Double(max(1, cycleLen)) * cfg.sub }
+}
+/// One hit of a part. `beat` = the step's musical beat (OFFSET / TILT in); `shift` = the part's FEEL + NUDGE in beats (a DRUM lane; the note, and with it a new-order slot's CC, sounds at `beat + shift`).
+struct EuclideousCCPartHit: Equatable {
+    var tick: Int64 = 0
+    var beat = 0.0, shift = 0.0
+    var isLaneHit = true
+    var rank = 0                                    // RIFF: the written rank at the hit's column (0 a rest) · STACK: the highest rank it strikes (0 none)
+    var velLevel = 1, gateLevel = 1                 // 1…4, after FLIP
+    var ordinal: Int64 = 0                          // PING / CLIMB's count: the riff walk's ordinal (first part), the stack's kept steps, the kit's picks
+    var passHits = 1                                // CLIMB: the part's hits in this pass of the lane
+    var gap = 0.0                                   // §2.5 the time HOLD and RAMP are shares of
+    func input(_ kind: EuclideousCCValueKind) -> EmitterCCPartIn { EmitterCCPartIn(rank: rank, level: kind == .vel ? velLevel : (kind == .gate ? gateLevel : 0), passHits: passHits, ordinal: ordinal) }
+}
+
+extension EuclideousCCLane {
+    private var notesWalk: EuclideousNotesWalk { euclideousNotesWalk(from: cfg) }
+    /// The lane's own phase at a plain tick.
+    func phase(_ t: Int64) -> EuclideousLaneChainPhase {
+        euclideousLaneChainPhase(buf: cfg.buf, n: cfg.n, dir: cfg.dir, cycleLen: cycleLen, sub: cfg.sub, tick: t, chains: cfg.chains, legacySpanBeats: cfg.spanBeats)
+    }
+    /// The riff's written rank at the column the lane's walk reads on tick `t` (0 = no note there).
+    func riffRank(_ t: Int64) -> Int {
+        let ord = euclideousLaneChainTick(buf: cfg.buf, n: cfg.n, dir: cfg.dir, cycleLen: cycleLen, sub: cfg.sub, tick: t, chains: cfg.chains, legacySpanBeats: cfg.spanBeats, advanceStep: cfg.advanceStep).advOrd
+        let col = euclideousWalkStep(cfg, ord: ord)
+        if let poly { return poly.topTriggerRank(col, euclideousPolyTrigger(cfg: cfg, ordinal: ord)) }
+        return col >= 0 && col < ranks.count ? max(0, min(8, ranks[col])) : 0
+    }
+    /// §2.1 / §2.2: is the part due on plain tick `t`?
+    func isDue(second: Bool, tick t: Int64, dueLane: EuclideousDrumDueLane? = nil, rule: EuclideousNotesRule? = nil) -> Bool {
+        let isHit = phase(t).rawIsHit
+        guard second else { return isHit }
+        if isDrum { return euclideousCCKitDue(dueLane ?? euclideousDrumDueLane(cfg: cfg, line: line, kitLit: kitLit), tick: t, isHit: isHit, hostBeat: nil) }
+        let r = rule ?? EuclideousNotesRule(line: line, ranks: ranks, poly: poly), w = notesWalk
+        return euclideousCCStackDue(isHit: isHit, restColumn: isHit && riffRank(t) < 1, when: r.when, gapOn: r.gapOn, firstOn: r.firstOn,
+                                    passUsed: { euclideousNotesPassIsUsed(buf: cfg.buf, w: w, tick: t, rule: r, columns: stackColumns) })
+    }
+    /// §3.1: the level (1…4, after FLIP) the part's velocity (`gate` false) or gate walk gives a hit on tick `t` at musical `beat`: the walk's column as the engine anchors and counts it, then the session grid.
+    func level(second: Bool, gate: Bool, tick t: Int64, beat: Double) -> Int {
+        let drum = isDrum
+        let vw = euclideousVelocityLaneWalks(line), gw = line.gateLaneWalks
+        let w = gate ? (second ? gw.second.walk : gw.first.walk) : (second ? vw.second : vw.first)
+        var hitOrd: Int64 = 0
+        if w.every == .hit { hitOrd = drum && !second ? euclideousDrumRowHitOrdinal(cfg, tick: t) : euclideousVelWalkHitOrdinal(cfg, tick: t) }
+        let origin = drum ? euclideousDrumWalkRowOrigin(chains: cfg.chains, beat: Double(t) * cfg.sub, kitRow: second) : 0
+        let col = w.column(atMusicalBeat: beat, beatsPerBar: beatsPerBar, allChain: allChain, stepBeats: cfg.sub, hitOrdinal: hitOrd, rowOrigin: origin, start: sceneStart)
+        let grid = gate ? gateGrid : velocityGrid
+        return euclideousCCLevel(gridLevel: col >= 0 && col < grid.count ? grid[col] : 0, flip: w.flip)
+    }
+}
+
+/// §2 / §3: the hits of a lane's part on the plain ticks `ticks`, in order, each with what a slot can read from it. The mirror predicts no FILL region and no live hold, as everywhere on the page.
+func euclideousCCPartHits(_ v: EuclideousCCLane, second: Bool, ticks: ClosedRange<Int64>) -> [EuclideousCCPartHit] {
+    let c = v.cfg, line = v.line
+    guard c.sub > 0, c.n > 0, !c.buf.isEmpty else { return [] }
+    let drum = v.isDrum, cycleLen = v.cycleLen
+    let dueLane = euclideousDrumDueLane(cfg: c, line: line, kitLit: v.kitLit)
+    let rule = EuclideousNotesRule(line: line, ranks: v.ranks, poly: v.poly), nw = euclideousNotesWalk(from: c)
+    let shape = euclideousDrumPickShape(line)
+    let shift = drum ? euclideousCCLaneFeelBeats(line) + euclideousNudgeBeats(ms: second ? line.stackNudgeResolved : line.riffNudgeResolved, tempo: v.tempo) : 0
+    var memo = EuclideousKeptMemo()
+    var passCount: [Int64: Int] = [:]                       // the part's hits in the pass that begins on a tick (the second part: CLIMB's span)
+    func passHits(_ t: Int64, _ ph: EuclideousLaneChainPhase) -> Int {
+        guard second else { return dueLane.cycleHits }
+        let start = t - Int64(ph.raw)
+        if let n = passCount[start] { return n }
+        var n = 0
+        for u in start..<(start + Int64(max(1, cycleLen))) where v.isDue(second: true, tick: u, dueLane: dueLane, rule: rule) { n += 1 }
+        passCount[start] = max(1, n); return max(1, n)
+    }
+    var out: [EuclideousCCPartHit] = []
+    for t in ticks {
+        guard v.isDue(second: second, tick: t, dueLane: dueLane, rule: rule) else { continue }
+        let ph = v.phase(t)
+        let delay = c.timing.isNone || !ph.rawIsHit ? 0 : c.timing.delaySteps(raw: ph.raw)
+        var h = EuclideousCCPartHit(tick: t, beat: (Double(t) + delay) * c.sub, shift: shift, isLaneHit: ph.rawIsHit)
+        h.velLevel = v.level(second: second, gate: false, tick: t, beat: h.beat); h.gateLevel = v.level(second: second, gate: true, tick: t, beat: h.beat)
+        h.passHits = passHits(t, ph)
+        if !second {
+            h.rank = v.riffRank(t)
+            h.ordinal = euclideousLaneChainTick(buf: c.buf, n: c.n, dir: c.dir, cycleLen: cycleLen, sub: c.sub, tick: t, chains: c.chains, legacySpanBeats: c.spanBeats, advanceStep: c.advanceStep).advOrd
+            h.gap = euclideousNextChainHitGapBeats(buf: c.buf, n: c.n, dir: c.dir, cycleLen: cycleLen, sub: c.sub, tick: t, cap: cycleLen * 4, chains: c.chains, legacySpanBeats: c.spanBeats, timing: c.timing)
+        } else {
+            if drum {
+                h.ordinal = euclideousDrumKitStep(srcTick: t - Int64(line.swapDelayResolved), kitOrigin: ph.originTickM, shape: shape, buf: c.buf, n: c.n, dir: c.dir, cycleLen: cycleLen, cycleHits: dueLane.cycleHits, sub: c.sub, chains: c.chains)
+            } else {
+                h.ordinal = euclideousNotesKeptOrdinal(buf: c.buf, w: nw, tick: t, advOrd: euclideousNotesHitOrdinal(buf: c.buf, w: nw, tick: t), rule: rule, columns: v.stackColumns, memo: &memo)
+                h.rank = euclideousCCStackTopRank(line: line, lane: v.lane, ordinal: h.ordinal)
+            }
+            let g = euclideousDisplayPartGap(cfg: c, line: line, lane: v.lane, second: true, onset: h.beat, ranks: v.ranks, poly: v.poly, kitLit: v.kitLit)
+            h.gap = euclideousCCPartGap(second: true, gap: g.tied + g.gap, passBeats: v.passBeats)
+        }
+        out.append(h)
+    }
+    return out
+}
+/// §3.4: the highest rank the stack strikes on its kept step `ordinal` (the bass and every chord voice, before CHANCE), 0 when it strikes none.
+func euclideousCCStackTopRank(line: EuclidLine, lane: Int, ordinal: Int64) -> Int {
+    let rows = euclideousRowsResolve(orderChain: line.notesOrderChain, voicesChain: line.notesVoicesChain, spreadChain: line.notesSpreadChain,
+                                     litOrder: line.litOrderResolved, roles: line.notesRankRolesResolved, repeats: line.notesRankRepeats ?? 0,
+                                     bassOn: line.notesBassOnResolved, bassMode: line.notesBassModeResolved, shiftStart: line.notesShiftStartResolved, driftOn: line.notesDriftOnResolved, driftStep: line.notesDriftStepResolved,
+                                     lane: lane, hitOrdinal: ordinal)
+    return euclideousCCRowsTopRank(rows)
+}
+@inline(__always) func euclideousCCRowsTopRank(_ rows: EuclideousRowsHit) -> Int {
+    var top = max(0, min(8, rows.bassRank)), i = 0
+    while i < rows.count { if rows[i] > top { top = rows[i] }; i += 1 }
+    return top
+}

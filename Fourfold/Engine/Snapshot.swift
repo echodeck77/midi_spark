@@ -175,8 +175,13 @@ struct EmitterCCCfg: Equatable {
     var to: EmitterCCTo = .rest
     var curve: EmitterCCCurve = .exp
     var driverLane: Int? = nil   // CC SLOTS (2026-11-12): the slot's driver lane (1…4), nil = AUTO (§2)
+    // CC PARTS (Docs/ferry-cc-parts.md) §1: the part followed (resolved: auto FROM is FIRST), the walk value, and whether the slot stores either (§4.3: only then the new order). Plain values, no heap.
+    var second = false
+    var walkValue: EmitterCCWalkValue? = nil
+    var newOrder = false
     init() {}
-    init(_ e: EmitterCC) { let n = e.normalized(); on = n.on; ccNumber = n.ccNumber; valueMode = n.valueMode; high = n.high; low = n.low; hold = n.hold; ramp = n.ramp; to = n.to; curve = n.curve; passes = n.passes; driverLane = n.driverLane }
+    init(_ e: EmitterCC) { let n = e.normalized(); on = n.on; ccNumber = n.ccNumber; valueMode = n.valueMode; high = n.high; low = n.low; hold = n.hold; ramp = n.ramp; to = n.to; curve = n.curve; passes = n.passes; driverLane = n.driverLane
+        second = n.partResolved == .second; walkValue = n.walkValue; newOrder = n.isNewOrder }
     /// §4.4: the ramp TARGET's TO the engine reads — HITS always REST (mirrors `EmitterCC.effectiveTo`).
     var effectiveTo: EmitterCCTo { valueMode == .hits ? .rest : to }
     /// The ramp that plays: the stored RAMP, limited to what HOLD leaves of the gap.
@@ -207,6 +212,47 @@ struct EmitterCCCfg: Equatable {
         }
     }
 }
+// MARK: CC PARTS (Docs/ferry-cc-parts.md) §3 — what a hit of a slot's PART sends. The Router, the trace and the picker all read these.
+
+/// What a slot's value is read from, once its part and its lane's mode are known.
+enum EuclideousCCValueKind: Equatable { case hits, riff, vel, gate, ping, climb }
+/// §1.2 / §3.7: VEL or GATE while the walk value is set; a stored RIFF on the SECOND part of a DRUM lane (a STACK slot whose session went to DRUM) plays as HITS, its stored value untouched; else the stored mode
+/// (a RIFF slot on a DRUM lane's first part keeps reading the stored riff, as it did before the ferry).
+@inline(__always) func euclideousCCValueKind(mode: EmitterCCValueMode, walk: EmitterCCWalkValue?, second: Bool, drum: Bool) -> EuclideousCCValueKind {
+    if let walk { return walk == .vel ? .vel : .gate }
+    switch mode { case .hits: return .hits; case .riff: return drum && second ? .hits : .riff; case .pingPong: return .ping; case .climb: return .climb }
+}
+/// §3.1: the level (1…4) a walk gives, after FLIP, from the grid's level at the walk's column (0 = no such column: row 1, as the velocity walk reads it).
+@inline(__always) func euclideousCCLevel(gridLevel g: Int, flip: Bool) -> Int { let r = max(1, min(4, g)); return flip ? 5 - r : r }
+/// §3.2: value = LOW + (level − 1) ÷ 3 × (HIGH − LOW), rounded as RIFF rounds. Level 1 is LOW and level 4 is HIGH; LOW may be above HIGH.
+@inline(__always) func euclideousCCLevelValue(level: Int, low: Int, high: Int) -> Int {
+    max(0, min(127, Int((Double(low) + Double(max(1, min(4, level)) - 1) / 3.0 * Double(high - low)).rounded())))
+}
+/// What one hit of a part carries: the rank (RIFF: the riff's written rank at the hit, 0 a rest · STACK: the highest rank the stack strikes, 0 none), the walk level after FLIP (VEL, GATE; 0 = not read),
+/// PING / CLIMB's count and the part's hits in the pass.
+struct EmitterCCPartIn: Equatable { var rank = 0, level = 0, passHits = 1; var ordinal: Int64 = 0 }
+extension EmitterCCCfg {
+    /// The ONE decision of what a hit of a new-order slot sends (§3). HITS: HIGH. RIFF: the rank through the built formula over `span` (nil on a rest, or where the stack strikes nothing: no new value).
+    /// VEL / GATE: the level's share of LOW…HIGH. PING and CLIMB: as built, on the part's own count.
+    @inline(__always) func value(kind: EuclideousCCValueKind, _ h: EmitterCCPartIn, span: EmitterCCRiffSpan) -> Int? {
+        switch kind {
+        case .hits: return max(0, min(127, high))
+        case .riff: return h.rank >= 1 && h.rank <= 8 ? riffValue(rank: h.rank, span: span) : nil
+        case .vel, .gate: return h.level >= 1 ? euclideousCCLevelValue(level: h.level, low: low, high: high) : nil
+        case .ping: return max(0, min(127, h.ordinal & 1 == 0 ? low : high))
+        case .climb:
+            let total = Int64(max(1, h.passHits)) * Int64(max(1, passes))
+            guard total > 1 else { return max(0, min(127, low)) }
+            let idx = ((h.ordinal % total) + total) % total
+            return max(0, min(127, Int((Double(low) + Double(idx) / Double(total - 1) * Double(high - low)).rounded())))
+        }
+    }
+    /// §3.6: TO as the engine reads it for a kind. HITS is always REST, as built; VEL and GATE read the stored TO as RIFF does.
+    @inline(__always) func effectiveTo(kind: EuclideousCCValueKind) -> EmitterCCTo { kind == .hits ? .rest : to }
+}
+/// §2.5: HOLD and RAMP are shares of this time. The first part: the lane's next hit, as built. The second: its own next hit, or one pass of the lane if that is shorter.
+@inline(__always) func euclideousCCPartGap(second: Bool, gap: Double, passBeats: Double) -> Double { second ? min(gap, max(1e-9, passBeats)) : gap }
+
 /// The ramp's curve (amendment 1): LIN is the elapsed share of the ramp; EXP starts fast and settles — (1 − e^(−4f)) / (1 − e^(−4)). `f` is clamped to 0…1. The Router and the trace both call it.
 @inline(__always) func emitterCCShape(_ f: Double, curve: EmitterCCCurve) -> Double {
     let x = max(0, min(1, f))

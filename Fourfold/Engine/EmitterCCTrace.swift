@@ -147,3 +147,43 @@ func emitterCCTraceValue(_ points: [CGPoint], atBeat beat: Double) -> Double? {
 func emitterCCTracePoint(_ p: CGPoint, barBeats: Double, size: CGSize, inset: CGFloat = 0) -> CGPoint {
     CGPoint(x: inset + CGFloat(p.x / max(1e-9, barBeats)) * (size.width - 2 * inset), y: inset + (1 - CGFloat(p.y) / 127) * (size.height - 2 * inset))
 }
+
+// MARK: - CC PARTS (Docs/ferry-cc-parts.md) — the trace of a slot that follows a PART, over a real bar
+
+/// One hit of the slot's part on the timeline (beats): the value it carries (nil: a riff rest, or a stack that strikes nothing: no new value), and the time HOLD and RAMP are shares of (§2.5).
+struct EmitterCCPartEvent: Equatable { var beat: Double; var value: Int?; var gap: Double; var lane = 0 }
+/// The events of a part's hits for a slot: each hit at the time its note sounds (`beat + shift`), with the value the slot's kind reads from it.
+func emitterCCPartEvents(cfg: EmitterCCCfg, kind: EuclideousCCValueKind, hits: [EuclideousCCPartHit], lane: Int, span: EmitterCCRiffSpan) -> [EmitterCCPartEvent] {
+    hits.map { EmitterCCPartEvent(beat: $0.beat + $0.shift, value: cfg.value(kind: kind, $0.input(kind), span: span), gap: $0.gap, lane: lane) }
+}
+/// What the slot's output is at `b` (the Router's shape, `ccBuildSegment`): the latest hit that carries a value at or before `b` jumps to it, HOLDs it for `hold` % of its gap, RAMPs over the effective ramp along the curve to the
+/// target and sits there until the next value. The target is LOW (REST), or the NEXT hit's value (its own where that hit carries none); at HOLD 100 the value stays. nil before the first value.
+func emitterCCPartOutput(cfg: EmitterCCCfg, kind: EuclideousCCValueKind, events: [EmitterCCPartEvent], at b: Double) -> (value: Int, lane: Int)? {
+    var e = -1
+    for (i, ev) in events.enumerated() { if ev.beat > b + 1e-9 { break }; if ev.value != nil { e = i } }
+    guard e >= 0, let v = events[e].value else { return nil }
+    let ev = events[e], el = b - ev.beat
+    let holdT = ev.gap * Double(cfg.hold) / 100, rampT = ev.gap * Double(cfg.effectiveRamp) / 100
+    if el < holdT - 1e-9 { return (v, ev.lane) }
+    let next: Int? = e + 1 < events.count ? events[e + 1].value : nil
+    let target = cfg.hold >= 100 ? v : (cfg.effectiveTo(kind: kind) == .rest ? cfg.low : (next ?? v))
+    if rampT <= 1e-9 || el >= holdT + rampT - 1e-9 { return (target, ev.lane) }
+    return (Int((Double(v) + (Double(target) - Double(v)) * emitterCCShape((el - holdT) / rampT, curve: cfg.curve)).rounded()), ev.lane)
+}
+/// §6.4: the trace of the bar that begins at `barStart`, from the part's events around it (those before it shape its start, the one after it is the last one's NEXT). Sampled on the 1/96-note grid as the built trace is;
+/// a dot on each hit of the bar that carries a value, a tick on every hit of the bar.
+func emitterCCPartTrace(cfg: EmitterCCCfg, kind: EuclideousCCValueKind, events: [EmitterCCPartEvent], barStart: Double, barBeats: Double, gridBeats step: Double = 1) -> EmitterCCTrace {
+    let bar = max(0.25, barBeats)
+    var grid: [Double] = [], g = 0.0
+    while g < bar - 1e-9 { grid.append(g); g += max(0.125, step) }
+    var pts: [CGPoint] = [], ptLanes: [Int] = []
+    for i in 0...Int((bar * 24).rounded()) {
+        let b = Double(i) / 24
+        guard let o = emitterCCPartOutput(cfg: cfg, kind: kind, events: events, at: barStart + min(b, bar - 1e-9)) else { continue }
+        pts.append(CGPoint(x: b, y: Double(max(0, min(127, o.value))))); ptLanes.append(o.lane)
+    }
+    let inBar = events.filter { $0.beat >= barStart - 1e-9 && $0.beat < barStart + bar - 1e-9 }
+    var dots: [CGPoint] = [], dotLanes: [Int] = []
+    for e in inBar { if let v = e.value { dots.append(CGPoint(x: e.beat - barStart, y: Double(v))); dotLanes.append(e.lane) } }
+    return EmitterCCTrace(points: pts, pointLanes: ptLanes, dots: dots, dotLanes: dotLanes, ticks: inBar.map { $0.beat - barStart }, gridBeats: grid, barBeats: bar)
+}
