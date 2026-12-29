@@ -1550,7 +1550,7 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - A host other than AUM lists and loads the Controller.
 - Later, with punch (ferry §10): punching on the Controller feels as tight as on the instance · two hands, two sides, dense sessions: no dropped frames and no late notes.
 
-### MINI MELODIC 2 (steps 1 to 6 on main since 2026-12-29, in no uploaded build; ferry `Docs/ferry-mini-melodic-2.md` §13)
+### MINI MELODIC 2 (on main since 2026-12-29, step 7 too; in no uploaded build; ferry `Docs/ferry-mini-melodic-2.md` §13)
 - The rate on the edit buttons can be read at arm's length (8 pt, 7 for "1/16." and "1/16T").
 - The grid bar is easy to hit without setting off the home gesture.
 - The RIFF grid's button isn't taken for a lane's RIFF tab.

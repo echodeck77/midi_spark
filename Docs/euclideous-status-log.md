@@ -16284,7 +16284,7 @@ Paul's word for step 7: "Thanks, please continue. The merge authorisation was fr
 - *Light mode (10.6, test 15):* all 101 light pictures looked at, four to a sheet: 38 upright, 38 on its side, 25 of STRIP. Nothing clipped, unreadable or in a dark-mode colour.
 - *Test 10:* in the pictures the grid bar is the same pixel for pixel stopped and playing on one document (`42-back-on-the-lane` against `70-playing-lane2-euclid`), and between two playing pictures; `testTheGridBarsPicturesReadTheGridsOwnData` pins that the pictures read the playing riff's ranks, the lanes' lit ranks and the velocity grid, and nothing of the clock. (Between a first launch and the first edit the three pictures differ by about 120 edge pixels: the first drawing and a later one are not rastered alike. Not visible.)
 - *Test 14:* was covered already: the rate (`testTheRateOnTheEditButton`), the longest key name (`PhoneLayoutTests.testTheKeyButton`), the seven lane tabs at every size (`testTheTabs`), three-character chord names at 16 STEPS (`testTheChordGridHasTheWholeView`).
-- *After the merge with main (CC PARTS in it):* `MiniMelodic2LayoutTests`, `MiniMelodic2FoldTests`, `PhoneLayoutTests`, `FourfoldProductTests`, `PoolOutputsTests`: 67 pass. Mini Melodic and its UI-test bundle build for the simulator.
+- *After the merge with main (CC PARTS in it):* the full unit suite, once, before landing: 4,080 tests, 4,072 passed, 8 skipped, 0 failed (three workers, beside another session's UI tests). Mini Melodic and its UI-test bundle build for the simulator.
 
 **Tests changed, and why.** `FourfoldMiniUITests.testVoiceOver` no longer skips Mini Melodic: its page has its own half (`melodicVoiceOver`); Mini Drums' half is as it was. `MiniMelodic2LayoutTests` has one more test.
 
