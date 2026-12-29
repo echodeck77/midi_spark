@@ -69,4 +69,44 @@ extension FourfoldUndoAuditTests {
         redo(); redo(); let again = settled()
         XCTAssertTrue(slot().label.hasSuffix(", lane 3 stack, on"), "\u{21B7} \u{00D7}2: \(slot().label)"); XCTAssertTrue(again.consistent, again.raw); XCTAssertEqual(again.resyncs, 0, again.raw)
     }
+    /// Amendment 1 §3.5: pictures of the rows, a slot's page and the picker, MELODIC and DRUM, to be LOOKED AT. `FF_CC_WINDOW=730x594` frames the page as a host's window of that size has it (COMPACT: the three
+    /// narrowest are 730x594, 800x600 and 834x600); without it the page is the iPad's own. `FF_CC_APPEARANCE=1` is LIGHT. It judges only that what it taps is there.
+    func testCCParts_Pictures() {
+        let env = ProcessInfo.processInfo.environment, light = env["FF_CC_APPEARANCE"] == "1", window = env["FF_CC_WINDOW"] ?? ""
+        let tag = "\(window.isEmpty ? "full" : window)-\(light ? "light" : "dark")"
+        func shot(_ name: String) { let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = "ccpic-\(tag)-\(name)"; a.lifetime = .keepAlways; add(a) }
+        func need(_ e: XCUIElement, _ what: String) -> Bool { if e.waitForExistence(timeout: 5) { return true }; XCTFail("\(tag): not found: \(what)"); return false }
+        for drum in [false, true] {
+            app = XCUIApplication()
+            app.launchArguments = ["--fresh", "-fourfold.appearance", light ? "1" : "0"] + (window.isEmpty ? [] : ["--window-size=\(window)", "-fourfold.compactMode", "always"])
+            app.launch(); XCUIDevice.shared.orientation = .landscapeLeft
+            _ = app.buttons["Presets"].waitForExistence(timeout: 15); Thread.sleep(forTimeInterval: 1.5)
+            let mode = drum ? "drum" : "melodic"
+            if drum { guard need(app.buttons["Drum"].firstMatch, "the DRUM switch") else { continue }; app.buttons["Drum"].firstMatch.tap(); Thread.sleep(forTimeInterval: 0.8) }
+            let tab = ["C C emitters", "CC"].map { app.buttons[$0].firstMatch }.first { $0.exists }
+            guard let tab else { XCTFail("\(tag) \(mode): the CC tab was not found"); continue }
+            tab.tap(); Thread.sleep(forTimeInterval: 0.8)
+            func slot() -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Output A, CC '")).firstMatch }
+            func value(_ word: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: "cc.value.\(word)").firstMatch }
+            guard need(slot(), "output A's first slot") else { continue }
+            slot().tap(); Thread.sleep(forTimeInterval: 0.4)
+            slot().press(forDuration: 0.8)
+            guard need(app.el("HIGH"), "the slot's page") else { continue }
+            if !drum, need(value("RIFF"), "VALUE RIFF") { value("RIFF").tap(); Thread.sleep(forTimeInterval: 0.6) }      // (a slot of the old order on RIFF: the eight rank lines)
+            shot("\(mode)-1-page")
+            let from = app.descendants(matching: .any).matching(identifier: "cc.from").firstMatch
+            guard need(from, "FROM") else { continue }
+            from.tap(); Thread.sleep(forTimeInterval: 0.6)
+            let tile = app.buttons.matching(NSPredicate(format: "label == %@", drum ? "Lane 1 kit" : "Lane 1 stack")).firstMatch
+            guard need(tile, "the picker's tile") else { continue }
+            shot("\(mode)-2-picker")
+            tile.tap(); Thread.sleep(forTimeInterval: 0.6)
+            if need(value("VEL"), "VALUE VEL") { value("VEL").tap(); Thread.sleep(forTimeInterval: 0.6) }                // (the four level lines; on a KIT the drums' note numbers)
+            shot("\(mode)-3-page-second-part-vel")
+            if need(value("CLIMB"), "VALUE CLIMB") { value("CLIMB").tap(); Thread.sleep(forTimeInterval: 0.6); shot("\(mode)-4-page-climb-all-controls") }   // (HOLD under 100, a ramp, CLIMB: every control shows)
+            app.el("Back to CC").tap(); Thread.sleep(forTimeInterval: 1)
+            shot("\(mode)-5-rows")
+            app.terminate()
+        }
+    }
 }
