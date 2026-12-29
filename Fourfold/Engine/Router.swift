@@ -792,7 +792,7 @@ final class Router {
     // CC PARTS (Docs/ferry-cc-parts.md) §4. A slot that stores a part or a walk value is a NEW-ORDER slot: its hit is taken where its PART is due, at the time the part's note sounds (FEEL and NUDGE in, a deferred note's
     // CC deferred with it), and its CC is put ahead of the notes of that sample on its output by `ccStage`. `ccFirstAny` false (no such slot on: every session saved before the ferry) ⇒ none of it is reached.
     private var ccFirstAny = false
-    private var ccFirstLanes: UInt8 = 0     // the lanes that drive a new-order slot this window: only their ticks ask anything
+    private(set) var ccFirstLanes: UInt8 = 0     // the lanes that drive a new-order slot this window: only their ticks ask anything (readable: its test)
     private let ccStage = CCFirstStage()
     /// A new-order hit whose note FEEL / NUDGE put in a later window: taken when that window comes, as the note is (`drainEchoTails`). Fixed 64 (sixteen slots, and more than one hit of each can wait where the buffer is long), mutated in place.
     private struct CCPending { var active = false; var k = 0; var beat = 0.0; var gapBeats = 0.0; var spanLo = 1, spanHi = 8; var cur = CCHitIn(), next = CCHitIn(); var drum = false }

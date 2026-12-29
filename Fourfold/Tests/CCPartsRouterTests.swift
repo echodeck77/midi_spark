@@ -663,6 +663,89 @@ final class CCPartsRouterTests: XCTestCase {
         }
     }
 
+    // MARK: amendment 1 §3.2 — the fixes the review of 29 December led to, each with its test
+
+    /// The waiting list holds 64 (it held 16). Sixteen slots follow one DRUM lane at 1/32 whose notes sound a step and 20 ms late (FEEL +3, NUDGE +20): in a short buffer every hit waits for its note, and the next
+    /// hit comes before it has gone, so two wait for each slot, 32 in all. Every one arrives: each slot sends HIGH on every note of the lane (HITS at HOLD 0: HIGH, then LOW a 96th note later).
+    func testThirtyTwoHitsWaitingForTheirNotesAllArrive() {
+        func doc() -> PluginState {
+            O.doc(drum: true, { l, i in
+                l.steps = 8; l.pulses = i == 0 ? 8 : 0; l.rate = .r1_32; l.drumNote = 36; l.swapOn = false; l.drumPadXParam = .feel; l.drumPadXValue = 6; l.riffNudge = 20; l.riffOutMask = i == 0 ? 0b0001 : 0; l.notesOutMask = 0
+            }) { var s = EmitterCCSet(); for k in 0..<16 { s[k] = EmitterCC(on: true, ccNumber: 10 + k, valueMode: .hits, high: 100, low: 0, hold: 0, ramp: 0, driverLane: 1, part: .first) }; $0.euclideousEmitterCCs = s }
+        }
+        XCTAssertEqual(euclideousCCLaneFeelBeats(doc().euclideousLinesResolved[0]) + euclideousNudgeBeats(ms: 20, tempo: 120), 0.125 + 0.04, accuracy: 1e-9, "the note is more than a step (0.125) late")
+        for frames: UInt32 in [64, 256, 1024] {
+            let e = A.render([(doc(), 8)], frames: frames), end = Int64(8 * 24_000 - 4)
+            let notes = M.notes(e, cable: 1).filter { $0.note == 36 && $0.t < end }.map { $0.t }
+            XCTAssertEqual(notes.count, 63, "at \(frames): 64 hits in two bars, the last one's note after the end")
+            for k in 0..<16 {
+                let highs = Self.sent(e, cable: UInt8(k / 4 + 1), number: 10 + k).filter { $0.value == 100 && $0.t < end }.map { $0.t }
+                XCTAssertEqual(highs, notes, "at \(frames) slot \(k): a hit that waited for its note was lost")
+            }
+        }
+    }
+    /// The page's side of §5's "at most one message every 10 ms, and always the last value" (the Router spaces by samples; the app's idle engine renders a buffer a call, so the audio unit spaces by the clock too).
+    func testTheStoppedPreviewIsPacedByTheClockAndTheLastValueAlwaysGoes() {
+        var p = EuclideousCCPreviewPacer(), sent: [(t: Double, v: Int)] = [], due: Double? = nil
+        func take(_ now: Double) { if let w = p.take(now: now) { sent.append((now, w.value)) } }
+        // a drag: a new value every millisecond for 45 ms, then nothing
+        for ms in 0..<45 {
+            let now = 100 + Double(ms) / 1000
+            if let d = due, now >= d - 1e-12 { due = nil; take(d) }
+            switch p.offer(slot: 9, value: ms, seq: ms + 1, now: now) {
+            case .send: take(now)
+            case .wait(let t): XCTAssertNil(due); XCTAssertGreaterThan(t, 0); XCTAssertLessThanOrEqual(t, 0.010 + 1e-12); due = now + t
+            case .queued: XCTAssertNotNil(due, "queued only behind a send that is waiting for its time")
+            }
+        }
+        if let d = due { take(d) }
+        XCTAssertEqual(sent.first?.v, 0, "the first goes at once"); XCTAssertEqual(sent.last?.v, 44, "the last value always goes")
+        XCTAssertEqual(sent.count, 6, "45 ms of dragging: one at once, then one every 10 ms, the last after the finger stopped")
+        for (a, b) in zip(sent, sent.dropFirst()) { XCTAssertGreaterThanOrEqual(b.t - a.t, 0.010 - 1e-9, "two messages under 10 ms apart") }
+        XCTAssertNil(p.take(now: 200), "nothing waits once it has gone")
+        // slower than that: every value goes at once
+        var q = EuclideousCCPreviewPacer()
+        for i in 0..<5 { XCTAssertEqual(q.offer(slot: 1, value: i, seq: i, now: 50 + Double(i) * 0.02), .send); XCTAssertEqual(q.take(now: 50 + Double(i) * 0.02)?.value, i) }
+    }
+    /// Only the lanes that drive a new-order slot that is ON are asked for their parts' hits (the others' ticks pay nothing): the Router's own list of them, per window.
+    func testOnlyTheLanesOfNewOrderSlotsAreAsked() {
+        func lanes(_ set: EmitterCCSet, drum: Bool = false) -> (asked: UInt8, auto: Int) {
+            let router = Router(), np = NotePool(), e = G.Rec(); var diag = KernelDiag()
+            for n: UInt8 in [48, 50, 52, 53, 55, 57, 59, 60] { np.noteOn(n, velocity: 100, channel: 0) }
+            let d = O.doc(drum: drum) { $0.euclideousEmitterCCs = set }
+            router.process(box: O.box(d), pool: np, playing: true, beatPos: 0, tempo: 120, sampleRate: 48_000, timestampSample: 0, frameCount: 256, out: e, diag: &diag)
+            return (router.ccFirstLanes, euclideousCCDriver(emitter: 2, slot: 1, driverLane: nil, laneRoutes: Self.routes(d)))      // (and the lane an auto FROM on output C, slot b, resolves to in this document)
+        }
+        var s = EmitterCCSet()
+        XCTAssertEqual(lanes(s).asked, 0, "no slot on")
+        s[0] = EmitterCC(on: true, ccNumber: 20, valueMode: .riff, driverLane: 2); s[5] = EmitterCC(on: true, ccNumber: 21)
+        XCTAssertEqual(lanes(s).asked, 0, "slots of the old order alone: nothing is asked, as before the ferry")
+        s[2] = EmitterCC(on: true, ccNumber: 22, driverLane: 4, part: .second)                      // lane 4's stack
+        s[12] = EmitterCC(on: false, ccNumber: 24, driverLane: 1, part: .first)                     // off: not asked
+        for drum in [false, true] {
+            XCTAssertEqual(lanes(s, drum: drum).asked, 0b1000, "lane 4 alone: the old slots' lanes (2, and slot b's) and the off slot's (1) are not asked")
+            var t = s; t[9] = EmitterCC(on: true, ccNumber: 23, walkValue: .gate)                   // auto FROM on output C, slot b
+            let x = lanes(t, drum: drum); XCTAssertEqual(x.asked, 0b1000 | UInt8(1) << UInt8(x.auto - 1), "lane 4 and the lane the auto FROM resolves to (\(x.auto))")
+            t[12].on = true
+            XCTAssertEqual(lanes(t, drum: drum).asked, 0b1001 | UInt8(1) << UInt8(x.auto - 1))
+        }
+    }
+    /// The trace reads the lane's own step, also where it is shorter than a 16th: a bar of an 8-of-8 lane at 1/32 has its 32 hits (with the step taken for a 16th at the least, as the page had it before the
+    /// review, the trace's ticks ran out half-way through the bar).
+    func testAFastLanesTraceHasItsWholeBar() {
+        for (rate, hits) in [(ArpRate.r1_32, 32), (.r1_32t, 48), (.r1_16, 16)] {
+            for part in [nil, EmitterCCPart.first] as [EmitterCCPart?] {
+                let cc = EmitterCC(on: true, ccNumber: 36, valueMode: .pingPong, high: 100, low: 0, hold: 100, driverLane: 1, part: part)
+                let d = Self.melodic({ l, i in l.steps = 8; l.pulses = 8; l.rate = rate }, cc: cc)
+                for bar in [0, 5] {
+                    let tr = euclideousCCSlotTrace(cc, lane: M.lane(d, 0), bar: bar, barBeats: 4, riffSpan: .full).trace
+                    XCTAssertEqual(tr.ticks.count, hits, "\(rate.rawValue) bar \(bar + 1)"); XCTAssertEqual(tr.dots.count, hits); XCTAssertEqual(tr.ticks.last ?? 0, 4 - 4 / Double(hits), accuracy: 1e-6)
+                }
+                if rate != .r1_32t { assertTheBarsAreWhatIsSent(d, slot: 0, bars: 8, "\(rate.rawValue) \(part == nil ? "old" : "new")") }
+            }
+        }
+    }
+
     // MARK: the stage
 
     final class TagRec: MIDIEmitter {
