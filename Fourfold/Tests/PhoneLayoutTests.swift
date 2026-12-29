@@ -190,7 +190,8 @@ final class PhoneLayoutTests: XCTestCase {
         for p in [FourfoldProduct.miniMelodic, .miniDrums] {
             let z = fourfoldPageSizing(view: .zero, bottomInset: 0, compactMode: .off, product: p); XCTAssertEqual(z.sizeClass, .phone); XCTAssertFalse(z.known); XCTAssertNotNil(z.phone)
             let y = fourfoldPageSizing(view: CGSize(width: 402, height: 812), bottomInset: 34, compactMode: .off, product: p, app: true)
-            XCTAssertEqual(y.phone, euclideousPhoneLayout(room(402, 778, app: true, key: p == .miniMelodic))); XCTAssertEqual(y.fit.renderSize, y.phone?.size)
+            var want = room(402, 778, app: true, key: p == .miniMelodic); want.bar = p.features.gridBar      // MINI MELODIC 2 §2: Mini Melodic's page has the grid bar
+            XCTAssertEqual(y.phone, euclideousPhoneLayout(want)); XCTAssertEqual(y.fit.renderSize, y.phone?.size)
         }
         // Fourfold's own grids: what they were before the Minis' numbers came in beside them
         let box = CGSize(width: 361.33, height: 313), r = euclideousRiffPanelLayout(box: box, phone: false), v = euclideousVelGatePanelLayout(box: box, phone: false), s = euclideousStackGridLayout(box: box)
@@ -284,8 +285,8 @@ final class PhoneLayoutTests: XCTestCase {
 
     func testTheBox() {
         XCTAssertEqual(EuclideousPhoneBox(product: .miniDrums).grid, .stack, "6.5: KIT")
-        var b = EuclideousPhoneBox(product: .miniMelodic)
-        XCTAssertNil(b.lane); XCTAssertEqual(b.grid, .chords); XCTAssertEqual(b.spoken, "Grids")
+        var b = EuclideousPhoneBox(product: .miniDrums)      // (MINI MELODIC 2: Mini Melodic's box has the grids in a bar of their own, `MiniMelodic2LayoutTests`; this is the box Mini Drums keeps)
+        XCTAssertNil(b.lane); XCTAssertEqual(b.spoken, "Grids")
         b.tapGrid(.velocityGate); b.tapEdit(1); XCTAssertEqual(b.edited, 1); XCTAssertEqual(b.spoken, "Lane 2")
         b.tapEdit(3); XCTAssertEqual(b.edited, 3, "lane to lane"); b.tapEdit(3); XCTAssertNil(b.edited, "the one that is on goes back"); XCTAssertEqual(b.grid, .velocityGate, "to the grid it left")
         // the key panel over a grid, and over a lane

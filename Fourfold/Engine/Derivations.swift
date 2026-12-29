@@ -8104,13 +8104,14 @@ struct EuclideousRiffTabLayout: Equatable {
     var underFloor: Bool
 }
 /// `grow` (FOURFOLD MINIS §6.8): height to spare goes to the pictures first (cells to 11 instead of 8), then to the two bands, two fifths of the rest each. Fourfold's stay as built.
-func euclideousRiffTabLayout(contentAreaH: CGFloat, fullWidth: CGFloat, sp4: CGFloat = 4, grow: Bool = FourfoldProduct.current.isMini) -> EuclideousRiffTabLayout {
+/// `outputRow` (MINI MELODIC 2 §8.1): the row with A to D and OCT. Where it isn't drawn (Mini Melodic has both on EUCLID) the rows above share its height, as `grow` shares any other.
+func euclideousRiffTabLayout(contentAreaH: CGFloat, fullWidth: CGFloat, sp4: CGFloat = 4, grow: Bool = FourfoldProduct.current.isMini, outputRow: Bool = FourfoldFeatures.current.partRowsOnTabs) -> EuclideousRiffTabLayout {
     typealias F = EuclideousRiffTabFloors
     let H = max(1, contentAreaH), W = max(1, fullWidth)
     let rowGap: CGFloat = 6                                  // §1.1 rows 6 apart
     var bandHeight: CGFloat = 49                             // §1.1 (from 52)
-    let outputRowHeight: CGFloat = 38
-    var rowAHeight = max(1, H - 3 * rowGap - (2 * bandHeight + outputRowHeight))   // §1.1 Row A = H − 154
+    let outputRowHeight: CGFloat = outputRow ? 38 : 0
+    var rowAHeight = max(1, H - (outputRow ? 3 : 2) * rowGap - (2 * bandHeight + outputRowHeight))   // §1.1 Row A = H − 154
     let contentInset: CGFloat = 4                           // §1.2
     let innerW = max(1, W - 2 * contentInset)               // x4 .. W−4
     let tileWalkGap: CGFloat = 8                           // §1.4 the tile↔walk gap stays 8 (the reset tick lives in it, §3.4)

@@ -31,10 +31,12 @@ struct EuclideousPlayAsRowsLayout: Equatable {
 /// §A10: the NOTES tab's seven row frames. No × mode (Amendment 1 §A2.4), so nothing is hidden and every row is present. `fits` is false only if the seven rows overflow `contentAreaH` (the page scales rather than reflows, so at
 /// the reference they fit; the flag is for reporting).
 /// `grow` (FOURFOLD MINIS §6.8): height to spare goes to the rows, seven tenths of it, and to the gaps between them. Fourfold's rows stay 28, 5 apart, at every size.
-func euclideousPlayAsRowsLayout(contentAreaH: CGFloat, fullWidth: CGFloat, grow: Bool = FourfoldProduct.current.isMini) -> EuclideousPlayAsRowsLayout {
+/// `emit` (MINI MELODIC 2 §8.1): the EMIT and OCT row. Where it isn't drawn (Mini Melodic has both on EUCLID) there are six rows, which share its height.
+func euclideousPlayAsRowsLayout(contentAreaH: CGFloat, fullWidth: CGFloat, grow: Bool = FourfoldProduct.current.isMini, emit: Bool = FourfoldFeatures.current.partRowsOnTabs) -> EuclideousPlayAsRowsLayout {
     typealias L = EuclideousPlayAsRowsLayout
-    let spare = grow ? max(0, contentAreaH - 7 * L.rowH - 6 * L.gap) : 0
-    let rowH = L.rowH + 0.7 * spare / 7, gap = L.gap + 0.3 * spare / 6, tileH = L.tile + rowH - L.rowH
+    let rows: CGFloat = emit ? 7 : 6
+    let spare = grow ? max(0, contentAreaH - rows * L.rowH - (rows - 1) * L.gap) : 0
+    let rowH = L.rowH + 0.7 * spare / rows, gap = L.gap + 0.3 * spare / (rows - 1), tileH = L.tile + rowH - L.rowH
     let w = max(1, fullWidth)
     var out = EuclideousPlayAsRowsLayout(rowHeight: rowH, content: CGRect(x: 0, y: 0, width: w, height: contentAreaH))
 
@@ -52,8 +54,8 @@ func euclideousPlayAsRowsLayout(contentAreaH: CGFloat, fullWidth: CGFloat, grow:
     var y: CGFloat = rowH
     func nextRow() -> CGRect { y += gap; let r = CGRect(x: 0, y: y, width: w, height: rowH); y += rowH; return r }
     out.whenRow = nextRow(); out.orderRow = nextRow(); out.voicesRow = nextRow()
-    out.spreadRow = nextRow(); out.bassRow = nextRow(); out.emitRow = nextRow()
-    out.fits = (7 * L.rowH + 6 * L.gap) <= contentAreaH + 0.5
+    out.spreadRow = nextRow(); out.bassRow = nextRow(); out.emitRow = emit ? nextRow() : .zero
+    out.fits = (rows * L.rowH + (rows - 1) * L.gap) <= contentAreaH + 0.5
     return out
 }
 
