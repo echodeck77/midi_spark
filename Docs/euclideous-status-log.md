@@ -16189,3 +16189,7 @@ The rest of the five jobs of that day, after the two cures.
 **Not proven.** Nothing of this was seen on an iPad. Whether AUM makes a Fourfold's view before its window is opened, and whether it sends `viewWillAppear`, decides whether the change does anything there; either way the page should look as it did. Two lines in the device-debt list.
 
 **A mistake of mine on the way.** I ran `--grids` from archives of two commits older than 28 December with `UDID=` set; their `run.sh` ignores it and took the first iPad Pro 11-inch, which the Mini session was using, and stopped one of its runs. The three sessions then took turns on the iMac.
+
+## 2026-12-29, later — The APPEARANCE test passes
+
+`FourfoldAppearanceTests.testAppearanceRowSwitchesTheRunningPage` passes on main `ea95e2ef` (iPad Air 11-inch (M4), iPadOS 26.5, run alone: 281 s, most of it the taps it tries before it reaches the right height). The row's VoiceOver frame lying below the row as drawn is not put right, only met; it has its line in the pending list.
