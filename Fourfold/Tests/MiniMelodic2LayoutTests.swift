@@ -241,6 +241,16 @@ final class MiniMelodic2LayoutTests: XCTestCase {
         XCTAssertEqual(P.ring, 12)
     }
 
+    /// Test 10: the pictures are drawn from what the grids themselves are drawn from (the playing riff's ranks, the lanes' lit ranks, the velocity grid), so they match after an edit, an undo and a load; and from nothing that
+    /// moves with playback. (In the pictures of test 15 the bar is the same pixel for pixel stopped and playing on one document: the status log, MINI MELODIC 2 step 7.)
+    func testTheGridBarsPicturesReadTheGridsOwnData() throws {
+        let page = try DrumKitTabCardTests.pageSource()
+        let from = try XCTUnwrap(page.range(of: "func phoneGridPicture(")), rest = page[from.upperBound...]
+        let body = String(rest[..<(rest.range(of: "\n    func ")?.lowerBound ?? rest.endIndex)])
+        for data in ["effectiveGridRanks", "litNotesResolved", "velocityGrid"] { XCTAssertTrue(body.contains(data), "the picture reads \(data)") }
+        for clock in ["play", "running", "tick", "phase", "TimelineView", "Date", "step"] { XCTAssertFalse(body.lowercased().contains(clock.lowercased()), "the picture reads nothing of the clock: “\(clock)”") }
+    }
+
     // MARK: §6.6, §6.7 — the key block and the chord grid
 
     func testTheKeyBlock() {

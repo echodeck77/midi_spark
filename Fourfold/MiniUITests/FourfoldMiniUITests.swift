@@ -429,7 +429,6 @@ final class FourfoldMiniUITests: XCTestCase {
     /// §8.1–§8.3: the order VoiceOver goes through the page, the lanes' group and the words of the edit button and the count, the box's name, and its tabs as a tab bar. The app writes its own order (`FourfoldUndoProbeHost.writeReadingOrder`):
     /// a UI test's tree is not in it.
     func testVoiceOver() throws {
-        if !drums { throw XCTSkip("Mini Melodic's reading order is MINI MELODIC 2 §10: step (7)") }
         let app = open(), file = try MiniPresetFolder().url.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("tmp/reading-order.txt")
         struct Said { let words: String, group: Bool, inside: [String], traits: UInt64; func has(_ t: UIAccessibilityTraits) -> Bool { traits & t.rawValue != 0 } }
         func said() -> [Said] {
@@ -444,7 +443,7 @@ final class FourfoldMiniUITests: XCTestCase {
             }
             return out
         }
-        func order(_ want: [String], line: UInt = #line) {   // "x…" starts with x, "…x" ends with it
+        func order(_ want: [String], _ line: UInt = #line) {   // "x…" starts with x, "…x" ends with it
             let all = said(); print("MINI READS: " + all.map { ($0.group ? "[" : "") + $0.words }.joined(separator: " · ")); var at = -1
             for w in want {
                 func fits(_ s: String) -> Bool { w.hasSuffix("…") ? s.hasPrefix(w.dropLast()) : w.hasPrefix("…") ? s.hasSuffix(w.dropFirst()) : s == w }
@@ -452,6 +451,7 @@ final class FourfoldMiniUITests: XCTestCase {
                 at = i
             }
         }
+        if !drums { return melodicVoiceOver(app, said: { said().map { ($0.words, $0.group, $0.inside, $0.traits) } }, order: order) }
         let tall = named(app, "Lanes").frame.height > 280
         let strips = (1...4).flatMap { n in ["Edit lane \(n)", "Play \(Self.first), lane \(n)", "Lane \(n) step strip"] + (tall ? ["… hits"] : []) + ["Play \(Self.second), lane \(n)"] }
         let page = ["Play", "Return to start", "Tempo, …", "bar …"] + (Self.side ? ["Settings"] : []) + ["Play \(Self.first), all lanes", "Undo", "Redo"] + (drums ? [] : ["Key"]) + ["Presets"] + (Self.side ? [] : ["Settings"]) + ["Play \(Self.second), all lanes", "Lanes"] + strips
@@ -471,6 +471,56 @@ final class FourfoldMiniUITests: XCTestCase {
         XCTAssertEqual(lanes.filter { $0.words.hasPrefix("Edit lane ") && $0.has(.selected) }.map(\.words), ["Edit lane 2"], "§8.2: the selected trait")
         if drums { return }
         tap(app, node(app, "the key button") { $0.label == "Key" && $0.button }); all = said(); order(page + ["Key"] + Self.lanes + ["C…", "MAJOR"])
+    }
+
+    /// MINI MELODIC 2 §10: the order is transport, header, the lanes, the box (its tabs first), the grid bar; with the key and chords open, the key block and the chord grid stand where the lanes and the box were. The grid bar is
+    /// a tab bar of four buttons and nothing else; the edit button says its lane's rate; rows C and D of EUCLID are four groups. (What the page announces: `MiniMelodic2LayoutTests.testOnlyOneThingIsLit`, `spoken(showing:)`.)
+    private func melodicVoiceOver(_ app: XCUIApplication, said: () -> [(words: String, group: Bool, inside: [String], traits: UInt64)], order: ([String], UInt) -> Void) {
+        func has(_ t: UInt64, _ trait: UIAccessibilityTraits) -> Bool { t & trait.rawValue != 0 }
+        let head = ["Play", "Return to start", "Tempo, …", "bar …"] + (Self.side ? ["Settings"] : []) + ["Play riff, all lanes", "Undo", "Redo", "Key and chords", "Presets"] + (Self.side ? [] : ["Settings"]) + ["Play stack, all lanes"]
+        let tall = named(app, "Lanes").frame.height > 280
+        let strips = ["Lanes"] + (1...4).flatMap { n in ["Edit lane \(n)", "Play riff, lane \(n)", "Lane \(n) step strip"] + (tall ? ["… hits"] : []) + ["Play stack, lane \(n)"] }
+        let bar = ["Grids"] + Self.grids
+        var all = said()
+        func gridBar(lit: String?, line: UInt = #line) {      // 10.3
+            XCTAssertTrue(all.contains { $0.group && $0.words == "Grids" && has($0.traits, .tabBar) }, "10.3: the grid bar is a tab bar", line: line)
+            let inside = all.filter { $0.inside.last == "Grids" }
+            XCTAssertEqual(inside.map(\.words), Self.grids, "10.3: the four buttons and nothing else: the pictures aren't read", line: line)
+            XCTAssertTrue(inside.allSatisfy { !$0.group && has($0.traits, .button) }, line: line)
+            XCTAssertEqual(inside.filter { has($0.traits, .selected) }.map(\.words), lit.map { [$0] } ?? [], "10.3: the selected trait is on the lit one", line: line)
+        }
+        func editOn() -> [String] { all.filter { $0.words.hasPrefix("Edit lane ") && has($0.traits, .selected) }.map(\.words) }
+        func keyButton() -> Node { node(app, "the key button") { $0.label == "Key and chords" && $0.button } }
+
+        // 10.1, a grid showing
+        order(head + strips + ["Riff grid"] + bar, #line); gridBar(lit: "Riff"); XCTAssertEqual(editOn(), [])
+        XCTAssertEqual(all.filter { $0.inside.contains("Lanes") }.first?.words, "Edit lane 1"); XCTAssertEqual(all.filter { $0.inside.contains("Lanes") }.last?.words, "Play stack, lane 4")
+        XCTAssertTrue(keyButton().value.hasSuffix(", collapsed") && keyButton().value.count > 12, "10.4: the key and the chord playing, collapsed: “\(keyButton().value)”")
+        gridButton(app, "Out"); all = said(); order(head + strips + ["Out grid"] + bar, #line); gridBar(lit: "Out")
+
+        // 10.1 and 10.2, a lane showing: its tabs first, as a tab bar; the edit button selected, and its value the lane's rate
+        tap(app, "Edit lane 2"); all = said(); order(head + strips + ["Lane 2"] + Self.lanes + bar, #line); gridBar(lit: nil); XCTAssertEqual(editOn(), ["Edit lane 2"], "10.2")
+        let tabs = all.filter { $0.inside.contains("Lane 2") && !$0.group && !$0.words.hasPrefix("Close ") }.prefix(Self.lanes.count)
+        XCTAssertEqual(tabs.map { Self.word($0.words) }, Self.lanes, "10.1: the tabs come first"); XCTAssertEqual(tabs.filter { has($0.traits, .selected) }.map { Self.word($0.words) }, ["Euclid"])
+        XCTAssertTrue(all.contains { $0.group && has($0.traits, .tabBar) && $0.inside.last == "Lane 2" }, "a tab bar")
+        var edit = named(app, "Edit lane 2"); XCTAssertTrue(edit.selected && edit.button); XCTAssertTrue(edit.value.hasPrefix("1/") && !edit.value.contains("T") && !edit.value.hasSuffix("."), "10.2: the rate as spoken: “\(edit.value)”")
+        let was = edit.value, plain = was.components(separatedBy: " ")[0]
+        tap(app, node(app, "TRIP") { $0.label == "Triplet" && $0.button }); edit = named(app, "Edit lane 2"); XCTAssertEqual(edit.value, plain + " triplet", "10.2")
+        tap(app, "Undo"); XCTAssertEqual(named(app, "Edit lane 2").value, was)
+
+        // 10.5: rows C and D are four groups, and what is in them reads as on Fourfold's RIFF and STACK tabs
+        all = said()
+        for (group, inside) in [("Riff octave", "Riff octave "), ("Stack octave", "Notes octave "), ("Riff outputs", "Riff output A"), ("Stack outputs", "Notes output A")] {
+            XCTAssertTrue(all.contains { $0.group && $0.words == group && $0.inside.contains("Lane 2") }, "10.5: a group “\(group)”")
+            XCTAssertTrue(all.contains { $0.inside.contains(group) && $0.words.hasPrefix(inside) }, "10.5: “\(inside)…” in “\(group)”")
+        }
+        order(["Lane 2", "Riff octave", "Riff outputs", "Stack octave", "Stack outputs", "Grids"], #line)
+
+        // 10.1 and 10.4, the key and the chords: where the lanes and the box were, and neither of those is read
+        tap(app, keyButton()); all = said(); order(head + ["Key", "MAJOR", "Chords", "Column 1, …"] + bar, #line); gridBar(lit: nil)
+        XCTAssertFalse(all.contains { $0.words == "Lanes" || $0.words.hasPrefix("Edit lane ") || $0.words == "Lane 2" || $0.words.hasSuffix(" step strip") }, "6.2: the lanes underneath aren't read")
+        XCTAssertTrue(keyButton().value.hasSuffix(", expanded"), "10.4: “\(keyButton().value)”")
+        tap(app, keyButton()); all = said(); order(head + strips + ["Lane 2"] + Self.lanes + bar, #line); XCTAssertEqual(editOn(), ["Edit lane 2"]); XCTAssertTrue(keyButton().value.hasSuffix(", collapsed"))
     }
 
     // MARK: §10 LOAD and settings
