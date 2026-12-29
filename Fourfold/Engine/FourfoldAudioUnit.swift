@@ -1793,7 +1793,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
             // below — so we never need the base to restore the param state at all. Keep skipping `super.fullState` entirely.
             // MAIN-THREAD MARSHALLING (2026-11-20, crash fix): the host calls this setter on a BACKGROUND XPC queue
             // (com.apple.NSXPCConnection.user.endpoint — seen in AUM AND Logic Pro), but the document and the parameter tree
-            // are main-thread-only (`syncParameterTreeToDocument`/`editDocument` assert `.onQueue(.main)`). Applying here
+            // are main-thread-only (`syncParameterTreeToDocument` asserts `.onQueue(.main)`; `editDocument` has no check of its own). Applying here
             // off-main fired a `dispatchPrecondition` SIGTRAP the instant the host restored state — DURING instantiation — so
             // the AU "appeared" in the host but crashed on create (Logic's "won't instantiate"; the AUM crash report). Decode
             // off-main (cheap, no shared state), then apply on main. Async (not sync) — a value provider/ writer must never

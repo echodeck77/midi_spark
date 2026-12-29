@@ -33,6 +33,11 @@ enum FourfoldAuditAllowList {
         ("textClipped", "VEL", "MIX v2 (2026-11-05): the VEL slider's caption pill (7–10 pt, 19 × 10) — drawn whole in the pictures, the same family as GATE; the prefix also matches the lower-right panel's VEL tab caption"),
         ("textClipped", "RIFF", "MIX ROWS: the part toggle's 8 pt caption (the element is 43 × 40) — drawn whole in the pictures; confirm on device"),
         ("textClipped", "SOLO", "the SOLO tile's 10 pt label (the card's own 40 × 40; MIX's 120 × 24) — drawn whole in every picture; the audit has flagged it since the POOL ferry — confirm on device"),
+        ("textClipped", "SHIFT", "RIFF tab: the caption over the value (30 × 11). Flagged in portrait and landscape; drawn whole in a 4× crop of the test's own recording (2026-12-29, iPad Air 11-inch (M4), iPadOS 26.5)"),
+        ("textClipped", "TRANS", "RIFF tab: the caption over the value (30 × 11), the same family as SHIFT; drawn whole in the same crop"),
+        ("textClipped", "HIT", "RIFF tab: ADVANCE EVERY's HIT | STEP (46 × 27). Flagged for HIT alone; drawn whole in the same crop"),
+        ("textClipped", "MELODIC", "the header's MELODIC | DRUM (63 × 19 and 55 × 19): flagged in landscape only; both words drawn whole in a 3× crop of the recording (2026-12-29). The same heavy tracked mono as C MINOR beside it"),
+        ("textClipped", "DRUM", "…its other half"),
         ("textClipped", "C MINOR", "HARMONY (2026-11-06): the page's key title (24 pt heavy mono, truncating) and the app header's own key button — drawn whole in the pictures; the same heavy tracked mono family as the other accepted captions — confirm on device"),
     ] + harmonyClipped.map { (type: "textClipped", label: $0, why: "INPUTS + HARMONY (2026-11-06): a small heavy tracked-mono caption (the scale chips, the grid's row labels, the pill, PICK / MIDI IN / OCTAVES, the INPUTS rows) — drawn whole in the screenshots; the same false-positive family as TRANS / GATE — confirm on device") }
     /// The labels the audit flags as clipped on the HARMONY page, its popovers and the INPUTS tab (all drawn whole in `testTheHarmonyPage` / `testTheInputsTab`'s pictures), plus the page chrome that every one of those screens also carries (RHYTHM … LATCH, accepted stale since earlier ferries).
@@ -47,6 +52,9 @@ enum FourfoldAuditAllowList {
     /// of text, no new label). So a lane-tab screen accepts four cards' worth.
     static func unlocatedElementDetectionCeilingFor(screen: String) -> Int {
         if screen.contains("harmony") { return 16 }   // HARMONY (2026-11-06): a dialog over the lane cards — two STEP STRIPS (each an ignored container whose inner column numbers the audit counts) + the two grids give ~9 unlocated; the covered lane cards accept via `underTheEditor`
+        // OUT GRID: the grid paints its lane numbers, output letters and part captions in one drawing, and VoiceOver has an element laid over each (`OutGridViews`: 4 headers, 4 tiles, 32 buttons). The audit counts the painted text: 22 in landscape on
+        // the iPad Air 11-inch (M4), on 2026-12-24 and again on 2026-12-29. As for a lane tab, four cards' worth + 4.
+        if screen.contains("page OUT") { return unlocatedElementDetectionCeiling * 4 + 4 }
         if screen.contains("restart editor") { return screen.hasPrefix("landscape") ? 56 : 66 }   // measured 2026-11-04: 46 landscape, 56 portrait (+10) — the modal editor hides the page behind it: its unlocated text is that page, and findings with an element are judged by frame (`modalFrame`)
         return screen.contains("lane tab") ? unlocatedElementDetectionCeiling * 4 + 4 : unlocatedElementDetectionCeiling   // four cards' worth + 4: the NOTES tab in portrait measured 24 on the iPad Pro 11 and 26 on the iPad mini (adversarial review, 2026-10-29)
     }

@@ -102,8 +102,10 @@ extension Host {
         struct Seeded: RandomNumberGenerator { var s: UInt64; mutating func next() -> UInt64 { s = s &* 6364136223846793005 &+ 1442695040888963407; var x = s; x ^= x >> 33; x = x &* 0xff51afd7ed558ccd; return x ^ (x >> 33) } }
         for w in Window.allCases {
             if w == .open {
-                let d = InstanceWindow.Desk(); d.plug = InstanceWindow.Plug(a); desk = d
+                let d = InstanceWindow.Desk(); d.plug = InstanceWindow.Plug(a); desk = d; let first = d.plug.visibility.hostHasShown      // UNSEEN WINDOWS (2026-12-29): the host has not said yet that it shows a window, so nothing is held
                 glass = (UIApplication.shared.connectedScenes.first as? UIWindowScene).map { UIWindow(windowScene: $0) }; glass?.rootViewController = d; glass?.makeKeyAndVisible(); d.show(true); RunLoop.main.run(until: Date().addingTimeInterval(2))
+                let next = InstanceWindow.Plug(a).visibility      // (a second view of it, made and never shown: nothing mounts it)
+                check(first && d.plug.visibility.hostHasShown && !next.hostHasShown, "(a window its host has made moves no light until the host shows it, once the host has shown one: the first \(first ? "not held" : "held"), a later one \(next.hostHasShown ? "not held" : "held"))")
             }
             if w == .grid {
                 state.show(.riff, .left); state.show(.riff, .right); table = (UIApplication.shared.connectedScenes.first as? UIWindowScene).map { UIWindow(windowScene: $0) }
@@ -193,10 +195,16 @@ extension Host {
             for t in [EuclideousSeqTab.out, .ratch, .cc] { for s in FourfoldControllerSide.allCases { state.show(.out, s); state.show(panelTab: t, s) }; _ = busy("both on OUT, its \(t.label)") }
             for s in FourfoldControllerSide.allCases { state.show(panelTab: .out, s) }
             state.show(.riff, .left); state.show(.riff, .right)
-            desk?.show(true); _ = busy("both on RIFF, and the first one's own window open"); desk?.plug.view.isHidden = true; desk?.plug.visibility.onScreen = false
+            desk?.show(true); _ = busy("both on RIFF, and the first one's own window open")
+            // UNSEEN WINDOWS (2026-12-29): a window its host has made and not yet shown. With a grid of the page beside it the page still looks for that grid, and stands frozen; with none it moves nothing.
+            desk?.plug.visibility.hostHasShown = false; let unseen = busy("the same, that window as one its host has not yet shown"); state.show(.scenes, .left); state.show(.scenes, .right); let unseenNone = busy("both sides on SCENES, that window not yet shown")
+            desk?.plug.visibility.hostHasShown = true; state.show(.riff, .left); state.show(.riff, .right); RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            desk?.plug.view.isHidden = true; desk?.plug.visibility.onScreen = false
             let hidden = busy("the same, that window only hidden by its host"); desk?.plug.view.isHidden = false; let away = busy("the same, that window's page told it is away, its view left as it is")
             state.show(.scenes, .left); state.show(.scenes, .right); let awayNone = busy("both sides on SCENES, that page away in the same way"); state.show(.riff, .left); state.show(.riff, .right); desk?.show(false); RunLoop.main.run(until: Date().addingTimeInterval(0.3)); let both = busy("both on RIFF again")
             check(away - awayNone < (both - none) * 1.4 + 0.05, String(format: "nor does a grid cost more beside a page that is away, its view still there (%.0f %% more than SCENES, against %.0f with that window closed)", (away - awayNone) * 100, (both - none) * 100))
+            check(unseen < both * 1.4 + 0.05, String(format: "nor beside a page its host has made and not yet shown (%.0f %%, against %.0f without it)", unseen * 100, both * 100))
+            check(unseenNone < none * 1.4 + 0.05, String(format: "a page its host has not yet shown costs nothing by itself (%.0f %%, against %.0f with no window)", unseenNone * 100, none * 100))
             check(hidden < both * 1.4 + 0.05, String(format: "nor one its host only hides (%.0f %%, against %.0f without it)", hidden * 100, both * 100))
             check(closed - none < (other - none) * 1.6 + 0.05, String(format: "a closed page is not drawn for the grid beside it (%.0f %% more, against %.0f with no page)", (closed - none) * 100, (other - none) * 100))
         }

@@ -15,7 +15,7 @@ settings:
     DEVELOPMENT_TEAM: U9LCUSTWSQ     # signing survives `xcodegen generate` (which rewrites the .xcodeproj)
     CODE_SIGN_STYLE: Automatic
   # FOURFOLD (Step 3): what BOTH Fourfold targets compile — the engine + Fourfold UI sources (AUExtension minus the 8x8 workbench) and Fourfold/Shared. The AU extension adds Fourfold/AU; the app adds Fourfold/App.
-  # A new AUExtension/*.swift file is compiled into BOTH products unless it is added to the excludes below (and Scripts/fourfold-harness reads this list too).
+  # (Since Step 4, below, neither Fourfold product compiles anything from AUExtension/: a new file there reaches 8x8 State alone.)
 targetTemplates:
   FourfoldEngine:
     # FOURFOLD (Step 4): everything both Fourfold targets compile lives under Fourfold/ — NOTHING from AUExtension/ (8x8 State's frozen sources). The AU extension adds Fourfold/AU; the app adds Fourfold/App.
