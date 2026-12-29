@@ -74,14 +74,12 @@ The fold belongs in `fourfoldTakeIn`.
   | Preset | Uses | In the Mini's list now |
   |---|---|---|
   | TILT PHRASE | TILT −1 (rounded) | yes |
-  | EARLY BLOOM | TILT −1 (rounded) | yes |
-  | GAPPED GROOVE | FLIP HITS (stored) | yes |
   | EUCLID INTERLOCK | FROM and FLIP HITS | yes |
-  | EUCLID FOLLOW | FROM | no (left out for FROM) |
+  | EUCLID FOLLOW | FROM | no (left out for ALT) |
   | EUCLID RATES | LET RING | yes |
   | FILL CLIMB | LET RING | yes |
   | STACK STRUM | LET RING | no (left out for its chords) |
-- None uses a TILT that plays between steps. 9.7 would bring EUCLID FOLLOW back if it sounds the same; the harness decides in step (3).
+- None uses a TILT that plays between steps. (Two older builders with TILT and FLIP HITS, `earlyBloom` and `gappedGroove`, are in no list.)
 
 ## (j) Host parameters
 None of the four is one. A lane's parameters are Play, Hits, Offset, Steps, Rate, and each part's Play, Gate, Octave and Velocity (`FourfoldParam.swift`:76–91).

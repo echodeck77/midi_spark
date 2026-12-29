@@ -7596,7 +7596,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     .frame(width: G.touch.width / 2, height: G.touch.height, alignment: Alignment(horizontal: .center, vertical: .bottom)).offset(y: -r.minY)
                     .contentShape(Rectangle())
                     .modifier(EuclideousLaneTap(locked: lockLocked(idx), momentary: lockMomentary(idx), onTouch: { onLockHeld(idx, $0) }, action: {
-                        onEditStep(true) { lines in euclideousGateSetMode(&lines, lane: idx, part: part, m, tempo: tempo, beatsPerBar: bpb) }   // one undo step (§1.9); the first tap fills both pairs from what plays today (§1.5)
+                        onEditStep(true) { lines in euclideousGateSetMode(&lines, lane: idx, part: part, m, tempo: tempo, beatsPerBar: bpb); if idx < lines.count { fourfoldGateTabChanged(&lines[idx]) } }   // one undo step (§1.9); the first tap fills both pairs from what plays today (§1.5)
                     }))
                     .accessibilityElement(children: .ignore).accessibilityLabel(m == .abs ? "Absolute" : "Relative").accessibilityAddTraits(lit ? [.isButton, .isSelected] : .isButton)
                     .offset(x: CGFloat(i) * G.touch.width / 2)
@@ -7756,7 +7756,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// §3.5 the controls view, top to bottom: LEN · STRIDE / SHIFT · FLIP, the rates, direction (nearest the grid button) — this walk's fields only.
     private func velControls(_ idx: Int, _ w: EuclideousDrumWalk, _ accent: Color, kit: Bool, L: EuclideousVelTabV2Layout, gatePart: EuclideousGatePart? = nil) -> some View {
         func apply(_ e: EuclideousDrumWalkEdit) {
-            if let gp = gatePart { edit(idx) { euclideousGateWalkApply(&$0, part: gp, e) } }   // GATE TAB §3.2: the GATE tab writes the gate walk
+            if let gp = gatePart { edit(idx) { euclideousGateWalkApply(&$0, part: gp, e); fourfoldGateTabChanged(&$0) } }   // GATE TAB §3.2: the GATE tab writes the gate walk
             else { edit(idx) { euclideousDrumWalkApply(&$0, kit: kit, e) } }
         }
         func adjustable(_ cur: Int, lo: Int, hi: Int, wraps: Bool, _ set: @escaping (Int) -> Void) -> (AccessibilityAdjustmentDirection) -> Void {
@@ -7913,9 +7913,9 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                                   track: long ? L.accentTrack : L.levelTrack, valueCol: col, L: L, keyText: long ? "LONG" : "SHORT",
                                   text: { euclideousGateModeText(m, $0) }, valueFont: euclideousGateValueFont(columnWidth: col.width, base: L.valueFont),
                                   label: euclideousGateSliderSpoken(drum: line.laneModeResolved == .drum, second: kit, long: long), spoken: { euclideousGateModeSpoken(m, $0) },
-                                  set: { l, v, _ in euclideousGateModeApply(&l, part: part, long: long, value: v) },
-                                  shift: { l, lo, hi, d in euclideousGateModeSetPair(&l, part: part, euclideousGateModeShifted(m, short: lo, long: hi, bySteps: d)) },
-                                  reset: { l in euclideousGateModeReset(&l, part: part) })
+                                  set: { l, v, _ in euclideousGateModeApply(&l, part: part, long: long, value: v); fourfoldGateTabChanged(&l) },
+                                  shift: { l, lo, hi, d in euclideousGateModeSetPair(&l, part: part, euclideousGateModeShifted(m, short: lo, long: hi, bySteps: d)); fourfoldGateTabChanged(&l) },
+                                  reset: { l in euclideousGateModeReset(&l, part: part); fourfoldGateTabChanged(&l) })
             .opacity(gateRings(line, kit: kit) ? EuclideousLaneDimStyle.opacity : 1))   // §3.10: dimmed, and still live
     }
 
@@ -7929,8 +7929,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let key = 16 + idx * 4 + (kit ? 2 : 0) + (long ? 1 : 0)   // the drag keys after the VELOCITY tab's 0…15
         let thumbY = euclideousGateSliderY(value, height: th) - L.thumbH / 2
         let valueFont = euclideousGateValueFont(columnWidth: valueCol.width, base: L.valueFont)
-        func set(_ v: EuclideousGateStop, _ newStep: Bool) { editStep(idx, newStep) { l in euclideousGateApply(&l, part: part, long: long, stop: v) } }
-        func reset() { editStep(idx, false) { l in euclideousGateReset(&l, part: part, long: long) } }
+        func set(_ v: EuclideousGateStop, _ newStep: Bool) { editStep(idx, newStep) { l in euclideousGateApply(&l, part: part, long: long, stop: v); fourfoldGateTabChanged(&l) } }
+        func reset() { editStep(idx, false) { l in euclideousGateReset(&l, part: part, long: long); fourfoldGateTabChanged(&l) } }
         let touch = track.union(valueCol)
         let spoken = euclideousGateSliderSpoken(drum: line.laneModeResolved == .drum, second: kit, long: long)
         return ZStack(alignment: .topLeading) {
@@ -7975,7 +7975,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 case .range:
                     let d = euclideousGateSliderStop(y: y, height: th).index - euclideousGateSliderStop(y: r.startY, height: th).index
                     let s = euclideousRangeShifted(lo: r.lo, hi: r.hi, by: d, lower: 0, upper: top)
-                    editStep(idx, r.newStep) { l in euclideousGateSetRange(&l, part: part, short: .at(s.lo), long: .at(s.hi)) }; r.edited = true
+                    editStep(idx, r.newStep) { l in euclideousGateSetRange(&l, part: part, short: .at(s.lo), long: .at(s.hi)); fourfoldGateTabChanged(&l) }; r.edited = true
                 case .thumb: set(euclideousGateSliderStop(y: y, height: th), r.newStep); r.edited = true
                 }
                 drumVelRangeDrag[key] = r
@@ -7992,12 +7992,12 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .accessibilityValue(value.spoken)
         .accessibilityAdjustableAction { dir in   // §6.1 steps of one stop
             switch dir {
-            case .increment: editStep(idx, true) { l in euclideousGateApply(&l, part: part, long: long, stop: .at(value.index + 1)) }
-            case .decrement: editStep(idx, true) { l in euclideousGateApply(&l, part: part, long: long, stop: .at(value.index - 1)) }
+            case .increment: editStep(idx, true) { l in euclideousGateApply(&l, part: part, long: long, stop: .at(value.index + 1)); fourfoldGateTabChanged(&l) }
+            case .decrement: editStep(idx, true) { l in euclideousGateApply(&l, part: part, long: long, stop: .at(value.index - 1)); fourfoldGateTabChanged(&l) }
             @unknown default: break
             }
         }
-        .accessibilityAction(named: "Reset") { editStep(idx, true) { l in euclideousGateReset(&l, part: part, long: long) } }
+        .accessibilityAction(named: "Reset") { editStep(idx, true) { l in euclideousGateReset(&l, part: part, long: long); fourfoldGateTabChanged(&l) } }
     }
 
     // MARK: - DRUM RIFF tab (ferry 2026-12-05 §3) — on a DRUM lane the RIFF tab is a host-clock dynamics / accent editor.

@@ -19,11 +19,16 @@ final class FourfoldProductTests: XCTestCase {
 
     /// §2.4: everything on in Fourfold; of the list in 2.4 nothing on in a Mini, which has one mode.
     func testFourfoldHasEveryFeatureAndAMiniOneMode() {
-        for f in Mirror(reflecting: FourfoldProduct.fourfold.features).children { XCTAssertEqual(f.value as? Bool, true, f.label ?? "") }
+        // MINI MELODIC 2 §1.1: six more, which Mini Melodic alone turns off (Mini Drums keeps them), and the page with the grid bar, which it alone has
+        let second = ["chordsTab", "tilt", "euclidFrom", "flipHits", "letRing", "partRowsOnTabs"], page = "gridBar"
+        for f in Mirror(reflecting: FourfoldProduct.fourfold.features).children { XCTAssertEqual(f.value as? Bool, f.label != page, f.label ?? "") }
         for (p, mode) in [(FourfoldProduct.miniMelodic, "melodicMode"), (.miniDrums, "drumMode")] {
-            for f in Mirror(reflecting: p.features).children { XCTAssertEqual(f.value as? Bool, f.label == mode, "\(p): \(f.label ?? "")") }
+            for f in Mirror(reflecting: p.features).children {
+                let label = f.label ?? "", on = label == mode || (p == .miniDrums && second.contains(label)) || (p == .miniMelodic && label == page)
+                XCTAssertEqual(f.value as? Bool, on, "\(p): \(label)")
+            }
         }
-        XCTAssertEqual(Mirror(reflecting: FourfoldFeatures.fourfold).children.map { $0.label }, ["melodicMode", "drumMode", "mix", "alt", "ratch", "cc", "scenes", "reel", "harmony", "input", "randomAndLock"])
+        XCTAssertEqual(Mirror(reflecting: FourfoldFeatures.fourfold).children.map { $0.label }, ["melodicMode", "drumMode", "mix", "alt", "ratch", "cc", "scenes", "reel", "harmony", "input", "randomAndLock"] + second + [page])
         XCTAssertEqual(FourfoldProduct.current, .fourfold, "this target defines no product flag")
         XCTAssertEqual(FourfoldFeatures.current, .fourfold)
         XCTAssertEqual(FourfoldProduct.allCases.map { $0.isMini }, [false, true, true])
@@ -174,7 +179,14 @@ final class FourfoldProductTests: XCTestCase {
             var was = p.make(); was.euclideousLines = was.euclideousLinesResolved
             let f: FourfoldFeatures = fourfoldDocumentIsDrum(was) ? .miniDrums : .miniMelodic; var d = was
             fourfoldTakeIn(&d, features: f)
-            var a = d.euclideousLinesResolved; let b = was.euclideousLinesResolved; for i in 0..<4 { a[i].poolSrcMask = b[i].poolSrcMask }; d.euclideousLines = a
+            var a = d.euclideousLinesResolved; let b = was.euclideousLinesResolved
+            for i in 0..<4 {
+                a[i].poolSrcMask = b[i].poolSrcMask
+                // MINI MELODIC 2 §9.2: …and the rhythm of a lane that used FROM, FLIP HITS or TILT, which Mini Melodic stores as the lane's own hits (`MiniMelodic2FoldTests`)
+                a[i].steps = b[i].steps; a[i].pulses = b[i].pulses; a[i].rotate = b[i].rotate; a[i].customHits = b[i].customHits; a[i].offsetFraction = b[i].offsetFraction; a[i].hitsRequested = b[i].hitsRequested; a[i].offsetRequested = b[i].offsetRequested
+                a[i].euclidFrom = b[i].euclidFrom; a[i].euclidFromOffset = b[i].euclidFromOffset; a[i].patternMiss = b[i].patternMiss; a[i].tilt = b[i].tilt; a[i].tiltFine = b[i].tiltFine
+            }
+            d.euclideousLines = a
             XCTAssertEqual(d, was, p.name)
         }
     }

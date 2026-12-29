@@ -128,6 +128,23 @@ extension Host {
             ("all of them", { var d = self.preset(drums ? "DRUM RATCH HATS" : "RATCH ROLLS"); mix(&d); mutes(&d); d.euclideousEmitterCCs = self.preset("CC HIT RAMP").euclideousEmitterCCs; scenes(&d, middle: self.preset(base)); locked(&d); return d }),
         ]
         for (n, make) in made { docs.append(("made/" + n, bytes(make()))) }
+        // MINI MELODIC 2 (ferry 2026-12-29) §9, tests 3 to 6: documents that use FROM, FLIP HITS, TILT and LET RING. Mini Melodic gives a lane the hits it plays as its own as it opens them (`fourfoldFoldLanes`); LET RING plays on.
+        func lanes(_ d: PluginState, _ f: (inout [EuclidLine]) -> Void) -> PluginState { var s = d, ls = d.euclideousLinesResolved; f(&ls); s.euclideousLines = ls; return s }
+        let hand = [true, false, false, true, true, false, true, false]
+        let folds: [(String, () -> PluginState)] = drums ? [] : [
+            ("FROM", { lanes(self.preset(base)) { l in l[1].euclidFrom = 0; l[1].euclidFromOffset = 0; l[2].euclidFrom = 0; l[2].euclidFromOffset = 3; l[3].euclidFrom = 2; l[3].euclidFromOffset = 1 } }),
+            ("FROM a hand-edited lane", { lanes(self.preset(base)) { l in l[0].steps = 8; l[0].customHits = hand; l[0].pulses = 4; l[1].euclidFrom = 0; l[2].euclidFrom = 1; l[2].patternMiss = true; l[2].tilt = -0.7 } }),
+            ("FLIP HITS", { lanes(self.preset(base)) { l in l[0].patternMiss = true; l[2].patternMiss = true; l[3].steps = 8; l[3].customHits = hand; l[3].pulses = 4; l[3].patternMiss = true } }),
+            ("TILT early and late", { lanes(self.preset(base)) { l in l[0].tilt = -0.6; l[1].tilt = 1; l[2].tilt = -1; l[3].tilt = 0.5 } }),
+            ("a TILT the slider set", { lanes(self.preset(base)) { l in l[1].tilt = 0.4; l[1].tiltFine = 0.4; l[3].euclidFrom = 1; l[3].tilt = -0.3; l[3].tiltFine = -0.3 } }),
+            ("every hit flipped away, and a fill", { lanes(self.preset(base)) { l in l[1].pulses = l[1].steps; l[1].patternMiss = true; var f = EuclideousFill2(); f.fillBars = (0..<16).map { $0 % 2 == 1 }; f.fillHits = .all
+                                                    l[1].fill2 = f; l[1] = l[1].fillProjected(2); l[1].fill2 = nil; l[1].fillOn = true; l[1].fillLoop = 4 } }),
+            ("LET RING", { lanes(self.preset(base)) { l in l[0].notesRing = true; l[2].notesRing = true } }),
+            ("all four", { lanes(self.preset(base)) { l in l[0].tilt = 0.5; l[0].patternMiss = true; l[0].notesRing = true; l[1].euclidFrom = 0; l[1].euclidFromOffset = 2; l[1].tilt = -1; l[1].patternMiss = true
+                                                         l[2].euclidFrom = 1; l[2].notesRing = true; l[3].euclidFrom = 0; l[3].patternMiss = true } }),
+            ("EUCLID INTERLOCK", { self.preset("EUCLID INTERLOCK") }), ("TILT PHRASE", { self.preset("TILT PHRASE") }), ("EUCLID RATES", { self.preset("EUCLID RATES") }),
+        ]
+        for (n, make) in folds { docs.append(("fold/" + n, bytes(make()))) }
         // test 3: the sources, alone and mixed
         let mixes: [(String, [UInt8])] = drums ? [] : [("MIDI IN", [midi, midi, midi, midi]), ("PICK", [pick, pick, pick, pick]), ("KEY", [keyBit, keyBit, keyBit, keyBit]), ("grid 2", [two, two, two, two]), ("grid 1", [one, one, one, one]),
                                          ("one of each", [midi, pick, keyBit, two]), ("stacked", [midi | two, midi | pick | keyBit, one | keyBit, midi | one | pick | keyBit]), ("none", [0, 0, 0, 0])]
@@ -150,6 +167,10 @@ extension Host {
                     if changed, saved() != doc.data { check(false, "\(doc.name): saved untouched, it is not the bytes that came in") }
                     if !drums, now().euclideousLinesResolved.contains(where: { $0.poolSrcMaskResolved != one }) { check(false, "\(doc.name): a lane is not on grid 1 alone") }
                     let l = now(); if l.euclideousLocksResolved.contains(where: { $0.isLocked }) || l.fourfoldSceneRevert != nil || l.fourfoldSeqOn != nil { check(false, "\(doc.name): a lock, REVERT or a sequence is still on") }
+                    // MINI MELODIC 2 §9.2, §9.6: nothing is left to fold, no lane follows another, and LET RING is as it came
+                    var again = l; if fourfoldTakeIn(&again) { check(false, "\(doc.name): something is left to take in") }
+                    if !own.euclidFrom, (0..<4).contains(where: { l.euclideousLinesResolved[$0].euclidFromResolved(ownLane: $0) != nil }) { check(false, "\(doc.name): a lane still follows another") }
+                    if l.euclideousLinesResolved.map(\.notesRingResolved) != decoded(doc.data)!.euclideousLinesResolved.map(\.notesRingResolved) { check(false, "\(doc.name): LET RING is not as it came") }
                     self.au.editDocument { $0.euclideousKeyRoot = 7 }
                     if decoded(saved()) != now() { check(false, "\(doc.name): once something is changed, the save is not the user's") }
                     self.au.editDocument { $0.euclideousKeyRoot = l.euclideousKeyRoot }
@@ -158,6 +179,25 @@ extension Host {
                 let first = bytes(now())
                 self.au.fullState = [key: first]
                 if canonical(saved()) != canonical(first) { check(false, "\(doc.name): opened again and saved, the bytes differ: \(firstOther(first, saved()))") }
+            }
+        }
+        // MINI MELODIC 2 tests 3 and 6, in Fourfold's own build: each of those documents plays 64 bars folded exactly as it plays them as saved (with what the Minis ferry's 8.3 and 9.3 change, in both), and the folded document, saved
+        // and opened again as a session, is heard the same. (That the Mini itself folds so, and saves so, is the lines above: its notes and bytes are those of this run.)
+        if !mini, let f = asMini, f.melodicMode {
+            var plain = f; plain.tilt = true; plain.euclidFrom = true; plain.flipHits = true
+            for doc in docs where doc.name.hasPrefix("fold/") {
+                var asSaved: [String] = [], folded: [String] = []
+                steps.append { self.au.fullState = [key: doc.data]; self.au.editDocument { fourfoldTakeIn(&$0, features: plain) }; self.au.publishNowForTests() }
+                steps.append { asSaved = self.take { self.playMini(bars: 64, keys: false, settle: false) }; self.au.fullState = [key: doc.data]; self.au.editDocument { fourfoldTakeIn(&$0, features: f) }; self.au.publishNowForTests() }
+                steps.append {
+                    folded = self.take { self.playMini(bars: 64, keys: false, settle: false) }
+                    check(!asSaved.isEmpty && self.firstOther(folded, asSaved) == nil, "\(doc.name): 64 bars folded are the 64 bars as saved (\(asSaved.count) messages)\(self.firstOther(folded, asSaved).map { ": " + $0 } ?? "")")
+                    self.au.fullState = [key: bytes(now())]
+                }
+                steps.append {
+                    let opened = self.take { self.playMini(bars: 64, keys: false, settle: false) }
+                    check(self.firstOther(opened, folded) == nil, "…and saved so and opened in Fourfold it is heard the same\(self.firstOther(opened, folded).map { ": " + $0 } ?? "")")
+                }
             }
         }
         steps.append { check(fromFiles >= 15, "\(fromFiles) saved \(drums ? "DRUM" : "MELODIC") documents from the repo's pins, and \(made.count + mixes.count) made here") }
@@ -281,11 +321,15 @@ extension Host {
                 check(now() == before, "an edit of all four lanes is still in the document 64 bars later")
             }
             // ── every road: the document arrives as a session would bring it, and is HEARD so. Each plays against the same document set as a host's session, whose take-in and sound the lines above prove.
-            let hard: () -> PluginState = { var d = self.preset(base); scenes(&d, middle: self.preset(base)); locked(&d); d.fourfoldSeqOn = true; if !drums { sources(&d, [midi, pick, keyBit, two]) }; return d }
+            let hard: () -> PluginState = {
+                var d = self.preset(base); if !drums { d = lanes(d) { l in l[1].euclidFrom = 0; l[1].euclidFromOffset = 2; l[2].patternMiss = true; l[3].tilt = -1; l[0].notesRing = true } }      // MINI MELODIC 2 §9: …and everything it folds
+                scenes(&d, middle: self.preset(base)); locked(&d); d.fourfoldSeqOn = true; if !drums { sources(&d, [midi, pick, keyBit, two]) }; return d
+            }
             let roads: [(String, () -> Void)] = [
                 ("LOAD, a user preset", { _ = PresetStore.save(hard(), as: minePreset); self.au.loadPreset(named: minePreset) }),
                 ("the host's menu, a user preset", { self.au.currentPreset = self.au.userPresets.first { $0.name == minePreset } }),
                 ("LOAD, a factory preset", { self.au.loadFactoryPreset(named: mine) }),
+                (drums ? "LOAD, a second factory preset" : "LOAD, a factory preset whose lanes follow and flip", { self.au.loadFactoryPreset(named: drums ? used : "EUCLID INTERLOCK") }),
                 ("the host's menu, a factory preset", { self.au.currentPreset = self.au.factoryPresets?.last }),
                 ("a new session", { self.au.loadNewSession() }),
             ]
