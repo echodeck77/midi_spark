@@ -348,7 +348,7 @@ final class FourfoldMiniUITests: XCTestCase {
     /// Test 5: nothing of §2.4 is anywhere on the page, in any state of the box, stopped or playing.
     func testNothingLeftOutCanBeReached() {
         var long = Set<String>(), found = Set<String>()
-        let out: Set<String> = Set(["mix", "ratch", "ratchet", "ratchets", "cc", "scene", "scenes", "reel", "melodic", "random", "lock", "latch", "hold", "seq", "sequence", "copy", "compare", "help", "alt", "pick", "input", "inputs"] + (drums ? ["stack", "riff", "chord", "chords", "harmony", "key"] : ["drum", "drums", "kit", "pool", "tilt", "flip", "ring"]))      // MINI MELODIC 2 test 13: TILT, FLIP HITS, LET RING (FROM: `from` below)
+        let out: Set<String> = Set(["mix", "ratch", "ratchet", "ratchets", "cc", "scene", "scenes", "reel", "melodic", "random", "lock", "latch", "hold", "seq", "sequence", "copy", "compare", "help", "alt", "pick", "input", "inputs"] + (drums ? ["stack", "riff", "chord", "chords", "harmony", "key"] : ["drum", "drums", "kit", "pool", "tilt", "ring"]))      // MINI MELODIC 2 test 13: TILT and LET RING (FROM and FLIP HITS below: RIFF's FLIP NOTES and FILL's FLIP are other things, and stay)
         // Words of a tab's own that a hidden thing shares: STACK's lowest note can HOLD, KIT can PICK, a drum FILL's order can be ALT(ernate).
         let own = ["Stack": "hold", "Kit": "pick", "Fill": "alt"]
         for extra in [[], ["--autoplay"]] {
@@ -359,6 +359,7 @@ final class FourfoldMiniUITests: XCTestCase {
                     if n.label.split(separator: " ").count > 7, long.insert(n.label).inserted { print("MINI LONG \(at): \(n.label)") }
                     let l = n.label.lowercased().replacingOccurrences(of: drums ? "mini drums" : "mini melodic", with: ""), words = Set(l.split { !$0.isLetter }.map(String.init))      // the product's own name aside
                     if !words.isDisjoint(with: out), l != own[tab] { found.insert("\(at): “\(n.label)”") }
+                    if !drums, n.label.lowercased().hasPrefix("flip hits") || (tab == "Euclid" && words.contains("flip")) { found.insert("\(at): FLIP HITS, “\(n.label)”") }
                     if !drums, n.label == "FROM" || n.label.hasPrefix("Lane ") && n.label.hasSuffix("follows you") || tab == "Euclid" && words.contains("from") { found.insert("\(at): FROM, “\(n.label)”") }
                     if !drums, ["Riff", "Stack"].contains(tab), at.hasPrefix("lane"), n.label.contains(" output ") || n.label.contains(" octave ") { found.insert("\(at): the row EUCLID has now, “\(n.label)”") }
                     if !drums, n.label == "Chords", n.button { found.insert("\(at): CHORDS as a grid tab") }
