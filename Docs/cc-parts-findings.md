@@ -82,3 +82,9 @@ The page writes one packed word on the Kernel (`setEuclideousKitAudition`, Kerne
 - A slot that stores neither runs today's code, unchanged, at today's site.
 - A slot that stores either is a NEW-ORDER slot: its hit is taken where its part is due in the lane's own tick (the built due functions on the engine's own state), at the note's time (FEEL and NUDGE in, a deferred note's CC deferred with it), and its CC is put ahead of the notes of that sample on its output by a fixed-size stage the window's events pass through only while such a slot is on.
 - The trace and the picker read the same pure functions on the walk mirror.
+
+## After the build (2026-12-29)
+- Main moved to `572498db` during the work (the two cures of 29 December). The branch has it merged in; the pins taken on `daf03714` play the same on `572498db` (run before any engine edit of this ferry), and the golden documents at 64, 256 and 1024 frames were taken from `572498db`.
+- (d) held as found, with one addition seen on the wire: when a hit's value was moved ahead of an earlier lane's note, the last message of its shape (a sample before the hit) stayed behind it. The stage therefore moves a hit's group (the end of the shape, then the value) together.
+- Test 19's "identical at 64, 256 and 1024" cannot be held to the sample: the built engine places a hit within one sample of its beat, the buffer's own start deciding which, and an early NUDGE at the buffer's start. The slots' values are held equal between sizes, read between their messages.
+- The page as built does not fit the three narrowest Compact windows (see the pending list).

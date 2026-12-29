@@ -1620,3 +1620,13 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - The same with lane 2's GATE (or VELOCITY) at OFF on some steps instead of a ratchet: those steps stay silent in bar 2 as well.
 - AUM, HOLD on (then LATCH), KEEP PLAYING on, Fourfold's window opened once and closed: hold a chord, play, stop AUM with the keys still down, lift. Fourfold is silent within half a second, and stays so.
 - The other way round still holds: KEEP PLAYING on, the host not yet started, window open: a chord kept by HOLD or LATCH plays on after the fingers lift.
+
+### CC PARTS (2026-12-29; branch `feature/cc-parts`, not on main, in no build)
+- On a hardware drum machine over MIDI (a hat's decay on a CC, the slot FROM the lane's DRUM with VALUE GATE): each hat takes its own decay and not the last hit's.
+- In AUM, MIDI learn catches a slot while HIGH is dragged with the transport stopped (and LOW the same); nothing is sent while AUM plays.
+- The eight tiles of the picker are easy to read and hit while playing; the playing step is clear on each tile's bar.
+- Six VALUE segments (HITS · RIFF · VEL · GATE · PING · CLIMB) read and tap well at the smallest layout.
+- GATE on a decay sounds like phrasing on a drum synth app.
+- A kit that plays one pass in four opens a send (FROM its KIT, HITS) for its own notes and the send is closed again within the pass.
+- Light mode: the picker's tiles, the trace's faint level lines (the eight rank lines come out lighter than the trace's tile there) and the rows' STACK / KIT word read well.
+- The three narrowest Compact windows (730, 800 and 834 wide): the CC page's header is wider than its panel there, as it was before; FROM's tile runs past the trailing edge.
