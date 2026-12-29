@@ -136,7 +136,14 @@ struct SessionPair {
         // (…and where it has a table full of long notes from before the load, it refuses some the other has room for: compared up to there)
         let got = SessionCompare.slice(after.filter { $0.sample < alone.full }, from: join), due = SessionCompare.slice(alone.events.filter { $0.sample < alone.full }, from: join, joined: got, gap: lastWindow)
         let lanes = plain.euclideousLinesResolved, steps = lanes.map { $0.rate?.beats ?? 0.5 }      // how long a hit from before the load can still roll on: its lane's step, twice that in a fill at ×½; ANSWER's RHYTHM takes another lane's steps
-        let grace = zip(lanes, steps).map { l, own in (l.answerRhythmOnResolved ? steps.max()! : own) * (l.fillOn == true && (l.fillSpeed == 0 || l.fill2?.fillSpeed == 0) ? 2 : 1) }.max() ?? 1
+        // (a plain loop: Xcode 27.3's compiler, Swift 6.4.4, crashes optimising the same thing written as one closure)
+        var graces: [Double] = []
+        for (l, step) in zip(lanes, steps) {
+            let rolls = l.answerRhythmOnResolved ? steps.max()! : step
+            let halved = l.fillOn == true && (l.fillSpeed == 0 || l.fill2?.fillSpeed == 0)
+            graces.append(rolls * (halved ? 2 : 1))
+        }
+        let grace = graces.max() ?? 1
         bad("test 4 (loaded at beat \(String(format: "%.3f", joinAt)) of a run)", got, due, SessionCompare.joins(got, due, join: join, grace: grace, samplesPerBeat: beat,
             carried: zip(alone.carried, own).compactMap { p, t in t.map { (p, $0) } }))
         rest(h, holding: fourth.holding); h.release(chords[0].notes); for _ in 0..<max(1, 8192 / frames) { h.stop(frames) }
