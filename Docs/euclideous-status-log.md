@@ -16271,3 +16271,5 @@ Ferry `Docs/ferry-cc-parts.md` (Paul, ratified 27 December; the text is in the r
 
 **Not proven.** Anything on the iPad or the phone: nothing was opened, heard or touched there by me. Everything listed above as not run.
 
+**Landed and installed.** Main `e084dc15` (land script: `c1837780..e084dc15  land/all-sessions -> main`). Installed from the iMac with `devicectl` at 19:38: on Paul's iPhone Mini Melodic and Mini Drums; on EchoPad Mini Melodic, Mini Drums and Fourfold. The devices report Fourfold 1.1.0 (19) and the Minis 1.0.0 (1). They replace what was there: on EchoPad the Debug build of `7168da73` (so the reel and the APPEARANCE row are gone from it, as in any Release build) and the Mini of `aca63cc3`; on the phone the MINI MELODIC 2 branch build `755229fd` and Mini Drums `daf03714`. AUM was running on EchoPad with a Fourfold loaded: the install closed that Fourfold (its process is gone, AUM stays), so that AUM session needs AUM started again and the session loaded from FILES. Both other sessions were told it is on main.
+
