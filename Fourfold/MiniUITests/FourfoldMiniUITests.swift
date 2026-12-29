@@ -52,7 +52,19 @@ final class FourfoldMiniUITests: XCTestCase {
     private struct Box: Equatable { var state: String, edit: [Int], tab: String }
     private static let states = ["Grids", "Lane 1", "Lane 2", "Lane 3", "Lane 4", "Key"]
     /// The box as VoiceOver has it: "Grids", "Lane n" or "Key", the edit buttons that are on, and the selected tab's first word.
+    /// MINI MELODIC 2: Mini Melodic's grids are buttons in a bar of their own ("grid-Riff" …), and the key and the chords open over the lanes and the box. `tab` is then the lit grid button, or a lane's selected tab; were a grid button
+    /// lit while a lane shows, it would read "Gate+Out".
     private func box(_ app: XCUIApplication) -> Box {
+        if !drums {
+            let all = look(app), edit = (1...4).filter { n in all.contains { $0.label == "Edit lane \(n)" && $0.selected } }
+            let lit = all.filter { $0.id.hasPrefix("grid-") && $0.selected }.map { String($0.id.dropFirst(5)) }
+            if all.contains(where: { $0.label == "Chords" && !$0.button && $0.frame.height > 150 }) { return Box(state: "Key and chords", edit: edit, tab: lit.first ?? "none") }
+            if let lane = all.last(where: { Self.states.contains($0.label) && $0.label.hasPrefix("Lane ") && $0.frame.height > 200 }) {
+                let tab = all.filter { $0.id.hasPrefix("lane-") && $0.selected }.map { String($0.id.dropFirst(5)) }
+                return Box(state: lane.label, edit: edit, tab: (tab + lit).isEmpty ? "none" : (tab + lit).joined(separator: "+"))
+            }
+            return Box(state: all.contains { $0.label.hasSuffix(" grid") && $0.frame.height > 200 } ? "Grids" : "none", edit: edit, tab: lit.isEmpty ? "none" : lit.joined(separator: "+"))
+        }
         let all = look(app), state = all.filter { Self.states.contains($0.label) && $0.frame.height > 200 }.map(\.label).last ?? "none"
         let edit = (1...4).filter { n in all.contains { $0.label == "Edit lane \(n)" && $0.selected } }
         let tabs = all.filter { $0.selected && $0.button && $0.inside.contains(state) && $0.frame.height >= 26 && Self.tabs.contains(Self.word($0.label)) }.sorted { $0.frame.minY < $1.frame.minY }
@@ -60,11 +72,51 @@ final class FourfoldMiniUITests: XCTestCase {
     }
     private static func word(_ s: String) -> String { String(s.prefix { $0 != "," }) }
     private static let lanes = drums ? ["Pool", "Euclid", "Kit", "Velocity", "Gate", "Resets", "Fill"] : ["Euclid", "Riff", "Stack", "Velocity", "Gate", "Resets", "Fill"]
-    private static let grids = drums ? ["Kit", "Velocity and gate", "Out"] : ["Chords", "Riff", "Stack", "Velocity and gate", "Out"], tabs = Set(lanes + grids), openingTab = drums ? "Kit" : "Euclid"
-    private func boxTab(_ app: XCUIApplication, _ name: String) { tap(app, node(app, "the box's \(name) tab") { Self.word($0.label) == name && $0.button && $0.frame.height >= 26 && !Set($0.inside).isDisjoint(with: Self.states) }) }
+    private static let grids = drums ? ["Kit", "Velocity and gate", "Out"] : ["Riff", "Stack", "Velocity and gate", "Out"], tabs = Set(lanes + grids), openingTab = drums ? "Kit" : "Euclid"
+    /// A tab of the box by its name. Mini Melodic: a lane's tab while a lane shows and has one of that name, otherwise the grid's button in the grid bar (`gridButton`).
+    private func boxTab(_ app: XCUIApplication, _ name: String) {
+        if !drums { if box(app).state.hasPrefix("Lane "), Self.lanes.contains(name) { tap(app, node(app, "the lane's \(name) tab") { $0.id == "lane-\(name)" }) } else { gridButton(app, name) }; return }
+        tap(app, node(app, "the box's \(name) tab") { Self.word($0.label) == name && $0.button && $0.frame.height >= 26 && !Set($0.inside).isDisjoint(with: Self.states) }) }
+
+    private func gridButton(_ app: XCUIApplication, _ name: String) { tap(app, node(app, "the grid bar's \(name)") { $0.id == "grid-\(name)" }) }
+
+    /// MINI MELODIC 2 test 9, on the page: one thing is lit, a grid button, an edit button or the key button, and none while LOAD or settings is open; the key and chords close back to what they opened over; a second tap on an
+    /// edit button changes nothing; none of it is in the document or in undo.
+    func testOneThingIsLit() throws {
+        try melodicOnly(); let app = open(), before = probe(app)
+        func key() -> Node { node(app, "the key button") { $0.label == "Key and chords" && $0.button } }
+        XCTAssertEqual(box(app), Box(state: "Grids", edit: [], tab: "Riff"), "5.3: the first launch opens on RIFF")
+        for g in Self.grids.dropFirst() { gridButton(app, g); XCTAssertEqual(box(app), Box(state: "Grids", edit: [], tab: g)) }
+        tap(app, "Edit lane 2"); XCTAssertEqual(box(app), Box(state: "Lane 2", edit: [2], tab: "Euclid"))
+        for t in Self.lanes.dropFirst() { boxTab(app, t); XCTAssertEqual(box(app), Box(state: "Lane 2", edit: [2], tab: t)) }
+        boxTab(app, "Gate"); for n in [4, 1, 3] { tap(app, "Edit lane \(n)"); XCTAssertEqual(box(app), Box(state: "Lane \(n)", edit: [n], tab: "Gate"), "another lane, the same tab") }
+        tap(app, "Edit lane 3"); XCTAssertEqual(box(app), Box(state: "Lane 3", edit: [3], tab: "Gate"), "3.5: a second tap does nothing")
+        for g in Self.grids { gridButton(app, g); XCTAssertEqual(box(app), Box(state: "Grids", edit: [], tab: g), "4.4: a grid button is the way back"); gridButton(app, g); XCTAssertEqual(box(app), Box(state: "Grids", edit: [], tab: g), "…and on the lit one it does nothing"); tap(app, "Edit lane 3") }
+        // §6.3: the key and the chords, over a lane and over a grid
+        let both = Box(state: "Key and chords", edit: [], tab: "none"), lane = Box(state: "Lane 3", edit: [3], tab: "Gate")
+        XCTAssertEqual(key().value.hasSuffix("collapsed"), true); tap(app, key()); XCTAssertEqual(box(app), both); XCTAssertTrue(key().value.hasSuffix("expanded")); XCTAssertFalse(look(app).contains { $0.label.hasPrefix("Edit lane") }, "6.2: the lanes aren't there")
+        tap(app, key()); XCTAssertEqual(box(app), lane, "a second tap brings back the lane and its tab")
+        tap(app, key()); gridButton(app, "Stack"); XCTAssertEqual(box(app), Box(state: "Grids", edit: [], tab: "Stack"), "a grid button closes them and shows that grid")
+        tap(app, key()); XCTAssertEqual(box(app), both); tap(app, key()); XCTAssertEqual(box(app), Box(state: "Grids", edit: [], tab: "Stack"), "…and they close back onto a grid")
+        // §4.5, §6.3: LOAD and settings
+        for page in ["Presets", "Settings"] {
+            func button() { tap(app, node(app, page) { $0.label == page && $0.frame.height < 60 }) }
+            tap(app, "Edit lane 1"); button()
+            var all = look(app); XCTAssertFalse(all.contains { ($0.id.hasPrefix("grid-") || $0.label.hasPrefix("Edit lane")) && $0.selected }, "\(page): no grid button or edit button is lit")
+            let bar = all.filter { $0.id.hasPrefix("grid-") }, open = try XCTUnwrap(self.page(app, page), page)
+            XCTAssertEqual(bar.count, 4); for b in bar { XCTAssertTrue(open.intersection(b.frame).isEmpty || Self.side, "\(page) covers \(b.label)"); XCTAssertTrue(app.buttons[b.id].firstMatch.isHittable, "\(page): \(b.label) is in reach") }
+            gridButton(app, "Out"); XCTAssertNil(self.page(app, page), "\(page): a grid button closes it"); XCTAssertEqual(box(app), Box(state: "Grids", edit: [], tab: "Out"))
+            tap(app, key()); button(); all = look(app); XCTAssertFalse(all.contains { $0.label == "Chords" && !$0.button && $0.frame.height > 150 }, "\(page) closes the key and the chords"); XCTAssertEqual(key().value.hasSuffix("collapsed"), true)
+            if Self.side { tap(app, "Edit lane 2"); XCTAssertNil(self.page(app, page), "\(page): an edit button closes it"); XCTAssertEqual(box(app), Box(state: "Lane 2", edit: [2], tab: "Gate")) } else { button() }
+            tap(app, key()); XCTAssertEqual(box(app), both, "the key button opens them from anywhere"); tap(app, key())
+        }
+        let after = probe(app)
+        XCTAssertEqual(after["undo"], before["undo"], "nothing in undo"); XCTAssertEqual(after["snap"], before["snap"], "…nor in the document"); XCTAssertEqual(after["doc"], before["doc"])
+    }
 
     /// Test 10: edit on, edit off, lane to lane, the kept tab, and the key panel closing back to what was there; none of it in the document or in undo.
-    func testTheBox() {
+    func testTheBox() throws {
+        if !drums { throw XCTSkip("Mini Melodic's box has the grids in a bar of their own: testOneThingIsLit") }
         let app = open(), before = probe(app), first = Self.grids[0]
         XCTAssertEqual(box(app), Box(state: "Grids", edit: [], tab: first), "§6.5: the first launch")
         for g in Self.grids.dropFirst() { boxTab(app, g); XCTAssertEqual(box(app), Box(state: "Grids", edit: [], tab: g)) }
@@ -84,7 +136,7 @@ final class FourfoldMiniUITests: XCTestCase {
         let after = probe(app)
         XCTAssertEqual(after["undo"], before["undo"], "§6.5: nothing in undo"); XCTAssertEqual(after["snap"], before["snap"], "…nor in the document"); XCTAssertEqual(after["doc"], before["doc"])
     }
-    private func keyButton(_ app: XCUIApplication) { tap(app, node(app, "the key button") { $0.label == "Key" && $0.button }) }
+    private func keyButton(_ app: XCUIApplication) { tap(app, node(app, "the key button") { $0.label == "Key and chords" && $0.button }) }      // MINI MELODIC 2 §10.4
 
     /// Test 8, 3.9: the device is turned and turned back. The box, its tab, the lane being edited, an open pop-up and undo all stay.
     func testATurnKeepsEverything() {
@@ -94,10 +146,10 @@ final class FourfoldMiniUITests: XCTestCase {
             let page = app.frame, one = named(app, sees).frame
             XCTAssertEqual(page.width > page.height, to == .landscapeLeft); XCTAssertTrue(page.contains(one), "\(sees) is on the page")
         }
-        func holds(_ what: String) { let shown = box(app), was = probe(app); for o in [there, back] { turn(o); XCTAssertEqual(box(app), shown, what); let now = probe(app); XCTAssertEqual([now["undo"], now["doc"]], [was["undo"], was["doc"]], what) } }
+        func holds(_ what: String, sees: String = "Edit lane 1") { let shown = box(app), was = probe(app); for o in [there, back] { turn(o, sees: sees); XCTAssertEqual(box(app), shown, what); let now = probe(app); XCTAssertEqual([now["undo"], now["doc"]], [was["undo"], was["doc"]], what) } }
         boxTab(app, "Out"); holds("a grid")
         tap(app, "Edit lane 3"); boxTab(app, "Fill"); holds("a lane's tab")
-        if drums { fillPool(app); turn(there, sees: "Fill pool, lane 3"); turn(back, sees: "Fill pool, lane 3") } else { keyButton(app); holds("the key panel") }
+        if drums { fillPool(app); turn(there, sees: "Fill pool, lane 3"); turn(back, sees: "Fill pool, lane 3") } else { keyButton(app); holds("the key and the chords", sees: "Key and chords") }
     }
     private func fillPool(_ app: XCUIApplication) { tap(app, node(app, "FILL's POOL button") { $0.label.hasPrefix("Fill pool") && $0.button }) }
 
@@ -121,7 +173,7 @@ final class FourfoldMiniUITests: XCTestCase {
         let app = open(), a = drums ? "drum" : "riff", b = drums ? "kit" : "stack"
         let riff = named(app, "Play \(a), all lanes").frame, stack = named(app, "Play \(b), all lanes").frame, one = named(app, "Play \(a), lane 1").frame, two = named(app, "Play \(b), lane 1").frame, edit = named(app, "Edit lane 1").frame
         XCTAssertEqual(riff.maxX, one.maxX, accuracy: 1); XCTAssertEqual(stack.minX, two.minX, accuracy: 1); XCTAssertGreaterThanOrEqual(stack.maxX, two.maxX - 1)
-        if Self.side { let gear = node(app, "settings") { $0.label == "Settings" && $0.frame.height < 60 }.frame; XCTAssertEqual(gear.maxX, edit.maxX, accuracy: 2.5, "settings stands over the edit buttons, out to the panel's edge"); XCTAssertEqual(riff.minX, one.minX, accuracy: 1) }
+        if Self.side || !drums { let gear = node(app, "settings") { $0.label == "Settings" && $0.frame.height < 60 }.frame; XCTAssertEqual(gear.maxX, edit.maxX, accuracy: 2.5, "settings stands over the edit buttons, out to the panel's edge"); XCTAssertEqual(riff.minX, one.minX, accuracy: 1) }
     }
 
     /// §5.7, in GRIDS and with a lane open: a tap on a step is that step's hit, a drag is the strip's drag, the PLAY buttons switch their part, and none of them opens or changes a lane.
@@ -169,7 +221,7 @@ final class FourfoldMiniUITests: XCTestCase {
             point(app, x, y).press(forDuration: 2.5); Thread.sleep(forTimeInterval: 0.8)
             let p = raw(); XCTAssertEqual(p["left"], holds, what); XCTAssertEqual(p["held"], "0", "\(what): let go")
         }
-        let r8 = named(app, "Rank 8").frame, r1 = named(app, "Rank 1").frame, out = r8.width + 4, cell = (look(app).filter { $0.inside.contains("Grids") && Self.grids.contains($0.label) && $0.button }.reduce(0) { $0 + $1.frame.width } - out) / 8   // the grid is as wide as its tab row
+        let r8 = named(app, "Rank 8").frame, r1 = named(app, "Rank 1").frame, out = r8.width + 4, cell = (node(app, "the box") { $0.label == "Riff grid" && $0.frame.height > 200 }.frame.width - 12 - out) / 8   // the grid has the whole inside of the box
         press(r8.midX, r8.midY, "the RIFF rank ribbon", holds: "ribbon:800")
         press(r1.minX + out + cell * 1.5, r1.maxY + 25, "the rails, column 2", holds: "ribbon:20000")
         boxTab(app, "Stack")
@@ -198,7 +250,7 @@ final class FourfoldMiniUITests: XCTestCase {
         let app = open()
         func discs(_ lane: Int, _ second: Bool) -> [Node] {
             if box(app).state != "Lane \(lane)" { tap(app, "Edit lane \(lane)") }
-            let t = drums ? "Pool" : second ? "Stack" : "Riff"; if box(app).tab != t { boxTab(app, t) }
+            let t = drums ? "Pool" : "Euclid"; if box(app).tab != t { boxTab(app, t) }      // MINI MELODIC 2 §7.7: both parts' outputs are on EUCLID
             let all = look(app).filter { $0.inside.contains("Lane \(lane)") && $0.button }
             if drums { let o = all.filter { $0.label.hasPrefix("Output ") }; return o.count == 8 ? Array(second ? o[4...] : o[..<4]) : [] }      // POOL: the drum's four, then the kit's
             return all.filter { $0.label.hasPrefix(second ? "Notes output " : "Riff output ") }.sorted { $0.frame.minX < $1.frame.minX }
@@ -218,31 +270,85 @@ final class FourfoldMiniUITests: XCTestCase {
         }
     }
 
-    /// Tests 11 and 12: CHORDS' cells, foot and pop-over, and the key panel, under a finger. An edit is one undo step; the panel, a tab and the pop-over are none.
+    /// MINI MELODIC 2 test 11: the key and the chords, under a finger. Each tap writes what it wrote on the built key panel and CHORDS, one undo step each; opening, closing and the pop-over are none. A touch where the lanes were never
+    /// reaches a strip, and the header and the grid bar still work.
     func testChordsAndTheKey() throws {
         try melodicOnly(); let app = open(); var n = steps(app)
         func did(_ what: String, steps by: Int = 1, line: UInt = #line) { n += by; XCTAssertEqual(steps(app), n, what, line: line) }
         func column(_ c: Int) -> [Node] { look(app).filter { $0.label.hasPrefix("Column \(c), ") }.sorted { $0.frame.minY < $1.frame.minY } }
+        func key() -> Node { node(app, "the key button") { $0.label == "Key and chords" && $0.button } }
+        tap(app, "Edit lane 1")      // the box is measured with a lane in it: a grid's panel reaches a few points past it, clipped
+        let strips = (1...4).map { named(app, "Lane \($0) step strip").frame }, lanes = named(app, "Lanes").frame, boxWas = node(app, "the box") { $0.label == "Lane 1" && $0.frame.height > 200 }.frame, rhythm = probe(app)["lanes"]
+        gridButton(app, "Riff"); XCTAssertTrue(column(1).isEmpty, "the chords aren't on the page until the key button opens them")
+        keyButton(app); did("opening them", steps: 0)
+        let keyBlock = node(app, "the key block") { $0.label == "Key" && !$0.button && $0.frame.height > 150 }.frame, chords = node(app, "the chord grid's block") { $0.label == "Chords" && !$0.button }.frame
+        for (got, want) in [(keyBlock, lanes), (chords, boxWas)] { for (x, y) in [(got.minX, want.minX), (got.minY, want.minY), (got.maxX, want.maxX), (got.maxY, want.maxY)] { XCTAssertEqual(x, y, accuracy: 2, "6.1: the key block has the lanes' place and the chord grid the box's") } }
         XCTAssertEqual(column(1).count, 8, "seven chords and REST"); XCTAssertTrue(column(9).isEmpty)
+        XCTAssertEqual(column(1).last!.frame.maxY, chords.maxY - 6, accuracy: 1.5, "6.7: nothing under the chord grid")
         let off = column(2).first { $0.value == "not selected" }!; tap(app, off); did("a chord"); XCTAssertNotEqual(named(app, off.label).value, "not selected"); XCTAssertEqual(column(2).filter { $0.value != "not selected" }.count, 1)
         let a = named(app, "Column 4, REST").frame, b = named(app, "Column 7, REST").frame
         point(app, a.midX, a.midY).press(forDuration: 0.05, thenDragTo: point(app, b.midX, b.midY)); did("a drag along REST"); XCTAssertEqual((4...7).map { named(app, "Column \($0), REST").value }, Array(repeating: "selected", count: 4))
         let seven = column(7).map(\.value); for _ in 0..<3 { tap(app, "Fewer steps") }; did("8 to 5", steps: 3); XCTAssertTrue(column(6).isEmpty)
-        for _ in 0..<3 { tap(app, "More steps") }; did("and back to 8", steps: 3); XCTAssertEqual(column(7).map(\.value), seven, "§7.2: fewer steps clear nothing")
-        tap(app, "Timing"); let pop = named(app, "Advance and restart").frame; XCTAssertLessThanOrEqual(pop.maxY, named(app, "Timing").frame.minY); XCTAssertGreaterThanOrEqual(pop.minY, column(1).first!.frame.minY - 1)
-        tap(app, "Advance by loop"); did("advance by loop"); tap(app, "Timing"); XCTAssertFalse(look(app).contains { $0.label == "Advance and restart" })
+        for _ in 0..<3 { tap(app, "More steps") }; did("and back to 8", steps: 3); XCTAssertEqual(column(7).map(\.value), seven, "fewer steps clear nothing")
+        // TIME is in the key block; its pop-over opens over the chord grid, inside the box (6.8)
+        XCTAssertTrue(keyBlock.insetBy(dx: -1, dy: -1).contains(named(app, "Timing").frame) && keyBlock.insetBy(dx: -1, dy: -1).contains(named(app, "More steps").frame), "6.6: TIME and STEPS are in the key block")
+        tap(app, "Timing"); let pop = named(app, "Advance and restart").frame; XCTAssertTrue(chords.insetBy(dx: -1, dy: -1).contains(pop), "\(pop) in \(chords)")
+        tap(app, "Advance by loop"); did("advance by loop"); tap(app, "Timing"); XCTAssertFalse(look(app).contains { $0.label == "Advance and restart" }); did("the pop-over", steps: 0)
         // the key
-        keyButton(app); let was = node(app, "the key button") { $0.label == "Key" && $0.button }.value
+        let was = key().value
         tap(app, node(app, "the root G") { ($0.label.hasPrefix("G,") || $0.label == "G") && $0.inside.contains("Key") }); did("root G"); tap(app, "DORIAN"); did("DORIAN"); XCTAssertTrue(named(app, "DORIAN").selected)
-        XCTAssertEqual(box(app).state, "Key", "§7.7: it stays open after a tap"); XCTAssertNotEqual(node(app, "the key button") { $0.label == "Key" && $0.button }.value, was)
-        XCTAssertFalse(look(app).contains { ["CHROMATIC", "PENTATONIC", "BLUES", "MAJ PENT", "MIN PENT"].contains($0.label) }, "§7.8: seven-note scales only")
-        keyButton(app); for _ in 0..<n { tap(app, "Undo") }; XCTAssertEqual(steps(app), 0)
+        XCTAssertEqual(box(app).state, "Key and chords", "6.4: both blocks stay open after a tap"); XCTAssertNotEqual(key().value, was)
+        XCTAssertFalse(look(app).contains { ["CHROMATIC", "PENTATONIC", "BLUES", "MAJ PENT", "MIN PENT"].contains($0.label) }, "seven-note scales only")
+        // 6.2: where the strips were there is the key block now: a touch there never reaches a strip (it may press a key, which is a step of its own)
+        for f in strips { let before = steps(app); point(app, f.midX, f.midY).tap(); Thread.sleep(forTimeInterval: 0.4); n = steps(app); XCTAssertLessThanOrEqual(n - before, 1) }
+        XCTAssertEqual(probe(app)["lanes"], rhythm, "no lane's rhythm moved"); XCTAssertFalse(look(app).contains { $0.label.hasSuffix("step strip") || $0.label.hasPrefix("Edit lane") })
+        // …and the header and the grid bar still work
+        tap(app, "Undo"); did("undo, in the header", steps: -1); tap(app, "Redo"); did("redo", steps: 1)
+        gridButton(app, "Out"); XCTAssertEqual(box(app), Box(state: "Grids", edit: [], tab: "Out")); did("closing them", steps: 0)
+        for _ in 0..<n { tap(app, "Undo") }; XCTAssertEqual(steps(app), 0)
+    }
+
+    /// MINI MELODIC 2 test 12: EUCLID's octaves write the fields the RIFF and STACK tabs wrote, one undo step each. (Its outputs, with OUT: `testOutAndTheLanesOutputs`.)
+    func testEuclidsOctaves() throws {
+        try melodicOnly(); let app = open(); tap(app, "Edit lane 2")
+        for (part, spoken) in [("Riff", "Riff octave"), ("Stack", "Notes octave")] {
+            func boxes() -> Node { node(app, "\(part)'s OCT") { $0.label.hasPrefix(spoken + " ") } }
+            let was = boxes(), undo = steps(app), doc = probe(app)["doc"]
+            XCTAssertFalse(was.label.hasSuffix(" +2"), was.label); XCTAssertGreaterThanOrEqual(was.frame.height, 43, "its touch is a finger tall")      // (a new session's lanes are not all at 0)
+            point(app, was.frame.minX + was.frame.width * 0.9, was.frame.midY).tap(); Thread.sleep(forTimeInterval: 0.4)
+            XCTAssertTrue(boxes().label.hasSuffix(" +2"), "\(boxes().label), tapped at nine tenths of \(was.frame)"); XCTAssertEqual(steps(app), undo + 1, "\(part): one undo step"); XCTAssertNotEqual(probe(app)["doc"], doc)
+            tap(app, "Undo"); XCTAssertEqual(boxes().label, was.label); XCTAssertEqual(probe(app)["doc"], doc)
+        }
+        // 8.1: the RIFF and STACK tabs have neither any more
+        for t in ["Riff", "Stack"] { boxTab(app, t); XCTAssertFalse(look(app).contains { $0.label.contains(" output ") || $0.label.contains(" octave ") }, "the \(t) tab") }
+    }
+
+    /// MINI MELODIC 2 tests 4 and 5, in the running app. A preset whose lanes follow and flip loads as plain lanes, in the one undo step a load is; LET RING plays on, and the first change on that lane's GATE tab turns it off in the
+    /// same undo step.
+    func testWhatLoadingFolds() throws {
+        try melodicOnly(); let app = open()
+        func uses() -> String { probe(app)["uses"] ?? "?" }
+        func load(_ name: String) { tap(app, node(app, "LOAD's button") { $0.label == "Presets" && $0.frame.height < 60 }); tap(app, row(app, name)) }
+        XCTAssertEqual(uses(), "-,-,-,-")
+        // LET RING (EUCLID RATES: lane 1's stack rings)
+        load("EUCLID RATES"); XCTAssertEqual(uses(), "r,-,-,-", "LET RING is as saved"); tap(app, "Edit lane 1"); boxTab(app, "Gate")
+        let before = probe(app), slider = node(app, "the stack's LONG gate") { $0.label == "Stack long" && $0.frame.height > 60 }
+        point(app, slider.frame.midX, slider.frame.minY + slider.frame.height * 0.3).press(forDuration: 0.05, thenDragTo: point(app, slider.frame.midX, slider.frame.minY + slider.frame.height * 0.7)); Thread.sleep(forTimeInterval: 0.5)
+        let after = probe(app); XCTAssertEqual(after["uses"], "-,-,-,-", "one change on that lane's GATE tab turns it off"); XCTAssertEqual(Int(after["undo"] ?? ""), (Int(before["undo"] ?? "") ?? -9) + 1, "in one undo step")
+        tap(app, "Undo"); let back = probe(app); XCTAssertEqual(back["uses"], "r,-,-,-", "one undo brings both back"); XCTAssertEqual(back["doc"], before["doc"])
+        // FROM and FLIP HITS (EUCLID INTERLOCK: lane 2 is lane 1 flipped, lane 4 lane 3 flipped)
+        let undo = steps(app)
+        load("EUCLID INTERLOCK"); XCTAssertEqual(uses(), "-,-,-,-", "no lane follows or flips"); XCTAssertEqual(steps(app), undo + 1, "the load's own undo step and no other")
+        let hits = (probe(app)["lanes"] ?? "").split(separator: ",").map(String.init)
+        XCTAssertEqual(hits.map { String($0.prefix { $0 != "r" }) }, ["8/5", "8/3", "8/3", "8/5"], "lane 2 is lane 1's five of eight flipped, lane 4 lane 3's three of eight flipped: their own hits now")
+        tap(app, "Edit lane 2"); boxTab(app, "Euclid"); tap(app, "More hits, now 3"); let now = (probe(app)["lanes"] ?? "").split(separator: ",").map(String.init)
+        XCTAssertTrue(now[1].hasPrefix("8/4"), "+ adds a hit: \(now[1])"); XCTAssertEqual([now[0], now[2], now[3]], [hits[0], hits[2], hits[3]], "…and no other lane changes")
     }
 
     /// Test 5: nothing of §2.4 is anywhere on the page, in any state of the box, stopped or playing.
     func testNothingLeftOutCanBeReached() {
         var long = Set<String>(), found = Set<String>()
-        let out: Set<String> = Set(["mix", "ratch", "ratchet", "ratchets", "cc", "scene", "scenes", "reel", "melodic", "random", "lock", "latch", "hold", "seq", "sequence", "copy", "compare", "help", "alt", "pick", "input", "inputs"] + (drums ? ["stack", "riff", "chord", "chords", "harmony", "key"] : ["drum", "drums", "kit", "pool"]))
+        let out: Set<String> = Set(["mix", "ratch", "ratchet", "ratchets", "cc", "scene", "scenes", "reel", "melodic", "random", "lock", "latch", "hold", "seq", "sequence", "copy", "compare", "help", "alt", "pick", "input", "inputs"] + (drums ? ["stack", "riff", "chord", "chords", "harmony", "key"] : ["drum", "drums", "kit", "pool", "tilt", "flip", "ring"]))      // MINI MELODIC 2 test 13: TILT, FLIP HITS, LET RING (FROM: `from` below)
         // Words of a tab's own that a hidden thing shares: STACK's lowest note can HOLD, KIT can PICK, a drum FILL's order can be ALT(ernate).
         let own = ["Stack": "hold", "Kit": "pick", "Fill": "alt"]
         for extra in [[], ["--autoplay"]] {
@@ -253,11 +359,18 @@ final class FourfoldMiniUITests: XCTestCase {
                     if n.label.split(separator: " ").count > 7, long.insert(n.label).inserted { print("MINI LONG \(at): \(n.label)") }
                     let l = n.label.lowercased().replacingOccurrences(of: drums ? "mini drums" : "mini melodic", with: ""), words = Set(l.split { !$0.isLetter }.map(String.init))      // the product's own name aside
                     if !words.isDisjoint(with: out), l != own[tab] { found.insert("\(at): “\(n.label)”") }
+                    if !drums, n.label == "FROM" || n.label.hasPrefix("Lane ") && n.label.hasSuffix("follows you") || tab == "Euclid" && words.contains("from") { found.insert("\(at): FROM, “\(n.label)”") }
+                    if !drums, ["Riff", "Stack"].contains(tab), at.hasPrefix("lane"), n.label.contains(" output ") || n.label.contains(" octave ") { found.insert("\(at): the row EUCLID has now, “\(n.label)”") }
+                    if !drums, n.label == "Chords", n.button { found.insert("\(at): CHORDS as a grid tab") }
                 }
             }
             for g in Self.grids { boxTab(app, g); check("GRIDS \(g)") }
             for n in 1...4 { tap(app, "Edit lane \(n)"); for t in Self.lanes { boxTab(app, t); check("lane \(n) \(t)") } }
-            if !drums { keyButton(app); check("KEY"); boxTab(app, "Euclid"); tap(app, "Edit lane 4"); boxTab(app, "Chords"); tap(app, "Timing"); check("CHORDS' timing"); tap(app, "Timing") }
+            if !drums {
+                keyButton(app); check("THE KEY AND CHORDS"); tap(app, "Timing"); check("CHORDS' timing"); tap(app, "Timing"); keyButton(app)
+                let riff = node(app, "the grid bar's Riff") { $0.id == "grid-Riff" }; point(app, riff.frame.midX, riff.frame.midY).press(forDuration: 0.9); Thread.sleep(forTimeInterval: 0.5); check("RIFF's menu")      // the one long press there is
+                point(app, 12, app.frame.height * 0.45).tap(); Thread.sleep(forTimeInterval: 0.4); gridButton(app, "Out")
+            }
             if drums { tap(app, "Edit lane 4") }      // back to a grid: a page's VoiceOver covers what is under it, a test's look does not
             tap(app, node(app, "settings' button") { $0.label == "Settings" && $0.frame.height < 60 }); for t in ["PORTS", "CLOCK"] { tap(app, t); check("settings \(t)") }
             app.terminate()
@@ -272,7 +385,7 @@ final class FourfoldMiniUITests: XCTestCase {
         for g in Self.grids { boxTab(app, g) }; print("MINI STACK grids: \(deepest()) KB")
         for n in 1...4 { tap(app, "Edit lane \(n)"); for t in Self.lanes { boxTab(app, t) } }
         print("MINI STACK with every lane tab: \(deepest()) KB")
-        if !drums { keyButton(app); boxTab(app, "Euclid"); tap(app, "Edit lane 4"); boxTab(app, "Chords"); tap(app, "Timing") }
+        if !drums { keyButton(app); tap(app, "Timing"); tap(app, "Timing"); keyButton(app) }
         tap(app, node(app, "settings' button") { $0.label == "Settings" && $0.frame.height < 60 }); for t in ["PORTS", "CLOCK"] { tap(app, t) }
         tap(app, node(app, "LOAD's button") { $0.label == "Presets" && $0.frame.height < 60 })
         let kb = deepest(); print("MINI STACK with every page: \(kb) KB (budget 600)")
@@ -315,6 +428,7 @@ final class FourfoldMiniUITests: XCTestCase {
     /// §8.1–§8.3: the order VoiceOver goes through the page, the lanes' group and the words of the edit button and the count, the box's name, and its tabs as a tab bar. The app writes its own order (`FourfoldUndoProbeHost.writeReadingOrder`):
     /// a UI test's tree is not in it.
     func testVoiceOver() throws {
+        if !drums { throw XCTSkip("Mini Melodic's reading order is MINI MELODIC 2 §10: step (7)") }
         let app = open(), file = try MiniPresetFolder().url.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("tmp/reading-order.txt")
         struct Said { let words: String, group: Bool, inside: [String], traits: UInt64; func has(_ t: UIAccessibilityTraits) -> Bool { traits & t.rawValue != 0 } }
         func said() -> [Said] {
@@ -393,7 +507,11 @@ final class FourfoldMiniUITests: XCTestCase {
     /// A row of LOAD's list, brought into sight: the user's own presets come after the factory ones.
     private func row(_ app: XCUIApplication, _ label: String, line: UInt = #line) -> Node {
         let list = app.scrollViews.firstMatch
-        for _ in 0..<20 { let n = named(app, label, line: line); if list.frame.insetBy(dx: 0, dy: 8).contains(CGPoint(x: n.frame.midX, y: n.frame.midY)) { return n }; list.swipeUp(); Thread.sleep(forTimeInterval: 0.3) }
+        // a drag of a set length towards it, up or down: a flick can carry the row past the top, and flicks one way never bring it back (MINI MELODIC 2: two rows next to each other are asked for)
+        for _ in 0..<60 {
+            let n = named(app, label, line: line); if list.frame.insetBy(dx: 0, dy: 8).contains(CGPoint(x: n.frame.midX, y: n.frame.midY)) { return n }
+            let c = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)); c.press(forDuration: 0.05, thenDragTo: c.withOffset(CGVector(dx: 0, dy: n.frame.midY < list.frame.midY ? 200 : -200))); Thread.sleep(forTimeInterval: 0.4)
+        }
         XCTFail("\(label) doesn't come into sight", line: line); return named(app, label)
     }
 

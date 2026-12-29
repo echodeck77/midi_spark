@@ -4479,7 +4479,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// §7.6–§7.8: one part's OCT (row C) and its outputs under it (row D). The four fields the RIFF and STACK tabs write, through the same writers, one undo step a tap or an OCT gesture; the all-off rule and the muted look are theirs.
     /// While the part's PLAY is off both draw at 50 % and still work.
     private func phoneEuclidPart(_ idx: Int, _ line: EuclidLine, _ accent: Color, notes: Bool, _ L: EuclideousPhoneEuclidLayout) -> AnyView {
-        let p = notes ? 1 : 0, name = notes ? "STACK" : "RIFF", spoken = notes ? "Stack" : "Riff", playing = notes ? line.notesOnResolved : line.riffOnResolved
+        let p = notes ? 1 : 0, name = notes ? "STACK" : "RIFF", spoken = notes ? "Stack" : "Riff", built = notes ? "Notes" : "Riff", playing = !euclideousMixLayerIsOff(line, notes: notes)      // `built`: the word the RIFF and STACK tabs' own controls say (§10.5); `playing`: what the strip's PLAY button for the part shows
         let mask = notes ? line.notesOutMaskResolved(lane: idx) : line.riffOutMaskResolved(lane: idx), oct = euclideousPartOctShown(line, notes: notes), boxes = L.octBoxes[p]
         func label(_ under: String, _ r: CGRect) -> some View {
             VStack(alignment: .leading, spacing: 1) {
@@ -4491,10 +4491,10 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let touch = max(44, boxes.height)
         return AnyView(ZStack(alignment: .topLeading) {
             label("OCT", L.octLabel[p])
-            EuclideousOctaveBoxes(value: oct, size: boxes.size, targetHeight: boxes.height, visualTop: (touch - boxes.height) / 2, label: "\(spoken) octave \(euclideousOctValueText(oct))",
+            EuclideousOctaveBoxes(value: oct, size: boxes.size, targetHeight: boxes.height, visualTop: (touch - boxes.height) / 2, label: "\(built) octave \(euclideousOctValueText(oct))",
                                   onSelect: { v, newStep in editOctave(idx, newStep) { euclideousPartOctWrite(&$0, notes: notes, octave: v) } })
+                .accessibilityElement(children: .contain).accessibilityLabel("\(spoken) octave")      // §10.5 (before the offset, which a later frame would not follow)
                 .offset(x: boxes.minX, y: boxes.minY - (touch - boxes.height) / 2)
-                .accessibilityElement(children: .contain).accessibilityLabel("\(spoken) octave")      // §10.5
             label("OUT", L.outLabel[p])
             ZStack(alignment: .topLeading) {
                 ForEach(0..<4, id: \.self) { o in
@@ -4506,7 +4506,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     }
                     .frame(width: r.width, height: r.height).contentShape(Rectangle())
                     .onTapGesture { editStep(idx, true) { euclideousPartOutToggle(&$0, lane: idx, notes: notes, output: o) } }
-                    .accessibilityElement(children: .ignore).accessibilityLabel("\(spoken) output \(letter)")
+                    .accessibilityElement(children: .ignore).accessibilityLabel("\(built) output \(letter)")
                     .accessibilityValue(on ? (muted ? "on, output muted" : "on") : "off").accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
                     .offset(x: r.minX, y: r.minY)
                 }
@@ -15479,7 +15479,7 @@ private extension EuclideousPage {
         let key = phoneBox.key, lane = phoneBox.lane, font = T.font(lane: lane != nil, L.shape)
         let tabs: [EuclideousPhoneTabRow.Tab] = lane != nil
             ? euclideousLaneStripOrder(drum: sessionDrum).map { t in
-                .init(label: t.label(drum: sessionDrum), spoken: t.spokenName(drum: sessionDrum), selected: !key && pageTab == t) {   // the name alone: the built strip's words are about all four lanes ("Stack, all off"), and this one is one lane's
+                .init(label: t.label(drum: sessionDrum), spoken: t.spokenName(drum: sessionDrum), selected: !key && pageTab == t, id: phoneBar ? "lane-\(t.spokenName(drum: sessionDrum))" : "") {   // the name alone: the built strip's words are about all four lanes ("Stack, all off"), and this one is one lane's
                     guard key || pageTab != t else { return }
                     phoneBox.closeKey(); closeTabScopedPickers(); flipFrom = nil; cardFlipStart = nil; pageTab = t   // §6.4: one tab for all four lanes; one body on screen, so no card turns over
                 }

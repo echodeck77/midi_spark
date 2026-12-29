@@ -62,6 +62,7 @@ final class FourfoldMiniCaptureTests: XCTestCase {
         app.launchArguments = ["--fresh", "-fourfold.appearance", env["FOURFOLD_MINI_CAPTURE_APPEARANCE"] ?? "0"] + (env["FOURFOLD_MINI_ARGS"] ?? "").split(separator: " ").map(String.init)
         app.launch(); _ = app.buttons["Presets"].waitForExistence(timeout: 20); XCUIDevice.shared.orientation = side ? .landscapeLeft : .portrait; Thread.sleep(forTimeInterval: 2)
         func file(_ s: String) -> String { s.lowercased().replacingOccurrences(of: " ", with: "-") }
+        if !drums { melodic(env); return }
         let grids = drums ? ["Kit", "Velocity and gate", "Out"] : ["Chords", "Riff", "Stack", "Velocity and gate", "Out"], tabs = drums ? ["Pool", "Euclid", "Kit", "Velocity", "Gate", "Resets", "Fill"] : ["Euclid", "Riff", "Stack", "Velocity", "Gate", "Resets", "Fill"]
         shot("00-first-launch")
         for (i, g) in grids.enumerated() where tap(g) { shot("1\(i)-grid-\(file(g))") }
@@ -88,6 +89,41 @@ final class FourfoldMiniCaptureTests: XCTestCase {
         tap("Stop"); tap("Undo"); Thread.sleep(forTimeInterval: 4); app.terminate()                    // the app writes its session every 3 s; then the same one with lanes of the other mode
         do { try MiniSessionFile().makeOther(drums ? "MELODIC" : "DRUM") } catch { missing.append("a session of the other mode (\(error))"); return }
         app.launchArguments.removeAll { $0 == "--fresh" }; app.launch(); if app.alerts.firstMatch.waitForExistence(timeout: 8) { shot("70-refused"); app.alerts.buttons.firstMatch.tap() } else { missing.append("the alert") }
+    }
+
+    /// MINI MELODIC 2 (ferry 2026-12-29) test 15: Mini Melodic in one shape. Every grid from the grid bar, every lane tab, EUCLID with a part off and with both on, the key and the chords, LOAD and settings, stopped and playing.
+    /// A grid's button is "grid-<name>" and a lane's tab "lane-<name>": RIFF and STACK are both.
+    private func melodic(_ env: [String: String]) {
+        func file(_ s: String) -> String { s.lowercased().replacingOccurrences(of: " ", with: "-") }
+        let grids = ["Riff", "Stack", "Velocity and gate", "Out"], tabs = ["Euclid", "Riff", "Stack", "Velocity", "Gate", "Resets", "Fill"]
+        shot("00-first-launch")
+        for (i, g) in grids.enumerated() where tap("grid-" + g) { shot("1\(i)-grid-\(file(g))") }
+        if tap("Key and chords") {
+            shot("20-key-and-chords"); if tap("Timing") { shot("21-chords-timing"); tap("Timing") }
+            for _ in 0..<8 { tap("More steps") }; shot("22-key-and-chords-16-steps"); for _ in 0..<8 { tap("Fewer steps") }
+            tap("Key and chords")
+        }
+        for (i, t) in tabs.enumerated() {
+            let lane = i % 4 + 1; tap("Edit lane \(lane)")
+            if tap("lane-" + t) { shot("3\(i)-lane\(lane)-\(file(t))") }
+        }
+        // EUCLID: a new session's stack is off, so its octave and outputs are at half strength; then with both parts on, and with the riff off
+        tap("Edit lane 2"); tap("lane-Euclid"); if tap("Play stack, lane 2", starts: true) { shot("37-euclid-both-parts-on") }; if tap("Play riff, lane 2", starts: true) { shot("38-euclid-riff-off"); tap("Play riff, lane 2", starts: true) }
+        if tap("Steps, ", starts: true) { shot("39-euclid-steps-picker"); tap("Edit lane 2"); tap("lane-Euclid") }
+        tap("Edit lane 3"); if tap("lane-Resets"), tap("Reset rhythm", starts: true) { tap("Reset melody", starts: true); shot("40-lane-resets-both") }
+        if tap("Key and chords") { shot("41-key-and-chords-over-a-lane"); tap("Key and chords"); shot("42-back-on-the-lane") }
+        if tap("Presets") {
+            shot("50-load"); let field = app.textFields.firstMatch; field.tap(); _ = app.keyboards.firstMatch.waitForExistence(timeout: 5); field.typeText("Night bus"); Thread.sleep(forTimeInterval: 0.8); shot("53-load-typing"); tap("Close presets")
+        }
+        if tap("Settings") { for (i, t) in ["PORTS", "CLOCK"].enumerated() where tap(t) { shot("5\(i + 1)-settings-\(t.lowercased())") }; tap("Close settings") }
+        guard app.buttons["Play"].exists else { return }                                              // as a plug-in nothing plays without a host
+        tap("grid-Riff"); tap("Play"); Thread.sleep(forTimeInterval: 2.3)
+        for (i, g) in grids.enumerated() where tap("grid-" + g) { Thread.sleep(forTimeInterval: 0.6); shot("6\(i)-playing-\(file(g))", still: false) }
+        tap("Edit lane 2"); for (i, t) in tabs.enumerated() where tap("lane-" + t) { Thread.sleep(forTimeInterval: 0.6); shot("7\(i)-playing-lane2-\(file(t))", still: false) }
+        if tap("Key and chords") { Thread.sleep(forTimeInterval: 0.6); shot("78-playing-key-and-chords", still: false); tap("Key and chords") }
+        tap("Stop"); tap("Undo"); Thread.sleep(forTimeInterval: 4); app.terminate()
+        do { try MiniSessionFile().makeOther("DRUM") } catch { missing.append("a session of the other mode (\(error))"); return }
+        app.launchArguments.removeAll { $0 == "--fresh" }; app.launch(); if app.alerts.firstMatch.waitForExistence(timeout: 8) { shot("90-refused"); app.alerts.buttons.firstMatch.tap() } else { missing.append("the alert") }
     }
 
     /// GRIDS, stopped and playing, and the % editors.
