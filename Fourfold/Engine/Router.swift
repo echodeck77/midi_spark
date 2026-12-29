@@ -5022,9 +5022,15 @@ final class Router {
                             if secondDue == 0 {
                                 var due = false
                                 if kitLane {
-                                    if !rule2.swapOn { due = false }                                                        // SWAP | LAYER off (or no lit drum): the kit has no hits
-                                    else if euclideousFillRegionNow != nil { due = isLaneHit }                             // a drum fill's own hits, as the part's gap counts them
+                                    // AMENDMENT 1 §2.1: inside a drum fill the kit's slot fires only on the fill's notes that go out as the kit (a slot whose pool drum is on the KIT side: the strike's own pick,
+                                    // with GAPS's count as the strike will find it), and on a LAND whose side is KIT. Both sound without a lit kit drum, so they ask only that SWAP | LAYER is on.
+                                    if !euclideousKit.swapActiveLane(lineIndex) { due = false }                             // SWAP | LAYER off: the kit has no hits
+                                    else if let rg = euclideousFillRegionNow {
+                                        let g = euclideousFillGapsBar[lineIndex] != euclideousFillBarNow ? 0 : euclideousFillGapsCount[lineIndex]
+                                        due = isLaneHit && euclideousCCFillSlotIsKit(lane: lineIndex, region: rg, slot: euclideousFillSlotNow, count: euclideousFillNNow, isRhythmHit: ph.rawIsHit, nonHitIndex: g, kitBits: euclideousKit.fillPoolKitBits[lineIndex])
+                                    }
                                     else if euclideousFillLandNow, rule2.landIsKit { due = true }
+                                    else if !rule2.swapOn { due = false }                                                   // no lit drum: no second drum outside a fill
                                     else { due = secondIsDue(tick, isHit: isLaneHit, rest: false, hb: hostBeat) }
                                 } else { due = secondIsDue(tick, isHit: isLaneHit, rest: isLaneHit && riffRank < 1, hb: hostBeat) }
                                 secondDue = due ? 2 : 1
@@ -5043,7 +5049,19 @@ final class Router {
                                 else { ord = stackOrdinal(tick, buf: euclidBuf, w: walk, rule: stackIn, columns: stackCols, memo: &ahead) }
                                 sCur = CCHitIn(rank: kitLane ? 0 : stackTop(ord), passHits: 1, count: 1, routed: 1, ord: ord, velLevel: l.vel, gateLevel: l.gate)
                                 // its own next hit (§2.5, §3.5)
-                                let g = euclideousPartGap(modeScan(), walk: walk, rule: rule2, onset: mTickBeat, tick: tick, hitBeat: hostBeat, hits: Int(euclideousFillHitsNow), rankAt: rankAt)
+                                var g = (tied: 0.0, gap: 0.0, tick: Int64.min)
+                                if kitLane, fillPlan != nil {      // amendment 1 §2.1: on a lane with fills the kit's next hit is its own (a fill's KIT-side slots, not every hit of the fill)
+                                    var gBar = euclideousFillGapsBar[lineIndex], gCount = euclideousFillGapsCount[lineIndex]
+                                    if euclideousFillRegionNow != nil {     // GAPS's count as it stands after this step
+                                        if gBar != euclideousFillBarNow { gBar = euclideousFillBarNow; gCount = 0 }
+                                        if isLaneHit, !ph.rawIsHit { gCount += 1 }
+                                    }
+                                    let kg = euclideousCCKitGap(modeScan(), rule: rule2, onset: mTickBeat, lane: lineIndex, kitBits: euclideousKit.fillPoolKitBits[lineIndex], gapsBar: gBar, gapsCount: gCount)
+                                    g = (0, kg.gap, kg.tick)
+                                } else {
+                                    let pg = euclideousPartGap(modeScan(), walk: walk, rule: rule2, onset: mTickBeat, tick: tick, hitBeat: hostBeat, hits: Int(euclideousFillHitsNow), rankAt: rankAt)
+                                    g = (pg.tied, pg.gap, pg.tick)
+                                }
                                 sGap = euclideousCCPartGap(second: true, gap: g.tied + g.gap, passBeats: passBeats)
                                 sNext = CCHitIn(rank: 0, passHits: 1, count: 1, routed: 1, ord: ord &+ 1, velLevel: 0, gateLevel: 0)
                                 sNextTick = g.tick

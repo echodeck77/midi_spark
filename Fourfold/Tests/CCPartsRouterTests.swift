@@ -207,6 +207,66 @@ final class CCPartsRouterTests: XCTestCase {
         XCTAssertEqual(step.map { $0.value }, [112], "HOLD 100: 112 from its first hit on")
     }
 
+    // MARK: amendment 1 §2.1 — a fill with two drums from DRUM and two from KIT
+
+    /// HITS at HOLD 50 and no ramp: every hit sends HIGH, and LOW half-way to the part's next hit. So the HIGH messages are the slot's hits, and the LOW after each says how long it took the time to its next to be.
+    func testInAFillTheKitsSlotFollowsOnlyTheKitSideDrums() {
+        let kit = EmitterCC(on: true, ccNumber: 50, valueMode: .hits, high: 100, low: 0, hold: 50, ramp: 0, driverLane: 1, part: .second)
+        let drum = EmitterCC(on: true, ccNumber: 51, valueMode: .hits, high: 100, low: 0, hold: 0, ramp: 0, driverLane: 1, part: .first)      // (HOLD 0: LOW at once, whatever the time to the lane's next hit, which is the lane's plain one as built)
+        func doc(_ order: EuclideousFillDrumOrder, _ hits: EuclideousFillHits, land: EuclideousFillSource? = nil, swap: Bool = true, lit: Bool = true) -> PluginState {
+            O.doc(drum: true, { l, i in
+                l.steps = 8; l.pulses = i == 0 ? 3 : 0; l.rotate = 1; l.rate = .r1_16; l.drumNote = 36; l.drumPool = (0..<8).map { UInt8(60 + $0) }; l.swapOn = swap; l.swapMode = .layer; l.swapOf = 4; l.swapHits = 1
+                if !lit { l.drumPoolLit = [Bool](repeating: false, count: 8) }
+                l.riffOutMask = i == 0 ? 0b0001 : 0; l.notesOutMask = i == 0 ? 0b0010 : 0
+                guard i == 0 else { return }
+                l.fillOn = true; l.fillBars = (0..<8).map { $0 % 2 == 1 }; l.fillSpeed = 1; l.fillLength = 0; l.fillHits = hits; l.fillDrumOrder = order
+                l.fillPool = [50, 48, 45, 41]; l.fillPoolSource = [.drum, .kit, .drum, .kit]
+                if let land { l.fillLand = true; l.fillLandNote = 49; l.fillLandSource = land }
+            }) { var s = EmitterCCSet(); s[0] = kit; s[1] = drum; $0.euclideousEmitterCCs = s }
+        }
+        let end = Int64(16 * 24_000 - 4)
+        func highs(_ e: GateModesAsSavedTests.Rec, _ n: Int) -> [Int64] { Self.sent(e, cable: 1, number: n).filter { $0.value == 100 && $0.t < end }.map { $0.t } }
+        func inFill(_ t: Int64) -> Bool { (t >= 4 * 24_000 && t < 8 * 24_000) || (t >= 12 * 24_000 && t < 16 * 24_000) }
+        for order in [EuclideousFillDrumOrder.run, .alt, .gaps, .shuffle, .stutter] {
+            for hits in [EuclideousFillHits.all, .keep, .flip, .build] {
+                for frames: UInt32 in [64, 256, 1024] {
+                    let name = "\(order) \(hits) at \(frames)"
+                    let e = A.render([(doc(order, hits), 16)], frames: frames)
+                    let kitNotes = M.notes(e, cable: 2).filter { $0.t < end }, drumNotes = M.notes(e, cable: 1).filter { $0.t < end }
+                    let fillKit = kitNotes.filter { inFill($0.t) }, fillDrum = drumNotes.filter { inFill($0.t) }
+                    // what the fill sends as the kit is its KIT-side pool drums (48, 41) on the KIT's output; its DRUM-side ones (50, 45) and GAPS's own drum (36) leave on the DRUM's
+                    if !(order == .gaps && hits == .keep) {      // (GAPS that keeps the pattern at ×1 changes nothing: the engine plays such a bar as no fill, the lane's own second drum included)
+                        XCTAssertTrue(fillKit.allSatisfy { $0.note == 48 || $0.note == 41 }, "\(name): kit \(fillKit.map { "\($0.t):\($0.note)" })"); XCTAssertTrue(fillDrum.allSatisfy { [50, 45, 36].contains(Int($0.note)) }, "\(name): drum \(fillDrum.map { "\($0.t):\($0.note)" })")
+                        if order != .stutter { XCTAssertGreaterThan(fillKit.count, 1, "\(name): the fill plays no kit-side drum") }
+                    }
+                    XCTAssertGreaterThan(fillDrum.count, 1, "\(name): the fill plays no drum-side drum")
+                    // the KIT's slot: one hit for each note that goes out as the kit, in the fill and outside it, and none on a DRUM-side note of the fill
+                    XCTAssertEqual(highs(e, 50), Array(Set(kitNotes.map { $0.t })).sorted(), "\(name): the kit's slot")
+                    // the DRUM's slot follows the lane's hits as before, every hit of the fill among them
+                    XCTAssertEqual(highs(e, 51), Array(Set((kitNotes + drumNotes).filter { inFill($0.t) || $0.note == 36 }.map { $0.t })).sorted(), "\(name): the drum's slot")
+                }
+            }
+        }
+        // the time to the kit's next hit is to its own: RUN over 16 slots of ALL plays DRUM 50 × 4, KIT 48 × 4, DRUM 45 × 4, KIT 41 × 4. After the last 48 (slot 7) the kit's next is slot 12, five steps on:
+        // LOW goes out half of that after it (HOLD 50), not half a step after it
+        let e = A.render([(doc(.run, .all), 16)], frames: 256), own = Self.sent(e, cable: 1, number: 50)
+        let slot7 = Int64((4 + 7 * 0.25) * 24_000), slot12 = Int64((4 + 12 * 0.25) * 24_000)
+        XCTAssertEqual(Self.held(own, slot7 + 2), 100); XCTAssertEqual(Self.held(own, slot7 + Int64(0.5 * 24_000)), 100, "still held two steps after the last 48: the DRUM-side 45s are not the kit's hits")
+        XCTAssertEqual(Self.held(own, slot7 + Int64(0.625 * 24_000) + 1_100), 0, "LOW half-way to the first 41"); XCTAssertEqual(Self.held(own, slot12 + 2), 100)
+        XCTAssertEqual(Self.held(own, slot7 - Int64(0.25 * 24_000) + Int64(0.125 * 24_000) + 1_100), 0, "between two 48s a step apart: LOW after half a step")
+        // LAND has a side too: the note on the bar after the fill fires the kit's slot when its side is KIT, and not when it is DRUM (step 0 is no hit of this lane: rotate 1)
+        for (side, want) in [(EuclideousFillSource.kit, true), (.drum, false)] {
+            let l = A.render([(doc(.run, .all, land: side), 16)], frames: 256), at = Int64(8 * 24_000)
+            XCTAssertTrue((side == .kit ? M.notes(l, cable: 2) : M.notes(l, cable: 1)).contains { $0.note == 49 && abs($0.t - at) <= 1 }, "LAND \(side): its note")
+            XCTAssertEqual(highs(l, 50).contains { abs($0 - at) <= 1 }, want, "LAND \(side): the kit's slot"); XCTAssertFalse(highs(l, 51).contains { abs($0 - at) <= 1 }, "LAND on a rest is no hit of the lane")
+        }
+        // SWAP | LAYER off: the kit has no hits, in a fill either (its KIT-side slots play the lane's own drum then)
+        XCTAssertTrue(Self.sent(A.render([(doc(.run, .all, swap: false), 16)], frames: 256), cable: 1, number: 50).isEmpty)
+        // on, with no kit drum lit: no second drum outside the fill, and the fill's KIT-side drums still go out as the kit, so the slot has those hits alone
+        let bare = A.render([(doc(.run, .all, lit: false), 16)], frames: 256), bareKit = M.notes(bare, cable: 2).filter { $0.t < end }
+        XCTAssertTrue(bareKit.allSatisfy { inFill($0.t) }); XCTAssertEqual(bareKit.count, 16); XCTAssertEqual(highs(bare, 50), bareKit.map { $0.t })
+    }
+
     // MARK: test 11 — the CC goes first
 
     /// Every hit of the slot's part changes the slot's value (PING at HOLD 100), so every note of the part must find the slot's message on its own sample, ahead of it and of every other note of that sample on that

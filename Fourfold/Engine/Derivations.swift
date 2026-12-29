@@ -12670,6 +12670,8 @@ func euclideousCCVisibleControls(kind: EuclideousCCValueKind, hold: Int, ramp: I
 
 /// §1: the CC edit page's frames in its body box — header (30) · trace (70, or 52 when four grid rows wouldn't fit — §1.3) · VALUE row (26) · a two-column control grid (rows 26, 6 apart). 12 pt side padding, 8 pt gaps above the grid. The
 /// grid flows the VISIBLE controls left-to-right, top-to-bottom (`gridCell(i)` by visible index). `fits` is false (and `.ccGridRows` flagged) when not even a 52 pt trace leaves room for four rows — then the page is drawn anyway (§1.3: stop + report, no scroll).
+/// CC PARTS AMENDMENT 1 (Docs/ferry-cc-parts-amendment-1.md) §1.4 / §1.5, a narrow page only: the header on two lines (65) where one doesn't hold it; VALUE in two rows (55) where a word doesn't fit its segment; each control's name and
+/// value on a line above it (rows 40) where a slider's bar would be under 40. Their height comes from the trace, which is then whatever is left between 52 and 70. A page none of the three touches is exactly as built.
 struct EuclideousCCPageLayout: Equatable {
     var pad: CGFloat = 12
     var header: CGRect = .zero
@@ -12682,22 +12684,38 @@ struct EuclideousCCPageLayout: Equatable {
     var colGap: CGFloat = 12
     var fits = true
     var floors: [String] = []
+    var headerLines = 1          // amendment 1 §1.4
+    var valueRows = 1            // amendment 1 §1.5
+    var stacked = false          // amendment 1 §1.5: a control's name and value are on a line above it
     /// The frame of the i-th VISIBLE control (0-based), two per row.
     func gridCell(_ i: Int) -> CGRect {
         let row = i / 2, col = i % 2
         return CGRect(x: pad + CGFloat(col) * (colW + colGap), y: gridTop + CGFloat(row) * (gridRowH + gridGap), width: colW, height: gridRowH)
     }
 }
-func euclideousCCPageLayout(box: CGSize) -> EuclideousCCPageLayout {
+func euclideousCCPageLayout(box: CGSize, drum: Bool = false) -> EuclideousCCPageLayout {
+    typealias M = EuclideousCCPartsMetrics
     var L = EuclideousCCPageLayout()
-    let headerH: CGFloat = 30, gap: CGFloat = 8, valueH: CGFloat = 26, valueGap: CGFloat = 6
+    let w = max(1, box.width - 2 * L.pad)
+    L.colW = max(1, (w - L.colGap) / 2)
+    let H = euclideousCCHeaderLayout(width: w)
+    L.headerLines = H.lines
+    L.valueRows = euclideousCCValueRows(width: w, count: drum ? 5 : 6)
+    L.stacked = euclideousCCControlsStacked(colW: L.colW)
+    if L.stacked { L.gridRowH = M.stackedLineH + M.controlRowH }
+    let headerH = H.height, gap: CGFloat = 8, valueH = CGFloat(L.valueRows) * M.valueRowH + CGFloat(L.valueRows - 1) * M.valueRowGap, valueGap: CGFloat = 6
     func gridTop(_ traceH: CGFloat) -> CGFloat { headerH + gap + traceH + gap + valueH + valueGap }
     func fourRowsFit(_ traceH: CGFloat) -> Bool { gridTop(traceH) + 4 * L.gridRowH + 3 * L.gridGap <= box.height - 4 }   // §1.2: four rows end a little above the bottom edge
     var traceH: CGFloat = 70
-    if !fourRowsFit(70) { traceH = 52; if !fourRowsFit(52) { L.floors = [EuclideousCCPageLayout.gridRowsFloor] } }   // §1.3: shrink the trace, then stop + report
+    if L.headerLines == 1, L.valueRows == 1, !L.stacked {
+        if !fourRowsFit(70) { traceH = 52; if !fourRowsFit(52) { L.floors = [EuclideousCCPageLayout.gridRowsFloor] } }   // §1.3: shrink the trace, then stop + report
+    } else {
+        // amendment 1 §1.5: "Take the height from the trace, never under 52. If the page still doesn't fit, report the window and leave it."
+        let left = box.height - 4 - (gridTop(0) + 4 * L.gridRowH + 3 * L.gridGap)
+        traceH = max(52, min(70, left))
+        if left < 52 - 0.01 { L.floors = [EuclideousCCPageLayout.gridRowsFloor] }
+    }
     L.fits = L.floors.isEmpty
-    let w = max(1, box.width - 2 * L.pad)
-    L.colW = max(1, (w - L.colGap) / 2)
     L.header = CGRect(x: L.pad, y: 0, width: w, height: headerH)
     L.trace = CGRect(x: L.pad, y: headerH + gap, width: w, height: traceH)
     L.valueRow = CGRect(x: L.pad, y: headerH + gap + traceH + gap, width: w, height: valueH)
@@ -16886,6 +16904,43 @@ func euclideousCCPartName(second: Bool, drum: Bool) -> String { drum ? (second ?
 /// §2.2 KIT: where the second drum's pick lands (`euclideousDrumPartsDue`, the lane ratchets' rule). With SWAP | LAYER off the kit has no hits: that function alone says "every lane hit" there, for the ratchets.
 @inline(__always) func euclideousCCKitDue(_ l: EuclideousDrumDueLane, tick: Int64, isHit: Bool, hostBeat: Double?) -> Bool {
     l.swapOn && euclideousDrumPartsDue(l, tick: tick, isHit: isHit, hostBeat: hostBeat).kit
+}
+// MARK: CC PARTS AMENDMENT 1 (Docs/ferry-cc-parts-amendment-1.md) §2.1 — a KIT slot inside a drum fill: only the fill's notes that go out as the kit
+
+/// Does slot `s` of the `N` slots of fill region `r` play a KIT-side drum of the lane's fill pool? The strike's own pick (`euclideousFillPoolPick`, with the SHUFFLE draw the strike takes) and the pool slot's side
+/// (`kitBits`: bit s = pool slot s is on the KIT side). GAPS on a hit of the lane's own rhythm plays the lane's own drum: not the kit. `nonHitIndex` = GAPS's count of the region's sounding non-hit slots before this one.
+@inline(__always) func euclideousCCFillSlotIsKit(lane: Int, region r: EuclideousFillRegion, slot s: Int, count N: Int, isRhythmHit: Bool, nonHitIndex g: Int, kitBits: UInt8) -> Bool {
+    let order = r.fillDrumOrder
+    let pick = euclideousFillPoolPick(k: s, N: N, lit: euclideousFillPoolLitSet(r.poolLit), order: order, isRhythmHit: isRhythmHit, nonHitIndex: g,
+                                      shuffleR: order == .shuffle ? euclideousFillDrumShuffleDraw(lane: lane, bar: r.barIndex, slot: s) : 0)
+    return pick != euclideousFillPoolLaneDrum && pick >= 0 && pick < 4 && kitBits & (UInt8(1) << UInt8(pick)) != 0
+}
+/// The time from a KIT hit at `onset` to the kit's next, on a lane that has fills (§2.5 of the ferry: HOLD and RAMP are shares of it): outside a region where the second drum's pick lands and on a KIT-side LAND, as
+/// `euclideousPartGap`'s kit rule has them; inside a region only on a slot that plays a KIT-side pool drum, where that function takes every hit of the fill (it serves the notes' lengths and is not changed).
+/// `gapsBar` / `gapsCount` = GAPS's counter as it stands after this step (the bar it counts in, and its count). `tick` is `Int64.min` and the gap four laps where nothing is due within them. Allocation-free.
+func euclideousCCKitGap(_ start: EuclideousDueScan, rule: EuclideousDueRule, onset: Double, lane: Int, kitBits: UInt8, gapsBar: Int, gapsCount: Int) -> (gap: Double, tick: Int64, hitBeat: Double?) {
+    var scan = start, gBar = gapsBar, g = gapsCount, i = 0
+    let limit = max(1, scan.cycleLen) * 4
+    let drumLane = EuclideousDrumDueLane(buf: scan.buf, n: scan.n, dir: scan.dir, cycleLen: scan.cycleLen, sub: scan.sub, chains: scan.chains, legacySpanBeats: scan.legacySpanBeats,
+                                         swapOn: rule.swapOn, swapLayer: rule.swapLayer, swapDelay: rule.swapDelay, swap: rule.swap, cycleHits: nil)
+    while i < limit {
+        i += 1
+        let st = scan.next()
+        var due = false
+        if st.inFill {
+            if st.isHit, let r = scan.region {
+                if r.barIndex != gBar { gBar = r.barIndex; g = 0 }
+                let raw = euclideousLaneChainPhase(buf: scan.buf, n: scan.n, dir: scan.dir, cycleLen: scan.cycleLen, sub: scan.sub, tick: st.tick, chains: scan.chains, legacySpanBeats: scan.legacySpanBeats, hostBeat: st.hitBeat).rawIsHit
+                due = euclideousCCFillSlotIsKit(lane: lane, region: r, slot: scan.slot, count: scan.count, isRhythmHit: raw, nonHitIndex: g, kitBits: kitBits)
+                if !raw { g += 1 }
+            }
+        } else {
+            if rule.swapOn { due = euclideousDrumPartsDue(drumLane, tick: st.tick, isHit: st.isHit, hostBeat: st.hitBeat).kit }
+            if st.landStep, rule.landIsKit { due = true }
+        }
+        if due { return (max(0, st.onset - onset), st.tick, st.hitBeat) }
+    }
+    return (Double(limit) * scan.sub, Int64.min, nil)
 }
 /// A DRUM lane's FEEL as the kit snapshot bakes it (beats), 0 off a DRUM lane or when X isn't FEEL.
 func euclideousCCLaneFeelBeats(_ l: EuclidLine) -> Double {

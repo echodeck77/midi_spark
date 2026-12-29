@@ -32,6 +32,7 @@ struct CCBarSlider: View {
     var lo = 0
     var hi = 127
     var dimmed = false
+    var stacked = false                 // CC PARTS amendment 1 §1.5: the name and the value on a line above the bar, which then gets the whole column (a column whose bar would be under 40 wide)
     let onChange: (Int, Bool) -> Void   // (new value, newStep)
     @State private var startValue: Int? = nil
     @State private var burstOpen = false
@@ -39,8 +40,31 @@ struct CCBarSlider: View {
 
     var body: some View {
         // CC page v2 §4.2: label 44 (10 pt, #9097A1) · bar (the rest, 14 tall, r5, #202329 track, #7C838E fill) · value 26 (12 pt, #F2F4F7), right.
-        HStack(spacing: 6) {
-            Text(label).font(heavyMonoCC(10)).tracking(0.6).foregroundColor(P.muted).frame(width: 44, alignment: .leading)
+        Group {
+            if stacked {
+                VStack(spacing: 0) {
+                    HStack(spacing: 0) {
+                        Text(label).font(heavyMonoCC(10)).tracking(0.6).lineLimit(1).fixedSize().foregroundColor(P.muted)
+                        Spacer(minLength: 2)
+                        Text("\(value)").font(heavyMonoCC(12)).lineLimit(1).fixedSize().foregroundColor(P.text)
+                    }
+                    .frame(height: EuclideousCCPartsMetrics.stackedLineH)
+                    bar
+                }
+            } else {
+                HStack(spacing: 6) {
+                    Text(label).font(heavyMonoCC(10)).tracking(0.6).foregroundColor(P.muted).frame(width: 44, alignment: .leading)
+                    bar
+                    Text("\(value)").font(heavyMonoCC(12)).foregroundColor(P.text).frame(width: 26, alignment: .trailing)
+                }
+            }
+        }
+        .opacity(dimmed ? 0.35 : 1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label).accessibilityValue("\(value)")
+        .accessibilityAdjustableAction { d in onChange(max(lo, min(hi, value + (d == .increment ? 1 : -1))), true) }
+    }
+    private var bar: some View {
             GeometryReader { geo in
                 let f = CGFloat(max(0, min(hi - lo, value - lo))) / CGFloat(max(1, hi - lo))
                 ZStack(alignment: .leading) {   // the visible track sits in the middle of the taller touch area
@@ -62,12 +86,6 @@ struct CCBarSlider: View {
                     onEnd: { _ in finish() }))
             }
             .frame(height: 26)   // a tall, easy touch target
-            Text("\(value)").font(heavyMonoCC(12)).foregroundColor(P.text).frame(width: 26, alignment: .trailing)
-        }
-        .opacity(dimmed ? 0.35 : 1)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label).accessibilityValue("\(value)")
-        .accessibilityAdjustableAction { d in onChange(max(lo, min(hi, value + (d == .increment ? 1 : -1))), true) }
     }
 }
 
@@ -126,23 +144,68 @@ struct CCTraceView: View {
     var faintDividers = false
     var bgRadius: CGFloat = 6
     var dashed = false   // CC page v2 §3.1: the off-state line is dashed
+    /// CC PARTS amendment 1 §1.2: the trace itself (tile, lines, numbers, curve, dots) is drawn when its bar or its settings change (`CCTraceStill`, compared by value); only the playhead and its ring are drawn every frame,
+    /// over it, and only while the transport runs.
     var body: some View {
-        TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30, reduceMotion: reduceMotion), paused: playhead == nil)) { tl in
-            Canvas { ctx, sz in draw(&ctx, sz, head: playhead?(tl.date)) }
+        ZStack {
+            CCTraceStill(trace: trace, laneColours: laneColours, detailed: detailed, lineColour: lineColour, areaColour: areaColour, hideDots: hideDots, faintDividers: faintDividers, bgRadius: bgRadius, dashed: dashed).equatable()
+            if let playhead {
+                TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30, reduceMotion: reduceMotion), paused: false)) { tl in
+                    Canvas { ctx, sz in drawHead(&ctx, sz, head: playhead(tl.date)) }
+                }
+            }
         }
         .accessibilityHidden(true)
     }
     private func colour(_ lane: Int?) -> Color { guard let l = lane, !laneColours.isEmpty else { return P.light }; return laneColours[max(0, min(laneColours.count - 1, l))] }
-    private func draw(_ ctx: inout GraphicsContext, _ sz: CGSize, head: Double?) {
+    private func drawHead(_ ctx: inout GraphicsContext, _ sz: CGSize, head: Double?) {
+        guard let h = head else { return }
+        let inset = CCTraceStill.inset(detailed: detailed, band: lineColour != nil), w = sz.width - 2 * inset
+        let f = max(0, min(1, h))
+        let c = colour(emitterCCTraceLane(trace, atBeat: f * trace.barBeats))
+        let hx = inset + CGFloat(f) * w
+        ctx.fill(Path(CGRect(x: hx - 0.75, y: 0, width: 1.5, height: sz.height)), with: .color(c.opacity(0.9)))
+        // The ring rides the DRAWN curve at the playhead, so it lands exactly on each static dot as the playhead reaches it (the engine's own last-sent value arrives a poll behind the page's clock and, after a slider change, used to finish
+        // the old ramp until the next hit; the engine now re-plans at once and its stream is proved against this curve by the unit tests).
+        if let v = emitterCCTraceValue(trace.points, atBeat: f * trace.barBeats) {
+            let y = inset + (1 - CGFloat(v) / 127) * (sz.height - 2 * inset)
+            ctx.stroke(Path(ellipseIn: CGRect(x: hx - 3.5, y: y - 3.5, width: 7, height: 7)), with: .color(c), lineWidth: 1.75)
+        }
+    }
+}
+/// The part of a trace that stands still: everything but the playhead. Equatable, so SwiftUI draws it again only when the trace (its bar, its slot's settings) or its look changes.
+struct CCTraceStill: View, Equatable {
+    @Environment(\.colorScheme) private var scheme     // (read so that a change of appearance draws it again: its colours are the app's themed ones, resolved as it draws)
+    let trace: EmitterCCTrace
+    var laneColours: [Color] = []
+    var detailed = false
+    var lineColour: Color? = nil
+    var areaColour: Color? = nil
+    var hideDots = false
+    var faintDividers = false
+    var bgRadius: CGFloat = 6
+    var dashed = false
+    static func == (a: CCTraceStill, b: CCTraceStill) -> Bool {
+        a.trace == b.trace && a.laneColours == b.laneColours && a.detailed == b.detailed && a.lineColour == b.lineColour && a.areaColour == b.areaColour && a.hideDots == b.hideDots && a.faintDividers == b.faintDividers
+            && a.bgRadius == b.bgRadius && a.dashed == b.dashed
+    }
+    static func inset(detailed: Bool, band: Bool) -> CGFloat { detailed ? 6 : (band ? 3 : 5) }   // §4.4: 3 pt top/bottom for a band
+    var body: some View {
+        let _ = scheme
+        Canvas { ctx, sz in draw(&ctx, sz) }
+    }
+    private func colour(_ lane: Int?) -> Color { guard let l = lane, !laneColours.isEmpty else { return P.light }; return laneColours[max(0, min(laneColours.count - 1, l))] }
+    private func draw(_ ctx: inout GraphicsContext, _ sz: CGSize) {
         ctx.fill(RoundedRectangle(cornerRadius: bgRadius).path(in: CGRect(origin: .zero, size: sz)), with: .color(P.slot))
-        let inset: CGFloat = detailed ? 6 : (lineColour != nil ? 3 : 5)   // §4.4: 3 pt top/bottom for a band
+        let inset = Self.inset(detailed: detailed, band: lineColour != nil)
         let w = sz.width - 2 * inset
         func x(_ beat: Double) -> CGFloat { inset + CGFloat(beat / max(1e-9, trace.barBeats)) * w }
         let dividerC: Color = faintDividers ? Color.fourfoldOverlay(0.05) : P.rule
         for b in trace.gridBeats { ctx.fill(Path(CGRect(x: x(b) - 0.25, y: 0, width: faintDividers ? 0.5 : 1, height: sz.height)), with: .color(dividerC)) }
         if detailed {
-            // CC PARTS §6.4: behind the line, faint lines the width of the trace, 1 thick, at the values the levels give
-            for v in trace.levels { ctx.fill(Path(CGRect(x: inset, y: inset + (1 - CGFloat(v) / 127) * (sz.height - 2 * inset) - 0.5, width: w, height: 1)), with: .color(Color(hex: trace.levelRGB))) }
+            // CC PARTS §6.4: behind the line, faint lines the width of the trace, 1 thick, at the values the levels give (amendment 1 §2.2: the rank lines have a light value of their own, `lineLight`)
+            let lineC = Color.fourfoldThemed(dark: trace.levelRGB, light: EuclideousCCPartsMetrics.lineLight(trace.levelRGB))
+            for v in trace.levels { ctx.fill(Path(CGRect(x: inset, y: inset + (1 - CGFloat(v) / 127) * (sz.height - 2 * inset) - 0.5, width: w, height: 1)), with: .color(lineC)) }
             // …and on a KIT the note number of the drum that plays, centred under each hit in place of its tick; one that would touch the number before it isn't drawn, and that hit keeps its tick
             var numbered = [Bool](repeating: false, count: trace.ticks.count)
             if trace.tickNotes.count == trace.ticks.count, !trace.ticks.isEmpty {
@@ -169,22 +232,10 @@ struct CCTraceView: View {
             ctx.stroke(path, with: .color(lineColour ?? P.light), style: StrokeStyle(lineWidth: dashed ? 1.2 : (lineColour != nil ? 1.25 : (detailed ? 1.75 : 1.5)), lineCap: .round, lineJoin: .round, dash: dashed ? [3, 3] : []))
         }
         if !hideDots {
-        let r: CGFloat = detailed ? 3.5 : 2.75
-        for (i, d) in trace.dots.enumerated() {
-            let q = emitterCCTracePoint(d, barBeats: trace.barBeats, size: sz, inset: inset)
-            ctx.fill(Path(ellipseIn: CGRect(x: q.x - r, y: q.y - r, width: 2 * r, height: 2 * r)), with: .color(colour(i < trace.dotLanes.count ? trace.dotLanes[i] : nil)))
-        }
-        }
-        if let h = head {
-            let f = max(0, min(1, h))
-            let c = colour(emitterCCTraceLane(trace, atBeat: f * trace.barBeats))
-            let hx = inset + CGFloat(f) * w
-            ctx.fill(Path(CGRect(x: hx - 0.75, y: 0, width: 1.5, height: sz.height)), with: .color(c.opacity(0.9)))
-            // The ring rides the DRAWN curve at the playhead, so it lands exactly on each static dot as the playhead reaches it (the engine's own last-sent value arrives a poll behind the page's clock and, after a slider change, used to finish
-            // the old ramp until the next hit; the engine now re-plans at once and its stream is proved against this curve by the unit tests).
-            if let v = emitterCCTraceValue(points, atBeat: f * trace.barBeats) {
-                let y = inset + (1 - CGFloat(v) / 127) * (sz.height - 2 * inset)
-                ctx.stroke(Path(ellipseIn: CGRect(x: hx - 3.5, y: y - 3.5, width: 7, height: 7)), with: .color(c), lineWidth: 1.75)
+            let r: CGFloat = detailed ? 3.5 : 2.75
+            for (i, d) in trace.dots.enumerated() {
+                let q = emitterCCTracePoint(d, barBeats: trace.barBeats, size: sz, inset: inset)
+                ctx.fill(Path(ellipseIn: CGRect(x: q.x - r, y: q.y - r, width: 2 * r, height: 2 * r)), with: .color(colour(i < trace.dotLanes.count ? trace.dotLanes[i] : nil)))
             }
         }
     }
@@ -306,7 +357,7 @@ struct EuclideousCCExpandedView: View {
     /// CC PARTS §6.5: the picker, while it is open, fills the page under the header in place of the trace, VALUE and every control.
     var body: some View {
         let cc = ccs[slot]
-        let L = euclideousCCPageLayout(box: bodySize)
+        let L = euclideousCCPageLayout(box: bodySize, drum: drum)
         let kind = euclideousCCValueKind(mode: cc.valueMode, walk: cc.walkValue, second: second, drum: drum)
         let visible = euclideousCCVisibleControls(kind: kind, hold: cc.hold, ramp: cc.ramp)
         return ZStack(alignment: .topLeading) {
@@ -316,9 +367,9 @@ struct EuclideousCCExpandedView: View {
                 place(AnyView(pickerBody(pk)), pk.frame)
             } else {
                 place(AnyView(traceArea(cc)), L.trace)
-                place(valueRow(cc).opacity(cc.on ? 1 : 0.55), L.valueRow)          // §4: the VALUE row + grid draw at 55 % while the slot is off
+                place(valueRow(cc, rows: L.valueRows).opacity(cc.on ? 1 : 0.55), L.valueRow)          // §4: the VALUE row + grid draw at 55 % while the slot is off
                 ForEach(Array(visible.enumerated()), id: \.element) { i, c in
-                    place(AnyView(controlCell(c, cc).opacity(cc.on ? 1 : 0.55)), L.gridCell(i))
+                    place(AnyView(controlCell(c, cc, stacked: L.stacked).opacity(cc.on ? 1 : 0.55)), L.gridCell(i))
                 }
             }
         }
@@ -337,37 +388,53 @@ struct EuclideousCCExpandedView: View {
             .accessibilityElement(children: .ignore).accessibilityLabel(euclideousCCFromAX(lane: driverLane + 1, second: second, drum: drum)).accessibilityAddTraits(.isButton)   // CC PARTS §7.1
     }
     /// §4.1 / CC PARTS §6.3: the VALUE row — equal segments across the row: HITS · RIFF · VEL · GATE · PING · CLIMB (RIFF reads STACK while FROM is on a stack), and no RIFF in DRUM mode, where a slot still on RIFF lights none.
-    @ViewBuilder private func valueRow(_ cc: EmitterCC) -> some View {
+    /// Amendment 1 §1.5: where a word doesn't fit its segment, two rows of three (on DRUM three and then two, the second row's segments as wide as the first's).
+    @ViewBuilder private func valueRow(_ cc: EmitterCC, rows: Int = 1) -> some View {
         let choices = euclideousCCValueChoices(drum: drum), lit = cc.valueChoice(drum: drum)
-        ccSeg(choices.map { euclideousCCValueLabel($0, second: second) }, selected: lit.flatMap { choices.firstIndex(of: $0) } ?? -1, segH: 26, font: 11, spoken: choices.map { euclideousCCValueAX($0, second: second) }) { i in
-            onEdit(true) { $0[slot].setValue(choices[i]) }
+        let labels = choices.map { euclideousCCValueLabel($0, second: second) }, spoken = choices.map { euclideousCCValueAX($0, second: second) }, selected = lit.flatMap { choices.firstIndex(of: $0) } ?? -1
+        let pick: (Int) -> Void = { i in onEdit(true) { $0[slot].setValue(choices[i]) } }
+        if rows > 1 {
+            VStack(spacing: EuclideousCCPartsMetrics.valueRowGap) {
+                ccSeg(labels, selected: selected, segH: 26, font: 11, spoken: spoken, range: 0..<3, onPick: pick)
+                ccSeg(labels, selected: selected, segH: 26, font: 11, spoken: spoken, range: 3..<labels.count, pad: 6 - labels.count, onPick: pick)
+            }
+        } else {
+            ccSeg(labels, selected: selected, segH: 26, font: 11, spoken: spoken, onPick: pick)
         }
     }
     /// CC PARTS §5: with the transport stopped, HIGH or LOW moved sends that value on the slot's output (only while the slot is on and its output isn't muted; the engine holds the same line).
     private func preview(_ cc: EmitterCC, _ v: Int) { if stopped, cc.on, !outputMuted { onPreview(slot, v) } }
     /// §4.2: one grid control — a slider (HIGH/LOW/HOLD/RAMP/PASSES) or a labelled two-segment control (TO/CURVE).
-    @ViewBuilder private func controlCell(_ c: EuclideousCCControl, _ cc: EmitterCC) -> some View {
+    @ViewBuilder private func controlCell(_ c: EuclideousCCControl, _ cc: EmitterCC, stacked: Bool = false) -> some View {
         switch c {
-        case .high:   CCBarSlider(label: "HIGH", value: cc.high) { v, s in onEdit(s) { $0[slot].high = v }; preview(cc, v) }
-        case .low:    CCBarSlider(label: "LOW", value: cc.low) { v, s in onEdit(s) { $0[slot].low = v }; preview(cc, v) }
-        case .hold:   CCBarSlider(label: "HOLD", value: cc.hold, lo: 0, hi: 100) { v, s in onEdit(s) { $0[slot].hold = v } }
-        case .ramp:   CCBarSlider(label: "RAMP", value: cc.effectiveRamp, lo: 0, hi: 100) { v, s in onEdit(s) { $0[slot].ramp = v } }   // the readout is the effective ramp; the stored value is kept
-        case .passes: CCBarSlider(label: "PASSES", value: cc.passes, lo: 1, hi: EmitterCC.maxPasses) { v, s in onEdit(s) { $0[slot].passes = v } }
-        case .to:     segCell("TO", ["REST", "NEXT"], cc.to == .rest ? 0 : 1) { i in onEdit(true) { $0[slot].to = i == 0 ? .rest : .next } }
-        case .curve:  segCell("CURVE", ["LIN", "EXP"], cc.curve == .lin ? 0 : 1) { i in onEdit(true) { $0[slot].curve = i == 0 ? .lin : .exp } }
+        case .high:   CCBarSlider(label: "HIGH", value: cc.high, stacked: stacked) { v, s in onEdit(s) { $0[slot].high = v }; preview(cc, v) }
+        case .low:    CCBarSlider(label: "LOW", value: cc.low, stacked: stacked) { v, s in onEdit(s) { $0[slot].low = v }; preview(cc, v) }
+        case .hold:   CCBarSlider(label: "HOLD", value: cc.hold, lo: 0, hi: 100, stacked: stacked) { v, s in onEdit(s) { $0[slot].hold = v } }
+        case .ramp:   CCBarSlider(label: "RAMP", value: cc.effectiveRamp, lo: 0, hi: 100, stacked: stacked) { v, s in onEdit(s) { $0[slot].ramp = v } }   // the readout is the effective ramp; the stored value is kept
+        case .passes: CCBarSlider(label: "PASSES", value: cc.passes, lo: 1, hi: EmitterCC.maxPasses, stacked: stacked) { v, s in onEdit(s) { $0[slot].passes = v } }
+        case .to:     segCell("TO", ["REST", "NEXT"], cc.to == .rest ? 0 : 1, stacked: stacked) { i in onEdit(true) { $0[slot].to = i == 0 ? .rest : .next } }
+        case .curve:  segCell("CURVE", ["LIN", "EXP"], cc.curve == .lin ? 0 : 1, stacked: stacked) { i in onEdit(true) { $0[slot].curve = i == 0 ? .lin : .exp } }
         }
     }
-    /// §4.2: a labelled two-segment control (label like a slider's, then the segments 22 tall).
-    @ViewBuilder private func segCell(_ label: String, _ options: [String], _ selected: Int, _ onPick: @escaping (Int) -> Void) -> some View {
-        HStack(spacing: 6) {
-            Text(label).font(heavyMonoCC(10)).tracking(0.6).foregroundColor(P.muted).frame(width: 44, alignment: .leading)
-            ccSeg(options, selected: selected, segH: 22, font: 10, onPick: onPick)
+    /// §4.2: a labelled two-segment control (label like a slider's, then the segments 22 tall). Amendment 1 §1.5, `stacked`: its name on a line above, as the sliders' is there, and the segments across the whole column.
+    @ViewBuilder private func segCell(_ label: String, _ options: [String], _ selected: Int, stacked: Bool = false, _ onPick: @escaping (Int) -> Void) -> some View {
+        if stacked {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(label).font(heavyMonoCC(10)).tracking(0.6).lineLimit(1).fixedSize().foregroundColor(P.muted).frame(height: EuclideousCCPartsMetrics.stackedLineH)
+                ccSeg(options, selected: selected, segH: 22, font: 10, onPick: onPick).frame(height: EuclideousCCPartsMetrics.controlRowH)
+            }
+        } else {
+            HStack(spacing: 6) {
+                Text(label).font(heavyMonoCC(10)).tracking(0.6).foregroundColor(P.muted).frame(width: 44, alignment: .leading)
+                ccSeg(options, selected: selected, segH: 22, font: 10, onPick: onPick)
+            }
         }
     }
     /// §4.1 colours: active #E8EBF0 fill / #111317 text; others #262930 / #9097A1. 3 pt between segments.
-    @ViewBuilder private func ccSeg(_ options: [String], selected: Int, segH: CGFloat, font: CGFloat, spoken: [String]? = nil, onPick: @escaping (Int) -> Void) -> some View {
+    /// (`range`: the segments of one row, by their place in `options`; `pad`: empty places after them, so that a row of two is laid on the row of three's columns.)
+    @ViewBuilder private func ccSeg(_ options: [String], selected: Int, segH: CGFloat, font: CGFloat, spoken: [String]? = nil, range: Range<Int>? = nil, pad: Int = 0, onPick: @escaping (Int) -> Void) -> some View {
         HStack(spacing: 3) {
-            ForEach(Array(options.enumerated()), id: \.element) { i, label in
+            ForEach(Array(options.enumerated()).filter { range?.contains($0.offset) ?? true }, id: \.element) { i, label in
                 let on = i == selected
                 Text(label).font(heavyMonoCC(font)).tracking(0.6).lineLimit(1).foregroundColor(on ? Color(hex: 0x111317) : P.muted)
                     .frame(maxWidth: .infinity).frame(height: segH)
@@ -376,6 +443,7 @@ struct EuclideousCCExpandedView: View {
                     .accessibilityElement(children: .ignore).accessibilityLabel(spoken.map { $0[i] } ?? label).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
                     .accessibilityIdentifier(spoken == nil ? "" : "cc.value.\(label)")   // (the VALUE row's: "Velocity" is also a lane tab's name, so the UI tests ask by this)
             }
+            if pad > 0 { ForEach(0..<pad, id: \.self) { _ in Color.clear.frame(maxWidth: .infinity).frame(height: segH).accessibilityHidden(true) } }
         }
     }
     @ViewBuilder private func laneTab(_ d: Int, dc: Color) -> some View {
@@ -399,7 +467,7 @@ struct EuclideousCCExpandedView: View {
         let dc = laneColour(lane), current = lane == driverLane && part == second
         let notes = drum && lane * 2 + (part ? 1 : 0) < tileNotes.count ? tileNotes[lane * 2 + (part ? 1 : 0)] : []
         let chip = pk.chip(rect), nameX = pk.nameX(rect), name = euclideousCCPartName(second: part, drum: drum)
-        let notesW = max(0, rect.width - PM.tileInset - (nameX + CGFloat(name.count) * PM.tileNameFont * 0.62 + PM.tileNameGap))
+        let nf = pk.notes(rect, name: name), notesW = nf.frame.width
         ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: PM.tileRadius).fill(current ? dc.opacity(0.18) : Color(hex: PM.tileRGB))
             if current { RoundedRectangle(cornerRadius: PM.tileRadius).strokeBorder(dc, lineWidth: PM.ringW) }
@@ -409,7 +477,7 @@ struct EuclideousCCExpandedView: View {
             if !notes.isEmpty {
                 Text(euclideousCCTileNotes(notes, width: notesW, glyphW: PM.tileNotesFont * 0.62)).font(.system(size: PM.tileNotesFont, weight: .bold, design: .monospaced)).lineLimit(1)
                     .foregroundColor(Color(hex: PM.notesRGB))
-                    .frame(width: max(1, rect.width - PM.tileInset - nameX), height: chip.height, alignment: .trailing).offset(x: nameX, y: chip.minY)
+                    .frame(width: max(1, nf.frame.width), height: nf.frame.height, alignment: nf.below ? .leading : .trailing).offset(x: nf.frame.minX, y: nf.frame.minY)
             }
             Canvas { ctx, _ in
                 for i in 0..<bar.hits.count {
@@ -442,8 +510,8 @@ struct EuclideousCCExpandedView: View {
             label("FROM", H.fromLabel).accessibilityHidden(true)
             driverTile(dc: dc, H).position(x: H.from.midX, y: H.from.midY)
         }
-        .frame(width: H.from.maxX, height: EuclideousCCPartsMetrics.headerH, alignment: .topLeading)
-        .frame(width: width, height: EuclideousCCPartsMetrics.headerH, alignment: .leading)   // (a window too narrow for the header, as the three smallest Compact ones were before: it runs past the trailing edge, and back, power and the stepper stay in reach)
+        .frame(width: max(H.from.maxX, H.stepper.maxX), height: H.height, alignment: .topLeading)
+        .frame(width: width, height: H.height, alignment: .leading)   // (amendment 1 §1.4: a page too narrow for one line has two, both from the leading edge; narrower than either line, it runs past the trailing edge)
     }
     /// §2.1: a left chevron, no tile — back to the CC rows (or just closes the picker when it is open).
     private var backButton: some View {

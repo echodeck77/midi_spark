@@ -16,11 +16,13 @@ final class CCPartsPageTests: XCTestCase {
     private static var layouts: [(name: String, body: CGSize)] {
         OutGridTests.layouts.map { ($0.name, euclideousSeqTabBodySize(panelWidth: $0.panel.width, panelHeight: $0.panel.height)) }
     }
-    /// The three narrowest Compact windows give the CC tab a body 214, 284 and 318 wide. The page as built on main doesn't fit them either: its header alone is about 322 wide (back 26, power 34, the stepper 100,
-    /// "ON", the emitter tile 34, "FROM", the driver tile 49 and seven gaps of 6) in a page 190, 260 and 294 wide. The new header needs 332 at its least (gaps 5, stepper 78). Reported, not solved here: §6.2 allows
-    /// no smaller text, gap or stepper. Every other layout must fit.
-    private static let tooNarrowAsBuilt: Set<String> = ["Compact 730", "Compact 800", "Compact 834"]
+    /// The three narrowest Compact windows give the CC tab a body 214, 284 and 318 wide (a page 190, 260 and 294 wide). One line of header needs 332 at its least (gaps 5, stepper 78), and the page as built on main
+    /// (a header about 322 wide) never fitted them either. AMENDMENT 1 §1.4 / §1.5: there the header takes two lines, and where a word or a bar has no room VALUE takes two rows and a control's name goes above it.
+    private static let narrow: Set<String> = ["Compact 730", "Compact 800", "Compact 834"]
     private static let builtHeaderW: CGFloat = 26 + 34 + 100 + 12 + 34 + 25 + 49 + 7 * 6
+    private func inside(_ r: CGRect, _ box: CGRect, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(r.minX >= box.minX - 0.01 && r.maxX <= box.maxX + 0.01 && r.minY >= box.minY - 0.01 && r.maxY <= box.maxY + 0.01, "\(what): \(r) runs past \(box)", file: file, line: line)
+    }
 
     // MARK: test 15 — the frames at every layout
 
@@ -28,27 +30,34 @@ final class CCPartsPageTests: XCTestCase {
         var narrowed = 0
         for (name, body) in Self.layouts {
             let L = euclideousCCPageLayout(box: body), H = euclideousCCHeaderLayout(width: L.header.width)
-            print("CC \(name): body \(String(format: "%.1f × %.1f", body.width, body.height)) header \(String(format: "%.1f", L.header.width)) gap \(String(format: "%.2f", H.gap)) space \(String(format: "%.2f", H.space)) stepper \(String(format: "%.1f", H.stepper.width)) (chevrons \(String(format: "%.1f", H.chevronW))) FROM \(String(format: "%.1f…%.1f", H.from.minX, H.from.maxX))\(H.fits ? "" : " DOES NOT FIT")")
-            if Self.tooNarrowAsBuilt.contains(name) {
-                XCTAssertFalse(H.fits, name); XCTAssertGreaterThan(Self.builtHeaderW, L.header.width, "\(name): the built header fitted here, so the new one must")
-                XCTAssertEqual(H.stepper.width, 78); XCTAssertEqual(H.gap, 5); XCTAssertEqual(H.from.width, 91); XCTAssertEqual(H.back.minX, 0, "what doesn't fit runs past the trailing edge: back, power and the stepper stay in reach")
-                continue
-            }
-            XCTAssertTrue(H.fits, "\(name): FROM's tile has no room even with the stepper at 78")
-            // 6.2: 91 wide for all four names; the built pieces keep their sizes; in order, nothing overlaps, gaps never under 5, the stepper never under 78
+            print("CC \(name): body \(String(format: "%.1f × %.1f", body.width, body.height)) header \(String(format: "%.1f", L.header.width)) \(H.lines == 2 ? "TWO LINES " : "")gap \(String(format: "%.2f", H.gap)) space \(String(format: "%.2f", H.space)) stepper \(String(format: "%.1f", H.stepper.width)) (chevrons \(String(format: "%.1f", H.chevronW))) FROM \(String(format: "%.1f…%.1f", H.from.minX, H.from.maxX))\(H.fits ? "" : " DOES NOT FIT")")
+            XCTAssertTrue(H.fits, "\(name): the header has no room")
+            // 6.2: 91 wide for all four names; the built pieces keep their sizes; in order, nothing overlaps, gaps never under 5, the stepper never under 78; nothing past an edge
             XCTAssertEqual(H.from.width, 91); XCTAssertEqual(H.back.width, 26); XCTAssertEqual(H.power.width, 34); XCTAssertEqual(H.emitter.width, 34)
-            let row = [H.back, H.power, H.stepper, H.onLabel, H.emitter, H.fromLabel, H.from]
-            for (a, b) in zip(row, row.dropFirst()) { XCTAssertGreaterThanOrEqual(b.minX - a.maxX, 5 - 0.001, "\(name): a gap under 5") }
             XCTAssertGreaterThanOrEqual(H.stepper.width, 78 - 0.001, name); XCTAssertLessThanOrEqual(H.stepper.width, M.stepperW + 0.001, name)
-            XCTAssertLessThanOrEqual(H.from.maxX, L.header.width + 0.001, "\(name): the header runs past the page"); XCTAssertEqual(H.back.minX, 0)
-            for r in row { XCTAssertEqual(r.height, 30); XCTAssertEqual(r.minY, 0) }
-            // the room comes from the space after the stepper first, then the gaps, then the stepper
-            if H.stepper.width < M.stepperW - 0.001 { narrowed += 1; XCTAssertEqual(H.gap, 5, accuracy: 0.001, name); XCTAssertEqual(H.space, 5, accuracy: 0.001, name) }
-            if H.gap < 6 - 0.001 { XCTAssertEqual(H.space, H.gap, accuracy: 0.001, "\(name): the gaps give only after the space has") }
+            let row = [H.back, H.power, H.stepper, H.onLabel, H.emitter, H.fromLabel, H.from]
+            for r in row { XCTAssertEqual(r.height, 30); inside(r, CGRect(x: 0, y: 0, width: L.header.width, height: L.header.height), "\(name) header") }
+            XCTAssertEqual(L.header.height, H.height); XCTAssertEqual(L.headerLines, H.lines)
             XCTAssertGreaterThanOrEqual(H.chevronW, 8, "\(name): the stepper's chevrons are too narrow to hit")
             // inside FROM's tile: chip, 5, the name, the chevron at the trailing edge; every name fits at 11.5 heavy, none shrunk
             XCTAssertEqual(H.name.minX - H.chip.maxX, 5); XCTAssertEqual(H.chevron.maxX, 91 - 6)
             for n in ["RIFF", "STACK", "DRUM", "KIT"] { XCTAssertLessThanOrEqual(width(n, 11.5), H.name.width, "\(name): \(n) doesn't fit FROM's tile") }
+            if Self.narrow.contains(name) {
+                // amendment 1 §1.4: two lines, 5 apart, both from the leading edge: back, power and the stepper; then ON, the output's tile and FROM's tile
+                XCTAssertEqual(H.lines, 2, name); XCTAssertEqual(H.height, 65); XCTAssertGreaterThan(Self.builtHeaderW, L.header.width, "\(name): the built header fitted here, so one line must")
+                for r in [H.back, H.power, H.stepper] { XCTAssertEqual(r.minY, 0) }; for r in [H.onLabel, H.emitter, H.fromLabel, H.from] { XCTAssertEqual(r.minY, 35, "\(name): the second line is 5 under the first") }
+                XCTAssertEqual(H.back.minX, 0); XCTAssertEqual(H.onLabel.minX, 0)
+                for line in [[H.back, H.power, H.stepper], [H.onLabel, H.emitter, H.fromLabel, H.from]] { for (a, b) in zip(line, line.dropFirst()) { XCTAssertEqual(b.minX - a.maxX, 6, accuracy: 0.001, "\(name): the built gap, where a line has room for it") } }
+                XCTAssertEqual(H.stepper.width, 101, "\(name): the stepper is as built on a line of its own")
+                continue
+            }
+            XCTAssertEqual(H.lines, 1, name); XCTAssertEqual(H.height, 30)
+            for (a, b) in zip(row, row.dropFirst()) { XCTAssertGreaterThanOrEqual(b.minX - a.maxX, 5 - 0.001, "\(name): a gap under 5") }
+            XCTAssertLessThanOrEqual(H.from.maxX, L.header.width + 0.001, "\(name): the header runs past the page"); XCTAssertEqual(H.back.minX, 0)
+            for r in row { XCTAssertEqual(r.minY, 0) }
+            // the room comes from the space after the stepper first, then the gaps, then the stepper
+            if H.stepper.width < M.stepperW - 0.001 { narrowed += 1; XCTAssertEqual(H.gap, 5, accuracy: 0.001, name); XCTAssertEqual(H.space, 5, accuracy: 0.001, name) }
+            if H.gap < 6 - 0.001 { XCTAssertEqual(H.space, H.gap, accuracy: 0.001, "\(name): the gaps give only after the space has") }
         }
         // the words' slots hold the words (9 heavy, tracked), and a three-digit CC number its own (18 heavy in 34)
         XCTAssertLessThanOrEqual(width("CC", 9, tracking: 0.72), M.ccLabelW); XCTAssertLessThanOrEqual(width("ON", 9, tracking: 0.72), M.onLabelW); XCTAssertLessThanOrEqual(width("FROM", 9, tracking: 0.72), M.fromLabelW)
@@ -58,23 +67,79 @@ final class CCPartsPageTests: XCTestCase {
         // wide enough, nothing gives: the built gaps of 6, the room after the stepper is what is left
         let wide = euclideousCCHeaderLayout(width: 500)
         XCTAssertEqual(wide.gap, 6); XCTAssertEqual(wide.stepper.width, 101); XCTAssertEqual(wide.from.maxX, 500, accuracy: 0.001); XCTAssertEqual(wide.space, 500 - 325 - 30, accuracy: 0.001)
-        XCTAssertFalse(euclideousCCHeaderLayout(width: 250).fits)
+        // one line down to 332 (gaps 5, stepper 78), two from there down; a line of the two gives its gaps (5) and then the stepper; under 179 not even two lines fit
+        XCTAssertEqual(euclideousCCHeaderLayout(width: 332).lines, 1); XCTAssertEqual(euclideousCCHeaderLayout(width: 331.9).lines, 2); XCTAssertTrue(euclideousCCHeaderLayout(width: 250).fits)
+        let tight = euclideousCCHeaderLayout(width: 180); XCTAssertTrue(tight.fits); XCTAssertEqual(tight.from.maxX, 179); XCTAssertEqual(tight.stepper.width, 101)
+        let small = euclideousCCHeaderLayout(width: 160); XCTAssertFalse(small.fits); XCTAssertEqual(small.stepper.width, 90, "the stepper gives to keep its line inside (26, 5, 34, 5, 90)")
+        XCTAssertFalse(euclideousCCHeaderLayout(width: 178).fits)
     }
     func testTheValueRowAtEveryLayoutInBothModes() {
         XCTAssertEqual(euclideousCCValueChoices(drum: false).map { euclideousCCValueLabel($0, second: false) }, ["HITS", "RIFF", "VEL", "GATE", "PING", "CLIMB"])
         XCTAssertEqual(euclideousCCValueChoices(drum: false).map { euclideousCCValueLabel($0, second: true) }, ["HITS", "STACK", "VEL", "GATE", "PING", "CLIMB"], "the second reads STACK while FROM is on a stack")
         XCTAssertEqual(euclideousCCValueChoices(drum: true).map { euclideousCCValueLabel($0, second: true) }, ["HITS", "VEL", "GATE", "PING", "CLIMB"], "DRUM mode has no RIFF value")
+        // the longest word's width, as the layout has it written down
+        XCTAssertEqual(max(width("CLIMB", 11, tracking: 0.6), width("STACK", 11, tracking: 0.6)), M.valueWordW, accuracy: 0.5)
         var tightest = CGFloat.infinity
-        for (name, body) in Self.layouts where !Self.tooNarrowAsBuilt.contains(name) {
-            let L = euclideousCCPageLayout(box: body)
+        for (name, body) in Self.layouts {
             for drum in [false, true] {
-                let labels = euclideousCCValueChoices(drum: drum).map { euclideousCCValueLabel($0, second: true) }, segs = euclideousCCValueSegments(row: L.valueRow, count: labels.count)
-                XCTAssertEqual(segs.count, drum ? 5 : 6); XCTAssertEqual(segs.first!.minX, L.valueRow.minX, accuracy: 0.001); XCTAssertEqual(segs.last!.maxX, L.valueRow.maxX, accuracy: 0.001)
-                for (a, b) in zip(segs, segs.dropFirst()) { XCTAssertEqual(b.minX - a.maxX, 3, accuracy: 0.001, "the built gap"); XCTAssertEqual(a.width, b.width, accuracy: 0.001, "equal segments") }
-                for (l, s) in zip(labels, segs) { let room = s.width - width(l, 11, tracking: 0.6); tightest = min(tightest, room); XCTAssertGreaterThanOrEqual(room, 4, "\(name) \(drum ? "DRUM" : "MELODIC"): \(l) is cramped in its segment") }
+                let L = euclideousCCPageLayout(box: body, drum: drum)
+                let labels = euclideousCCValueChoices(drum: drum).map { euclideousCCValueLabel($0, second: true) }, segs = euclideousCCValueFrames(area: L.valueRow, count: labels.count, rows: L.valueRows)
+                XCTAssertEqual(segs.count, drum ? 5 : 6); XCTAssertEqual(segs.first!.minX, L.valueRow.minX, accuracy: 0.001)
+                for s in segs { inside(s, L.valueRow, "\(name) VALUE"); XCTAssertEqual(s.height, 26); XCTAssertEqual(s.width, segs[0].width, accuracy: 0.001, "equal segments") }
+                for (l, s) in zip(labels, segs) { XCTAssertGreaterThanOrEqual(s.width - width(l, 11, tracking: 0.6), 2 - 0.01, "\(name) \(drum ? "DRUM" : "MELODIC"): \(l) doesn't fit its segment") }
+                if L.valueRows == 1 {
+                    XCTAssertEqual(segs.last!.maxX, L.valueRow.maxX, accuracy: 0.001); XCTAssertEqual(L.valueRow.height, 26)
+                    for (a, b) in zip(segs, segs.dropFirst()) { XCTAssertEqual(b.minX - a.maxX, 3, accuracy: 0.001, "the built gap") }
+                    XCTAssertEqual(segs, euclideousCCValueSegments(row: L.valueRow, count: labels.count), "one row is the built row")
+                } else {
+                    // amendment 1 §1.5: two rows of three; on DRUM three and then two
+                    XCTAssertEqual(L.valueRow.height, 55, name); XCTAssertEqual(segs[2].maxX, L.valueRow.maxX, accuracy: 0.001)
+                    for i in 0..<3 { XCTAssertEqual(segs[i].minY, L.valueRow.minY) }; for i in 3..<segs.count { XCTAssertEqual(segs[i].minY, L.valueRow.minY + 29); XCTAssertEqual(segs[i].minX, segs[i - 3].minX, accuracy: 0.001) }
+                    XCTAssertEqual(segs[1].minX - segs[0].maxX, 3, accuracy: 0.001)
+                    XCTAssertLessThan((L.valueRow.width - 3 * CGFloat(labels.count - 1)) / CGFloat(labels.count), width("CLIMB", 11, tracking: 0.6) + 2, "\(name): two rows where one would have held the words")
+                }
+                if !Self.narrow.contains(name) { XCTAssertEqual(L.valueRows, 1, "\(name): a wider window doesn't change"); for (l, s) in zip(labels, segs) { tightest = min(tightest, s.width - width(l, 11, tracking: 0.6)) } }
+                print("CC \(name) \(drum ? "DRUM" : "MELODIC"): VALUE in \(L.valueRows) row\(L.valueRows == 1 ? "" : "s"), a segment \(String(format: "%.1f", segs[0].width)) wide")
             }
         }
-        print("CC VALUE: the tightest segment leaves \(String(format: "%.1f", tightest)) pt round its word")
+        print("CC VALUE: the tightest segment of the wider windows leaves \(String(format: "%.1f", tightest)) pt round its word")
+    }
+    /// Amendment 1 §1.5 and test 3.1: the controls at every layout, and the whole page inside its box with nothing past an edge.
+    func testTheControlsAndTheWholePageAtEveryLayout() {
+        for (name, body) in Self.layouts {
+            for drum in [false, true] {
+                let L = euclideousCCPageLayout(box: body, drum: drum), box = CGRect(origin: .zero, size: body), page = CGRect(x: L.pad, y: 0, width: body.width - 2 * L.pad, height: body.height)
+                let bar = euclideousCCSliderBarW(colW: L.colW)
+                XCTAssertTrue(L.fits, "\(name): the page doesn't fit (\(L.floors))")
+                // a slider's bar is never under 40: where it would be, its name and value are on a line above it and the bar has the whole column
+                XCTAssertEqual(L.stacked, bar < 40 - 0.01, name); XCTAssertGreaterThanOrEqual(L.stacked ? L.colW : bar, 40, "\(name): a slider's bar is \(L.stacked ? L.colW : bar) wide")
+                XCTAssertEqual(L.gridRowH, L.stacked ? 40 : 26, name)
+                if L.stacked {      // its line holds the longest name beside a three-digit value, and TO's and CURVE's words fit their segments across the column
+                    XCTAssertLessThanOrEqual(width("PASSES", 10, tracking: 0.6) + 2 + width("127", 12), L.colW, name)
+                    for w in ["REST", "NEXT", "LIN", "EXP"] { XCTAssertLessThanOrEqual(width(w, 10, tracking: 0.6) + 2, (L.colW - 3) / 2, "\(name): \(w)") }
+                } else {
+                    for w in ["REST", "NEXT", "LIN", "EXP"] { XCTAssertLessThanOrEqual(width(w, 10, tracking: 0.6) + 2, (L.colW - 44 - 6 - 3) / 2, "\(name): \(w) doesn't fit its segment beside its name") }
+                }
+                // nothing past an edge: header, trace, VALUE, four rows of two controls, and the picker
+                inside(L.header, page, "\(name) header"); inside(L.trace, page, "\(name) trace"); inside(L.valueRow, page, "\(name) VALUE")
+                for i in 0..<8 { inside(L.gridCell(i), CGRect(x: page.minX, y: 0, width: page.width, height: body.height - 4), "\(name) control \(i)") }
+                XCTAssertEqual(L.trace.minY, L.header.maxY + 8); XCTAssertEqual(L.valueRow.minY, L.trace.maxY + 8); XCTAssertEqual(L.gridTop, L.valueRow.maxY + 6); XCTAssertEqual(L.gridCell(1).minX - L.gridCell(0).maxX, 12, accuracy: 0.001)
+                XCTAssertGreaterThanOrEqual(L.trace.height, 52, name); XCTAssertLessThanOrEqual(L.trace.height, 70, name)
+                let P = euclideousCCPartPicker(box: body, layout: L)
+                inside(P.frame, box.insetBy(dx: 0, dy: -8), "\(name) picker"); for t in P.tiles { inside(t, P.frame, "\(name) tile") }
+                if Self.narrow.contains(name) {
+                    print("CC \(name) \(drum ? "DRUM" : "MELODIC"): page \(String(format: "%.0f × %.0f", page.width, body.height)): header \(L.headerLines) line\(L.headerLines == 1 ? "" : "s"), trace \(String(format: "%.0f", L.trace.height)), VALUE \(L.valueRows) row\(L.valueRows == 1 ? "" : "s"), controls \(L.stacked ? "with their names above (bar \(String(format: "%.0f", L.colW)))" : "as built (bar \(String(format: "%.0f", bar)))"), four rows end at \(String(format: "%.0f", L.gridCell(7).maxY)) of \(String(format: "%.0f", body.height))")
+                } else {
+                    // a wider window doesn't change: the built frames (header 30, trace 70 or 52 from 38, VALUE 26, rows 26)
+                    XCTAssertEqual(L.headerLines, 1, name); XCTAssertEqual(L.valueRows, 1, name); XCTAssertFalse(L.stacked, name)
+                    XCTAssertEqual(L.header, CGRect(x: 12, y: 0, width: body.width - 24, height: 30)); XCTAssertEqual(L.trace.minY, 38); XCTAssertTrue([52, 70].contains(L.trace.height), name); XCTAssertEqual(L.valueRow.height, 26)
+                    XCTAssertEqual(L, euclideousCCPageLayout(box: body, drum: !drum), "\(name): the mode moves nothing")
+                }
+            }
+        }
+        // short as well as narrow: the height comes from the trace, never under 52; then the page is reported and left
+        let low = euclideousCCPageLayout(box: CGSize(width: 214, height: 390)); XCTAssertTrue(low.fits); XCTAssertEqual(low.trace.height, 66, "what is left of 390: 4 under the rows, header 65, 8, 8, VALUE 55, 6, four rows of 40 and three gaps of 6")
+        let lower = euclideousCCPageLayout(box: CGSize(width: 214, height: 360)); XCTAssertFalse(lower.fits); XCTAssertEqual(lower.trace.height, 52); XCTAssertEqual(lower.floors, [EuclideousCCPageLayout.gridRowsFloor])
     }
     func testThePickerAtEveryLayout() {
         for (name, body) in Self.layouts {
@@ -95,19 +160,29 @@ final class CCPartsPageTests: XCTestCase {
             let t = P.tiles[0], chip = P.chip(t), cells = P.cells(t)
             XCTAssertEqual(chip.minX, 8); XCTAssertEqual(chip.minY, 8); XCTAssertEqual(cells.minX, 8); XCTAssertEqual(cells.maxX, t.width - 8, accuracy: 0.001); XCTAssertEqual(cells.maxY, t.height - 8, accuracy: 0.001); XCTAssertEqual(cells.height, 9)
             XCTAssertGreaterThanOrEqual(cells.minY - chip.maxY, 1, "\(name): the bar touches the chip row (tile \(t.height) tall)")
-            if Self.tooNarrowAsBuilt.contains(name) { continue }
             // one cell for each of the lane's steps: 2 apart, 1 above 24 steps, never a sliver
             for n in [2, 8, 16, 24, 25, 32] {
                 let first = P.cell(0, of: n, in: t), second = P.cell(1, of: n, in: t), last = P.cell(n - 1, of: n, in: t)
-                XCTAssertEqual(second.minX - first.maxX, n > 24 ? 1 : 2, accuracy: 0.001); XCTAssertEqual(first.minX, cells.minX); XCTAssertEqual(last.maxX, cells.maxX, accuracy: 0.001)
+                XCTAssertEqual(first.minX, cells.minX); XCTAssertEqual(last.maxX, cells.maxX, accuracy: 0.001)
+                if Self.narrow.contains(name) {      // a narrow tile: 1 apart as soon as 2 would leave the cells under 2 wide; in the narrowest window a lap of 32 steps has cells 1.4 wide (reported)
+                    XCTAssertGreaterThanOrEqual(first.width, n > 24 && name == "Compact 730" ? 1.4 : 2, "\(name): \(n) steps make cells \(first.width) wide")
+                    if first.width < 2 { print("CC \(name): a lap of \(n) steps has cells \(String(format: "%.1f", first.width)) wide in a picker tile") }
+                    continue
+                }
+                XCTAssertEqual(second.minX - first.maxX, n > 24 ? 1 : 2, accuracy: 0.001)
                 XCTAssertGreaterThanOrEqual(first.width, 2, "\(name): \(n) steps make cells under 2 wide")
             }
             // the part's name (12 heavy) and, in DRUM mode, a kit of eight different notes at the trailing edge (10 bold): what doesn't fit is counted
             for n in ["RIFF", "STACK", "DRUM", "KIT"] {
-                let room = t.width - 8 - (P.nameX(t) + width(n, 12) + 6)
+                let nf = P.notes(t, name: n), room = nf.frame.width
                 let text = euclideousCCTileNotes([36, 38, 42, 46, 49, 51, 100, 127], width: room, glyphW: 10 * 0.62)
-                XCTAssertLessThanOrEqual(width(text, 10, weight: .bold), room + 0.5, "\(name) \(n): the note numbers run into the name"); XCTAssertFalse(text.isEmpty)
-                XCTAssertGreaterThanOrEqual(room, width("36", 10, weight: .bold), "\(name): no room for even one note number beside \(n)")
+                XCTAssertLessThanOrEqual(width(text, 10, weight: .bold), room + 0.5, "\(name) \(n): the note numbers run past their room"); XCTAssertFalse(text.isEmpty)
+                XCTAssertGreaterThanOrEqual(room, width("127", 10, weight: .bold), "\(name): no room for even one note number for \(n)")
+                inside(nf.frame, CGRect(origin: .zero, size: t.size), "\(name) \(n) notes")
+                if nf.below {      // amendment 1: no room beside the name, so on a line of their own between the chip row and the bar
+                    XCTAssertTrue(Self.narrow.contains(name), "\(name): a wider window doesn't change"); XCTAssertGreaterThanOrEqual(nf.frame.minY, chip.maxY); XCTAssertLessThanOrEqual(nf.frame.maxY, cells.minY)
+                } else { XCTAssertEqual(nf.frame.minX, P.nameX(t) + CGFloat(n.count) * 12 * 0.62 + 6, accuracy: 0.001); XCTAssertEqual(nf.frame.maxX, t.width - 8, accuracy: 0.001); XCTAssertGreaterThanOrEqual(nf.frame.minX, P.nameX(t) + width(n, 12)) }
+                XCTAssertLessThanOrEqual(P.nameX(t) + width(n, 12), t.width - 8, "\(name): \(n) runs past its tile")
             }
         }
     }
@@ -126,7 +201,7 @@ final class CCPartsPageTests: XCTestCase {
     func testTheTraceKeepsItsBuiltFramesAndGainsItsLevelLines() {
         for (name, body) in Self.layouts {
             let L = euclideousCCPageLayout(box: body)
-            XCTAssertEqual(L.header.height, 30, name); XCTAssertTrue([52, 70].contains(L.trace.height), name); XCTAssertEqual(L.valueRow.height, 26, name)
+            XCTAssertEqual(L.header.height, L.headerLines == 2 ? 65 : 30, name); XCTAssertTrue(L.trace.height >= 52 && L.trace.height <= 70, name); XCTAssertEqual(L.valueRow.height, L.valueRows == 2 ? 55 : 26, name)
             if !L.fits { print("CC \(name): four control rows don't fit even with the 52 trace (as built: `ccGridRows`)") }
         }
         let cfg = EmitterCCCfg(EmitterCC(on: true, high: 118, low: 12))
@@ -237,9 +312,19 @@ final class CCPartsPageTests: XCTestCase {
 
     func testTheNewColoursGoThroughTheThemeAndNothingIsUnderNinePoints() {
         for (n, hex) in [("name", M.nameRGB), ("notes / the rows' word", M.notesRGB), ("the word, slot off", M.wordOffRGB), ("tile", M.tileRGB), ("cell", M.cellRGB), ("playing step on a hit", M.playRGB), ("playing step", M.playRestRGB),
-                         ("level lines", M.levelLineRGB), ("rank lines", M.rankLineRGB)] {
+                         ("level lines", M.levelLineRGB)] {
             print("CC light value: \(n) #\(String(hex, radix: 16, uppercase: true)) → #\(String(format: "%06X", fourfoldLightHex(hex)))")
         }
+        // amendment 1 §2.2: the eight rank lines are darker than the trace's tile and fainter than the four level lines, in light as in dark (about 40 % of the way from the tile to the level lines)
+        print("CC light value: rank lines #\(String(M.rankLineRGB, radix: 16, uppercase: true)) → #\(String(format: "%06X", M.lineLight(M.rankLineRGB))) (its own; the app's mapping gives #\(String(format: "%06X", fourfoldLightHex(M.rankLineRGB))))")
+        func lum(_ hex: UInt32) -> Double { (Double((hex >> 16) & 0xFF) * 0.2126 + Double((hex >> 8) & 0xFF) * 0.7152 + Double(hex & 0xFF) * 0.0722) / 255 }
+        func share(_ tile: UInt32, _ line: UInt32, _ level: UInt32) -> Double { (lum(line) - lum(tile)) / (lum(level) - lum(tile)) }
+        let tileD = M.tileRGB, tileL = fourfoldLightHex(M.tileRGB), levelL = M.lineLight(M.levelLineRGB), rankL = M.lineLight(M.rankLineRGB)
+        XCTAssertEqual(tileL, 0xD5D8DF); XCTAssertEqual(levelL, fourfoldLightHex(M.levelLineRGB), "the level lines keep the app's mapping"); XCTAssertEqual(rankL, 0xCACED6)
+        XCTAssertLessThan(lum(rankL), lum(tileL), "light: darker than the tile"); XCTAssertGreaterThan(lum(rankL), lum(levelL), "light: fainter than the level lines")
+        XCTAssertGreaterThan(lum(M.rankLineRGB), lum(tileD)); XCTAssertLessThan(lum(M.rankLineRGB), lum(M.levelLineRGB), "dark, as built: between the tile and the level lines")
+        XCTAssertEqual(share(tileL, rankL, levelL), share(tileD, M.rankLineRGB, M.levelLineRGB), accuracy: 0.06, "the same share of the way in both")
+        print("CC rank lines: \(String(format: "%.0f", share(tileD, M.rankLineRGB, M.levelLineRGB) * 100)) % of the way from the tile to the level lines in dark, \(String(format: "%.0f", share(tileL, rankL, levelL) * 100)) % in light")
         for f in [M.labelFont, M.fromNameFont, M.tileNameFont, M.tileNotesFont, M.kitNoteFont, EuclideousCCRowsMetrics.wordFont] { XCTAssertGreaterThanOrEqual(f, 9) }
         XCTAssertEqual(M.fromNameFont, 11.5); XCTAssertEqual(M.tileNameFont, 12); XCTAssertEqual(M.tileNotesFont, 10); XCTAssertEqual(M.kitNoteFont, 9)
         XCTAssertEqual([M.nameRGB, M.notesRGB, M.wordOffRGB, M.tileRGB, M.cellRGB, M.playRGB, M.playRestRGB, M.levelLineRGB, M.rankLineRGB], [0xF2F4F7, 0xB4BAC4, 0x8A909A, 0x20232A, 0x2C2F36, 0xF2F4F7, 0x4A4E57, 0x373B44, 0x2A2D34])

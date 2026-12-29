@@ -106,17 +106,31 @@ enum EuclideousCCPartsMetrics {
     // the dark colours (§6.7: each goes through the app's one theme switch)
     static let nameRGB: UInt32 = 0xF2F4F7, notesRGB: UInt32 = 0xB4BAC4, wordOffRGB: UInt32 = 0x8A909A, tileRGB: UInt32 = 0x20232A, cellRGB: UInt32 = 0x2C2F36, playRGB: UInt32 = 0xF2F4F7, playRestRGB: UInt32 = 0x4A4E57
     static let levelLineRGB: UInt32 = 0x373B44, rankLineRGB: UInt32 = 0x2A2D34
+    // AMENDMENT 1 (Docs/ferry-cc-parts-amendment-1.md) §2.2: in light the eight rank lines are darker than the trace's tile (#D5D8DF) and fainter than the four level lines (#BBBFC8), about 40 % of the way from the
+    // one to the other, as they sit in dark. The app's mapping makes #2A2D34 white (it is the control token's dark value), so this one line has its light value written out.
+    static let rankLineLightRGB: UInt32 = 0xCACED6
+    /// A trace line's light value: the rank lines' own, every other through the app's mapping.
+    static func lineLight(_ dark: UInt32) -> UInt32 { dark == rankLineRGB ? rankLineLightRGB : fourfoldLightHex(dark) }
+    // AMENDMENT 1 §1.4 / §1.5: the narrow windows
+    static let headerLineGap: CGFloat = 5                                   // between the header's two lines
+    static let valueWordW: CGFloat = 37, valueWordPad: CGFloat = 1          // CLIMB or STACK at 11 heavy, tracked 0.6 (measured in `CCPartsPageTests`); a word fits its segment with 1 to spare each side
+    static let valueRowH: CGFloat = 26, valueRowGap: CGFloat = 3            // VALUE's rows, and the gap between two of them (the segments' own gap)
+    static let sliderLabelW: CGFloat = 44, sliderValueW: CGFloat = 26, sliderGap: CGFloat = 6, sliderMinBar: CGFloat = 40      // a slider as built: name 44 · 6 · bar · 6 · value 26
+    static let stackedLineH: CGFloat = 14, controlRowH: CGFloat = 26        // a control whose name and value are on a line above it: that line, then the built row
 }
 
 /// §6.2 — the header's frames across `width` (the page's width inside its side padding), all `headerH` tall: back · power · the CC stepper · the room · "ON" · the emitter tile · "FROM" · FROM's tile, 91 wide for all four
-/// part names. The room FROM's tile needs comes from the space between the stepper and ON, then from the header's gaps (never under 5), and only then from the stepper (never under 78): `fits` is false where even that
-/// isn't enough (the tile then runs past the trailing edge, and the page's tests name the layout).
+/// part names. The room FROM's tile needs comes from the space between the stepper and ON, then from the header's gaps (never under 5), and only then from the stepper (never under 78).
+/// AMENDMENT 1 §1.4: where even that isn't enough the header takes TWO lines, 5 apart, both from the leading edge: back, power and the stepper; then ON, the output's tile and FROM's tile (`lines` 2, `height` 65). `fits` is
+/// false only where a line of the two doesn't fit either (under 179 wide: the tile then runs past the trailing edge, and the page's tests name the layout).
 struct EuclideousCCHeaderLayout: Equatable {
     var back = CGRect.zero, power = CGRect.zero, stepper = CGRect.zero, onLabel = CGRect.zero, emitter = CGRect.zero, fromLabel = CGRect.zero, from = CGRect.zero
     var gap: CGFloat = 6             // between neighbours
-    var space: CGFloat = 6           // between the stepper and "ON"
+    var space: CGFloat = 6           // between the stepper and "ON" (one line)
     var chevronW: CGFloat = 20       // the stepper's ‹ and ›
     var fits = true
+    var lines = 1
+    var height: CGFloat = 30
     // inside FROM's tile (tile-local)
     var chip = CGRect.zero, name = CGRect.zero, chevron = CGRect.zero
 }
@@ -126,18 +140,29 @@ func euclideousCCHeaderLayout(width: CGFloat) -> EuclideousCCHeaderLayout {
     let others = M.backW + M.powerW + M.onLabelW + M.emitterW + M.fromLabelW + M.fromW
     var stepperW = M.stepperW
     let free = width - others - stepperW                      // what the five gaps and the space share
+    var oneLine = true
     if free >= 6 * M.gap { L.gap = M.gap; L.space = free - 5 * M.gap }
     else if free >= 6 * M.minGap { L.gap = free / 6; L.space = L.gap }
-    else {
-        L.gap = M.minGap; L.space = M.minGap
-        stepperW = max(M.stepperMinW, width - others - 6 * M.minGap)
-        L.fits = width - others - 6 * M.minGap >= M.stepperMinW - 0.01
+    else if width - others - 6 * M.minGap >= M.stepperMinW - 0.01 { L.gap = M.minGap; L.space = M.minGap; stepperW = max(M.stepperMinW, width - others - 6 * M.minGap) }
+    else { oneLine = false }
+    var x: CGFloat = 0, y: CGFloat = 0
+    func take(_ w: CGFloat, _ after: CGFloat) -> CGRect { let r = CGRect(x: x, y: y, width: w, height: M.headerH); x += w + after; return r }
+    if oneLine {
+        L.back = take(M.backW, L.gap); L.power = take(M.powerW, L.gap); L.stepper = take(stepperW, L.space)
+        L.onLabel = take(M.onLabelW, L.gap); L.emitter = take(M.emitterW, L.gap); L.fromLabel = take(M.fromLabelW, L.gap); L.from = take(M.fromW, 0)
+    } else {
+        // two lines: each keeps the built gap of 6 while it fits, then 5; the stepper gives only after the gaps have (never under 78)
+        let first = M.backW + M.powerW, second = M.onLabelW + M.emitterW + M.fromLabelW + M.fromW
+        let g1: CGFloat = width - first - M.stepperW >= 2 * M.gap ? M.gap : M.minGap
+        stepperW = max(M.stepperMinW, min(M.stepperW, width - first - 2 * g1))
+        let g2: CGFloat = width - second >= 3 * M.gap ? M.gap : M.minGap
+        L.lines = 2; L.height = 2 * M.headerH + M.headerLineGap; L.gap = min(g1, g2); L.space = 0
+        L.fits = first + stepperW + 2 * g1 <= width + 0.01 && second + 3 * g2 <= width + 0.01
+        L.back = take(M.backW, g1); L.power = take(M.powerW, g1); L.stepper = take(stepperW, 0)
+        x = 0; y = M.headerH + M.headerLineGap
+        L.onLabel = take(M.onLabelW, g2); L.emitter = take(M.emitterW, g2); L.fromLabel = take(M.fromLabelW, g2); L.from = take(M.fromW, 0)
     }
     L.chevronW = max(0, (stepperW - 2 * M.stepperPad - M.ccLabelW - M.stepperNumberW - 3 * M.stepperGap) / 2)
-    var x: CGFloat = 0
-    func take(_ w: CGFloat, _ after: CGFloat) -> CGRect { let r = CGRect(x: x, y: 0, width: w, height: M.headerH); x += w + after; return r }
-    L.back = take(M.backW, L.gap); L.power = take(M.powerW, L.gap); L.stepper = take(stepperW, L.space)
-    L.onLabel = take(M.onLabelW, L.gap); L.emitter = take(M.emitterW, L.gap); L.fromLabel = take(M.fromLabelW, L.gap); L.from = take(M.fromW, 0)
     // FROM's tile: the built lane chip, 5, the part's name, the built chevron at the trailing edge
     let chipW = EuclideousCCPickerMetrics.laneTabW, chipH = EuclideousCCPickerMetrics.laneTabH
     L.chip = CGRect(x: M.fromPad, y: (M.headerH - chipH) / 2, width: chipW, height: chipH)
@@ -161,6 +186,22 @@ func euclideousCCValueSegments(row: CGRect, count: Int, gap: CGFloat = 3) -> [CG
     let n = max(1, count), w = max(1, (row.width - gap * CGFloat(n - 1)) / CGFloat(n))
     return (0..<n).map { CGRect(x: row.minX + CGFloat($0) * (w + gap), y: row.minY, width: w, height: row.height) }
 }
+/// AMENDMENT 1 §1.5 — how many rows VALUE takes across `width`: one while its longest word (CLIMB, STACK) fits a segment of `count` across; else two, of three segments each (on DRUM three and then two).
+func euclideousCCValueRows(width: CGFloat, count: Int) -> Int {
+    typealias M = EuclideousCCPartsMetrics
+    let n = max(1, count), w = (width - M.valueRowGap * CGFloat(n - 1)) / CGFloat(n)
+    return w >= M.valueWordW + 2 * M.valueWordPad - 0.01 ? 1 : 2
+}
+/// VALUE's segments in its area (`area` is `rows` rows of 26, 3 apart): one row of `count` equal segments, or two rows on a grid of three columns, filled from the leading edge (the DRUM row of two leaves its third place empty).
+func euclideousCCValueFrames(area: CGRect, count: Int, rows: Int) -> [CGRect] {
+    typealias M = EuclideousCCPartsMetrics
+    guard rows > 1 else { return euclideousCCValueSegments(row: area, count: count, gap: M.valueRowGap) }
+    let w = max(1, (area.width - 2 * M.valueRowGap) / 3)
+    return (0..<max(1, count)).map { CGRect(x: area.minX + CGFloat($0 % 3) * (w + M.valueRowGap), y: area.minY + CGFloat($0 / 3) * (M.valueRowH + M.valueRowGap), width: w, height: M.valueRowH) }
+}
+/// AMENDMENT 1 §1.5 — a slider in a column `colW` wide: its bar (as built the column less the name's 44, the value's 26 and two gaps of 6). Under 40 the name and the value go on a line above it and the bar gets the whole column.
+func euclideousCCSliderBarW(colW: CGFloat) -> CGFloat { typealias M = EuclideousCCPartsMetrics; return colW - M.sliderLabelW - M.sliderValueW - 2 * M.sliderGap }
+func euclideousCCControlsStacked(colW: CGFloat) -> Bool { euclideousCCSliderBarW(colW: colW) < EuclideousCCPartsMetrics.sliderMinBar - 0.01 }
 
 /// §6.5 — the picker fills the page under the header, down to 12 above the panel's bottom edge (the page's box ends `panelPad` above it), in place of the trace, VALUE and every control: eight tiles in two columns,
 /// 5 apart, lanes 1 to 4 downwards, RIFF or DRUM on the left and STACK or KIT on the right. `tiles[lane * 2 + (second ? 1 : 0)]`, in the page's box.
@@ -177,10 +218,21 @@ struct EuclideousCCPartPicker: Equatable {
         typealias M = EuclideousCCPartsMetrics
         return CGRect(x: M.tileInset, y: t.height - M.tileInset - M.cellH, width: max(1, t.width - 2 * M.tileInset), height: M.cellH)
     }
-    /// The `n` step cells across the foot: 2 apart, 1 above 24 steps.
+    /// A DRUM tile's note numbers (10 bold): beside the name, up to the trailing inset, as built. AMENDMENT 1 (the narrow windows): where not even one number of three digits has room there, on a line of their own
+    /// between the chip row and the bar, if the tile is tall enough for one; else beside the name as before (and counted, `euclideousCCTileNotes`).
+    func notes(_ t: CGRect, name: String) -> (frame: CGRect, below: Bool) {
+        typealias M = EuclideousCCPartsMetrics
+        let c = chip(t), x = nameX(t) + CGFloat(name.count) * M.tileNameFont * 0.62 + M.tileNameGap
+        let beside = CGRect(x: x, y: c.minY, width: max(0, t.width - M.tileInset - x), height: c.height)
+        let lineH = M.tileNotesFont + 2, top = c.maxY + 2
+        if beside.width < 3 * M.tileNotesFont * 0.62, top + lineH + 2 <= cells(t).minY { return (CGRect(x: M.tileInset, y: top, width: max(1, t.width - 2 * M.tileInset), height: lineH), true) }
+        return (beside, false)
+    }
+    /// The `n` step cells across the foot: 2 apart, 1 above 24 steps (amendment 1, a narrow tile: and 1 wherever 2 would leave the cells under 2 wide).
     func cell(_ i: Int, of n: Int, in t: CGRect) -> CGRect {
         typealias M = EuclideousCCPartsMetrics
-        let r = cells(t), g = n > M.denseAbove ? M.cellGapDense : M.cellGap, w = max(0.5, (r.width - g * CGFloat(max(0, n - 1))) / CGFloat(max(1, n)))
+        let r = cells(t), wide = (r.width - M.cellGap * CGFloat(max(0, n - 1))) / CGFloat(max(1, n))
+        let g = n > M.denseAbove || wide < 2 ? M.cellGapDense : M.cellGap, w = max(0.5, (r.width - g * CGFloat(max(0, n - 1))) / CGFloat(max(1, n)))
         return CGRect(x: r.minX + CGFloat(i) * (w + g), y: r.minY, width: w, height: r.height)
     }
 }
