@@ -2869,6 +2869,9 @@ final class Router {
         euclideousFillStepScaleNow = 1; euclideousFillRankOffsetNow = 0; euclideousFillVelFactorNow = 1; euclideousFillRollNow = 1; euclideousFillGateScaleNow = 1; euclideousFillHitsNow = 0; euclideousFillForceHitNow = false   // FILL: neutral for the ×1 / non-fill path; the fill loop sets them per slot (§2.3 hits, §2.4 step scale, §2.5 rank climb + roll, §2.6 swell + LAND gate/force)
         euclideousFillNotesNow = 0; euclideousFillSlotOddNow = false; euclideousFillBarNow = Int.min   // FILL TAB V2 §2.3 NOTES: neutral off a region
         euclideousFillPoolLitNow = 0; euclideousFillLandNow = false   // FILL POOL: neutral off a region (the DRUM PRODUCE branch keys on a non-zero lit set)
+        // The region and the fill's drum hit are this lane's own too (2026-12-29, Paul's yes): they stood from the slot in flight, so a lane with no fill of its own read the filling lane's until that lane's next plain step. Its steps at OFF sounded
+        // meanwhile (velocity or gate; in 1.1.0 too), and a drum lane's own ratchet was quiet (DRUM RATCH §3.5 means the lane's own fill).
+        euclideousFillRegionNow = nil; euclideousFillDrumHitNow = false
         euclideousFillOriginNow = fill?.originBeat ?? 0
         let dedupSlot = row * Router.tickDedupSlotsPerRow + min(max(0, lineIndex), Router.tickDedupSlotsPerRow - 1)
         let mStartReal = musicalOf(beatPos, stepBeats: S, a: a)
@@ -4940,7 +4943,7 @@ final class Router {
                         // DRUM RATCH ON THE LANES §2: what this plain step is for the lane's two ratchets — due or not, and each part's count — judged here, before CHANCE, OFF, mutes, solo and PLAY are asked (§2.2), by the rule the
                         // part's gap is read by. A FILL region's slots are not judged (§3.5): the plain steps the region covered are, at the first plain step after it. No lane ratchet on ⇒ skipped, bit for bit.
                         laneRatchValid = false
-                        if isEuclideousRow, kitLane, lineIndex >= 0, lineIndex < 4, laneRatchets.laneOn(lineIndex), fillPlan == nil || euclideousFillRegionNow == nil {   // (its OWN fill: with none lit, the region still standing there is another lane's)
+                        if isEuclideousRow, kitLane, lineIndex >= 0, lineIndex < 4, laneRatchets.laneOn(lineIndex), euclideousFillRegionNow == nil {   // (its OWN fill's: `iterateTicks` clears the region before each lane's turn)
                             let r0 = modeRule(second: false)
                             let dl = EuclideousDrumDueLane(buf: euclidBuf, n: eN, dir: eDir, cycleLen: cycleLen, sub: sub, chains: chains, legacySpanBeats: ladderSpanBeats,
                                                            swapOn: r0.swapOn, swapLayer: r0.swapLayer, swapDelay: r0.swapDelay, swap: r0.swap, cycleHits: cycleHits)
