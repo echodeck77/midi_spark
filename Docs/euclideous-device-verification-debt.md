@@ -1550,7 +1550,7 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - A host other than AUM lists and loads the Controller.
 - Later, with punch (ferry §10): punching on the Controller feels as tight as on the instance · two hands, two sides, dense sessions: no dropped frames and no late notes.
 
-### MINI MELODIC 2 (branch `feature/mini-melodic-2`, not merged; ferry `Docs/ferry-mini-melodic-2.md` §13)
+### MINI MELODIC 2 (steps 1 to 6 on main since 2026-12-29, in no uploaded build; ferry `Docs/ferry-mini-melodic-2.md` §13)
 - The rate on the edit buttons can be read at arm's length (8 pt, 7 for "1/16." and "1/16T").
 - The grid bar is easy to hit without setting off the home gesture.
 - The RIFF grid's button isn't taken for a lane's RIFF tab.
@@ -1638,7 +1638,7 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - AUM, a saved session with two or more Fourfolds, playing. Open the first Fourfold's window: its lights move at once. A minute later open the second one's: its lights move at once too, at the right place in the bar, with no finger on it. Close and open each again: the same.
 - The same with a Fourfold added to a session that is already playing: its window opens with its lights moving.
 
-### CC PARTS (2026-12-29; branch `feature/cc-parts`, not on main, in no build)
+### CC PARTS (2026-12-29; on main the same day, in no uploaded build)
 - On a hardware drum machine over MIDI (a hat's decay on a CC, the slot FROM the lane's DRUM with VALUE GATE): each hat takes its own decay and not the last hit's.
 - In AUM, MIDI learn catches a slot while HIGH is dragged with the transport stopped (and LOW the same); nothing is sent while AUM plays.
 - The eight tiles of the picker are easy to read and hit while playing; the playing step is clear on each tile's bar.
