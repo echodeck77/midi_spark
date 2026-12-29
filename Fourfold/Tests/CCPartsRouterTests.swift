@@ -524,29 +524,47 @@ final class CCPartsRouterTests: XCTestCase {
 
     // MARK: the stage
 
+    final class TagRec: MIDIEmitter {
+        var log: [String] = []
+        func emit(sampleTime: Int64, cable: UInt8, _ b0: UInt8, _ b1: UInt8, _ b2: UInt8) { log.append("\(sampleTime) \(cable) \(String(b0, radix: 16)) \(b1) \(b2)") }
+        func markHue(_ hue: UInt32) { log.append("hue \(hue)") }
+        func markCell(_ idx: Int) { log.append("cell \(idx)") }
+        func markLane(_ lane: Int) { log.append("lane \(lane)") }
+        func markOnset(_ beat: Double) { log.append("onset \(beat)") }
+    }
     func testTheStageMovesOnlyAHitsOwnMessagesAheadOfTheNotesOfItsSample() {
-        let host = G.Rec(), stage = CCFirstStage(); stage.target = host
+        let host = TagRec(), stage = CCFirstStage(); stage.target = host
         func note(_ t: Int64, _ cable: UInt8, _ n: UInt8, ch: UInt8 = 0) { stage.emit(sampleTime: t, cable: cable, 0x90 | ch, n, 100) }
         func cc(_ t: Int64, _ cable: UInt8, _ v: UInt8, ch: UInt8 = 0) { stage.emit(sampleTime: t, cable: cable, 0xB0 | ch, 74, v) }
-        note(100, 1, 60); note(100, 0, 60); note(100, 2, 61); note(100, 0, 61, ch: 1); stage.emit(sampleTime: 100, cable: 1, 0x80, 59, 0)
+        func hit(_ sample: Int64, _ sends: () -> Void) { stage.beginGroup(); sends(); stage.endGroup(sample: sample, cable: 1, channel: 0) }
+        // a note with its tags, as the Router sends one
+        stage.markHue(7); stage.markLane(0); stage.markOnset(1.5); stage.markCell(3); note(100, 1, 60); note(100, 0, 60)
+        note(100, 2, 61); note(100, 0, 61, ch: 1); stage.emit(sampleTime: 100, cable: 1, 0x80, 59, 0)
         cc(50, 1, 9)                                // a ramp message of no hit: stays where it was sent
-        stage.beginGroup(); cc(90, 1, 1); cc(90, 0, 1); cc(100, 1, 2); cc(100, 0, 2); stage.endGroup(hit: true, sample: 100, cable: 1, channel: 0)     // a hit on output A: the end of its shape, then its value
-        note(100, 1, 62); note(200, 1, 63)
-        stage.beginGroup(); cc(200, 1, 3); cc(200, 0, 3); stage.endGroup(hit: true, sample: 200, cable: 1, channel: 0)
-        stage.beginGroup(); cc(250, 1, 5); cc(250, 0, 5); stage.endGroup(hit: false, sample: 260, cable: 1, channel: 0)                              // a hit whose value did not change: only its shape was sent, nothing moves
-        note(260, 1, 65)
-        stage.beginGroup(); cc(300, 1, 4); cc(300, 0, 4); stage.endGroup(hit: true, sample: 300, cable: 1, channel: 0); note(300, 1, 64)
+        hit(100) { cc(90, 1, 1); cc(90, 0, 1); cc(100, 1, 2); cc(100, 0, 2) }                                       // a hit on output A: the end of its shape, then its value
+        stage.markLane(2); note(100, 1, 62); note(200, 1, 63)
+        hit(200) { cc(200, 1, 3); cc(200, 0, 3) }
+        hit(260) { cc(250, 1, 5); cc(250, 0, 5) }                                                                   // a hit whose value did not change: only its shape was sent
+        hit(300) { cc(300, 1, 4); cc(300, 0, 4) }; note(300, 1, 64)
         stage.flush()
-        let got = host.ev.map { "\($0.t) \($0.cable) \(String($0.a, radix: 16)) \($0.b) \($0.c)" }
-        XCTAssertEqual(got, ["90 1 b0 74 1", "90 0 b0 74 1", "100 1 b0 74 2", "100 0 b0 74 2", "100 1 90 60 100", "100 0 90 60 100", "100 2 90 61 100", "100 0 91 61 100", "100 1 80 59 0", "50 1 b0 74 9", "100 1 90 62 100",
-                             "200 1 b0 74 3", "200 0 b0 74 3", "200 1 90 63 100", "250 1 b0 74 5", "250 0 b0 74 5", "260 1 90 65 100", "300 1 b0 74 4", "300 0 b0 74 4", "300 1 90 64 100"])
+        XCTAssertEqual(host.log, ["90 1 b0 74 1", "90 0 b0 74 1", "100 1 b0 74 2", "100 0 b0 74 2",                 // the hit's group, ahead of the note of its sample AND of that note's tags
+                                  "hue 7", "lane 0", "onset 1.5", "cell 3", "100 1 90 60 100", "100 0 90 60 100", "100 2 90 61 100", "100 0 91 61 100", "100 1 80 59 0", "50 1 b0 74 9",
+                                  "lane 2", "100 1 90 62 100",
+                                  "200 1 b0 74 3", "200 0 b0 74 3", "200 1 90 63 100", "250 1 b0 74 5", "250 0 b0 74 5", "300 1 b0 74 4", "300 0 b0 74 4", "300 1 90 64 100"])
+        // a slot's own messages keep their order: when a later hit's group goes ahead of a note, the earlier hit's goes with it (a long buffer holding two hits of the slot, the second on another lane's note)
+        let two = TagRec(); stage.target = two
+        note(3100, 1, 60)
+        hit(100) { cc(100, 1, 10) }; hit(3100) { cc(1100, 1, 11); cc(2100, 1, 12); cc(3100, 1, 13) }
+        stage.flush()
+        XCTAssertEqual(two.log, ["100 1 b0 74 10", "1100 1 b0 74 11", "2100 1 b0 74 12", "3100 1 b0 74 13", "3100 1 90 60 100"])
         // a note of another output's channel on ALL, and of another cable, pull nothing ahead
-        let other = G.Rec(); stage.target = other
+        let other = TagRec(); stage.target = other
         note(100, 0, 61, ch: 3); note(100, 2, 61)
-        stage.beginGroup(); cc(100, 1, 2); cc(100, 0, 2); stage.endGroup(hit: true, sample: 100, cable: 1, channel: 0)
-        stage.flush(); XCTAssertEqual(other.ev.map { Int($0.a) }, [0x93, 0x90, 0xB0, 0xB0])
+        hit(100) { cc(100, 1, 2); cc(100, 0, 2) }
+        stage.flush(); XCTAssertEqual(other.log.map { String($0.split(separator: " ")[2]) }, ["93", "90", "b0", "b0"])
+        let host2 = G.Rec(); stage.target = host2
         // more than it holds: nothing is lost
-        let big = G.Rec(); stage.target = big
+        let big = host2
         for i in 0..<(CCFirstStage.capacity * 2 + 7) { note(Int64(i), 1, UInt8(i % 128)) }
         stage.flush(); XCTAssertEqual(big.ev.count, CCFirstStage.capacity * 2 + 7); XCTAssertEqual(big.ev.map { $0.t }, (0..<Int64(CCFirstStage.capacity * 2 + 7)).map { $0 })
     }

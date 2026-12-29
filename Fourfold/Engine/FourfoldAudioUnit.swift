@@ -345,7 +345,23 @@ public class FourfoldAudioUnit: AUAudioUnit {
     var onKitPreview: (() -> Void)? = nil
     func setEuclideousKitAudition(lane: Int, note: Int, vel: Int, seq: Int) { kernel.setEuclideousKitAudition(lane: lane, note: note, vel: vel, seq: seq); if vel > 0 { onKitPreview?() } }   // KIT SOURCE §4.8: one-shot editor audition
     /// CC PARTS §5: HIGH or LOW dragged with the transport stopped — the value goes out once on the slot's output (the kit preview's road, so the app's idle engine is woken the same way).
-    func setEuclideousCCPreview(slot: Int, value: Int, seq: Int) { kernel.setEuclideousCCPreview(slot: slot, value: value, seq: seq); onKitPreview?() }
+    /// Main thread. At most one message every 10 ms by the clock as well, and always the last value: the Router spaces them by samples, which is the same thing in a host, but the app's idle engine renders one buffer a
+    /// call, so a value that comes sooner waits here for the rest of its 10 ms.
+    func setEuclideousCCPreview(slot: Int, value: Int, seq: Int) {
+        let now = CFAbsoluteTimeGetCurrent(), wait = 0.010 - (now - ccPreviewSentAt)
+        ccPreviewWaiting = (slot, value, seq)
+        guard !ccPreviewScheduled else { return }
+        if wait <= 0 { sendCCPreview() }
+        else { ccPreviewScheduled = true; DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.ccPreviewScheduled = false; self?.sendCCPreview() } }
+    }
+    private func sendCCPreview() {
+        guard let w = ccPreviewWaiting else { return }
+        ccPreviewWaiting = nil; ccPreviewSentAt = CFAbsoluteTimeGetCurrent()
+        kernel.setEuclideousCCPreview(slot: w.slot, value: w.value, seq: w.seq); onKitPreview?()
+    }
+    private var ccPreviewSentAt: CFAbsoluteTime = 0
+    private var ccPreviewWaiting: (slot: Int, value: Int, seq: Int)? = nil
+    private var ccPreviewScheduled = false
     /// NOTES AUDITION (2026-11-11): the held STACK cell (nil = off). A release made while an edit waits to be published (a tap that turned the cell off) follows that publish: let go first, a hit landing in between still struck the cell
     /// just turned off, and an ABS or REL length let it ring for seconds (Paul 2026-12-22). `publishNow` runs from the main queue, so a block queued after it is enough; a newer press or release wins.
     func setEuclideousNotesAuditionLive(_ v: (lane: Int, position: Int)?) {

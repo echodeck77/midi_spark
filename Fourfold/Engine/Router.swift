@@ -792,10 +792,11 @@ final class Router {
     // CC PARTS (Docs/ferry-cc-parts.md) §4. A slot that stores a part or a walk value is a NEW-ORDER slot: its hit is taken where its PART is due, at the time the part's note sounds (FEEL and NUDGE in, a deferred note's
     // CC deferred with it), and its CC is put ahead of the notes of that sample on its output by `ccStage`. `ccFirstAny` false (no such slot on: every session saved before the ferry) ⇒ none of it is reached.
     private var ccFirstAny = false
+    private var ccFirstLanes: UInt8 = 0     // the lanes that drive a new-order slot this window: only their ticks ask anything
     private let ccStage = CCFirstStage()
-    /// A new-order hit whose note FEEL / NUDGE put in a later window: taken when that window comes, as the note is (`drainEchoTails`). Fixed 16, mutated in place.
+    /// A new-order hit whose note FEEL / NUDGE put in a later window: taken when that window comes, as the note is (`drainEchoTails`). Fixed 64 (sixteen slots, and more than one hit of each can wait where the buffer is long), mutated in place.
     private struct CCPending { var active = false; var k = 0; var beat = 0.0; var gapBeats = 0.0; var spanLo = 1, spanHi = 8; var cur = CCHitIn(), next = CCHitIn(); var drum = false }
-    private var ccPending = [CCPending](repeating: CCPending(), count: 16)
+    private var ccPending = [CCPending](repeating: CCPending(), count: 64)
     private var ccPendingAny = false
     /// §5: the page's last HIGH / LOW drag while stopped (`Kernel.setEuclideousCCPreview`), the word last seen, the value waiting for its 10 ms, and when the last one went out.
     private var ccPreviewSeen: UInt32 = 0
@@ -874,7 +875,7 @@ final class Router {
         if ccArmedMask & bit != 0 { ccWalk(k, output: o, cc: cfg.ccNumber, toSample: s, windowStart: windowStart, rateSamples: rate, out: out) }   // the shape since the last emission, up to this hit
         let jump = Int32(v) != ccLastSentVal[k]
         if jump { ccSend(k, output: o, cc: cfg.ccNumber, value: v, atSample: s, out: out) } else { ccLastSentSample[k] = s }   // the hit's jump (on a change)
-        if part { ccStage.endGroup(hit: jump, sample: s, cable: UInt8(o + 1), channel: (busChannels[o] &- 1) & 15) }
+        if part { ccStage.endGroup(sample: s, cable: UInt8(o + 1), channel: (busChannels[o] &- 1) & 15) }
         ccRec[k] = CCRec(sample: s, gap: max(Int64(1), Int64((nextGapBeats / max(1e-12, beatsPerSample)).rounded())), spanLo: span.lo, spanHi: span.hi, cur: cur, next: next, part: part, drum: drum)
         ccRecValid |= bit
         ccBuildSegment(k, cfg: cfg)
@@ -906,7 +907,7 @@ final class Router {
             for i in ccPending.indices where !ccPending[i].active {
                 ccPending[i] = CCPending(active: true, k: k, beat: beat, gapBeats: gapBeats, spanLo: span.lo, spanHi: span.hi, cur: cur, next: next, drum: drum); ccPendingAny = true; return
             }
-            return                                                                   // (sixteen waiting already: this one is let go, and the slot takes its next hit)
+            return                                                                   // (sixty-four waiting already: this one is let go, and the slot takes its next hit)
         }
         ccOnHit(k, output: o, cfg: cfg, hitSample: s, cur: cur, next: next, span: span, nextGapBeats: gapBeats, beatsPerSample: beatsPerSample, windowStart: windowStart, out: out, part: true, drum: drum)
     }
@@ -4943,6 +4944,7 @@ final class Router {
                     // taken at the built site, by the built code. The part's due test is the built one (the lane's hit; `euclideousCCStackDue`; `euclideousCCKitDue`), its time to the next is `euclideousPartGap`, its levels
                     // are the notes' own walk reads (`ccWalkLevel`), and its time is the note's (FEEL and NUDGE in). `isLaneHit` false: a step the lane doesn't hit (a GAP stack's, or a kit note that lands on a rest).
                     func ccNewOrderHits(isLaneHit: Bool, riffRank: Int, nextRiffRank: Int, span: EmitterCCRiffSpan, advOrd: Int64) {
+                        guard lineIndex >= 0, lineIndex < 4, ccFirstLanes & (UInt8(1) << UInt8(lineIndex)) != 0 else { return }   // this lane drives no new-order slot
                         let lane1 = lineIndex + 1, passBeats = Double(max(1, cycleLen)) * sub, hostBeat: Double? = fillPlan != nil ? mTickBeat : nil
                         let ccRanks = p.euclideousLiveGrid.ranksResolved
                         func rankAt(_ column: Int, _ ord: Int64, _ beat: Double) -> Int {
@@ -7789,13 +7791,14 @@ final class Router {
                     for li in 0..<4 { ccLaneRoutes[li] = li < p.euclidLines.count ? (partOut[li * 2] | partOut[li * 2 + 1]) & 0x0F : 0 }
                 }
                 // CC PARTS §4.3: is a new-order slot on? And a lane whose walks such a slot reads pays for its hit count, as a lane with a HIT walk does (a MELODIC velocity walk at 127 / 127 is read by no note, so nobody counted for it).
-                ccFirstAny = false
+                ccFirstAny = false; ccFirstLanes = 0
                 if emitterCCAny {
                     for k in 0..<Self.ccSlots where emitterCCs[k].on && emitterCCs[k].newOrder {
                         ccFirstAny = true
                         let d = euclideousCCDriver(emitter: k / Self.ccSlotsPer, slot: k % Self.ccSlotsPer, driverLane: emitterCCs[k].driverLane, laneRoutes: ccLaneRoutes)
-                        velHitLanes |= UInt8(1) << UInt8((d - 1) & 3)
+                        ccFirstLanes |= UInt8(1) << UInt8((d - 1) & 3)
                     }
+                    velHitLanes |= ccFirstLanes
                 }
             }
             // LISTEN AVOID (rebuilt 2026-11-01): a lane whose PITCH is AVOID punches a hole in its OWN hit whenever its SOURCE lane is PLAYING (the source's step holds a hit — step-based since 2026-11-06). That needs the source's window hit-schedule known BEFORE any lane plays

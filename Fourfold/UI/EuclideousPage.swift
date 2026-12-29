@@ -14787,7 +14787,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func ccPartTrace(_ cc: EmitterCC, lane v: EuclideousCCLane, bar: Int, barBeats: Double) -> EmitterCCTrace {
         let cfg = EmitterCCCfg(cc), second = cfg.second
         let kind = euclideousCCValueKind(mode: cfg.valueMode, walk: cfg.walkValue, second: second, drum: v.isDrum)
-        let start = Double(max(0, bar)) * barBeats, sub = max(0.03125, v.cfg.sub)
+        let start = Double(max(0, bar)) * barBeats, sub = v.cfg.sub > 0 ? v.cfg.sub : 0.25      // the lane's own step: the hits are on its ticks
         let pad = Int64(min(160, v.cycleLen * (second ? 4 : 1) + 2))
         let t0 = Int64((start / sub).rounded(.down)), t1 = Int64(((start + barBeats) / sub).rounded(.up))
         let hits = euclideousCCPartHits(v, second: second, ticks: max(0, t0 - pad)...(t1 + pad))
@@ -14822,7 +14822,10 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         // CC PARTS §6.4 / §4.3: that is how a slot which stores neither a part nor a walk value is still drawn (its bar is NOT changed); a new-order slot's trace is the bar that is playing, from its part's own hits.
         let traces: [EmitterCCTrace] = (0..<EmitterCCSet.count).map { k in
             let d = max(0, min(3, drivers[k])), cc = emitterCCs[k]
-            if cc.isNewOrder, let v = partLanes[d] { return ccPartTrace(cc, lane: v, bar: bar, barBeats: barBeats) }
+            if cc.isNewOrder, let v = partLanes[d] {
+                if let open = ccExpanded, open != k { return EmitterCCTrace(points: [], dots: [], ticks: [], gridBeats: [], barBeats: barBeats) }   // a slot's page shows that slot's trace alone: the other fifteen are not worked out under a dragged bar
+                return ccPartTrace(cc, lane: v, bar: bar, barBeats: barBeats)
+            }
             var tr = emitterCCTrace(cfg: EmitterCCCfg(cc), hits: laneHits[d], barBeats: barBeats, span: span)
             if cc.valueMode == .riff { let l = emitterCCLevelLines(cfg: EmitterCCCfg(cc), kind: .riff, span: span); tr.levels = l.values; tr.levelRGB = l.rgb }   // §6.4: the eight faint lines of RIFF
             return tr
