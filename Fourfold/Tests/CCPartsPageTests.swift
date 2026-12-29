@@ -211,6 +211,25 @@ final class CCPartsPageTests: XCTestCase {
         for k in [EuclideousCCValueKind.hits, .ping, .climb] { XCTAssertTrue(emitterCCLevelLines(cfg: cfg, kind: k, span: .full).values.isEmpty) }
     }
 
+    // MARK: amendment 1 §1.2 — a trace is worked out again when its bar or its settings change, and only then
+
+    func testATraceIsWorkedOutAgainOnlyWhenItsBarOrWhatItReadsChanges() {
+        let d = OutGridAsSavedTests.doc(drum: false), cache = EuclideousCCTraceCache()
+        var v = CCPartsModelTests.lane(d, 1), cc = EmitterCC(on: true, valueMode: .pingPong, driverLane: 2)
+        func ask(_ k: Int = 3, bar: Int = 0, gen: Int = 7) -> EmitterCCTrace {
+            cache.trace(slot: k, key: EuclideousCCTraceCache.Key(generation: gen, cc: cc, bar: bar, barBeats: 4, lane: v, span: .full)) { euclideousCCSlotTrace(cc, lane: v, bar: bar, barBeats: 4, riffSpan: .full).trace }
+        }
+        let first = ask(); XCTAssertEqual(cache.builds, 1); XCTAssertFalse(first.points.isEmpty)
+        for _ in 0..<50 { XCTAssertEqual(ask(), first) }
+        XCTAssertEqual(cache.builds, 1, "the same bar and settings: not worked out again, however often the page asks")
+        _ = ask(bar: 1); XCTAssertEqual(cache.builds, 2, "the next bar"); _ = ask(bar: 1); XCTAssertEqual(cache.builds, 2)
+        cc.high = 90; XCTAssertEqual(ask(bar: 1).dots.map { Int($0.y) }.max(), 90); XCTAssertEqual(cache.builds, 3, "a setting of the slot")
+        v.line.pulses += 1; _ = ask(bar: 1); XCTAssertEqual(cache.builds, 4, "the lane")
+        v.velocityGrid[0] = v.velocityGrid[0] == 1 ? 2 : 1; _ = ask(bar: 1); XCTAssertEqual(cache.builds, 5, "a grid"); v.ranks[0] = v.ranks[0] == 3 ? 4 : 3; _ = ask(bar: 1); XCTAssertEqual(cache.builds, 6, "the riff")
+        _ = ask(bar: 1, gen: 8); XCTAssertEqual(cache.builds, 7, "the lane's walk config (its stamp)"); _ = ask(bar: 1, gen: 8); XCTAssertEqual(cache.builds, 7)
+        _ = ask(4, bar: 1, gen: 8); XCTAssertEqual(cache.builds, 8, "another slot has its own place"); _ = ask(bar: 1, gen: 8); XCTAssertEqual(cache.builds, 8)
+    }
+
     // MARK: test 16 — the picker's pick (the gestures are the UI test's)
 
     func testAPickStoresTheLaneAndThePartTogetherAndAutoIsTheFirstPart() {

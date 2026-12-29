@@ -774,6 +774,9 @@ extension Host {
                                 lines[i].riffVelEvery = [.hit, .step, .s8, .hit][i]; lines[i].stackVelEvery = [.step, .hit, .hit, .s8][i]; lines[i].riffGateEvery = .hit; lines[i].stackGateEvery = .step; lines[i].stackGateFlip = true
                             }
                             if i == 3 { lines[i].fillOn = true; lines[i].fillBars = [Bool](repeating: true, count: 8); lines[i].fillSpeed = 3; lines[i].fillLength = 1; lines[i].restartRhythmBars = [2] }
+                            // amendment 1 §2.1 (a KIT slot in a fill follows the fill's KIT-side drums alone: the strike's pick asked at the hit and for every slot ahead, GAPS's count and SHUFFLE's draw among them, and a KIT-side LAND)
+                            if drum, i == 3 { lines[i].fillPoolSource = [.drum, .kit, .drum, .kit]; lines[i].fillDrumOrder = .gaps; lines[i].fillHits = .flip; lines[i].fillLand = true; lines[i].fillLandSource = .kit }
+                            if drum, i == 0 { lines[i].fillOn = true; lines[i].fillBars = (0..<8).map { $0 % 2 == 1 }; lines[i].fillHits = .all; lines[i].fillDrumOrder = .shuffle; lines[i].fillPoolSource = [.kit, .drum, .kit, .drum] }
                         }
                         $0.euclideousLines = lines
                         $0.velocityLevels = [1, 4, 2, 3, 4, 1, 3, 2]; $0.gateGrid = [2, 1, 4, 3, 1, 4, 2, 3]

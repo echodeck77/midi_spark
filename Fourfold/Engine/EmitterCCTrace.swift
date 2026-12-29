@@ -193,7 +193,9 @@ func emitterCCPartTrace(cfg: EmitterCCCfg, kind: EuclideousCCValueKind, events: 
     var pts: [CGPoint] = [], ptLanes: [Int] = []
     for i in 0...Int((bar * 24).rounded()) {
         let b = Double(i) / 24
-        guard let o = emitterCCPartOutput(cfg: cfg, kind: kind, events: events, at: barStart + min(b, bar - 1e-9)) else { continue }
+        // (the bar's last point is read just inside it: a hit on the next bar's first beat belongs to the next bar's trace. Amendment 1: it was read 1e-9 inside, which the hit test's own tolerance took for the bar line,
+        // so every trace ended in a stroke up to the next bar's first value.)
+        guard let o = emitterCCPartOutput(cfg: cfg, kind: kind, events: events, at: barStart + min(b, bar - 1e-6)) else { continue }
         pts.append(CGPoint(x: b, y: Double(max(0, min(127, o.value))))); ptLanes.append(o.lane)
     }
     let inBar = events.filter { $0.beat >= barStart - 1e-9 && $0.beat < barStart + bar - 1e-9 }
@@ -222,4 +224,34 @@ func euclideousCCSlotTrace(_ cc: EmitterCC, lane v: EuclideousCCLane, bar: Int, 
     var tr = emitterCCPartTrace(cfg: cfg, kind: kind, events: emitterCCPartEvents(cfg: cfg, kind: kind, hits: hits, lane: v.lane, span: span), barStart: start, barBeats: bb)
     let lines = emitterCCLevelLines(cfg: cfg, kind: kind, span: span); tr.levels = lines.values; tr.levelRGB = lines.rgb
     return (tr, hits.filter { $0.beat + $0.shift >= start - 1e-9 && $0.beat + $0.shift < start + bb - 1e-9 })
+}
+
+/// Amendment 1 §1.2 ("Redraw a trace when its bar or its settings change, not on every frame"): the sixteen slots' traces as last worked out, each kept until its bar or anything it was read from changes. The key
+/// holds what `euclideousCCSlotTrace` reads, value for value, so a kept trace is exactly the one that would be worked out again; the lane's walk config, which can't be compared, is stood for by the stamp of the
+/// page's holder of them (`EuclideousWalkConfigHolder.generation`: it moves whenever a config's inputs do). Main thread only.
+final class EuclideousCCTraceCache {
+    struct Key: Equatable {
+        var generation: Int
+        var cc: EmitterCC, bar: Int, barBeats: Double
+        var line: EuclidLine, lane: Int, ranks: [Int], poly: PolyRiffSnap?, kitLit: Bool, velocityGrid: [Int], gateGrid: [Int], beatsPerBar: Double, allChain: [UInt8], sceneStart: Double, tempo: Double, stackColumns: Int
+        var span: EmitterCCRiffSpan
+        var kit: [UInt8], lit: [Bool]          // a KIT slot's note numbers: the kit's notes and which are lit (empty for every other slot)
+        init(generation: Int, cc: EmitterCC, bar: Int, barBeats: Double, lane v: EuclideousCCLane, span: EmitterCCRiffSpan, kit: [UInt8] = [], lit: [Bool] = []) {
+            self.generation = generation; self.cc = cc; self.bar = bar; self.barBeats = barBeats
+            line = v.line; lane = v.lane; ranks = v.ranks; poly = v.poly; kitLit = v.kitLit; velocityGrid = v.velocityGrid; gateGrid = v.gateGrid; beatsPerBar = v.beatsPerBar; allChain = v.allChain
+            sceneStart = v.sceneStart; tempo = v.tempo; stackColumns = v.stackColumns.key
+            self.span = span; self.kit = kit; self.lit = lit
+        }
+    }
+    private var keys = [Key?](repeating: nil, count: EmitterCCSet.count)
+    private var traces = [EmitterCCTrace?](repeating: nil, count: EmitterCCSet.count)
+    private(set) var builds = 0
+    func trace(slot k: Int, key: Key, build: () -> EmitterCCTrace) -> EmitterCCTrace {
+        guard k >= 0, k < keys.count else { builds += 1; return build() }
+        if let t = traces[k], keys[k] == key { return t }
+        builds += 1
+        let t = build()
+        keys[k] = key; traces[k] = t
+        return t
+    }
 }

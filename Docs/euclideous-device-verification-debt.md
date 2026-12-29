@@ -1632,5 +1632,9 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - Six VALUE segments (HITS · RIFF · VEL · GATE · PING · CLIMB) read and tap well at the smallest layout.
 - GATE on a decay sounds like phrasing on a drum synth app.
 - A kit that plays one pass in four opens a send (FROM its KIT, HITS) for its own notes and the send is closed again within the pass.
-- Light mode: the picker's tiles, the trace's faint level lines (the eight rank lines come out lighter than the trace's tile there) and the rows' STACK / KIT word read well.
-- The three narrowest Compact windows (730, 800 and 834 wide): the CC page's header is wider than its panel there, as it was before; FROM's tile runs past the trailing edge.
+- Light mode: the picker's tiles, the trace's faint level lines and the rows' STACK / KIT word read well; the eight rank lines behind RIFF and STACK are fainter than the four level lines and still visible (#CACED6 on the tile's #D5D8DF, amendment 1).
+- (Amendment 1, Paul's own check) Volca FM: CC 41 from 1 RIFF, VALUE on VEL, HOLD at 100, one tall VEL column. The accent lands on its own note, not on the note after it.
+- (Amendment 1, Paul's own check) A reverb send in AUM from a KIT: learnt by dragging HIGH while stopped; in a fill it opens on the fill's KIT-side drums only, and on a KIT-side LAND.
+- (Amendment 1) The header at the released size: every gap is 5 pt there and the stepper 86.7 wide; back, power, the stepper's ‹ and › and FROM are each easy to hit.
+- (Amendment 1) A host window 730 to 834 wide (COMPACT): the CC page's header is on two lines; at 730 VALUE is in two rows of three and each control's name is above its bar. All of it reads and taps well, and the trace under it is still worth having.
+- (Amendment 1) Every slot's trace shows the bar that is playing and steps on at the bar line, also for a slot that was on before; stopped, it shows the first bar and nothing moves.

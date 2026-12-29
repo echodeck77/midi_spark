@@ -8002,6 +8002,7 @@ final class EuclideousWalkConfigHolder {
     private var slots: [EuclideousWalkLaneConfig??] = [nil, nil, nil, nil]
     private(set) var buildCount = 0
     private(set) var generation = 0   // moves whenever any input changes — a cheap "the lanes changed" stamp for caches built on these configs
+    let ccTraces = EuclideousCCTraceCache()   // CC PARTS amendment 1 §1.2: the CC tab's sixteen traces, kept until their bar or what they read changes (it lives here so that the page gains no state of its own)
     func config(lane: Int, key k: Key, schedule s: EuclideousRestartScheduleSet?, build: () -> EuclideousWalkLaneConfig?) -> EuclideousWalkLaneConfig? {
         if key != k { key = k; schedule = s; slots = [nil, nil, nil, nil]; generation &+= 1 }
         guard lane >= 0, lane < slots.count else { buildCount += 1; return build() }
