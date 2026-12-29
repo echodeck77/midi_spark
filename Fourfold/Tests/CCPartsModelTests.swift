@@ -75,6 +75,22 @@ final class CCPartsModelTests: XCTestCase {
         XCTAssertTrue(cfg.second); XCTAssertEqual(cfg.walkValue, .gate); XCTAssertTrue(cfg.newOrder)
         XCTAssertFalse(EmitterCCCfg(EmitterCC(on: true, valueMode: .climb, driverLane: 1)).newOrder)
     }
+    func testBothFieldsGoWhereverASlotGoes() throws {
+        // §1.5: a session, a preset, a scene and an undo step all carry the whole slot
+        var d = O.doc(drum: true)
+        var set = EmitterCCSet(); set[3] = EmitterCC(on: true, ccNumber: 33, valueMode: .hits, driverLane: 2, part: .second, walkValue: .gate); set[9] = EmitterCC(on: true, valueMode: .riff, driverLane: 4, part: .second)
+        d.euclideousEmitterCCs = set
+        XCTAssertEqual(try XCTUnwrap(PresetStore.decode(try XCTUnwrap(PresetStore.encode(d)))).euclideousEmitterCCsResolved, set, "the session and a user preset (one codec)")
+        fourfoldCaptureScene(2, in: &d)
+        d.euclideousEmitterCCs = nil; XCTAssertTrue(d.euclideousEmitterCCsResolved.isAllDefault)
+        fourfoldLoadScene(2, in: &d)
+        XCTAssertEqual(d.euclideousEmitterCCsResolved, set, "a scene")
+        XCTAssertEqual(try XCTUnwrap(PresetStore.decode(try XCTUnwrap(PresetStore.encode(d)))).euclideousEmitterCCsResolved, set, "…saved with its session")
+        XCTAssertEqual(O.box(d).cells[Snap.euclideousRow].procs.first?.emitterCCs, EmitterCCSnap(set), "the snapshot the render thread reads")
+        XCTAssertEqual(EmitterCCSnap(set)[3].walkValue, .gate); XCTAssertTrue(EmitterCCSnap(set)[9].second); XCTAssertTrue(EmitterCCSnap(set).anyNewOrder); XCTAssertFalse(EmitterCCSnap(EmitterCCSet()).anyNewOrder)
+        // normalising a slot (every write through the set does) keeps both
+        XCTAssertEqual(set[3].normalized(), set[3])
+    }
     func testTheKindOfAValue() {
         func k(_ m: EmitterCCValueMode, _ w: EmitterCCWalkValue? = nil, second: Bool = false, drum: Bool = false) -> EuclideousCCValueKind { euclideousCCValueKind(mode: m, walk: w, second: second, drum: drum) }
         XCTAssertEqual(k(.hits, .vel), .vel); XCTAssertEqual(k(.hits, .gate, second: true, drum: true), .gate)

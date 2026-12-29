@@ -564,7 +564,7 @@ extension Host {
         guard AllocWatch.install() else { fputs("ALLOC UNAVAILABLE: no malloc_logger symbol in this process\n", stderr); exit(2) }
         // the factory presets all read the KEY source, so the other note sources (CHORDS, MIDI IN with the held chord, MIDI IN + HOLD, + LATCH) are audited on the default document too
         let sourceRuns = ["(default) GATE MODES MIDI IN", "(default) GATE MODES EMITTER RATCHETS OUTPUT MUTE", "(default) GATE MODES POLY", "(default) SCENES", "(default) CHORDS", "(default) CHORDS colours + borrowed", "(default) MIDI IN", "(default) MIDI IN + HOLD", "(default) MIDI IN + LATCH", "(default) MIDI IN + REPLAY", "(default) MIDI IN + REEL LOOPS",
-                          "(default) POLY", "(default) CANON", "(default) CANON shapes", "(default) INPUTS lane modes hand", "(default) INPUTS ROOT delayed hand", "(default) CANON MIDI IN hand", "(default) CANON every source hand", "(default) ROUTED", "(default) ROUTED + OUT-TRANSPOSE", "(default) ROUTED + EMITTER RATCHETS", "(default) LANE RATCHETS", "(default) LANE RATCHETS + EMITTER RATCHETS", "(default) EMITTER RATCHETS", "(default) MIDI IN KEEP", "(default) ROOT hand", "(default) ROOT hand delayed", "(default) ANSWER cycles", "(default) ANSWER COPY of a PING-PONG source", "(default) ANSWER SWAP + BORROW", "(default) ANSWER every row + ROUTED", "(default) POOL SOURCES + SUSTAIN hand", "(default) POOL SUSTAIN + CANON every source hand", "(default) POOL grid 2 SOURCES + SUSTAIN hand", "(default) POOL grid 2 SUSTAIN + CANON every source hand", "(default) RESTART UNITS riff-first + isorhythm", "(default) RESTART UNITS cross-lane + WITH RHYTHM", "(default) RESTART UNITS WITH RHYTHM rhythm off", "(default) PART SOLO changing", "(default) PLAY AS SEQUENCE", "(default) EMITTER CC", "(default) OUTPUT MUTE", "(default) GRID CHANCE", "(default) ALL RESET", "(default) DRUM FILL POOL", "(default) FILL TWO", "(default) DRUM FILL TWO", "(default) STACK WHEN", "(default) STACK WHEN GATE MODES", "(default) STACK WHEN POLY"]
+                          "(default) POLY", "(default) CANON", "(default) CANON shapes", "(default) INPUTS lane modes hand", "(default) INPUTS ROOT delayed hand", "(default) CANON MIDI IN hand", "(default) CANON every source hand", "(default) ROUTED", "(default) ROUTED + OUT-TRANSPOSE", "(default) ROUTED + EMITTER RATCHETS", "(default) LANE RATCHETS", "(default) LANE RATCHETS + EMITTER RATCHETS", "(default) CC PARTS MELODIC", "(default) CC PARTS DRUM", "(default) EMITTER RATCHETS", "(default) MIDI IN KEEP", "(default) ROOT hand", "(default) ROOT hand delayed", "(default) ANSWER cycles", "(default) ANSWER COPY of a PING-PONG source", "(default) ANSWER SWAP + BORROW", "(default) ANSWER every row + ROUTED", "(default) POOL SOURCES + SUSTAIN hand", "(default) POOL SUSTAIN + CANON every source hand", "(default) POOL grid 2 SOURCES + SUSTAIN hand", "(default) POOL grid 2 SUSTAIN + CANON every source hand", "(default) RESTART UNITS riff-first + isorhythm", "(default) RESTART UNITS cross-lane + WITH RHYTHM", "(default) RESTART UNITS WITH RHYTHM rhythm off", "(default) PART SOLO changing", "(default) PLAY AS SEQUENCE", "(default) EMITTER CC", "(default) OUTPUT MUTE", "(default) GRID CHANCE", "(default) ALL RESET", "(default) DRUM FILL POOL", "(default) FILL TWO", "(default) DRUM FILL TWO", "(default) STACK WHEN", "(default) STACK WHEN GATE MODES", "(default) STACK WHEN POLY"]
         var names = ["(default)"]; names += au.factoryPresetNames(); names += sourceRuns
         var totalAllocs = 0, totalFrees = 0, dirty = 0, notLive = 0
         func step(_ i: Int) {
@@ -754,6 +754,38 @@ extension Host {
                                 EuclideousPlayStep(mode: .drone, hits: 1), EuclideousPlayStep(mode: .build, hits: 2)]
                         }
                         $0.euclideousLines = ls
+                    }
+                }
+                if name.contains("CC PARTS") {   // CC PARTS (2026-12-29): every slot follows a part and is of the new order — the part's due test (gap stacks, WHEN and FIRST, the kit's picks with DELAY and MISSES), its own gap scan, the walks' levels now and ahead,
+                    // CLIMB's count of a pass, the hits deferred with a late NUDGE and the stage every message of the window passes through must allocate nothing
+                    let drum = name.contains("DRUM")
+                    au.editDocument {
+                        var lines = euclideousSetSessionMode($0.euclideousLinesResolved, drum: drum)
+                        for i in lines.indices {
+                            lines[i].enabled = true; lines[i].pulses = [5, 3, 7, 4][i]; lines[i].steps = [8, 8, 16, 12][i]; lines[i].notesOn = true
+                            if drum {
+                                lines[i].swapOn = true; lines[i].swapMode = i % 2 == 0 ? .layer : .swap; lines[i].swapOf = UInt8(2 + i); lines[i].swapHits = 1; lines[i].swapDelay = UInt8(i % 3)
+                                if i == 1 { lines[i].swapCount = .misses; lines[i].swapMissInner = true; lines[i].swapMissOuter = true }
+                                if i == 2 { lines[i].swapCount = .passes; lines[i].swapPassFirst = true; lines[i].swapPassLast = true }
+                                lines[i].riffNudge = [20, -20, 0, 20][i]; lines[i].stackNudge = [-20, 20, 20, 0][i]
+                                lines[i].drumRiffEvery = [.hit, .step, .s8, .hit][i]; lines[i].kitRiffEvery = [.step, .hit, .hit, .s8][i]; lines[i].drumGateEvery = .hit; lines[i].kitGateEvery = .step; lines[i].kitGateFlip = true
+                            } else {
+                                lines[i].notesWhen = [0b11, 0b01, 0b10, 0b01][i]; lines[i].notesGaps = i != 0; lines[i].notesFirst = i == 3; lines[i].notesLitOrder = [0, 2, 4, 7]
+                                lines[i].riffVelEvery = [.hit, .step, .s8, .hit][i]; lines[i].stackVelEvery = [.step, .hit, .hit, .s8][i]; lines[i].riffGateEvery = .hit; lines[i].stackGateEvery = .step; lines[i].stackGateFlip = true
+                            }
+                            if i == 3 { lines[i].fillOn = true; lines[i].fillBars = [Bool](repeating: true, count: 8); lines[i].fillSpeed = 3; lines[i].fillLength = 1; lines[i].restartRhythmBars = [2] }
+                        }
+                        $0.euclideousLines = lines
+                        $0.velocityLevels = [1, 4, 2, 3, 4, 1, 3, 2]; $0.gateGrid = [2, 1, 4, 3, 1, 4, 2, 3]
+                        var set = EmitterCCSet()
+                        let choices: [EmitterCCValueChoice] = [.vel, .gate, .riff, .ping, .climb, .hits]
+                        for k in 0..<EmitterCCSet.count {
+                            var c = EmitterCC(on: true, ccNumber: 20 + k, high: [127, 20][k % 2], low: [0, 110][k % 2], hold: [25, 0, 100, 10][k % 4], ramp: [50, 100, 0, 90][k % 4], to: k % 3 == 0 ? .rest : .next, curve: k % 2 == 0 ? .lin : .exp, passes: 1 + k % 3)
+                            c.setFrom(lane: (k + k / 4) % 4, second: k % 2 == 1); c.setValue(choices[k % choices.count])
+                            set[k] = c
+                        }
+                        set[15] = EmitterCC(on: true, ccNumber: 60, valueMode: .hits, walkValue: .gate)   // auto FROM with a walk value
+                        $0.euclideousEmitterCCs = set
                     }
                 }
                 if name.contains("EMITTER CC") {   // CC tab (Nov 2026): every output sends a CC — HITS + RIFF + PING-PONG + CLIMB value modes, hold-then-ramp shapes (TO REST / NEXT, LIN / EXP), an inverted LOW > HIGH map — so the per-hit value, the GLIDE next-rank prediction, the ramp walk and the mute gate all run on the render thread and must allocate nothing

@@ -354,6 +354,174 @@ final class CCPartsRouterTests: XCTestCase {
         XCTAssertTrue(run(doc(), []).ev.isEmpty); XCTAssertEqual(run(doc(), [(at: 0, word: word(9, 64, 1))]).ev.count, 2)
     }
 
+    // MARK: §9 acceptance
+
+    func testAHatKeepsOneVolumeWhileItsDecayFollowsTheGateGrid() {
+        // MIN = MAX: one volume. The slot reads the DRUM's gate walk: each hit has its own value, sent on the hit's sample and ahead of its note.
+        let cc = EmitterCC(on: true, ccNumber: 80, high: 118, low: 12, hold: 100, driverLane: 1, part: .first, walkValue: .gate)
+        let d = Self.drum({ l, i in l.steps = 16; l.pulses = i == 0 ? 11 : 0; l.drumNote = 42; l.drumVelLevel = 96; l.drumVelAccent = 96; l.swapOn = false; l.drumGateEvery = .hit; l.riffOutMask = 0b0001; l.notesOutMask = 0 }, cc: cc) { $0.gateGrid = [1, 2, 1, 4, 1, 1, 3, 1] }
+        let e = A.render([(d, 8)], frames: 256), hats = M.notes(e, cable: 1), sent = Self.sent(e, cable: 1, number: 80)
+        XCTAssertEqual(Set(hats.map { $0.vel }), [96], "the hat keeps one volume"); XCTAssertEqual(Set(hats.map { $0.note }), [42]); XCTAssertEqual(hats.count, 22 + 1)
+        XCTAssertEqual(Set(sent.map { $0.value }), [12, 47, 83, 118], "its decay follows the GATE grid")
+        // each hit already has its own value when it starts: on every hat's sample the value standing is that hit's level, and it was sent before the hat
+        let want = [12, 47, 12, 118, 12, 12, 83, 12, 12, 47, 12]
+        for (i, n) in hats.prefix(11).enumerated() {
+            XCTAssertEqual(Self.held(sent, n.t), want[i], "hat \(i)")
+            let noteIndex = e.ev.firstIndex { $0.cable == 1 && $0.t == n.t && $0.a & 0xF0 == 0x90 && $0.c > 0 }!
+            if let m = sent.last(where: { $0.t == n.t }) { XCTAssertLessThan(m.index, noteIndex, "hat \(i): its value went out after it") }
+        }
+    }
+    func testPaintingTheGridChangesTheCCWithTheNextHit() {
+        let cc = EmitterCC(on: true, ccNumber: 81, high: 118, low: 12, hold: 100, driverLane: 1, part: .second, walkValue: .vel)
+        func doc(_ grid: [UInt8]) -> PluginState { Self.drum({ l, i in l.steps = 8; l.pulses = i == 0 ? 8 : 0; l.swapOn = true; l.swapMode = .layer; l.swapOf = 1; l.swapHits = 1; l.kitRiffEvery = .step }, cc: cc) { $0.velocityLevels = grid } }
+        let e = A.render([(doc([1, 1, 1, 1, 1, 1, 1, 1]), 4), (doc([4, 4, 4, 4, 4, 4, 4, 4]), 8)], frames: 256), sent = Self.sent(e, cable: 1, number: 81)
+        XCTAssertEqual(sent.map { $0.value }, [12, 118]); XCTAssertLessThanOrEqual(sent.last?.t ?? .max, 4 * 24_000 + 6_000, "by the first hit after the grid was painted (the hit on the change's own sample belongs to the buffer before it)")
+    }
+
+    // MARK: test 19 — stress
+
+    private struct Rng { var s: UInt64
+        mutating func next() -> UInt64 { s &+= 0x9E3779B97F4A7C15; var z = s; z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9; z = (z ^ (z >> 27)) &* 0x94D049BB133111EB; return z ^ (z >> 31) }
+        mutating func int(_ n: Int) -> Int { Int(next() % UInt64(max(1, n))) }
+        mutating func bool() -> Bool { next() & 1 == 1 }
+        mutating func pick<T>(_ a: [T]) -> T { a[int(a.count)] }
+    }
+    private struct Phase { var doc: PluginState; var playing = true; var locate: Double? = nil; var windows = 16; var muted: [Bool] = [false, false, false, false] }
+    /// A random slot: any part, any value, any shape; numbers stay apart on an output.
+    private static func randomSlot(_ r: inout Rng, k: Int) -> EmitterCC {
+        var c = EmitterCC(on: r.int(5) != 0, ccNumber: 10 + k, high: r.int(128), low: r.int(128), hold: r.pick([0, 10, 25, 50, 100]), ramp: r.pick([0, 30, 50, 100]), to: r.bool() ? .rest : .next, curve: r.bool() ? .lin : .exp, passes: 1 + r.int(4))
+        if r.int(4) != 0 { c.setFrom(lane: r.int(4), second: r.bool()) }
+        c.setValue(r.pick(EmitterCCValueChoice.allCases))
+        if r.int(6) == 0 { c.part = nil; c.walkValue = nil }      // some slots of the old order among them
+        return c
+    }
+    /// `early`: a NUDGE before the step is among the choices. The engine places such a note (and so its slot's value) at the start of the buffer it is worked out in when its time is already past: where it lands follows
+    /// the buffer's size, as it did before the ferry, so those runs are not compared across sizes.
+    private static func randomLanes(_ r: inout Rng, drum: Bool, early: Bool) -> [EuclidLine] {
+        O.lanes(drum: drum) { l, i in
+            l.steps = r.pick([5, 7, 8, 11, 12, 16]); l.pulses = 1 + r.int(l.steps); l.rate = r.pick([.r1_16, .r1_8, .r1_16]); l.notesRing = nil
+            l.riffOutMask = UInt8(1 + r.int(15)); l.notesOutMask = UInt8(1 + r.int(15))
+            let every: [EuclideousDrumRiffEvery] = [.hit, .step, .s8, .s16]
+            if drum {
+                l.swapOn = r.int(5) != 0; l.swapMode = r.bool() ? .layer : .swap; l.swapOf = UInt8(2 + r.int(5)); l.swapHits = UInt8(1 + r.int(2)); l.swapOffset = UInt8(r.int(2)); l.swapDelay = UInt8(r.int(4))
+                l.swapCount = r.pick([.hits, .hits, .misses, .passes]); l.riffNudge = r.pick(early ? [0, -20, 20, -7] : [0, 0, 20, 7]); l.stackNudge = r.pick(early ? [0, 20, -20] : [0, 0, 20])
+                l.drumRiffEvery = r.pick(every); l.kitRiffEvery = r.pick(every); l.drumGateEvery = r.pick(every); l.kitGateEvery = r.pick(every); l.kitRiffFlip = r.bool(); l.drumGateFlip = r.bool()
+            } else {
+                l.notesWhen = UInt8(1 + r.int(3)); l.notesGaps = r.bool(); l.notesFirst = r.int(4) == 0; l.notesLitOrder = r.pick([[0, 2, 4], [1], [2, 7], [0, 1, 2, 3, 4, 5, 6, 7]])
+                l.riffVelEvery = r.pick(every); l.stackVelEvery = r.pick(every); l.riffGateEvery = r.pick(every); l.stackGateEvery = r.pick(every); l.stackVelFlip = r.bool(); l.riffGateFlip = r.bool()
+                l.riffOnRest = r.pick([.skip, .tie, .repeatLast])
+            }
+            if r.int(5) == 0 { l.fillOn = true; l.fillBars = (0..<8).map { $0 % 2 == 1 }; l.fillSpeed = UInt8(1 + r.int(3)); l.fillLength = 1 }
+            if r.int(5) == 0 { l.restartRhythmBars = [UInt8(1 + r.int(3))]; l.restartMelodyPasses = [UInt8(1 + r.int(3))] }
+        }
+    }
+    private static func script(seed: UInt64, early: Bool) -> [Phase] {
+        var r = Rng(s: seed), drum = r.bool()
+        var d = O.doc(drum: drum)
+        d.euclideousLines = randomLanes(&r, drum: drum, early: early); d.euclideousRiff = EuclideousRiff(steps: 8, ranks: (0..<8).map { _ in r.int(9) })
+        d.velocityLevels = (0..<8).map { _ in UInt8(1 + r.int(4)) }; d.gateGrid = (0..<8).map { _ in UInt8(1 + r.int(4)) }
+        var set = EmitterCCSet(); for k in 0..<16 { set[k] = randomSlot(&r, k: k) }; d.euclideousEmitterCCs = set
+        // three scenes that carry their own slots and lanes
+        for slot in [0, 4, 9] {
+            var sc = d; sc.euclideousLines = randomLanes(&r, drum: drum, early: early); var s2 = EmitterCCSet(); for k in 0..<16 { s2[k] = randomSlot(&r, k: k) }; sc.euclideousEmitterCCs = s2
+            fourfoldCaptureScene(slot, in: &sc); d.fourfoldScenes = sc.fourfoldScenes
+        }
+        var out = [Phase(doc: d, windows: 12 + r.int(20))], muted = [false, false, false, false]
+        func mutes(_ m: [Bool]) -> EuclideousOutputMutes? { m.contains(true) ? O.cells([0, 0, 0, 0], m.map { $0 ? 0 : 0xFFFF }) : nil }
+        for _ in 0..<28 {
+            var p = Phase(doc: d, windows: 6 + r.int(24), muted: muted)
+            switch r.int(12) {
+            case 0, 1, 2, 3:      // a control of a slot
+                var s = d.euclideousEmitterCCsResolved; let k = r.int(16)
+                switch r.int(9) {
+                case 0: s[k].on.toggle()
+                case 1: s[k].setValue(r.pick(EmitterCCValueChoice.allCases))
+                case 2: s[k].setFrom(lane: r.int(4), second: r.bool())
+                case 3: s[k].high = r.int(128)
+                case 4: s[k].low = r.int(128)
+                case 5: s[k].hold = r.pick([0, 25, 60, 100])
+                case 6: s[k].ramp = r.pick([0, 40, 100]); s[k].curve = r.bool() ? .lin : .exp
+                case 7: s[k].to = r.bool() ? .rest : .next; s[k].passes = 1 + r.int(5)
+                default: s[k] = randomSlot(&r, k: k)
+                }
+                d.euclideousEmitterCCs = s
+            case 4: fourfoldLoadScene(r.pick([0, 4, 9]), in: &d)
+            case 5: drum.toggle(); d.euclideousLines = euclideousSetSessionMode(d.euclideousLinesResolved, drum: drum)
+            case 6: p.playing = false; p.windows = 2 + r.int(6)                    // stop
+            case 7: p.locate = Double(r.int(16)) * 4 + (r.bool() ? 0 : 1.5)        // locate
+            case 8, 9: muted[r.int(4)] = true; d.euclideousOutputMutes = mutes(muted)
+            case 10: muted = [false, false, false, false]; d.euclideousOutputMutes = nil
+            default: d.velocityLevels = (0..<8).map { _ in UInt8(1 + r.int(4)) }; d.gateGrid = (0..<8).map { _ in UInt8(1 + r.int(4)) }      // painting the VEL · GATE grid
+            }
+            p.doc = d; p.muted = muted; out.append(p)
+        }
+        return out
+    }
+    /// The phases are 1024 frames a window long whatever the buffer, so that a change lands on the same sample at every size.
+    private static func run(_ phases: [Phase], frames: UInt32) -> (rec: GateModesAsSavedTests.Rec, ends: [Int]) {
+        let router = Router(), np = NotePool(), e = G.Rec(); var diag = KernelDiag()
+        for n: UInt8 in [48, 50, 52, 53, 55, 57, 59, 60] { np.noteOn(n, velocity: 100, channel: 0) }
+        var ts = 0.0, from = 0.0, played = 0, ends: [Int] = []         // the beat is `from` + the samples played since: a sum of buffers would round differently at each size
+        for p in phases {
+            let box = O.box(p.doc)
+            if let l = p.locate { from = l; played = 0 }
+            for _ in 0..<(p.windows * 1024 / Int(frames)) {
+                router.process(box: box, pool: np, playing: p.playing, beatPos: from + Double(played) / samplesPerBeat, tempo: 120, sampleRate: 48_000, timestampSample: ts, frameCount: frames, out: e, diag: &diag)
+                ts += Double(frames); if p.playing { played += Int(frames) }
+            }
+            ends.append(e.ev.count)
+        }
+        return (e, ends)
+    }
+    /// The value standing on (cable, number) at each of `times`, nil where a message of either run falls within 2 samples (the built engine places a hit within a sample of its beat, the buffer's own start deciding which).
+    private static func standing(_ e: GateModesAsSavedTests.Rec, cable: UInt8, number: Int) -> [(t: Int64, v: Int)] {
+        e.ev.enumerated().filter { $0.element.cable == cable && $0.element.a & 0xF0 == 0xB0 && Int($0.element.b) == number }.map { (t: $0.element.t, i: $0.offset, v: Int($0.element.c)) }.sorted { ($0.t, $0.i) < ($1.t, $1.i) }.map { (t: $0.t, v: $0.v) }
+    }
+    func testStressRandomChangesWithScenesModesStopLocateAndMutes() {
+        let seeds: [UInt64] = ProcessInfo.processInfo.environment["FF_CC_SEED"].flatMap { UInt64($0) }.map { [$0] } ?? Array(1...14)
+        for seed in seeds {
+            let early = seed > 10, phases = Self.script(seed: seed, early: early)
+            let a = Self.run(phases, frames: 256)
+            let total = a.rec.ev.filter { $0.a & 0xF0 == 0xB0 && $0.b >= 10 && $0.b < 26 }.count
+            XCTAssertGreaterThan(total, 200, "seed \(seed): the slots hardly send")
+            // 64, 256 and 1024: each slot's value, read between its messages, is the same at every size (to within 3 of 127: a ramp sampled a sample apart) (the slots' numbers are 10…25 and nothing else sends a controller here). A message's own sample may differ by one
+            // between sizes, as a note's does on main (the buffer's start decides which side of a sample a beat falls on), so the instants within 2 samples of a message are not read.
+            if !early {
+                for f: UInt32 in [64, 1024] {
+                    let b = Self.run(phases, frames: f).rec
+                    var differ = 0, read = 0, first = ""
+                    for k in 0..<16 { for cable in [UInt8(k / 4 + 1), 0] where cable != 0 || k % 4 == 0 {
+                        let x = Self.standing(a.rec, cable: cable, number: 10 + k), y = Self.standing(b, cable: cable, number: 10 + k)
+                        XCTAssertLessThanOrEqual(abs(x.count - y.count), max(4, x.count / 20), "seed \(seed) slot \(k) at \(f): \(y.count) messages against \(x.count)")
+                        var i = 0, j = 0, t: Int64 = 250
+                        let end = Int64(phases.reduce(0) { $0 + $1.windows } * 1024)
+                        while t < end {
+                            while i < x.count, x[i].t <= t { i += 1 }; while j < y.count, y[j].t <= t { j += 1 }
+                            let nearX = (i > 0 && t - x[i - 1].t <= 2) || (i < x.count && x[i].t - t <= 2), nearY = (j > 0 && t - y[j - 1].t <= 2) || (j < y.count && y[j].t - t <= 2)
+                            if !nearX, !nearY {
+                                read += 1
+                                let vx = i > 0 ? x[i - 1].v : -1, vy = j > 0 ? y[j - 1].v : -1
+                                if abs(vx - vy) > 3 { differ += 1; if first.isEmpty { first = "slot \(k) cable \(cable) at sample \(t): \(vy) against \(vx)" } }
+                            }
+                            t += 487
+                        }
+                    } }
+                    XCTAssertGreaterThan(read, 2000, "seed \(seed)")
+                    XCTAssertEqual(differ, 0, "seed \(seed): at \(f) frames the slots stand elsewhere than at 256 in \(differ) of \(read) readings (first: \(first))")
+                }
+            }
+            // after a mute, every slot that was on has sent its LOW: when the phase in which its output went silent ends, the last value on its cable for its number is its LOW
+            for (i, p) in phases.enumerated() where p.playing && i > 0 && phases[i - 1].playing {
+                let set = p.doc.euclideousEmitterCCsResolved, mutes = p.doc.euclideousOutputMutesResolved, before = phases[i - 1].doc.euclideousOutputMutesResolved      // (a scene brings its own mutes: the document says which outputs are muted)
+                for k in 0..<16 where set[k].on && mutes[k / 4].isFullyMuted && !before[k / 4].isFullyMuted {
+                    let last = a.rec.ev.prefix(a.ends[i]).last { $0.cable == UInt8(k / 4 + 1) && $0.a & 0xF0 == 0xB0 && Int($0.b) == set[k].ccNumber }
+                    XCTAssertEqual(last.map { Int($0.c) }, set[k].low, "seed \(seed) phase \(i): slot \(k) on a muted output stands at \(last.map { Int($0.c) } ?? -1), its LOW is \(set[k].low)")
+                }
+            }
+            for m in a.rec.ev { XCTAssertLessThan(m.b, 128); XCTAssertLessThan(m.c, 128) }
+        }
+    }
+
     // MARK: the stage
 
     func testTheStageMovesOnlyAHitsOwnMessagesAheadOfTheNotesOfItsSample() {
