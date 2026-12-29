@@ -6,6 +6,14 @@ AND add its commit line to CLAUDE.md status. Terse by design — detail lives in
 delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-17._
 
 
+## ★ THE NEXT BUILD (2026-12-29): what stands between main and an upload
+Main `3595ac50` on Xcode 27.3: the full suite passes (3,991), golden, golden KEEP and the event lists equal the repository's, `--alloc` 0, `--pagechecks` 228, `--grids` 76, the tap tests 41 passed and 10 skipped, a Release device build succeeds, Link is OFF. 51 lines wait under "Not yet in a build" in `Docs/release-changes.md`.
+- [ ] Paul: the version number (1.1.0 (18) is the last build; main has a second plug-in, the OUT tab and the drum lanes' RATCH tab, so more than a fix release).
+- [ ] Paul: CONFIRM the Controller's subtype `Frfc` (under FOURFOLD CONTROLLER below). Every build cut from main has the Controller in it, and the subtype can never change afterwards.
+- [ ] Paul to word: the store description still says "A mute grid, a ratchet pattern and four CC slots on every output" (`Design/AppStore/en-GB/description.txt`), and the review notes say "In the panel with MUTE, RATCH and CC" and list 1.1.0's news (`Design/AppStore/review-notes.txt`). MUTE has no tab since OUT GRID.
+- [ ] A Debug build of main on EchoPad first (it has `7168da73`, of 28 December 00:18): 35 of the 51 lines say "device check owed", and the device-debt list has the steps.
+- [ ] Not run on Xcode 27.3 yet: the undo audit, the Controller's and the Minis' UI tests, the reference pictures, `--history`, `--restore`, `--instances`, `two-plugins.sh`, `page-height.sh`.
+
 ## ★ LANE STRIP TIDY (2026-12-27; **on main the same day on Paul's word** ("Please merge to master, push to iPad then continue development"), in no uploaded build; ferry `Docs/ferry-lane-strip-tidy.md`; findings `Docs/lane-strip-tidy-findings.md`; log of the same day)
 - [x] (27 December, on main `92a9ffe0`) The Controller's UI tests: all 25 pass (iPad Pro 11-inch (M5), iPadOS 26.5; they need a window wider than 1190, so not the iPad Air 11-inch, where all 25 stop at set-up). The Mini's own UI tests (iPhone 17 simulator): 13 of 14 pass, among them the strips' gestures and the Mini's stack budget; its pictures of the lanes show the TALL strip as finding 20 says.
 - [x] `FourfoldMiniUITests.testATempoDragThatIsTakenAwayKeepsItsValue` failed once on main `92a9ffe0` ("108" is not equal to "104", the finger was taken away), 27 December 10:09, with nothing else running. The Mini session found it the same day: the test was at fault, not the app and not this landing. A drag of the tempo counts from its first movement, and with a fast simulated finger that is 12 or 24 of its points, at 3 points a BPM; it failed 2 of 9 runs there. With a slow finger it passes 20 of 20; on main in `a84cf176` (log, "Two tests put right").

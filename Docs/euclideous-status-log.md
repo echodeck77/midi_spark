@@ -16193,3 +16193,5 @@ The rest of the five jobs of that day, after the two cures.
 ## 2026-12-29, later — The APPEARANCE test passes
 
 `FourfoldAppearanceTests.testAppearanceRowSwitchesTheRunningPage` passes on main `ea95e2ef` (iPad Air 11-inch (M4), iPadOS 26.5, run alone: 281 s, most of it the taps it tries before it reaches the right height). The row's VoiceOver frame lying below the row as drawn is not put right, only met; it has its line in the pending list.
+
+A Release device build of Fourfold from main `3595ac50` on Xcode 27.3: BUILD SUCCEEDED (app and extension, unsigned). What stands between main and an upload is listed at the head of `Docs/pending-tasks.md` (THE NEXT BUILD).
