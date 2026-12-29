@@ -374,6 +374,7 @@ struct EuclideousCCExpandedView: View {
                     .background(RoundedRectangle(cornerRadius: 6).fill(on ? Color(hex: 0xE8EBF0) : Color(hex: 0x262930)))
                     .contentShape(Rectangle()).onTapGesture { onPick(i) }
                     .accessibilityElement(children: .ignore).accessibilityLabel(spoken.map { $0[i] } ?? label).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+                    .accessibilityIdentifier(spoken == nil ? "" : "cc.value.\(label)")   // (the VALUE row's: "Velocity" is also a lane tab's name, so the UI tests ask by this)
             }
         }
     }

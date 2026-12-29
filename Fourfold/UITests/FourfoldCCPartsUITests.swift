@@ -28,14 +28,15 @@ extension FourfoldUndoAuditTests {
         let from = app.descendants(matching: .any).matching(identifier: "cc.from").firstMatch
         XCTAssertTrue(from.waitForExistence(timeout: 3)); XCTAssertEqual(from.label, "From lane 1 riff")
         func tile(_ label: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch }
-        // the VALUE row: six segments on MELODIC, VEL and GATE spoken in full
-        for v in ["HITS", "RIFF", "Velocity", "Gate", "PING", "CLIMB"] { XCTAssertTrue(app.buttons[v].firstMatch.exists, "VALUE has \(v)") }
+        // the VALUE row: six segments on MELODIC, VEL and GATE spoken in full ("Velocity" is a lane tab's name too, so a segment is asked for by its own identifier)
+        func value(_ word: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: "cc.value.\(word)").firstMatch }
+        for (word, spoken) in [("HITS", "HITS"), ("RIFF", "RIFF"), ("VEL", "Velocity"), ("GATE", "Gate"), ("PING", "PING"), ("CLIMB", "CLIMB")] { XCTAssertTrue(value(word).exists, "VALUE has \(word)"); XCTAssertEqual(value(word).label, spoken) }
 
         // open from FROM: eight tiles in place of the trace, VALUE and every control; the tile in use is selected
         from.tap(); XCTAssertTrue(tile("Lane 1 riff").waitForExistence(timeout: 3), "the picker")
         for lane in 1...4 { for part in ["riff", "stack"] { XCTAssertTrue(tile("Lane \(lane) \(part)").exists, "tile lane \(lane) \(part)") } }
         XCTAssertTrue(tile("Lane 1 riff").isSelected, "the tile in use is lit, auto included"); XCTAssertFalse(tile("Lane 1 stack").isSelected); XCTAssertFalse(tile("Lane 3 riff").isSelected)
-        XCTAssertFalse(app.el("HIGH").exists, "the picker stands in place of the controls"); XCTAssertFalse(app.buttons["Velocity"].firstMatch.exists, "…and of VALUE")
+        XCTAssertFalse(app.el("HIGH").exists, "the picker stands in place of the controls"); XCTAssertFalse(value("VEL").exists, "…and of VALUE")
         shot("picker")
         // FROM closes it and changes nothing
         from.tap(); XCTAssertTrue(app.el("HIGH").waitForExistence(timeout: 3)); var s = settled()
@@ -51,11 +52,11 @@ extension FourfoldUndoAuditTests {
         from.tap(); XCTAssertTrue(tile("Lane 3 stack").waitForExistence(timeout: 3)); tile("Lane 3 stack").tap()
         XCTAssertTrue(app.el("HIGH").waitForExistence(timeout: 3), "a pick closes the picker"); let picked = settled()
         XCTAssertEqual(picked.undo, paged.undo + 1, "a pick is ONE undo step: \(picked.raw)"); XCTAssertTrue(picked.consistent, picked.raw); XCTAssertEqual(from.label, "From lane 3 stack")
-        XCTAssertTrue(app.buttons["Stack"].firstMatch.exists, "RIFF reads STACK while FROM is on a stack"); XCTAssertFalse(app.buttons["RIFF"].firstMatch.exists)
+        XCTAssertTrue(value("STACK").exists, "RIFF reads STACK while FROM is on a stack"); XCTAssertEqual(value("STACK").label, "Stack"); XCTAssertFalse(value("RIFF").exists)
         from.tap(); XCTAssertTrue(tile("Lane 3 stack").waitForExistence(timeout: 3)); XCTAssertTrue(tile("Lane 3 stack").isSelected); XCTAssertFalse(tile("Lane 1 riff").isSelected); from.tap()
         // a VALUE tap: one step
-        XCTAssertTrue(app.buttons["Velocity"].firstMatch.waitForExistence(timeout: 3)); app.buttons["Velocity"].firstMatch.tap(); let vel = settled()
-        XCTAssertEqual(vel.undo, picked.undo + 1, "a VALUE tap is ONE undo step: \(vel.raw)"); XCTAssertTrue(app.buttons["Velocity"].firstMatch.isSelected)
+        XCTAssertTrue(value("VEL").waitForExistence(timeout: 3)); value("VEL").tap(); let vel = settled()
+        XCTAssertEqual(vel.undo, picked.undo + 1, "a VALUE tap is ONE undo step: \(vel.raw)"); XCTAssertTrue(value("VEL").isSelected); XCTAssertFalse(value("STACK").isSelected)
         XCTAssertTrue(app.el("TO").exists || app.buttons["REST"].firstMatch.exists, "TO shows for VEL as it does for RIFF")
         shot("page-stack-vel")
         // the rows say the part
