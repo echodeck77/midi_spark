@@ -457,7 +457,7 @@ final class FourfoldScreenshotTests: XCTestCase {
 
     /// CC tab, rewritten 2026-12-29 for the page as CC PARTS left it and for its amendment 1 §1.2: every slot's trace is the bar that is playing, on the rows and on a slot's page, a slot of the old order (one whose FROM
     /// and VALUE store neither a part nor VEL / GATE) included; stopped, it is the first bar and nothing moves. The pictures are to be LOOKED AT: the rows off and with two slots on, stopped; a slot's page stopped and
-    /// playing, under HITS, RIFF, PING and CLIMB, two bars apart each; then the same slot on lane 1's STACK (the new order) and the rows again. What it judges itself: every control it names is there, and the
+    /// playing, under HITS, RIFF, PING and CLIMB, in one bar and the next; then the same slot on lane 1's STACK (the new order) and the rows again. What it judges itself: every control it names is there, and the
     /// stopped trace is the same picture two and a half seconds later. (Until this rewrite it asked for the page of 8 November: "Emitter A", "Value RIFF", "To NEXT".)
     func testTheCCTrace() {
         XCUIDevice.shared.orientation = .landscapeLeft
@@ -494,7 +494,8 @@ final class FourfoldScreenshotTests: XCTestCase {
             guard need(value(word), "VALUE \(word)") else { continue }
             value(word).tap(); Thread.sleep(forTimeInterval: 0.6)
             attach("15-cc-trace-4-page-\(word.lowercased())-playing")
-            _ = traceShot("15-cc-trace-4a-trace-\(word.lowercased())-a-bar"); Thread.sleep(forTimeInterval: 4); _ = traceShot("15-cc-trace-4b-trace-\(word.lowercased())-two-bars-on")
+            // (the next bar: a shot takes about a second, so a sleep of 1.5 lands in it. PING on a lane of three hits a bar is LOW HIGH LOW in one bar and HIGH LOW HIGH in the next.)
+            _ = traceShot("15-cc-trace-4a-trace-\(word.lowercased())-a-bar"); Thread.sleep(forTimeInterval: 1.5); _ = traceShot("15-cc-trace-4b-trace-\(word.lowercased())-the-next-bar")
         }
         // the same slot on lane 1's STACK: a slot of the new order, its own hits
         let from = app.descendants(matching: .any).matching(identifier: "cc.from").firstMatch
@@ -505,7 +506,7 @@ final class FourfoldScreenshotTests: XCTestCase {
             stack.tap(); Thread.sleep(forTimeInterval: 0.8)
             XCTAssertEqual(from.label, "From lane 1 stack")
             attach("15-cc-trace-6-page-stack-playing")
-            _ = traceShot("15-cc-trace-6a-trace-stack-a-bar"); Thread.sleep(forTimeInterval: 4); _ = traceShot("15-cc-trace-6b-trace-stack-two-bars-on")
+            _ = traceShot("15-cc-trace-6a-trace-stack-a-bar"); Thread.sleep(forTimeInterval: 1.5); _ = traceShot("15-cc-trace-6b-trace-stack-the-next-bar")
         }
         app.el("Back to CC").tap(); Thread.sleep(forTimeInterval: 1.2)
         attach("15-cc-trace-7-rows-playing"); Thread.sleep(forTimeInterval: 4); attach("15-cc-trace-8-rows-playing-two-bars-on")

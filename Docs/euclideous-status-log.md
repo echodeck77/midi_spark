@@ -16292,3 +16292,62 @@ Paul's word for step 7: "Thanks, please continue. The merge authorisation was fr
 
 **Not proven.** VoiceOver's speech on a phone (device-debt list). STRIP while playing has no picture. `mini-host.sh` and `MINI=melodic run.sh --mini` were not run again after the merge with CC PARTS (both passed at `0f97f295`); the other session ran the suite, golden, `--alloc`, `--pagechecks` and `--grids` on the merged tree.
 
+
+## 2026-12-29, night — CC PARTS, AMENDMENT 1: Paul's four answers, two corrections, and its round of checks (on main since `6390b1c5` on Paul's word of 18:45, in build 1.1.0 (19); this entry and the last checks added after)
+
+The amendment is in `Docs/ferry-cc-parts-amendment-1.md`, as pasted, with its cover note. It came the same afternoon as the first report. It was built on `feature/cc-parts` (tip `943f19ed`) and merged to main by the session Paul asked to land everything (the entry above), before the round its §3.4 lists was finished; the rest of that round was run afterwards on main and is at the end of this entry.
+
+**Paul's answers (amendment 1 §1).**
+- 1.1 Order: only a slot that stores a part or a walk value sends ahead of its note. Every other slot keeps today's order. Nothing to build.
+- 1.2 Trace: every slot's trace shows the bar that is playing, on the page and on the rows, old slots included; when stopped, the first bar. Built.
+- 1.3 Picking a RIFF or DRUM tile stores the part, as built, so that slot takes the new order. Nothing to build.
+- 1.4 / 1.5 Narrow windows: the header on two lines, VALUE in two rows, a slider's name and value above its bar; the height from the trace, never under 52. Built.
+
+**What changed, as a user sees it.**
+- Every CC slot's little picture, on the rows and on its page, is now the bar that is playing, and steps on at the bar line. Stopped, it is the first bar and stands still. Before, a slot whose FROM and VALUE had never been touched showed its lane's lap laid end to end from beat 0.
+- In a host window 730 to 834 wide (COMPACT) the CC page's header is on two lines: back, power and the CC stepper; under them ON, the output's tile and FROM. At 730 wide VALUE is two rows of three (on DRUM three and two) and HIGH, LOW, HOLD, RAMP, PASSES, TO and CURVE each have their name above them. Nothing is smaller, and nothing runs past an edge any more. Wider windows are as they were.
+- A CC slot on a KIT, inside a drum fill: it now moves only on the fill's drums that are set to KIT in the fill pool, and on a LAND set to KIT. It moved on every hit of the fill.
+- Light mode: the eight faint lines behind RIFF and STACK are visible again (#CACED6; they were white on a #D5D8DF tile).
+- No saved session sends anything else (below).
+
+**How.**
+- One function for every slot's trace, `euclideousCCSlotTrace` (`EmitterCCTrace.swift`): a slot of the old order reads its lane's hits at the step's own time, a new-order one its part's hits at their note's time. The page calls it through `EuclideousCCTraceCache` (in the walk configs' holder), which keeps a trace until its bar, its slot or anything it reads has changed, value for value. The trace view is split: `CCTraceStill` (compared by value, drawn when it changes) under a playhead layer that alone is drawn every frame.
+- `euclideousCCHeaderLayout` gives two lines where one doesn't hold it (under 332 of page width). `euclideousCCPageLayout(box:drum:)` asks `euclideousCCValueRows` (a word fits its segment: 37 for CLIMB and 1 to spare each side) and `euclideousCCControlsStacked` (a bar under 40), and takes their height from the trace (52 to 70). A page none of the three touches takes the built path, untouched.
+- The fill: in `ccNewOrderHits` the kit's due test inside a region is `euclideousCCFillSlotIsKit` (the strike's own `euclideousFillPoolPick`, with GAPS's count as the strike will find it and SHUFFLE's draw), and the time to the kit's next hit on a lane with fills is `euclideousCCKitGap`. `euclideousPartGap`, which sets the notes' REL lengths and takes every hit of a fill for both parts, is not changed.
+- The stopped preview's pacing by the clock became a value of its own, `EuclideousCCPreviewPacer`, so that it has a test.
+
+**What 2.1 did before.** Inside a DRUM lane's fill region the KIT slot fired on EVERY hit of the fill, whichever side its drum came from (my reading in the first build, following the notes' gap function), and on a LAND step only when LAND's side was KIT. Outside fills nothing changes. A DRUM slot follows the lane's hits as before, every hit of a fill among them.
+
+**The three narrow windows.** The window, the CC page inside it, and what fits now:
+- Compact 730 × 594: page 190 × 399. Header two lines (65), trace 70, VALUE two rows (55), controls with their names above (rows 40, bars 89 wide); four rows of controls end at 390 of 399.
+- Compact 800 × 600: page 260 × 405. Header two lines, trace 70, VALUE one row (segments 40.8 on MELODIC, 49.6 on DRUM), controls as built (bars 42); four rows end at 305 of 405.
+- Compact 834 × 600: page 294 × 405. Header two lines, trace 70, VALUE one row (segments 46.5 / 56.4), controls as built (bars 59); four rows end at 305.
+In all three the two header lines are 173 and 182 wide, with the built gaps of 6 and the stepper at its built 101. The picker's tiles are 92.5, 127.5 and 144.5 wide; at 92.5 a DRUM tile's note numbers go on a line under its name, and a lap of 25 to 32 steps has step cells 1.4 wide.
+
+**GAP on its own (§4, report only; nothing changed).** In the pending list under CC PARTS, with file and line: it is decided in three places (the resolver, the decoder, and the WHEN row's own taps), all of them from the NOTES TAB ferry of 19 October, before GAP existed; the row never shows NOTE and REST both off; and it could be stored as a new Optional flag beside `notesWhen`, never as WHEN 0.
+
+**A record put right.** The first build's records said that a RIFF slot's trace in a DRUM session draws another riff than the engine reads. That was wrong: the snapshot gives a DRUM session its own default riff where none is written, and the page reads the same. My test's lane held the MELODIC default. With the snapshot's riff, RIFF on a DRUM lane is compared like every other value, and matches.
+
+**A flaw of the first build found in the pictures.** A part's trace ended in a stroke up to the next bar's first value (its last point was read 1e-9 inside the bar, which the hit test's tolerance took for the bar line). Fixed.
+
+**Tests added.**
+- `CCPartsRouterTests`: an old slot's trace against what the engine sends over 32 bars (MELODIC and DRUM; HITS, RIFF, PING, CLIMB; four shapes; picked and auto FROM) and a new slot's over 16; a fill with two drums from DRUM and two from KIT (five orders, four HITS settings, three buffer sizes; the time to the kit's next hit; LAND on either side; SWAP | LAYER off; no kit drum lit); and one for each fix the review of the first build led to that had none: thirty-two hits waiting for their notes all arrive (the list of 64), the stopped preview's pacing, only the lanes of new-order slots are asked, a fast lane's trace has its whole bar. (The stage's tags and a hit's group order had theirs. That the page works out only the open slot's trace is in the view and has none.)
+- `CCPartsPageTests`: the header, VALUE, the controls and the picker at all 20 layouts with nothing past an edge, the three narrow ones by their new rules and the 17 others held to the built frames; the rank lines' light value against the tile and the level lines; the trace cache.
+- `FourfoldScreenshotTests.testTheCCTrace` rewritten (§3.3); `FourfoldUndoAuditTests.testCCParts_Pictures` (§3.5).
+
+**The order things happened in.** The amendment was built and its tests written by about 17:20 (full unit suite on `aee9ff17`: 4,046 passed, 8 skipped, 0 failed). Its UI round was under way when Paul asked another session (18:45) to merge every session's work and put a Release build on his iPad and iPhone, and confirmed it here ("That was requested by me, please continue"). I stopped my round and handed over the machine; that session merged `943f19ed`, ran the suite, golden at the four sizes, `--alloc` and two CC tests on the merged tree (its entry above), cut build 1.1.0 (19) and installed it. The rest of my round then ran on main `bb8c2a50`.
+
+**Proven** (Xcode 27.3).
+- Test 1: `CCPartsAsSavedTests` passes on every commit of the amendment and in both full suites (mine on `aee9ff17`, the landing session's on the merged tree: 4,071 passed, 8 skipped, 0 failed). No difference.
+- Golden at the default buffer and at 64, 256 and 1024 equal to main's, and `--alloc` 116 documents and 0 allocations: by the landing session on the merged tree, Release (its entry). The audit's DRUM document now has fills with DRUM-side and KIT-side drums, GAPS, SHUFFLE and a KIT-side LAND, so the new fill code is in it.
+- The UI round, iPad Pro 11-inch (M4), iPadOS 18.6, every class but the picture-capture and review ones: 201 passed, 13 skipped, 12 failed (113 and 12 on `aee9ff17` before the hand-over: Accessibility, Appearance, ChordGrid, DemoMode, DrumRatch, FillTwo, GateModes, HeldCell, Monkey, OutGrid, RangeDragEnds, Scenes, ShortDrag, StackBudget and five taken-drag tests; 88 passed, 13 skipped, 0 failed on `bb8c2a50` after it: the taken drags, the tap tests, the whole undo audit). The 12 failures are accessibility audits of screens this work doesn't touch (the audit opens no CC screen), and all 12 fail on main from before the merges (`c1837780`) on the same simulator.
+- `FourfoldUndoAuditTests.testCCParts_ThePickerPicksInOneStepAndFromAndBackChangeNothing` in dark and in light; `FourfoldScreenshotTests.testTheCCTrace` (its stopped trace is the same picture 2.5 s on; its pictures of PING one bar apart show HIGH LOW HIGH, then LOW HIGH LOW, on a slot of the old order).
+- `controller-ui.sh` on the same iPad: 24 of 25. `testTheStackCardsPopUps` fails there ("DOWN page"), 4 runs of 4, and on main from before the merges as well; it passes on the iPad Pro 11-inch (M5), iPadOS 26.5. Not this work's; in the pending list.
+- `mini-tests.sh` (iPhone 17, iOS 26.5): 20 tests, 3 skipped, 0 failed.
+- Pictures, dark and light, each looked at (iPad Air 11-inch (M4), iPadOS 26.5): the rows, a slot's page and the picker, MELODIC and DRUM, at the released panel and in windows of 730 × 594, 800 × 600 and 834 × 600. Ten cut-outs went to Paul.
+
+**Not proven.** Nothing was heard, and nothing was touched on an iPad: the device-debt list has the amendment's lines, Paul's two own checks among them (the Volca FM and a reverb send in AUM from a KIT). Not run: `page-height.sh`, `unreadable-test.sh`, the 121 reference pictures against main's, `--history`. Apple's audit has no CC screen.
+
+**What in the amendment's text contradicted the code.** (1) §1.5's sums hold at 190 wide only: at 260 and 294 the six VALUE words and the sliders' bars fit as built (segments 40.8 and 46.5 against CLIMB's 37; bars 42 and 59), so only the header changes there. (2) §2.1 "each of the fill pool's four drums, and LAND, has a source": so it is, and the notes' own gap function still takes every hit of a fill for both parts; only the CC slot asks the pool's side. (3) §4 quotes STACK WHEN's ratified text; that ferry is not in the repository. (4) Nothing else.
+
+**My choices, unconfirmed** (in the pending list): the two-line header keeps the built gaps and stepper; DRUM's second VALUE row sits on the first row's columns; TO and CURVE take their name above them with the sliders; a DRUM picker tile's note numbers go under its name where there is no room beside it; "a word doesn't fit" is CLIMB's 37 and 1 to spare each side, which leaves Compact 800 on one row with little room round CLIMB; inside a fill the KIT slot asks only that SWAP | LAYER is on.
