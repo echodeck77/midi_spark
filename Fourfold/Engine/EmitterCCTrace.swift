@@ -201,3 +201,25 @@ func emitterCCPartTrace(cfg: EmitterCCCfg, kind: EuclideousCCValueKind, events: 
     for e in inBar { if let v = e.value { dots.append(CGPoint(x: e.beat - barStart, y: Double(v))); dotLanes.append(e.lane) } }
     return EmitterCCTrace(points: pts, pointLanes: ptLanes, dots: dots, dotLanes: dotLanes, ticks: inBar.map { $0.beat - barStart }, gridBeats: grid, barBeats: bar)
 }
+
+// MARK: - CC PARTS AMENDMENT 1 (Docs/ferry-cc-parts-amendment-1.md) §1.2 — every slot's trace is the bar that is playing
+
+/// The trace of slot `cc` over bar `bar` (0-based; the page asks for the bar that is playing, the first while stopped), from the hits of the part it follows on lane `v`. It is drawing only, and for every slot:
+/// - a slot that stores a part or a walk value (the new order): its part's hits at the time their note sounds (FEEL and NUDGE in), as before;
+/// - a slot that stores neither: the lane's own hits at the step's own time (the built slot's CC does not move with FEEL or NUDGE), with the value its stored mode gives. Until this amendment its trace was the lane's
+///   lap laid end to end from beat 0, the same stopped or playing.
+/// The hits before the bar shape its start and the one after it is the last one's NEXT: four passes each way are looked at for a stack or a kit (which may play one pass in several), one for the lane's own hits.
+/// `riffSpan` = the riff grid's own span (RIFF on the first part). Returns the bar's hits too (a KIT's note numbers are read from them).
+func euclideousCCSlotTrace(_ cc: EmitterCC, lane v: EuclideousCCLane, bar: Int, barBeats: Double, riffSpan: EmitterCCRiffSpan) -> (trace: EmitterCCTrace, hits: [EuclideousCCPartHit]) {
+    let cfg = EmitterCCCfg(cc), second = cfg.second
+    let kind = euclideousCCValueKind(mode: cfg.valueMode, walk: cfg.walkValue, second: second, drum: v.isDrum)
+    let bb = max(0.25, barBeats), start = Double(max(0, bar)) * bb, sub = v.cfg.sub > 0 ? v.cfg.sub : 0.25      // the lane's own step: the hits are on its ticks
+    let pad = Int64(min(160, v.cycleLen * (second ? 4 : 1) + 2))
+    let t0 = Int64((start / sub).rounded(.down)), t1 = Int64(((start + bb) / sub).rounded(.up))
+    var hits = euclideousCCPartHits(v, second: second, ticks: max(0, t0 - pad)...(t1 + pad))
+    if !cfg.newOrder { for i in hits.indices { hits[i].shift = 0 } }
+    let span: EmitterCCRiffSpan = second ? .full : riffSpan
+    var tr = emitterCCPartTrace(cfg: cfg, kind: kind, events: emitterCCPartEvents(cfg: cfg, kind: kind, hits: hits, lane: v.lane, span: span), barStart: start, barBeats: bb)
+    let lines = emitterCCLevelLines(cfg: cfg, kind: kind, span: span); tr.levels = lines.values; tr.levelRGB = lines.rgb
+    return (tr, hits.filter { $0.beat + $0.shift >= start - 1e-9 && $0.beat + $0.shift < start + bb - 1e-9 })
+}

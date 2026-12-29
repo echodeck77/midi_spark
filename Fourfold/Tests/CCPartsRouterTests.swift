@@ -100,7 +100,7 @@ final class CCPartsRouterTests: XCTestCase {
                             let cc = EmitterCC(on: true, ccNumber: 30, valueMode: mode, high: 118, low: 12, hold: hold, ramp: ramp, to: to, curve: .lin, passes: 2, driverLane: lane + 1, part: second ? .second : .first, walkValue: walk)
                             let d = drum ? Self.drum({ l, i in Self.walks(&l, i, drum: true); l.swapOn = true; l.swapMode = i == 0 ? .layer : .swap; l.swapOf = 3; l.swapHits = 2; l.swapDelay = UInt8(i) }, cc: cc, slot: 5, state: Self.grids)
                                          : Self.melodic({ l, i in Self.walks(&l, i, drum: false); l.notesWhen = [0b11, 0b01][i % 2]; l.notesGaps = i == 1; l.notesLitOrder = [2, 4, 7]; l.notesVoicesChain = [EuclideousVoicesChip(value: [.all, .one][i % 2])] }, cc: cc, slot: 5, state: Self.grids)
-                            if drum && n == "riff" { continue }   // §3.7: on the KIT it plays as HITS, on the DRUM it keeps what it sent before the ferry (their own tests below)
+                            // (§3.7: RIFF on the KIT plays as HITS; on the DRUM it reads the session's riff as it did before the ferry, 8 7 6 5 where none is written)
                             assertTheEngineSendsTheTrace(d, slot: 5, "\(drum ? "drum" : "melodic") lane \(lane + 1) \(euclideousCCPartName(second: second, drum: drum)) \(n) \(shape)")
                         }
                     }
@@ -265,6 +265,87 @@ final class CCPartsRouterTests: XCTestCase {
         // on, with no kit drum lit: no second drum outside the fill, and the fill's KIT-side drums still go out as the kit, so the slot has those hits alone
         let bare = A.render([(doc(.run, .all, lit: false), 16)], frames: 256), bareKit = M.notes(bare, cable: 2).filter { $0.t < end }
         XCTAssertTrue(bareKit.allSatisfy { inFill($0.t) }); XCTAssertEqual(bareKit.count, 16); XCTAssertEqual(highs(bare, 50), bareKit.map { $0.t })
+    }
+
+    // MARK: amendment 1 §1.2 — every slot's trace is the bar that is playing, a slot of the old order included
+
+    /// The page's own trace (`euclideousCCSlotTrace`, bar by bar) against what the engine sends for the slot: every dot of every bar is the value standing on that hit's sample, and every message the engine sends lies on
+    /// that bar's drawn line at its own time (between the two points of the line it falls between, which are a 96th note apart).
+    private func assertTheBarsAreWhatIsSent(_ d: PluginState, slot k: Int, bars: Int = 32, frames: UInt32 = 256, _ name: String, file: StaticString = #filePath, line: UInt = #line) {
+        let cc = d.euclideousEmitterCCsResolved[k]
+        let lane = euclideousCCDriver(emitter: k / 4, slot: k % 4, driverLane: cc.driverLane, laneRoutes: Self.routes(d)) - 1
+        let v = M.lane(d, lane), span = emitterCCRiffSpan(ranks: v.ranks, count: 8)
+        let e = A.render([(d, Double(bars) * 4)], frames: frames), own = Self.sent(e, cable: UInt8(k / 4 + 1), number: cc.ccNumber)
+        XCTAssertFalse(own.isEmpty, "\(name): the slot sent nothing", file: file, line: line)      // (HITS at HOLD 100 sends HIGH once and stays)
+        let traces = (0...bars).map { euclideousCCSlotTrace(cc, lane: v, bar: $0, barBeats: 4, riffSpan: span).trace }
+        /// The drawn line's values round an instant: the points of its bar's line on either side of it (none before a bar's first value), and how far the line moves from one point to the next there. The line has a
+        /// point every 96th note: a ramp that arrives between two points and is cut off by a hit there is drawn as one stroke from the last point to the hit's value, so a message of the ramp's last 96th is that far off it.
+        func drawn(_ beat: Double) -> (values: [Int], step: Int) {
+            let bar = max(0, min(bars, Int((beat / 4).rounded(.down)))), b = beat - Double(bar) * 4, pts = traces[bar].points
+            let i = pts.lastIndex { Double($0.x) <= b + 1e-9 }, j = pts.firstIndex { Double($0.x) >= b - 1e-9 }
+            let step = i.map { $0 > 0 ? abs(Int(pts[$0].y) - Int(pts[$0 - 1].y)) : 0 } ?? 0
+            return ([i, j].compactMap { $0.map { Int(pts[$0].y) } }, step)
+        }
+        var dots = 0, failures = 0
+        for bar in 0..<bars {
+            let tr = traces[bar], start = Double(bar) * 4
+            XCTAssertEqual(tr.barBeats, 4); XCTAssertLessThanOrEqual(tr.points.count, 97, file: file, line: line)
+            for (i, p) in tr.points.enumerated() where i > 0 { XCTAssertEqual(Double(p.x - tr.points[i - 1].x), 1.0 / 24, accuracy: 1e-9, "\(name) bar \(bar + 1): a point on every 96th note from its first value on", file: file, line: line) }
+            for dot in tr.dots where start + Double(dot.x) < Double(bars) * 4 - 0.05 {
+                let got = Self.held(own, Self.sample(start + Double(dot.x)) + 2); dots += 1
+                if got != Int(dot.y), failures < 6 { failures += 1; XCTFail("\(name) bar \(bar + 1): the dot at beat \(dot.x) is at \(Int(dot.y)); the engine holds \(got.map(String.init) ?? "nothing")", file: file, line: line) }
+            }
+        }
+        // (a hit is placed within a sample of its beat, so a message is read against the line two samples either side of it as well)
+        for m in own where Double(m.t) / Self.samplesPerBeat < Double(bars) * 4 - 0.05 {
+            let near = [-2, 0, 2].map { drawn(Double(m.t + Int64($0)) / Self.samplesPerBeat) }, around = near.flatMap { $0.values }, step = near.map { $0.step }.max() ?? 0
+            guard !around.isEmpty else { failures += 1; if failures < 12 { XCTFail("\(name): the engine sent \(m.value) at beat \(Double(m.t) / Self.samplesPerBeat), where the trace has no line yet", file: file, line: line) }; continue }
+            if m.value < around.min()! - step - 1 || m.value > around.max()! + step + 1, failures < 12 { failures += 1; XCTFail("\(name): the engine sent \(m.value) at beat \(Double(m.t) / Self.samplesPerBeat); the line runs \(around) there", file: file, line: line) }
+        }
+        XCTAssertGreaterThan(dots, bars / 2, "\(name): too few hits with a value to prove anything", file: file, line: line)
+    }
+    func testAnOldSlotsTraceIsTheBarItSendsOverThirtyTwoBars() {
+        // slots that store neither a part nor a walk value, as every session saved before the ferry has them: each stored value, each shape, a picked and an auto FROM, lanes whose lap is not a bar
+        for drum in [false, true] {
+            for (n, mode, _) in Self.kinds where n == "hits" || n == "riff" || n == "ping" || n == "climb" {
+                for (shape, hold, ramp, to) in [("step", 100, 0, EmitterCCTo.rest), ("fall", 20, 60, .rest), ("glide", 0, 100, .next), ("as new", 25, 50, .rest)] {
+                    for from in [nil, 2] as [Int?] {
+                        let cc = EmitterCC(on: true, ccNumber: 33, valueMode: mode, high: 118, low: 12, hold: hold, ramp: ramp, to: to, curve: shape == "as new" ? .exp : .lin, passes: 2, driverLane: from)
+                        XCTAssertFalse(cc.isNewOrder)
+                        let lane: (inout EuclidLine, Int) -> Void = { l, i in
+                            l.steps = [7, 5, 16, 12][i]; l.pulses = [3, 2, 9, 5][i]; l.rotate = i
+                            if drum { l.swapOn = true; l.swapMode = i == 0 ? .layer : .swap; l.swapOf = 3; l.swapHits = 2; l.riffNudge = 20; l.stackNudge = -20; l.riffLength = [8, 5, 7, 3][i]; l.riffDir = [.forward, .reverse, .pingpong, .forward][i] }
+                            else { l.notesWhen = 0b01; l.notesGaps = i == 1; l.riffLength = [8, 5, 7, 3][i]; l.riffDir = [.forward, .reverse, .pingpong, .forward][i] }
+                        }
+                        // slot 6 = output B, slot c: auto FROM is lane 3 there (every lane routes to its own output and to B's neighbours alike: slot c → lane 3), picked FROM is lane 2
+                        let d = drum ? Self.drum(lane, cc: cc, slot: 6) : Self.melodic(lane, cc: cc, slot: 6)
+                        assertTheBarsAreWhatIsSent(d, slot: 6, "\(drum ? "drum" : "melodic") \(n) \(shape) FROM \(from.map(String.init) ?? "auto")")
+                    }
+                }
+            }
+        }
+    }
+    func testANewSlotsTraceIsTheBarItSendsToo() {
+        // the same comparison for slots of the new order (their own hits, at their note's time: a DRUM lane's NUDGE is in), so that the two can be told apart
+        for drum in [false, true] {
+            for second in [false, true] {
+                for (n, mode, walk) in Self.kinds where !(drum && n == "riff") {
+                    let cc = EmitterCC(on: true, ccNumber: 34, valueMode: mode, high: 118, low: 12, hold: 20, ramp: 60, to: .next, curve: .lin, passes: 2, driverLane: 2, part: second ? .second : .first, walkValue: walk)
+                    let lane: (inout EuclidLine, Int) -> Void = { l, i in
+                        Self.walks(&l, i, drum: drum); l.steps = [7, 5, 16, 12][i]; l.pulses = [3, 2, 9, 5][i]
+                        if drum { l.swapOn = true; l.swapMode = .layer; l.swapOf = 3; l.swapHits = 2; l.riffNudge = 20; l.stackNudge = 12 } else { l.notesWhen = 0b01; l.notesLitOrder = [2, 4, 7] }
+                    }
+                    let d = drum ? Self.drum(lane, cc: cc, slot: 6, state: Self.grids) : Self.melodic(lane, cc: cc, slot: 6, state: Self.grids)
+                    assertTheBarsAreWhatIsSent(d, slot: 6, bars: 16, "\(drum ? "drum" : "melodic") \(euclideousCCPartName(second: second, drum: drum)) \(n)")
+                }
+            }
+        }
+        // told apart: on a DRUM lane with NUDGE the old slot's hits are on the step, the new slot's on the note, 20 ms later (0.04 beat at 120)
+        let lane: (inout EuclidLine, Int) -> Void = { l, i in l.steps = 8; l.pulses = 3; l.riffNudge = 20 }
+        let old = Self.drum(lane, cc: EmitterCC(on: true, ccNumber: 35, valueMode: .pingPong, driverLane: 1)), new = Self.drum(lane, cc: EmitterCC(on: true, ccNumber: 35, valueMode: .pingPong, driverLane: 1, part: .first))
+        let a = euclideousCCSlotTrace(old.euclideousEmitterCCsResolved[0], lane: M.lane(old, 0), bar: 0, barBeats: 4, riffSpan: .full).trace, b = euclideousCCSlotTrace(new.euclideousEmitterCCsResolved[0], lane: M.lane(new, 0), bar: 0, barBeats: 4, riffSpan: .full).trace
+        XCTAssertEqual(a.ticks.count, b.ticks.count); XCTAssertGreaterThan(a.ticks.count, 2)
+        for (x, y) in zip(a.ticks, b.ticks) { XCTAssertEqual(y - x, 0.04, accuracy: 1e-9) }
     }
 
     // MARK: test 11 — the CC goes first

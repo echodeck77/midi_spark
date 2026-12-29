@@ -14782,51 +14782,44 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                                 velocityGrid: velocityGrid, gateGrid: gateGrid, beatsPerBar: max(1, clock.beatsPerBar), allChain: euclideousAllChain, sceneStart: clock.sceneStart,
                                 tempo: clock.tempo > 0 ? clock.tempo : 120, stackColumns: stackColumns(idx))
     }
-    /// §6.4: the trace of a NEW-ORDER slot (one that stores a part or a walk value): the bar that is playing (`bar`; the first while stopped), from its part's own hits. The hits before the bar shape its start and the
-    /// one after it is the last one's NEXT: four passes each way are looked at for a stack or a kit (which may play one pass in several), one for the lane's own hits.
+    /// §6.4 and amendment 1 §1.2: a slot's trace is the bar that is playing (`bar`; the first while stopped), from the hits of the part it follows (`euclideousCCSlotTrace`: a slot of the old order at the step's own time,
+    /// a new-order one at its note's). On a KIT it carries the note of the drum that plays on each hit.
     private func ccPartTrace(_ cc: EmitterCC, lane v: EuclideousCCLane, bar: Int, barBeats: Double) -> EmitterCCTrace {
-        let cfg = EmitterCCCfg(cc), second = cfg.second
-        let kind = euclideousCCValueKind(mode: cfg.valueMode, walk: cfg.walkValue, second: second, drum: v.isDrum)
-        let start = Double(max(0, bar)) * barBeats, sub = v.cfg.sub > 0 ? v.cfg.sub : 0.25      // the lane's own step: the hits are on its ticks
-        let pad = Int64(min(160, v.cycleLen * (second ? 4 : 1) + 2))
-        let t0 = Int64((start / sub).rounded(.down)), t1 = Int64(((start + barBeats) / sub).rounded(.up))
-        let hits = euclideousCCPartHits(v, second: second, ticks: max(0, t0 - pad)...(t1 + pad))
-        let span: EmitterCCRiffSpan = second ? .full : emitterCCRiffSpan(ranks: effectiveGridRanks, count: riffPoly ? EuclideousPolyMetrics.columns : 8)
-        var tr = emitterCCPartTrace(cfg: cfg, kind: kind, events: emitterCCPartEvents(cfg: cfg, kind: kind, hits: hits, lane: v.lane, span: span), barStart: start, barBeats: barBeats)
-        let lines = emitterCCLevelLines(cfg: cfg, kind: kind, span: span); tr.levels = lines.values; tr.levelRGB = lines.rgb
-        if second, v.isDrum {      // on a KIT: the note of the drum that plays on each hit of the bar (the kit's own pick at that hit's place in its phrase)
+        let x = euclideousCCSlotTrace(cc, lane: v, bar: bar, barBeats: barBeats, riffSpan: emitterCCRiffSpan(ranks: effectiveGridRanks, count: riffPoly ? EuclideousPolyMetrics.columns : 8))
+        var tr = x.trace
+        if cc.isNewOrder, cc.partResolved == .second, v.isDrum {      // on a KIT: the note of the drum that plays on each hit of the bar (the kit's own pick at that hit's place in its phrase)
             let lit = v.line.drumPoolLitResolved(lane: v.lane, template: laneKitTemplate(v.lane)), pool = laneKit(v.lane)
-            tr.tickNotes = hits.filter { $0.beat + $0.shift >= start - 1e-9 && $0.beat + $0.shift < start + max(0.25, barBeats) - 1e-9 }.map {
+            tr.tickNotes = x.hits.map {
                 Int(euclideousDrumStackNote(lit: lit, pool: pool, orderChain: v.line.notesOrderChain, shiftStart: v.line.notesShiftStartResolved, driftOn: v.line.notesDriftOnResolved, driftStep: v.line.notesDriftStepResolved, lane: v.lane, step: $0.ordinal))
             }
         }
         return tr
     }
     private func ccTab(width: CGFloat, height: CGFloat, portrait: Bool) -> some View {
-        // CC PARTS §6.4: a new-order slot's trace shows the bar that is playing, so while one is on and the transport runs the tab looks at the bar count ten times a second (and draws again only when it has moved on:
-        // `EuclideousCCBarClock`). With no such slot, or stopped, the tab is built once per change, as before.
-        let moving = clock.playing && viewAppeared && (0..<EmitterCCSet.count).contains { emitterCCs[$0].isNewOrder }
+        // CC PARTS §6.4, amendment 1 §1.2: every slot's trace shows the bar that is playing, so while the transport runs the tab looks at the bar count ten times a second and builds its traces again only when the bar has
+        // moved on (`EuclideousCCBarClock`). Stopped: the first bar, built once per change.
+        let moving = clock.playing && viewAppeared
         let barBeats = max(1, clock.beatsPerBar)
         return EuclideousCCBarClock(moving: moving, barAt: { Int((lanesMusicalBeat(real: walkTagBeat(at: $0)) / barBeats + 1e-9).rounded(.down)) }) { bar in ccTabBody(width: width, height: height, bar: bar) }
     }
     private func ccTabBody(width: CGFloat, height: CGFloat, bar: Int) -> AnyView {
         let barBeats = max(1, clock.beatsPerBar)
-        let laneHits: [[EmitterCCTraceHit]] = (0..<4).map { ccLaneHits($0, barBeats: barBeats) }
         let routes = ccLaneRoutesUI
         // CC SLOTS §2.1: each of the 16 slots (output×4 + slot) resolves its DRIVER lane (0-based); its trace is the driver lane's hits.
         let sp = EmitterCCSet.slotsPerEmitter
         let drivers: [Int] = (0..<EmitterCCSet.count).map { k in euclideousCCDriver(emitter: k / sp, slot: k % sp, driverLane: emitterCCs[k].driverLane, laneRoutes: routes) - 1 }
-        let span = emitterCCRiffSpan(ranks: effectiveGridRanks, count: riffPoly ? EuclideousPolyMetrics.columns : 8)
         let partLanes: [EuclideousCCLane?] = (0..<4).map { ccPartLane($0) }
-        // CC SLOTS: the trace is a STATIC preview of the slot's shape over one bar (the driver lane's hits are a closed form, not live) — so it shows whether the slot is on or off and whether or not the transport is playing. The row/page draw an off slot's preview dimmed.
-        // CC PARTS §6.4 / §4.3: that is how a slot which stores neither a part nor a walk value is still drawn (its bar is NOT changed); a new-order slot's trace is the bar that is playing, from its part's own hits.
+        // The trace is drawn whether the slot is on or off (the row and the page draw an off slot's dimmed). A slot's page shows that slot's trace alone: the other fifteen are not worked out under a dragged bar.
+        // (A lane the walk mirror has nothing for keeps the built picture: its lap laid across one bar.)
+        var laneHits: [[EmitterCCTraceHit]?] = [nil, nil, nil, nil]
+        let empty = EmitterCCTrace(points: [], dots: [], ticks: [], gridBeats: [], barBeats: barBeats)
         let traces: [EmitterCCTrace] = (0..<EmitterCCSet.count).map { k in
             let d = max(0, min(3, drivers[k])), cc = emitterCCs[k]
-            if cc.isNewOrder, let v = partLanes[d] {
-                if let open = ccExpanded, open != k { return EmitterCCTrace(points: [], dots: [], ticks: [], gridBeats: [], barBeats: barBeats) }   // a slot's page shows that slot's trace alone: the other fifteen are not worked out under a dragged bar
-                return ccPartTrace(cc, lane: v, bar: bar, barBeats: barBeats)
-            }
-            var tr = emitterCCTrace(cfg: EmitterCCCfg(cc), hits: laneHits[d], barBeats: barBeats, span: span)
+            if let open = ccExpanded, open != k { return empty }
+            if let v = partLanes[d] { return ccPartTrace(cc, lane: v, bar: bar, barBeats: barBeats) }
+            let span = emitterCCRiffSpan(ranks: effectiveGridRanks, count: riffPoly ? EuclideousPolyMetrics.columns : 8)
+            if laneHits[d] == nil { laneHits[d] = ccLaneHits(d, barBeats: barBeats) }
+            var tr = emitterCCTrace(cfg: EmitterCCCfg(cc), hits: laneHits[d] ?? [], barBeats: barBeats, span: span)
             if cc.valueMode == .riff { let l = emitterCCLevelLines(cfg: EmitterCCCfg(cc), kind: .riff, span: span); tr.levels = l.values; tr.levelRGB = l.rgb }   // §6.4: the eight faint lines of RIFF
             return tr
         }

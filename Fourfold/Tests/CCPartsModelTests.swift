@@ -15,7 +15,8 @@ final class CCPartsModelTests: XCTestCase {
     static func lane(_ d: PluginState, _ i: Int, tempo: Double = 120) -> EuclideousCCLane {
         let lines = d.euclideousLinesResolved
         let cfg = euclideousWalkLaneConfig(lane: i, lines: lines, cyc: 4, resetSpanBars: 0, lanesSeqRate: .oneBar, lanesSeqLen: 8, tempo: tempo)!
-        return EuclideousCCLane(cfg: cfg, line: lines[i], lane: i, ranks: d.euclideousRiffResolved.ranksResolved, kitLit: lines[i].laneModeResolved == .drum && lines[i].drumPoolLitResolved(lane: i).contains(true),
+        // (the riff as the snapshot holds it: where none is written a DRUM session has its own default, 8 7 6 5, `SnapshotBuilder`; the page reads the same, `effectiveMonoRanks`)
+        return EuclideousCCLane(cfg: cfg, line: lines[i], lane: i, ranks: d.euclideousRiffResolved.ranksResolved(drum: euclideousSessionIsDrum(lines)), kitLit: lines[i].laneModeResolved == .drum && lines[i].drumPoolLitResolved(lane: i).contains(true),
                                 velocityGrid: d.velocityGridResolved, gateGrid: d.gateGridResolved, beatsPerBar: 4, allChain: d.allChainResolved, tempo: tempo)
     }
     struct Note: Equatable { var t: Int64; var note: Int; var vel: Int; var len: Int64 }
