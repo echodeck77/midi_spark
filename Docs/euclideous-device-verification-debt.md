@@ -1614,3 +1614,9 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 
 ### LOADED LANES PLAY (2026-12-24; on main since 2026-12-27, in no build)
 - In AUM: save a session with a MELODIC and a DRUM instance, all four melody lanes on. Close AUM, reopen it, press play without opening the MELODIC instance. All four lanes play. Stop and start: the same four play.
+
+### The fill region is a lane's own; HOLD and LATCH after a host stop (2026-12-29; on main, in no build)
+- DRUM session in AUM, lane 1 with a FILL bar lit (bar 2, speed ×3), lane 2 with a lane ratchet (RATCH tab, STRIKES 3 on every second hit) and no FILL bar: in bar 2 lane 2 still ratchets, as in bars 1 and 3. Try AUM's buffer at 256 and 1024: the same.
+- The same with lane 2's GATE (or VELOCITY) at OFF on some steps instead of a ratchet: those steps stay silent in bar 2 as well.
+- AUM, HOLD on (then LATCH), KEEP PLAYING on, Fourfold's window opened once and closed: hold a chord, play, stop AUM with the keys still down, lift. Fourfold is silent within half a second, and stays so.
+- The other way round still holds: KEEP PLAYING on, the host not yet started, window open: a chord kept by HOLD or LATCH plays on after the fingers lift.
