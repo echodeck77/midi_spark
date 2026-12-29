@@ -77,6 +77,12 @@ final class Kernel {
     func setEuclideousKitAudition(lane: Int, note: Int, vel: Int, seq: Int) {
         euclideousKitAudWord = (UInt32(seq & 0xFFFF) << 16) | (UInt32(lane & 3) << 14) | (UInt32(vel & 0x7F) << 7) | UInt32(note & 0x7F)
     }
+    /// CC PARTS (Docs/ferry-cc-parts.md) §5: a HIGH or LOW slider dragged while the transport is stopped — the same plain main-writes/render-reads hand-off as the kit audition. The page bumps `seq` on every change; the Router
+    /// sends `value` once on the slot's output, channel and CC number (at most one message every 10 ms, the last value always). 0x8000_0000 | seq(8) << 16 | slot(4) << 8 | value(7). Not in the snapshot or undo.
+    private var euclideousCCPreviewWord: UInt32 = 0
+    func setEuclideousCCPreview(slot: Int, value: Int, seq: Int) {
+        euclideousCCPreviewWord = 0x8000_0000 | (UInt32(seq & 0xFF) << 16) | (UInt32(slot & 0x0F) << 8) | UInt32(max(0, min(127, value)))
+    }
     /// Scrub ferry (2026-11-16): three GLOBAL live holds — 0 = none, 1…8. The main thread writes them the instant a ribbon is touched; the render reads each once per window and substitutes the note choice at every lane's hit (riff column / riff rank / stack rank). Not in the snapshot/document/undo; the same plain main-writes/render-reads hand-off.
     private var euclideousRiffColumnHold: UInt8 = 0
     private var euclideousRiffRankHold: UInt8 = 0
@@ -628,6 +634,7 @@ final class Kernel {
                         euclideousLockLive: euclideousLockLive,
                         euclideousTestLive: euclideousTestLive,
                         euclideousKitAudWord: euclideousKitAudWord,
+                        euclideousCCPreviewWord: euclideousCCPreviewWord,
                         euclideousNotesAuditionLive: euclideousNotesAuditionLive,
                         euclideousDrumHoldLive: euclideousDrumHoldLive,
                         euclideousDrumAuditionLive: euclideousDrumAuditionLive,

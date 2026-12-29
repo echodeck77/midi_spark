@@ -408,3 +408,96 @@ final class DoorRing {
     /// render thread (a torn read during a re-capture → a benign garbled bar for one frame). Mirrors ReelDeck.selectedRoll.
     struct Note: Equatable { var note: UInt8; var vel: UInt8; var start: Double; var end: Double; var chan: UInt8 }
 }
+
+// MARK: - CC PARTS (Docs/ferry-cc-parts.md) §4.1 — a new-order slot's value goes out AHEAD of every note that starts at that moment on the same output
+
+/// While a slot that stores a part or a walk value is on, the Router sends a window's messages through this stage and not straight to the host. The stage keeps them, and the tags the Router gives a note before it
+/// (`markHue`, `markCell`, `markLane`, `markOnset`), in the order they were sent, with one change made as it hands them on: a hit's own messages (a GROUP: the last of the slot's shape before the hit, then the hit's
+/// value, each on the output's cable and on ALL) are moved ahead of every note-on staged BEFORE them that starts on the hit's sample on that output's cable, or on ALL on that output's channel — ahead of that note's
+/// tags too, so a tag still stands right before its note. Every earlier group of that output goes with it, so a slot's own messages keep their order among themselves. Nothing else moves. Fixed-size storage made
+/// once; no allocation and no lock on the render thread. With no such slot on, the Router never touches it and every message goes to the host as it always did.
+final class CCFirstStage: MIDIEmitter {
+    static let capacity = 8192, groupCapacity = 256
+    private static let midi: UInt8 = 0, hue: UInt8 = 1, cell: UInt8 = 2, lane: UInt8 = 3, onset: UInt8 = 4
+    private var kinds = [UInt8](repeating: 0, count: capacity)
+    private var times = [Int64](repeating: 0, count: capacity)                      // a message's sample; a tag's value
+    private var bytes = [UInt32](repeating: 0, count: capacity)                     // cable << 24 | b0 << 16 | b1 << 8 | b2
+    private var count = 0
+    // a group: the staged range it covers, the hit's sample, its output's cable and channel
+    private var groupFirst = [Int32](repeating: 0, count: groupCapacity), groupLast = [Int32](repeating: 0, count: groupCapacity)
+    private var groupSample = [Int64](repeating: 0, count: groupCapacity)
+    private var groupWire = [UInt16](repeating: 0, count: groupCapacity)            // cable << 8 | channel
+    private var groupSent = [Bool](repeating: false, count: groupCapacity)
+    private var groupCount = 0
+    private var open = -1
+    var target: MIDIEmitter? = nil
+
+    @inline(__always) private func stage(_ kind: UInt8, _ value: Int64, _ word: UInt32 = 0) {
+        if count == Self.capacity { flush() }                                       // (more in one window than the stage holds: what is staged goes out in its order, and the rest follows)
+        kinds[count] = kind; times[count] = value; bytes[count] = word; count += 1
+    }
+    func emit(sampleTime: Int64, cable: UInt8, _ b0: UInt8, _ b1: UInt8, _ b2: UInt8) { stage(Self.midi, sampleTime, UInt32(cable) << 24 | UInt32(b0) << 16 | UInt32(b1) << 8 | UInt32(b2)) }
+    func markHue(_ hue: UInt32) { stage(Self.hue, Int64(hue)) }
+    func markCell(_ idx: Int) { stage(Self.cell, Int64(idx)) }
+    func markLane(_ lane: Int) { stage(Self.lane, Int64(lane)) }
+    func markOnset(_ beat: Double) { stage(Self.onset, Int64(bitPattern: beat.bitPattern)) }
+    /// A new-order hit is about to send: what follows, up to `endGroup`, is its own (the Router sends nothing but that slot's CC in between).
+    func beginGroup() { open = count }
+    /// The hit at `sample` on the output of `cable` and `channel` has sent what it sends (nothing, where neither its shape nor its value moved).
+    func endGroup(sample: Int64, cable: UInt8, channel: UInt8) {
+        defer { open = -1 }
+        guard open >= 0, count > open, groupCount < Self.groupCapacity else { return }
+        groupFirst[groupCount] = Int32(open); groupLast[groupCount] = Int32(count - 1); groupSample[groupCount] = sample
+        groupWire[groupCount] = UInt16(cable) << 8 | UInt16(channel & 0x0F); groupSent[groupCount] = false; groupCount += 1
+    }
+    @inline(__always) private func send(_ i: Int, to out: MIDIEmitter) {
+        switch kinds[i] {
+        case Self.midi: let w = bytes[i]; out.emit(sampleTime: times[i], cable: UInt8(truncatingIfNeeded: w >> 24), UInt8(truncatingIfNeeded: w >> 16), UInt8(truncatingIfNeeded: w >> 8), UInt8(truncatingIfNeeded: w))
+        case Self.hue: out.markHue(UInt32(truncatingIfNeeded: times[i]))
+        case Self.cell: out.markCell(Int(times[i]))
+        case Self.lane: out.markLane(Int(times[i]))
+        default: out.markOnset(Double(bitPattern: UInt64(bitPattern: times[i])))
+        }
+    }
+    @inline(__always) private func isNoteOn(_ i: Int) -> Bool { kinds[i] == Self.midi && (bytes[i] >> 16) & 0xF0 == 0x90 && bytes[i] & 0x7F != 0 }
+    /// The groups staged after note-on `n` for its sample and its output go out now, each with every unsent group of that output staged before it.
+    private func pull(for n: Int, from g: Int, to out: MIDIEmitter) {
+        let w = bytes[n], cable = UInt16(truncatingIfNeeded: w >> 24), channel = UInt16(truncatingIfNeeded: w >> 16) & 0x0F
+        var m = g
+        while m < groupCount {
+            if !groupSent[m], Int(groupFirst[m]) > n, groupSample[m] == times[n], cable == groupWire[m] >> 8 || (cable == 0 && channel == groupWire[m] & 0x0F) {
+                var e = g
+                while e <= m {
+                    if !groupSent[e], Int(groupFirst[e]) > n, e == m || groupWire[e] == groupWire[m] {
+                        var j = Int(groupFirst[e]); let last = Int(groupLast[e])
+                        while j <= last { send(j, to: out); j += 1 }
+                        groupSent[e] = true
+                    }
+                    e += 1
+                }
+            }
+            m += 1
+        }
+    }
+    /// Hand everything staged to the host, in order, each hit's group ahead of the notes of its moment and its output.
+    func flush() {
+        defer { count = 0; groupCount = 0; if open >= 0 { open = 0 } }
+        guard let out = target else { return }
+        if groupCount == 0 { var i = 0; while i < count { send(i, to: out); i += 1 }; return }
+        var g = 0                                                                   // the first group that ends at or after the message in hand
+        var i = 0, tagged = false                                                   // `tagged`: the message before this one was a tag (its note's groups have gone already)
+        while i < count {
+            while g < groupCount, Int(groupLast[g]) < i { g += 1 }
+            if g < groupCount, i >= Int(groupFirst[g]) {                            // one of a group's own, in its own place: sent here unless a note before it took the group ahead
+                if !groupSent[g] { send(i, to: out) }
+                i += 1; tagged = false; continue
+            }
+            if kinds[i] != Self.midi {                                              // a tag: the groups of the note it stands before go ahead of the note's tags
+                if !tagged { var n = i; while n < count, kinds[n] != Self.midi { n += 1 }; if n < count, isNoteOn(n) { pull(for: n, from: g, to: out) } }
+                send(i, to: out); i += 1; tagged = true; continue
+            }
+            if isNoteOn(i), !tagged { pull(for: i, from: g, to: out) }
+            send(i, to: out); i += 1; tagged = false
+        }
+    }
+}

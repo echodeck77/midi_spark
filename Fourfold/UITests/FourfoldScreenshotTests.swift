@@ -455,33 +455,62 @@ final class FourfoldScreenshotTests: XCTestCase {
         app.els(prefix: "Stack, ").firstMatch.tap(); Thread.sleep(forTimeInterval: 1); attach("13-stack-grid-3-notes-tab")
     }
 
-    /// CC tab (2026-11-08; amendment 1 — VALUE / TO / CURVE and HOLD / RAMP — 2026-11-09): the collapsed rows with two emitters on and the transport playing (curve, lane-coloured dots, playhead), lane 2 routed onto emitter A as well (merged hits),
-    /// then emitter A's page under HITS with the default shape, a gate, RIFF with TO NEXT, PING and CLIMB, so the shapes can be LOOKED AT.
+    /// CC tab, rewritten 2026-12-29 for the page as CC PARTS left it and for its amendment 1 §1.2: every slot's trace is the bar that is playing, on the rows and on a slot's page, a slot of the old order (one whose FROM
+    /// and VALUE store neither a part nor VEL / GATE) included; stopped, it is the first bar and nothing moves. The pictures are to be LOOKED AT: the rows off and with two slots on, stopped; a slot's page stopped and
+    /// playing, under HITS, RIFF, PING and CLIMB, two bars apart each; then the same slot on lane 1's STACK (the new order) and the rows again. What it judges itself: every control it names is there, and the
+    /// stopped trace is the same picture two and a half seconds later. (Until this rewrite it asked for the page of 8 November: "Emitter A", "Value RIFF", "To NEXT".)
     func testTheCCTrace() {
-        let app = XCUIApplication(); app.launchArguments = ["--fresh", "--autoplay"]; app.launch()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = XCUIApplication(); app.launchArguments = ["--fresh"]; app.launch()
         Thread.sleep(forTimeInterval: 1)
-        app.buttons["C C emitters"].firstMatch.tap(); Thread.sleep(forTimeInterval: 0.8)
-        attach("15-cc-trace-1-collapsed-off")
-        app.el("Emitter A").tap(); app.el("Emitter B").tap(); Thread.sleep(forTimeInterval: 1.2)
-        attach("15-cc-trace-2-collapsed-two-on")
-        app.buttons["Out"].firstMatch.tap(); Thread.sleep(forTimeInterval: 0.8)
-        app.descendants(matching: .any).matching(identifier: "out.part.3.1").firstMatch.tap(); Thread.sleep(forTimeInterval: 0.6)   // lane 2's riff also goes to A
-        app.buttons["C C emitters"].firstMatch.tap(); Thread.sleep(forTimeInterval: 0.8)
-        attach("15-cc-trace-3-collapsed-lane-2-on-A")
-        app.els(prefix: "Emitter A CC").firstMatch.tap(); Thread.sleep(forTimeInterval: 1)
-        attach("15-cc-trace-4-expanded-hits-default")
-        // drag a bar slider to a fraction of its bar (the element is the whole row: label · bar · number)
-        func slide(_ label: String, to fraction: CGFloat) {
-            let row = app.el(label), f = row.frame, origin = app.coordinate(withNormalizedOffset: .zero)
-            let x0 = f.minX + 46, x1 = f.maxX - 36, y = f.midY
-            origin.withOffset(CGVector(dx: x0 + (x1 - x0) * 0.5, dy: y)).press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: x0 + (x1 - x0) * fraction, dy: y)))
+        func need(_ e: XCUIElement, _ what: String, file: StaticString = #filePath, line: UInt = #line) -> Bool {
+            if e.waitForExistence(timeout: 4) { return true }
+            XCTFail("not found: \(what)", file: file, line: line); return false
         }
-        slide("HOLD", to: 0.5); slide("RAMP", to: 0.0); Thread.sleep(forTimeInterval: 1); attach("15-cc-trace-5-expanded-hits-gate")
-        slide("HOLD", to: 0.5); slide("RAMP", to: 0.5); app.el("Value RIFF").tap(); app.el("To NEXT").tap(); app.el("Curve LIN").tap(); Thread.sleep(forTimeInterval: 1); attach("15-cc-trace-6-expanded-riff-next-lin")
-        app.el("Value PING").tap(); Thread.sleep(forTimeInterval: 1); attach("15-cc-trace-7-expanded-ping")
-        app.el("Value CLIMB").tap(); Thread.sleep(forTimeInterval: 1.2); attach("15-cc-trace-8-expanded-climb")
-        slide("HOLD", to: 1.0); Thread.sleep(forTimeInterval: 1); attach("15-cc-trace-9-expanded-climb-hold-100-dimmed")
-        app.el("Close").tap(); Thread.sleep(forTimeInterval: 1.2); attach("15-cc-trace-10-collapsed")
+        func slot(_ output: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Output \(output), CC ")).firstMatch }
+        func value(_ word: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: "cc.value.\(word)").firstMatch }
+        func trace() -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'From lane ' AND identifier != 'cc.from'")).firstMatch }
+        func traceShot(_ name: String) -> Data {
+            let shot = trace().screenshot(), a = XCTAttachment(screenshot: shot); a.name = name; a.lifetime = .keepAlways; add(a)
+            return shot.pngRepresentation
+        }
+        guard need(app.buttons["C C emitters"].firstMatch, "the CC tab") else { return }
+        app.buttons["C C emitters"].firstMatch.tap(); Thread.sleep(forTimeInterval: 0.8)
+        guard need(slot("A"), "output A's first slot"), need(slot("B"), "output B's first slot") else { return }
+        attach("15-cc-trace-1-rows-off-stopped")
+        slot("A").tap(); slot("B").tap(); Thread.sleep(forTimeInterval: 0.8)
+        attach("15-cc-trace-2-rows-two-on-stopped")
+        // a slot's page, stopped: the first bar, and nothing moves
+        slot("A").press(forDuration: 0.8)
+        guard need(app.el("HIGH"), "the slot's page"), need(trace(), "its trace"), need(value("HITS"), "VALUE") else { return }
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "cc.from").firstMatch.label, "From lane 1 riff", "a slot of the old order: FROM is auto, lane 1's RIFF")
+        attach("15-cc-trace-3-page-hits-stopped")
+        let still1 = traceShot("15-cc-trace-3a-trace-stopped"); Thread.sleep(forTimeInterval: 2.5); let still2 = traceShot("15-cc-trace-3b-trace-stopped-later")
+        XCTAssertEqual(still1, still2, "stopped: the trace is the first bar, and the same picture two and a half seconds on")
+        // playing: each value's trace, two bars apart (120 BPM: a bar is two seconds)
+        guard need(app.buttons["Play"].firstMatch, "Play") else { return }
+        app.buttons["Play"].firstMatch.tap(); Thread.sleep(forTimeInterval: 1.2)
+        for word in ["HITS", "RIFF", "PING", "CLIMB"] {
+            guard need(value(word), "VALUE \(word)") else { continue }
+            value(word).tap(); Thread.sleep(forTimeInterval: 0.6)
+            attach("15-cc-trace-4-page-\(word.lowercased())-playing")
+            _ = traceShot("15-cc-trace-4a-trace-\(word.lowercased())-a-bar"); Thread.sleep(forTimeInterval: 4); _ = traceShot("15-cc-trace-4b-trace-\(word.lowercased())-two-bars-on")
+        }
+        // the same slot on lane 1's STACK: a slot of the new order, its own hits
+        let from = app.descendants(matching: .any).matching(identifier: "cc.from").firstMatch
+        from.tap()
+        let stack = app.buttons.matching(NSPredicate(format: "label == %@", "Lane 1 stack")).firstMatch
+        if need(stack, "the picker's tile for lane 1's stack") {
+            attach("15-cc-trace-5-picker-playing")
+            stack.tap(); Thread.sleep(forTimeInterval: 0.8)
+            XCTAssertEqual(from.label, "From lane 1 stack")
+            attach("15-cc-trace-6-page-stack-playing")
+            _ = traceShot("15-cc-trace-6a-trace-stack-a-bar"); Thread.sleep(forTimeInterval: 4); _ = traceShot("15-cc-trace-6b-trace-stack-two-bars-on")
+        }
+        app.el("Back to CC").tap(); Thread.sleep(forTimeInterval: 1.2)
+        attach("15-cc-trace-7-rows-playing"); Thread.sleep(forTimeInterval: 4); attach("15-cc-trace-8-rows-playing-two-bars-on")
+        app.buttons["Stop"].firstMatch.tap(); Thread.sleep(forTimeInterval: 1)
+        attach("15-cc-trace-9-rows-stopped-again")
     }
 
     func testTheHarmonyPage() {
