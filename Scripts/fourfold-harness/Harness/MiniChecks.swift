@@ -144,11 +144,11 @@ extension Host {
                                                          l[2].euclidFrom = 1; l[2].notesRing = true; l[3].euclidFrom = 0; l[3].patternMiss = true } }),
             ("EUCLID INTERLOCK", { self.preset("EUCLID INTERLOCK") }), ("TILT PHRASE", { self.preset("TILT PHRASE") }), ("EUCLID RATES", { self.preset("EUCLID RATES") }),
         ]
-        for (n, make) in folds { docs.append(("fold/" + n, bytes(make()))) }
         // test 3: the sources, alone and mixed
         let mixes: [(String, [UInt8])] = drums ? [] : [("MIDI IN", [midi, midi, midi, midi]), ("PICK", [pick, pick, pick, pick]), ("KEY", [keyBit, keyBit, keyBit, keyBit]), ("grid 2", [two, two, two, two]), ("grid 1", [one, one, one, one]),
                                          ("one of each", [midi, pick, keyBit, two]), ("stacked", [midi | two, midi | pick | keyBit, one | keyBit, midi | one | pick | keyBit]), ("none", [0, 0, 0, 0])]
         for (n, m) in mixes { var d = preset(base); sources(&d, m); docs.append(("sources/" + n, bytes(d))) }
+        for (n, make) in folds { docs.append(("fold/" + n, bytes(make()))) }      // last: what a document sends here depends on how long the host has been running, so the documents before these keep the lines they had
 
         var steps: [() -> Void] = []
         for doc in docs {
