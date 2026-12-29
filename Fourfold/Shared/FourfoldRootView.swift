@@ -650,6 +650,10 @@ struct FourfoldRootView: View {
                                                    au?.editDocument { $0.euclideousEmitterCCs = r }
                                                    publish()
                                                },
+                                               onCCPreview: { slot, value in   // CC PARTS §5: HIGH or LOW moved while stopped — the value goes out once (no document write; the engine keeps to one message every 10 ms and to the last value)
+                                                   m.euclideousCCPreviewSeq &+= 1
+                                                   au?.setEuclideousCCPreview(slot: slot, value: value, seq: m.euclideousCCPreviewSeq)
+                                               },
                                                onEditOutputMute: { newStep, mutate in   // MUTE TAB (2026-11-02): one write + one republish, like the emitter ratchets; a cell stroke coalesces into one step via the checkpoint burst
                                                    applyLandedScene()
                                                    var o = euclideousOutputMutes
@@ -2164,6 +2168,7 @@ final class FourfoldModel: ObservableObject {
     @Published var euclideousPartSoloMask: UInt8 = 0   // PER-PART SOLO (MIX v2): latched (saved) …
     @Published var euclideousPartSoloHeld: UInt8 = 0   // … and held (UI only)
     @Published var euclideousTestLane: Int? = nil      // INPUTS TEST (2026-11-08): the lane auditioning its pool (UI only, never saved) → a live word to the kernel
+    var euclideousCCPreviewSeq: Int = 0                 // CC PARTS §5: the stopped HIGH / LOW preview's seq (plain counter, as the kit audition's)
     var euclideousKitAudSeq: Int = 0                    // KIT SOURCE §4.8: the one-shot editor-audition seq (plain counter, not @Published — a tap bumps it and hands it to the kernel)
     @Published var euclideousLocks: [EuclideousLaneLock] = Array(repeating: EuclideousLaneLock(), count: 4)
     @Published var euclideousLockRevs: UInt32 = 0

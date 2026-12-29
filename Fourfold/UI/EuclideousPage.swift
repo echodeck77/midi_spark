@@ -1044,6 +1044,8 @@ struct EuclideousPage: View {
     /// A value drag on the RATCH tab ended (or was cancelled): the page drops its undo step if the drag ended exactly where it began (UNDO-6's rule for checkpoint funnels).
     let onEmitterRatchetDragEnd: () -> Void
     let onEditEmitterCC: (Bool, @escaping (inout EmitterCCSet) -> Void) -> Void   // CC tab (Nov 2026): one write + one republish, one undo step per burst
+    /// CC PARTS §5: (slot, value) — HIGH or LOW of a slot's page moved while the transport is stopped. The audio unit sends it on the slot's output (no document write, no undo step).
+    var onCCPreview: (Int, Int) -> Void = { _, _ in }
     /// MUTE TAB (2026-11-02): one write + one republish — `newStep: true` opens an undo step (a pass ◀/▶ tap, the touch-down cell of a stroke), `false` writes into the step already open (the rest of the stroke).
     let onEditOutputMute: (Bool, @escaping (inout EuclideousOutputMutes) -> Void) -> Void
     // GRID CHANCE (2026-11-22): mutate the grid chance. `newStep` true starts a new undo burst (one step per slider drag / per CLR / per toggle-less change), like `onEditOutputMute`.
@@ -14771,7 +14773,43 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         for i in 0..<min(4, lines.count) { r[i] = (lines[i].riffOutMaskResolved(lane: i) | lines[i].notesOutMaskResolved(lane: i)) & 0x0F }
         return r
     }
+    /// CC PARTS (Docs/ferry-cc-parts.md) §2: lane `idx` as a slot's part reads it — the walk mirror's lane with the session's grids and clocks. The trace, the picker and (on its own state) the engine ask the same functions of it.
+    private func ccPartLane(_ idx: Int) -> EuclideousCCLane? {
+        guard idx >= 0, idx < lines.count, let cfg = riffWalkConfig(idx) else { return nil }
+        let line = lines[idx]
+        return EuclideousCCLane(cfg: cfg, line: line, lane: idx, ranks: effectiveGridRanks, poly: polySnap,
+                                kitLit: line.laneModeResolved == .drum && line.drumPoolLitResolved(lane: idx, template: laneKitTemplate(idx)).contains(true),
+                                velocityGrid: velocityGrid, gateGrid: gateGrid, beatsPerBar: max(1, clock.beatsPerBar), allChain: euclideousAllChain, sceneStart: clock.sceneStart,
+                                tempo: clock.tempo > 0 ? clock.tempo : 120, stackColumns: stackColumns(idx))
+    }
+    /// §6.4: the trace of a NEW-ORDER slot (one that stores a part or a walk value): the bar that is playing (`bar`; the first while stopped), from its part's own hits. The hits before the bar shape its start and the
+    /// one after it is the last one's NEXT: four passes each way are looked at for a stack or a kit (which may play one pass in several), one for the lane's own hits.
+    private func ccPartTrace(_ cc: EmitterCC, lane v: EuclideousCCLane, bar: Int, barBeats: Double) -> EmitterCCTrace {
+        let cfg = EmitterCCCfg(cc), second = cfg.second
+        let kind = euclideousCCValueKind(mode: cfg.valueMode, walk: cfg.walkValue, second: second, drum: v.isDrum)
+        let start = Double(max(0, bar)) * barBeats, sub = max(0.03125, v.cfg.sub)
+        let pad = Int64(min(160, v.cycleLen * (second ? 4 : 1) + 2))
+        let t0 = Int64((start / sub).rounded(.down)), t1 = Int64(((start + barBeats) / sub).rounded(.up))
+        let hits = euclideousCCPartHits(v, second: second, ticks: max(0, t0 - pad)...(t1 + pad))
+        let span: EmitterCCRiffSpan = second ? .full : emitterCCRiffSpan(ranks: effectiveGridRanks, count: riffPoly ? EuclideousPolyMetrics.columns : 8)
+        var tr = emitterCCPartTrace(cfg: cfg, kind: kind, events: emitterCCPartEvents(cfg: cfg, kind: kind, hits: hits, lane: v.lane, span: span), barStart: start, barBeats: barBeats)
+        let lines = emitterCCLevelLines(cfg: cfg, kind: kind, span: span); tr.levels = lines.values; tr.levelRGB = lines.rgb
+        if second, v.isDrum {      // on a KIT: the note of the drum that plays on each hit of the bar (the kit's own pick at that hit's place in its phrase)
+            let lit = v.line.drumPoolLitResolved(lane: v.lane, template: laneKitTemplate(v.lane)), pool = laneKit(v.lane)
+            tr.tickNotes = hits.filter { $0.beat + $0.shift >= start - 1e-9 && $0.beat + $0.shift < start + max(0.25, barBeats) - 1e-9 }.map {
+                Int(euclideousDrumStackNote(lit: lit, pool: pool, orderChain: v.line.notesOrderChain, shiftStart: v.line.notesShiftStartResolved, driftOn: v.line.notesDriftOnResolved, driftStep: v.line.notesDriftStepResolved, lane: v.lane, step: $0.ordinal))
+            }
+        }
+        return tr
+    }
     private func ccTab(width: CGFloat, height: CGFloat, portrait: Bool) -> some View {
+        // CC PARTS §6.4: a new-order slot's trace shows the bar that is playing, so while one is on and the transport runs the tab looks at the bar count ten times a second (and draws again only when it has moved on:
+        // `EuclideousCCBarClock`). With no such slot, or stopped, the tab is built once per change, as before.
+        let moving = clock.playing && viewAppeared && (0..<EmitterCCSet.count).contains { emitterCCs[$0].isNewOrder }
+        let barBeats = max(1, clock.beatsPerBar)
+        return EuclideousCCBarClock(moving: moving, barAt: { Int((lanesMusicalBeat(real: walkTagBeat(at: $0)) / barBeats + 1e-9).rounded(.down)) }) { bar in ccTabBody(width: width, height: height, bar: bar) }
+    }
+    private func ccTabBody(width: CGFloat, height: CGFloat, bar: Int) -> AnyView {
         let barBeats = max(1, clock.beatsPerBar)
         let laneHits: [[EmitterCCTraceHit]] = (0..<4).map { ccLaneHits($0, barBeats: barBeats) }
         let routes = ccLaneRoutesUI
@@ -14779,10 +14817,15 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let sp = EmitterCCSet.slotsPerEmitter
         let drivers: [Int] = (0..<EmitterCCSet.count).map { k in euclideousCCDriver(emitter: k / sp, slot: k % sp, driverLane: emitterCCs[k].driverLane, laneRoutes: routes) - 1 }
         let span = emitterCCRiffSpan(ranks: effectiveGridRanks, count: riffPoly ? EuclideousPolyMetrics.columns : 8)
+        let partLanes: [EuclideousCCLane?] = (0..<4).map { ccPartLane($0) }
         // CC SLOTS: the trace is a STATIC preview of the slot's shape over one bar (the driver lane's hits are a closed form, not live) — so it shows whether the slot is on or off and whether or not the transport is playing. The row/page draw an off slot's preview dimmed.
+        // CC PARTS §6.4 / §4.3: that is how a slot which stores neither a part nor a walk value is still drawn (its bar is NOT changed); a new-order slot's trace is the bar that is playing, from its part's own hits.
         let traces: [EmitterCCTrace] = (0..<EmitterCCSet.count).map { k in
-            let d = max(0, min(3, drivers[k]))
-            return emitterCCTrace(cfg: EmitterCCCfg(emitterCCs[k]), hits: laneHits[d], barBeats: barBeats, span: span)
+            let d = max(0, min(3, drivers[k])), cc = emitterCCs[k]
+            if cc.isNewOrder, let v = partLanes[d] { return ccPartTrace(cc, lane: v, bar: bar, barBeats: barBeats) }
+            var tr = emitterCCTrace(cfg: EmitterCCCfg(cc), hits: laneHits[d], barBeats: barBeats, span: span)
+            if cc.valueMode == .riff { let l = emitterCCLevelLines(cfg: EmitterCCCfg(cc), kind: .riff, span: span); tr.levels = l.values; tr.levelRGB = l.rgb }   // §6.4: the eight faint lines of RIFF
+            return tr
         }
         let laneCols = laneAccents.map { lane100($0) }
         // the bar position (0…1) of the playhead at `date`, nil while the transport is stopped (a live indicator only while running)
@@ -14791,24 +14834,32 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             let r = lanesMusicalBeat(real: walkTagBeat(at: date)).truncatingRemainder(dividingBy: barBeats)
             return (r < 0 ? r + barBeats : r) / barBeats
         }
-        return EuclideousStackBreak {
+        let drum = sessionDrum
+        return AnyView(EuclideousStackBreak {
             AnyView(
                 ZStack {
                     if let k = ccExpanded {
+                        // §6.5 DRUM mode: a tile's note numbers — the main drum's, or the kit's lit ones from the lowest rank up
+                        let tileNotes: [[Int]] = drum ? (0..<8).map { i in
+                            let l = i / 2; guard l < lines.count else { return [] }
+                            return i % 2 == 0 ? [Int(euclideousDrumNote(lines[l], lane: l))] : euclideousCCKitNotes(pool: laneKit(l), lit: lines[l].drumPoolLitResolved(lane: l, template: laneKitTemplate(l)))
+                        } : []
                         EuclideousCCExpandedView(slot: k, bodySize: CGSize(width: width, height: height), ccs: emitterCCs, trace: traces[k], driverLane: drivers[k], laneColours: laneCols,
                                                  laneLines: (0..<4).map { $0 < lines.count ? lines[$0] : EuclidLine() }, laneBeat: { lanesMusicalBeat(real: walkTagBeat(at: $0)) }, playhead: playhead, playing: pulseLive,
                                                  outputMuted: outputMutes[(k / EmitterCCSet.slotsPerEmitter) % 4].isFullyMuted,
-                                                 onEdit: onEditEmitterCC, onCollapse: { withAnimation(.easeInOut(duration: 0.15)) { ccExpanded = nil } })
+                                                 onEdit: onEditEmitterCC, onCollapse: { withAnimation(.easeInOut(duration: 0.15)) { ccExpanded = nil } },
+                                                 drum: drum, second: emitterCCs[k].partResolved == .second, partLanes: partLanes, tileNotes: tileNotes, stopped: !clock.playing, onPreview: onCCPreview)
                             .transition(.opacity)
                     } else {
                         EuclideousCCRowsPanel(bodySize: CGSize(width: width, height: height), ccs: emitterCCs, traces: traces, drivers: drivers, laneColours: laneCols, outputFullyMuted: (0..<4).map { outputMutes[$0].isFullyMuted }, playhead: playhead, playing: pulseLive,
                                               onExpand: { k in withAnimation(.easeInOut(duration: 0.15)) { ccExpanded = k } },
-                                              onToggle: { k in onEditEmitterCC(true) { $0[k].on.toggle() } })   // CC tab (Paul 2026-11-15): tap toggles on/off, long press opens the edit
+                                              onToggle: { k in onEditEmitterCC(true) { $0[k].on.toggle() } },   // CC tab (Paul 2026-11-15): tap toggles on/off, long press opens the edit
+                                              drum: drum)
                             .transition(.opacity)
                     }
                 }
                 .frame(width: width, height: height, alignment: .topLeading))
-        }
+        })
     }
     private func fxTab(width: CGFloat, height: CGFloat) -> some View {
         let layout = euclideousFXLayout(width: width, height: height)

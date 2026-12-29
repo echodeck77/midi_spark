@@ -12655,12 +12655,16 @@ enum EuclideousCCControl: Int, CaseIterable { case high, low, hold, ramp, to, cu
 /// function the page and the layout/tests read, so a drawn control is always one that does something. HIGH/LOW/HOLD always; RAMP once the hold leaves a gap; TO only where a mode reads it (RIFF/PING/CLIMB — HITS's NEXT would only
 /// hold HIGH, §4.3) and the hold leaves a gap; CURVE only when a ramp actually plays; PASSES only in CLIMB (its span). `hold`/`ramp` are the stored 0…100 values; `effectiveRamp` = min(ramp, 100 − hold) decides the real ramp.
 func euclideousCCVisibleControls(mode: EmitterCCValueMode, hold: Int, ramp: Int) -> [EuclideousCCControl] {
+    euclideousCCVisibleControls(kind: euclideousCCValueKind(mode: mode, walk: nil, second: false, drum: false), hold: hold, ramp: ramp)
+}
+/// CC PARTS §3.6: the same rule by the value's KIND, so that TO shows for VEL and GATE as it does for RIFF (their stored mode is HITS), and a STACK slot that plays as HITS on a DRUM lane hides it.
+func euclideousCCVisibleControls(kind: EuclideousCCValueKind, hold: Int, ramp: Int) -> [EuclideousCCControl] {
     let effectiveRamp = max(0, min(ramp, 100 - hold))
     var out: [EuclideousCCControl] = [.high, .low, .hold]
     if hold < 100 { out.append(.ramp) }                                              // RAMP: nothing to ramp when HOLD fills the gap
-    if hold < 100 && mode != .hits { out.append(.to) }                               // TO: RIFF / PING / CLIMB read it; HITS forces REST (§4.4) so it is hidden there
+    if hold < 100 && kind != .hits { out.append(.to) }                               // TO: RIFF / VEL / GATE / PING / CLIMB read it; HITS forces REST (§4.4) so it is hidden there
     if effectiveRamp > 0 { out.append(.curve) }                                      // CURVE: shapes a ramp — nothing to shape when the effective ramp is 0
-    if mode == .climb { out.append(.passes) }                                        // PASSES: CLIMB's span only
+    if kind == .climb { out.append(.passes) }                                        // PASSES: CLIMB's span only
     return out
 }
 

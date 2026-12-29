@@ -37,6 +37,20 @@ struct EmitterCCTrace: Equatable {
     /// The step grid's lines (beats).
     var gridBeats: [Double]
     var barBeats: Double
+    // CC PARTS §6.4 (the edit page's trace alone draws these)
+    /// The values the levels give, as faint lines behind the curve: four for VEL and GATE, eight for RIFF and STACK, none for HITS, PING and CLIMB. `levelRGB` = their dark colour.
+    var levels: [Int] = []
+    var levelRGB: UInt32 = 0
+    /// On a KIT: the note number of the drum that plays on each hit (parallel to `ticks`; empty off a kit).
+    var tickNotes: [Int] = []
+}
+/// §6.4 — the faint lines of a slot's trace: the values its levels give. VEL and GATE: levels 1 to 4. RIFF and STACK: ranks 1 to 8 through the built formula over `span`.
+func emitterCCLevelLines(cfg: EmitterCCCfg, kind: EuclideousCCValueKind, span: EmitterCCRiffSpan) -> (values: [Int], rgb: UInt32) {
+    switch kind {
+    case .vel, .gate: return ((1...4).map { euclideousCCLevelValue(level: $0, low: cfg.low, high: cfg.high) }, EuclideousCCPartsMetrics.levelLineRGB)
+    case .riff: return ((1...8).map { cfg.riffValue(rank: $0, span: span) }, EuclideousCCPartsMetrics.rankLineRGB)
+    case .hits, .ping, .climb: return ([], 0)
+    }
 }
 /// The CC value a hit carries — the engine's own `EmitterCCCfg.value(rank:ordinal:span:passHits:count:routed:)`: HITS LOW + count/routed × (HIGH − LOW); RIFF the rank's value over the riff's span, nil for a rest (rank 0); PING-PONG LOW on an even ordinal,
 /// HIGH on an odd one; CLIMB the hit's place in the span.

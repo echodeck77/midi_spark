@@ -3380,6 +3380,34 @@ struct EmitterCC: Equatable {
         return r
     }
 }
+/// CC PARTS §6.3: what the VALUE row offers. RIFF reads STACK while FROM is on a stack (the stored value is the same RIFF, §1.3).
+enum EmitterCCValueChoice: Equatable, CaseIterable { case hits, riff, vel, gate, ping, climb }
+extension EmitterCC {
+    /// §1.2: choosing VEL or GATE sets the walk value, and `valueMode` to HITS (what the released version then plays); choosing any other value clears it. No case is added to `valueMode`.
+    mutating func setValue(_ c: EmitterCCValueChoice) {
+        switch c {
+        case .vel: walkValue = .vel; valueMode = .hits
+        case .gate: walkValue = .gate; valueMode = .hits
+        case .hits: walkValue = nil; valueMode = .hits
+        case .riff: walkValue = nil; valueMode = .riff
+        case .ping: walkValue = nil; valueMode = .pingPong
+        case .climb: walkValue = nil; valueMode = .climb
+        }
+    }
+    /// §1.4: picking a tile stores the lane (0-based here) and the part together.
+    mutating func setFrom(lane: Int, second: Bool) { driverLane = max(1, min(4, lane + 1)); part = second ? .second : .first }
+    /// §6.3: the segment that is lit. `drum` = the session's mode. A slot still on RIFF on a DRUM lane's first part lights none (§3.7); a STACK-value slot whose session went to DRUM shows as HITS.
+    func valueChoice(drum: Bool) -> EmitterCCValueChoice? {
+        switch euclideousCCValueKind(mode: valueMode, walk: walkValue, second: partResolved == .second, drum: drum) {
+        case .hits: return .hits
+        case .riff: return drum ? nil : .riff
+        case .vel: return .vel
+        case .gate: return .gate
+        case .ping: return .ping
+        case .climb: return .climb
+        }
+    }
+}
 extension EmitterCC: Codable {
     enum CodingKeys: String, CodingKey { case on, ccNumber, valueMode, high, low, hold, ramp, to, curve, passes, driverLane, part, walkValue }   // the removed level / travel / time / muteValue keys are ignored on decode and never written (amendment 1)
     init(from decoder: Decoder) throws {
