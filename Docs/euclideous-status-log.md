@@ -16483,3 +16483,31 @@ Which part of iPadOS 18 does it is not found. The Controller test's tap a fifth 
 **Kept in mind for pictures:** a screenshot of the landscape stage is the left 834 points of it, 376 points down from where the test's frames say.
 
 **Not proven.** Nothing on an iPad, nothing with VoiceOver. The new screenshot test was not run on iPadOS 18.6 or 17.5. The audits and the Controller's tests were not run again: only comments changed in them.
+
+
+## 2026-12-30 — GRIDS OVER THE LANES in Mini Drums: KIT, VELOCITY and GATE show their grid over the lanes (branch `feature/mini-drums-grid-over-lanes`)
+
+**Asked (Paul, in chat, after the Mini Melodic build of the same day):** "Same in mini drums, please. Merge all of your work to main, please". The pending list had it as a DECISION of his ("Mini Drums has none of this… Give it the same?"); this is his answer. MINI MELODIC 2's rule "MINI DRUMS DOESN'T CHANGE EITHER" gives way to it for this one thing and no other.
+
+**What a user sees (Mini Drums only).** With a lane in the box:
+- KIT: a grid button at the end of the SWAP | LAYER row (the VELOCITY tab's grid button's look, the small picture of four lanes of eight ranks, the kit's lit ranks bright). A tap shows the KIT grid over the lanes; a second tap takes it away. SWAP | LAYER is that much narrower (255 wide in AUM on the phone, was 348): the one thing on Mini Drums' page that moved.
+- VELOCITY and GATE: a grid button at the foot opens its walk's controls, as before, and now the VEL grid (on GATE the GATE grid) over the lanes with them, alone. The tap that closes the walk takes the grid away.
+- The grid covers the lanes from the end of their numbered buttons' column. Where the strips are TALL (the phone upright with room: the number stands under PLAY DRUM) that column stays, PLAY DRUM with it, and the steps, the count and PLAY KIT are covered. Where they are SHORT (on its side, as a strip, a short phone, AUM with its bar up) only the numbers stay.
+- Paul's rules as in Mini Melodic: another lane's number leaves the grid where it is; a change of the lane's tab takes it away. Mini Drums' page has no grid bar, so his third rule ("switching one of the main tabs") has nothing to press while a lane shows; the lit lane's own number, which goes back to the grids as it always did, takes the grid over the lanes with it.
+- Mini Melodic is as it was this morning; Fourfold draws none of it.
+
+**How.** What has the grids is now a feature of the product, `FourfoldFeatures.gridsOverLanes` (both Minis), where the first build asked for the grid bar: `EuclideousPhoneBox.overs`, the page's `phoneOvers`. `EuclideousPhoneLayout.overPanel` asks the page's own strip parts (TALL or SHORT, bar or not), so Mini Melodic's block is to the point what it was (its tests did not change). A TALL strip under the block draws its leading column alone (`compactStripLead`). DRUM's VELOCITY is the tab MELODIC calls RIFF (`euclideousLaneStripOrder`), so which tab a grid belongs to asks the mode: `EuclideousPhoneOver.tab(drum:)`, `overShown(tab:drum:)`; the first run of the new UI test found it (KIT passed, VELOCITY's grid did not come). KIT's button: `EuclideousKitCardLayout.gridButton` (`euclideousPhoneKitGridButton`: a quarter of the row, 44 to 96 wide), `euclideousKitCardLayout(gridButton:)` narrowing the switch for Mini Drums alone, drawn by `stackGridButton(drum: true)` ("Kit grid" to VoiceOver). The small picture reads a DRUM lane's lit ranks from its kit, as the KIT grid's cells do.
+
+**Sizes (from `MiniGridOverLanesTests`).** AUM on the phone at 370 × 689 (TALL): block 305 × 305, a KIT cell 61 × 31, a VEL or GATE cell alone 29 × 66 (both together 28.5 tall). AUM with 18 of the height gone (SHORT): block 325 × 209, KIT 66 × 19, VEL or GATE 31.5 × 43. The app at 402 × 874 (TALL): 335 × 305, KIT 68.5 × 31, VEL or GATE 33 × 66. SIDE 874 × 402: 335 × 260. STRIP 1194 × 270: 565 × 206, KIT 126 × 19. KIT's button: 87 × 35.5 in AUM, 94.5 × 41 in the app.
+
+**Proven.**
+- `MiniGridOverLanesTests`, 10 tests (3 new for Mini Drums: its rules and every state it can reach (51); the block at eleven page sizes, TALL and SHORT; KIT's button and that nothing else on the card moves), with `MiniMelodic2LayoutTests`, `PhoneLayoutTests`, `KitCardRowsTests`, `DrumKitTabTests`: 59, 0 failed. `FourfoldProductTests` pins the feature list and failed on the first full run; it now says both Minis have `gridsOverLanes` and Fourfold has not.
+- Full unit suite, once that was put right: 4,083 passed, 8 skipped, 0 failed.
+- Mini Drums on the iPhone 17 simulator (iOS 26.5): the new `testTheGridOverTheLanesInMiniDrums` passes upright (TALL strips) and on its side (SHORT): the button's place and words, the block's place, PLAY DRUM staying and PLAY KIT and the steps gone under it, three changes of lane, a tab change, the lit lane's own number, walk and grid on VELOCITY and GATE, nothing in undo or the document, and a touch on the VEL grid over the lanes setting a level in one undo step. The whole of `FourfoldMiniUITests` for Mini Drums: 22 run, 6 skipped (Mini Melodic's own), 0 failed; for Mini Melodic: 22 run, 3 skipped (Mini Drums' own), 0 failed.
+- Pictures (`PRODUCT=drums PART=over`, ten upright and ten on its side): KIT, VELOCITY and GATE upright and GATE on its side looked at; a sheet of four went to Paul.
+- Fourfold itself on the iPad Air 11-inch (M4) simulator: `FourfoldGateModesUITests` `testANewSessionsGateTab`, `testVelocityOff`, `testAKitCellTurnedOffWhilePlayingGoesDark` and `FourfoldHeldCellUITests.testAKitStepperStopsWhenItsHoldIsReset`: 4 of 4. Its KIT card's layout is unchanged by the unit tests (`KitCardRowsTests`, and the new test's last lines).
+- iOS type-check of all three products: clean.
+
+**Not proven.** Nothing seen on the phone or the iPad. STRIP has a unit test and no picture. VoiceOver was not listened to. Fourfold's other UI tests, its audits and its reference pictures were not run again. Golden and the allocation audit were not run: no engine or render code changed.
+
+**My picks, for Paul:** in `Docs/pending-tasks.md` under ★ GRIDS OVER THE LANES (the button's place and width, its picture, PLAY DRUM staying in a TALL strip, the lit number closing both).
