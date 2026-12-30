@@ -747,10 +747,7 @@ struct FourfoldRootView: View {
                                                    guard (0..<4).contains(lane) else { return }
                                                    euclideousSoloHeld = hold { h in h.solo &= ~UInt8(1 << lane) }.solo
                                                    // ONE SOLO (2026-11-05): a tap sets or clears BOTH of the lane's part bits (an older document's lane mask is folded in first and cleared) — the lane tile and MIX's S buttons are views of the same eight bits
-                                                   if latchToggles {
-                                                       euclideousPartSoloMask = euclideousLaneSoloTap(parts: euclideousSoloFold(laneMask: euclideousSoloMask, partMask: euclideousPartSoloMask), lane: lane)
-                                                       euclideousSoloMask = 0
-                                                   }
+                                                   if latchToggles { var s = solosLatched; s.setParts(euclideousLaneSoloTap(parts: s.parts, lane: lane)); solosLatched = s }   // (OUT GRID amendment 1 §3.5: a solo of the halves that lights puts out the outputs')
                                                    publishSoloLive()
                                                    if latchToggles { saveSoloMasks() }
                                                    publish()
@@ -794,17 +791,14 @@ struct FourfoldRootView: View {
                                                onPartSoloUp: { part, latchToggles in
                                                    guard (0..<8).contains(part) else { return }
                                                    euclideousPartSoloHeld = hold { h in h.parts &= ~UInt8(1 << part) }.parts
-                                                   if latchToggles {
-                                                       euclideousPartSoloMask = euclideousSoloFold(laneMask: euclideousSoloMask, partMask: euclideousPartSoloMask) ^ UInt8(1 << part)   // ONE SOLO: fold an older lane mask in first
-                                                       euclideousSoloMask = 0
-                                                   }
+                                                   if latchToggles { var s = solosLatched; s.setParts(s.parts ^ UInt8(1 << part)); solosLatched = s }   // ONE SOLO: an older lane mask is folded in first. OUT GRID amendment 1 §3.5, §4.8: MIX's S counts as the lanes' edge
                                                    publishSoloLive()
                                                    if latchToggles { saveSoloMasks() }
                                                    publish()
                                                },
                                                // OUT GRID amendment 1 §4: OUT's M and S keys. A finger down stores nothing; an S's tap latches here with no undo step, an M's tap is written by the page through its PLAY button's or the output mute's own funnel.
                                                onOutKeyDown: { held in outKeyDown(held) },
-                                               onOutKeyUp: { key, latch in outKeyUp(key, latch: latch) },
+                                               onOutKeyUp: { key, latch in outKeyUp(key, latch: latch) }, onOutSolosClear: { solosClear() },
                                                // FOURFOLD SETTINGS (2026-10-15 ferry) — §6.3/§6.4: "no undo steps... changes
                                                // apply at once," same as the solo and source setters above — none of these 4 record onto euclideousUndo.
                                                midiInChannelMask: euclideousMidiInChannelMask,
@@ -954,7 +948,7 @@ struct FourfoldRootView: View {
     }
     /// The two solo words: what is latched, as OUT's S keys under fingers show it (a held S flips its part, whichever way it was), with what fingers hold elsewhere on top.
     var soloWords: (lane: UInt8, part: UInt8) {
-        let shown = m.outKeysHeld.holdsPartSolo ? outKeysDoc.showing(m.outKeysHeld) : nil
+        let shown = m.outKeysHeld.holdsSolo ? outKeysDoc.showing(m.outKeysHeld) : nil
         return (euclideousSoloEffective(latched: shown?.laneSolo ?? euclideousSoloMask, held: euclideousSoloHeld), euclideousPartSoloEffective(latched: shown?.partSolo ?? euclideousPartSoloMask, held: euclideousPartSoloHeld))
     }
     /// §4.1 — a finger has landed on a key: from now on the engine plays the session as the key shows it. Nothing is stored (§4.2).
@@ -962,24 +956,34 @@ struct FourfoldRootView: View {
         m.outKeysHeld = OutKeysHeld(keys: hold { h in h.outKeys.removeAll { $0.key == k.key }; h.outKeys.append(k) }.outKeys)
         tellOutKeys()
     }
-    /// …and has lifted. `latch`: a tap on an S, which flips what is latched in this same update, so that nothing changes in sound (§4.2); no undo step, as MIX's S. A hold, a touch the system took, and an M's lift only let the key go.
-    func outKeyUp(_ k: OutKey, latch: Bool) {
+    /// …and has lifted. `latch`: a tap on an S, with what the key showed: that is latched in this same update, so that nothing changes in sound (§4.3); no undo step, as MIX's S. It is the key's own change as if no other key
+    /// were down, and one that lights puts out every S on the other edge (§3.5). nil: a hold, a touch the system took, and an M's lift only let the key go.
+    func outKeyUp(_ k: OutKey, latch: Bool?) {
         m.outKeysHeld = OutKeysHeld(keys: hold { h in h.outKeys.removeAll { $0.key == k } }.outKeys)
-        if latch {
+        if let lit = latch {
+            applyLandedScene()                                       // what a scene has just brought is what the tap is laid over
+            var s = solosLatched
             switch k {
-            case let .halfSolo(p):
-                euclideousPartSoloMask = euclideousSoloFold(laneMask: euclideousSoloMask, partMask: euclideousPartSoloMask) ^ (UInt8(1) << UInt8(p)); euclideousSoloMask = 0   // ONE SOLO: fold an older lane mask in first, as MIX's S does
-                saveSoloMasks()
-            case let .outSolo(o):
-                euclideousOutputSoloMask = (euclideousOutputSoloMask ^ (UInt8(1) << UInt8(o))) & 0x0F
-                let v = euclideousOutputSoloMask
-                au?.editDocument { $0.euclideousOutputSoloMask = v == 0 ? nil : v }
+            case let .halfSolo(p): s.set(part: p, lit: lit)
+            case let .outSolo(o): s.set(output: o, lit: lit)
             default: break
             }
+            solosLatched = s; saveSoloMasks()
         }
         tellOutKeys()
     }
-    private func tellOutKeys() { au?.setOutKeysHeld(m.outKeysHeld); publishSoloLive(); publish() }
+    /// The three latched solo masks as the page mirrors them (the outputs' as it counts, §3.5).
+    var solosLatched: OutSolos {
+        get { OutSolos(lane: euclideousSoloMask, part: euclideousPartSoloMask, out: euclideousOutputSoloMask) }
+        nonmutating set { euclideousSoloMask = newValue.lane; euclideousPartSoloMask = newValue.part; euclideousOutputSoloMask = newValue.outputs }
+    }
+    /// Amendment 1 §6.2 (revised 2026-12-30) — Compact and the Minis have no S: their tap on what a solo silences clears every solo, on both edges. No undo step.
+    func solosClear() {
+        applyLandedScene()
+        solosLatched = OutSolos(); saveSoloMasks()
+        publishSoloLive(); publish()
+    }
+    private func tellOutKeys() { applyLandedScene(); au?.setOutKeysHeld(m.outKeysHeld); publishSoloLive(); publish() }
     /// §4.5 — another session or preset has been loaded: every press ends, in every window, and nothing is stored. (The audio unit let go of them as it took the document up.)
     func outKeysLetGo() {
         m.holds.letGoOutKeys(); m.outKeysEpoch &+= 1
@@ -992,10 +996,11 @@ struct FourfoldRootView: View {
         au?.setEuclideousPartSoloLive(soloWords.part)
         au?.setEuclideousSoloLive(soloWords.lane)
     }
-    /// The latched masks into the document (no undo, as ever): the lane mask is 0 after any solo edit (folded into the part bits), so a saved document carries the one eight-bit mask.
+    /// The latched masks into the document (no undo, as ever): the lane mask is 0 after any solo edit (folded into the part bits), so a saved document carries the one eight-bit mask. OUT GRID amendment 1 (revised
+    /// 2026-12-30): the outputs' solo goes with them, through the one write that is no load (`writeSolos`, which also keeps §3.13's BEFORE).
     func saveSoloMasks() {
-        let lane = euclideousSoloMask, part = euclideousPartSoloMask
-        au?.editDocument { $0.euclideousSoloMask = lane == 0 ? nil : lane; $0.euclideousPartSoloMask = part == 0 ? nil : part }
+        let s = solosLatched
+        au?.editDocument { $0.writeSolos(s) }
     }
 
     // ── publish: the Fourfold replacement for 8x8's buildPublishScene ──
@@ -1008,7 +1013,7 @@ struct FourfoldRootView: View {
                                           locks: euclideousLocks, lockRevs: euclideousLockRevs,
                                           partSoloMask: soloWords.part)   // PER-PART SOLO (MIX v2): latched | held
         let chain = FourfoldCompose.chain(input)
-        au?.setSceneChainLive(soloMask: input.soloMask, partSoloMask: input.partSoloMask, lockRevs: input.lockRevs)   // SEQ ferry 1 §4.1: the audio unit prepares and writes its landings with the same
+        au?.setSceneChainLive(soloMask: input.soloMask, partSoloMask: input.partSoloMask, lockRevs: input.lockRevs, soloHeld: euclideousSoloHeld, partSoloHeld: euclideousPartSoloHeld)   // SEQ ferry 1 §4.1: the audio unit prepares and writes its landings with the same
         // The cell's machine id must resolve against the document's machines + the ephemeral registry (SnapshotBuilder skips a cell whose machine doesn't); re-registered only when the chain changes.
         if registeredChain != chain {
             registeredChain = chain
@@ -1323,13 +1328,15 @@ struct FourfoldRootView: View {
             $0.riffMaster = s.riffMaster ? nil : false; $0.stackMaster = s.stackMaster ? nil : false   // HEADER v2 §1.6: ON restores "nil" (default), OFF explicit
             $0.drumMaster = s.drumMaster ? nil : false; $0.swapMaster = s.swapMaster ? nil : false   // DRUM MASTERS (2026-12-03): same ON=nil / OFF=false
             // DRUM GRID AMD 2 §1.7: no drum-pad field is baked back by undo (LINK/LATCH/LOCK not undoable; per-lane axis/chance ride `euclideousLines`).
-            s.sceneStep?.apply(to: &$0)   // SCENES: the slots, the active scene and (a preset step) their settings
+            s.sceneStep?.apply(to: &$0)   // SCENES: the slots, the active scene and (a preset step) their settings; a scene load's step: the solos as they were before it (OUT GRID amendment 1 §3.12)
         }
+        if s.sceneStep?.solos != nil { solosFollowDocument() }
         historyMoved(clearStack: false)
         publish()
     }
     /// SEQ v2: the marker that takes a step back the other way carries what the step carries — the SEQ switch as it is now (§1.6, §1.8, §4.7), and the row move turned round (§1.7).
     private func sceneMirrorStep(_ st: FourfoldSceneStep, onto current: inout EuclideousUndoSnapshot) {
+        if st.solos != nil, let au { current.sceneStep?.solos = FourfoldSceneSolos(document: au.uiSceneDocument()) }   // OUT GRID amendment 1 §3.12: …and the solos as they are now, for a scene load's step
         if st.seqSwitch != nil { current.sceneStep?.seqSwitch = au?.uiSeqOn() ?? false }
         current.sceneStep?.seqMove = st.seqMove?.inverse
     }
@@ -1439,7 +1446,7 @@ struct FourfoldRootView: View {
         // OUT GRID amendment 1 §4.5: …and its M and S keys. What is left held is what the other windows' fingers hold.
         let keys = OutKeysHeld(keys: h.outKeys), keysMoved = keys != m.outKeysHeld
         var latched = outKeysDoc; latched.laneSolo = latchedSolo; latched.partSolo = latchedPartSolo
-        let shown = keys.holdsPartSolo ? latched.showing(keys) : latched
+        let shown = keys.holdsSolo ? latched.showing(keys) : latched
         let solo = euclideousSoloEffective(latched: shown.laneSolo, held: h.solo), part = euclideousPartSoloEffective(latched: shown.partSolo, held: h.parts)
         if keysMoved { m.outKeysHeld = keys; au?.setOutKeysHeld(keys, compose: !m.windows.any) }
         euclideousSoloHeld = h.solo; au?.setEuclideousSoloLive(solo)
@@ -1447,7 +1454,7 @@ struct FourfoldRootView: View {
         euclideousLockTouches = h.locks   // LANE LOCK: a finger the page never saw lift must not hold a lane forever
         adoptOffPageLockRevs()
         pushLockLive()
-        if fourfoldScenesEnabled { au?.setSceneChainLive(soloMask: solo, partSoloMask: part, lockRevs: euclideousLockRevs) }
+        if fourfoldScenesEnabled { au?.setSceneChainLive(soloMask: solo, partSoloMask: part, lockRevs: euclideousLockRevs, soloHeld: h.solo, partSoloHeld: h.parts) }
         if euclideousTestLane != h.test { euclideousTestLane = h.test }
         au?.setHeldFingers(h)   // INPUTS TEST, NOTES AUDITION, DRUM POOL HOLD, DRUM HOLD §1.4, the ribbons
         if m.windows.any, solos != (h.solo, h.parts) || keysMoved { publish() }
@@ -1636,9 +1643,16 @@ struct FourfoldRootView: View {
         euclideousOutputMutes = au.uiEuclideousOutputMutes(); emitterRatchets = au.uiEmitterRatchets(); emitterCCs = au.uiEmitterCCs()
         euclideousSourcePlan = au.uiEuclideousSourcePlan(); euclideousNoteSource = au.uiEuclideousNoteSource()
         euclideousChordSets = au.uiEuclideousChordSets()
+        solosFollowDocument()                                      // OUT GRID amendment 1 (revised 2026-12-30) §3.10: a scene holds every S
         m.sceneStartBeat = au.uiSceneStartBeat(); m.sceneChords = au.uiSceneChords()
         if !m.unseen { publish() }
         m.sceneEdited = au.uiSceneEdited(); refreshSceneTab()
+    }
+    /// The three latched solo masks are the document's (a scene has landed, or a scene load has been undone), and the two live words follow them.
+    private func solosFollowDocument() {
+        guard let au else { return }
+        euclideousSoloMask = au.uiEuclideousSoloMask(); euclideousPartSoloMask = au.uiEuclideousPartSoloMask(); euclideousOutputSoloMask = au.uiEuclideousOutputSoloMask()
+        publishSoloLive()
     }
     private func refreshSceneTab() {
         guard let au else { return }

@@ -214,3 +214,40 @@ None is under a floor, and 1.10 gives way in none. On a phone the Minis draw at 
 - **Test 16:** no allocation on the render thread (Release, 116 documents). Buffer sizes: main itself doesn't play every document alike at 64, 256 and 1024 (the first OUT findings, 11), so each size is held to what main played at that size, and all three hold. Drawing costs less than before.
 - **Pictures for Paul** are in `build/out-keys-pictures/` of the worktree (not in the repo): `stage/` (the twelve states, dark and light, both modes, and the Minis' sizes), `page/` (the real page, four sheets and each picture singly), `controller/`.
 
+
+---
+
+# THE REVISION OF 30 DECEMBER (a solo on one edge replaces the other's; a scene holds every M and S)
+
+The ferry's text was replaced on 30 December (`Docs/ferry-out-grid-amend-1.md`; the text of 29 December is kept as `Docs/ferry-out-grid-amend-1-of-29-dec.md`). Everything above this line is the first text's findings and build, as they were. What follows is the revision's.
+
+## Where it was built
+- **The first text was already on main** when the revision arrived: Paul said "Merge to main, please" on 30 December (`2be932ad`), and **build 1.1.0 (20), which is on his iPad and iPhone, was cut from main `343516de` with it inside**. So the revision is built on top of it, on `feature/out-mute-solo` again, cut from main's tip `26008af6`. It is pushed and **not merged**: the ferry's own rule holds for the revision.
+- **One thing follows from build 20 being out.** In it two solos could cross, and a session saved with an S lit on both edges plays only where they cross. The revision says what such a document plays now: "the lanes' count and the outputs' don't". So that one kind of session, which only build 20 could save, sounds different on this branch: it plays the lanes' solo alone. Nothing is converted on load; the stored output solo is dropped by the first S anyone taps. `OutKeysTests.testADocumentThatHoldsBothEdgesPlaysTheLanes` states it. **This is the one place the revision meets THE RULE, and it is the ferry's own sentence that does it. Paul should know.**
+
+## (f) SCENES as built, revised
+- **The one list of scene fields** is `fourfoldSceneDocumentFields` (`FourfoldScenes.swift`:49), with `FourfoldSceneFields` (:112) as the one value that captures, loads, compares and reverts. Every other stored field is named in `FourfoldScenesTests.notSceneFields`, and a test fails if a field is in neither.
+- **The output mutes were already on the list** (`euclideousOutputMutes`; `FourfoldSceneFields.outputMutes`). So were the PLAY flags, which are in the lanes. **So the Ms needed nothing; only the solos were missing**: the older lane mask, the part mask and the output mask.
+- **A slot captured before a field existed:** the one precedent is the chord grids (`chords`, :123; SCENES AMENDMENT 1, 2.5). The field is Optional in the slot; nil means "captured before it"; loading leaves the live value alone, and the edited dot never counts it.
+- **A scene load's undo step** is the page's whole undo snapshot (lanes, riffs, output mutes and the rest: `EuclideousUndoSnapshot`) with a `FourfoldSceneStep` beside it (:332: the sixteen slots, the active scene, the default kit, SEQ's rows). Neither held a solo. Undo has no place for a solo at all.
+- **REVERT** lands the active scene's fields on the next revert line while the scene is edited, so it reverted PLAY flags and output mutes and never a solo.
+- **LOCK** holds a locked lane's `riffOn` and `notesOn` (`EuclideousLock.swift`:115, :124) through a scene load too (`fourfoldSceneLines`). It holds no mute and no solo.
+- **Random mode** writes none of these fields.
+- **Loading a preset** replaces the whole session with the preset's own, solos and output mutes included (`loadPreset`, `FourfoldRootView.swift`:1151). Its undo step puts the lanes, PLAY flags, output mutes and scenes back, and **not the solos**: after undoing a preset load the preset's solos stay. See the DECISION below.
+
+## Readings, revised (20 on; the numbers go on from the first build's)
+20. **"Unless (f) finds them there": it finds them.** The output mutes were scene fields already, so only the three solo masks join the list, and BEFORE (3.13) holds the solos alone. An old scene loads its OWN captured output mutes, as it always did. Test 18's words still hold for a session whose scenes were captured with D muted.
+21. **"Lighting an S puts out every S on the other edge" is also true of the lane's SOLO tile and MIX's S** (4.8 names MIX's). They write through the same function now (`OutSolos.setParts`). Holding a header's PLAY RIFF or PLAY STACK (a held solo of every lane's half, older than OUT) is no S and puts nothing out.
+22. **"If a document ever holds both, the lanes' count":** the outputs' S keys then show unlit, and the stored output solo stays in the file until an S is tapped. That first tap drops it, or putting the last half's S out would light it.
+23. **3.14 names the thumbnail of SEQ's ferry; the slots draw SCENE PICTURES since 26 December.** A part its scene silences draws there as a part that is off: its PLAY pip empty, and its lane dimmed when both halves are. SEQ's own thumbnail, which no build shows, got the same.
+24. **6.2, "an output that a solo is silencing" and "a lane with both halves silenced by one":** read as an output silenced by an output's solo, and a lane silenced by a half's solo. A lane that is only unheard because its outputs are not soloed still mutes on a tap. Either tap clears every solo on both edges.
+25. **4.6, "on the lift it shows what the scene holds":** true of a hold. A tap (under 300 ms) that a scene lands under still writes what its key showed, by 4.1.
+26. **Test 8, "an M changes no other key":** true with the header's masters on. With a master off, an M that turns a half on is the PLAY button's tap that turns the master back on, and in MELODIC that turns the same half off on the other lanes. That is 3.1 ("the same field, in the same undo step, as the PLAY button") against test 8; the PLAY button won, as on 29 December.
+27. **"They land in the same buffer":** a half's solo reaches the engine through a live word, which outranks the snapshot. A prepared scene now carries its own solo words, and the render thread plays them from the landing's line on, until the main thread next speaks. See "As built".
+28. **A key pressed in the last few milliseconds before a scene lands** (inside the margin in which a landing is no longer prepared again) is not in that landing: for at most one turn of the page (a thirtieth of a second) the scene's stored solos sound without the held key. The same was already true of a held M.
+
+## DECISION for Paul: presets (report item 8; nothing was changed)
+- **Today:** loading a preset brings the whole preset, with whatever solos and output mutes it was saved with. A user preset saved with an S left on comes back with that S on. That part is "the whole preset back" already.
+- **What is not whole is undo:** undoing a preset load puts back the lanes, the PLAY flags, the output mutes and the scenes, and leaves the preset's solos lit. A scene load's undo now puts the solos back (3.12); a preset load's doesn't.
+- **And a preset's BEFORE comes with it:** BEFORE is saved in the session, so a preset saved after a key was used carries its own.
+- **To decide:** should undoing a preset load put the solos back as a scene load's undo does? And should saving a preset with a solo lit be allowed to bring it back silently, or should a preset always open with no solo?

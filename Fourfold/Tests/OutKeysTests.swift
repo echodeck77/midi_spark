@@ -1,6 +1,7 @@
 //  OutKeysTests.swift — OUT GRID, AMENDMENT 1 (Docs/ferry-out-grid-amend-1.md) §9: the M and S keys, the outputs heard and the output solo.
 //  Test 1 (NOTHING SAVED CHANGES) is the as-saved classes, whose pins were captured on unmodified main and are never edited: OutGridAsSavedTests, CCPartsAsSavedTests, DrumRatchAsSavedTests, GateModesAsSavedTests,
 //  PresetGoldenTests; `testOpeningAndSavingWritesNoOutputSolo` below adds the amendment's own clause.
+//  REVISED 2026-12-30 (one edge at a time for solos; a scene holds every M and S): test 1 gains OutScenesAsSavedTests (every scene of a saved session loaded in turn); tests 5, 6, 8, 9, 11, 17 and 18 are below.
 
 import XCTest
 
@@ -97,7 +98,8 @@ final class OutKeysTests: XCTestCase {
             let (name, d) = goldens[i]
             for solo: UInt8 in 1..<16 {
                 var soloed = d; soloed.euclideousOutputSoloMask = solo
-                let a = Self.render(soloed), b = Self.render(Self.mutedOutside(d, solo: solo))
+                // revised §3.5: in a golden that has a half soloed the outputs' solo doesn't count, and it plays as it did
+                let a = Self.render(soloed), b = Self.render(OutSolos(stored: d).parts != 0 ? d : Self.mutedOutside(d, solo: solo))
                 lock.lock(); defer { lock.unlock() }
                 if a.text != b.text {
                     let x = a.text.split(separator: "\n"), y = b.text.split(separator: "\n"), i = zip(x, y).enumerated().first { $0.element.0 != $0.element.1 }?.offset ?? min(x.count, y.count)
@@ -132,18 +134,28 @@ final class OutKeysTests: XCTestCase {
             XCTAssertEqual(Self.render(all).text, plain.text, "all four soloed is nothing silenced")
         }
     }
-    /// §3.5 — a half's solo and an output's solo together leave only where they cross (test 8's first half; the keys' own are in the press tests).
-    func testAPartSoloAndAnOutputSoloLeaveOnlyWhereTheyCross() {
-        // lane 1's kit is on B (0b0010) in the fixture; send it to B and C, and solo that kit and output C
-        var d = O.doc(drum: true, { l, i in if i == 0 { l.notesOutMask = 0b0110; l.swapOn = true; l.swapMode = .layer } })
-        d.euclideousPartSoloMask = 0b0000_0010; d.euclideousOutputSoloMask = 0b0100
-        let e = Self.render(d), kit = d.euclideousLinesResolved[0]
-        XCTAssertGreaterThan(e.noteOns, 8)
-        XCTAssertEqual(Set(e.ev.map { $0.cable }), [0, 3], "only C, and its share of ALL")
-        let lane0Drum = UInt8(kit.drumNote ?? 36)
-        XCTAssertFalse(e.ev.contains { $0.a & 0xF0 == 0x90 && $0.b == lane0Drum && $0.c > 0 }, "lane 1's main drum is silenced by the half's solo")
-        var both = d; both.euclideousLines?[0].notesOn = false
-        XCTAssertEqual(Self.render(both).noteOns, 0, "a half with M and S both lit is silent, and so is everything else")
+    /// §3.5 (revised 2026-12-30) — ONE EDGE AT A TIME: a document that holds a solo on both edges plays the lanes' and not the outputs'. Build 1.1.0 (20) could save one, and played only where the two crossed: this is the
+    /// one place where a session saved before the revision sounds different, by the revision's own rule ("if a document ever holds both, the lanes' count and the outputs' don't"). Reported to Paul.
+    func testADocumentThatHoldsBothEdgesPlaysTheLanes() {
+        for drum in [false, true] {
+            let plain = O.doc(drum: drum, { l, i in if i == 0 { l.notesOutMask = 0b0110; if drum { l.swapOn = true; l.swapMode = .layer } } })
+            var d = plain; d.euclideousPartSoloMask = 0b0000_0010
+            let lanes = Self.render(d)
+            XCTAssertGreaterThan(lanes.noteOns, 8)
+            d.euclideousOutputSoloMask = 0b0100
+            XCTAssertEqual(d.euclideousOutputSoloMaskResolved, 0, "the outputs' doesn't count")
+            XCTAssertEqual(Self.render(d).text, lanes.text, "it plays what the lanes' solo alone plays")
+            XCTAssertEqual(Set(lanes.ev.map { $0.cable }), [0, 2, 3], "lane 1's second half, on B and C and its share of ALL")
+            let k = OutKeysDoc(d)
+            XCTAssertTrue(k.isLit(.halfSolo(1))); XCTAssertFalse(k.isLit(.outSolo(2)), "…and its S doesn't show lit: at most one edge has an S lit")
+            var older = d; older.euclideousPartSoloMask = nil; older.euclideousSoloMask = 0b0001
+            XCTAssertEqual(older.euclideousOutputSoloMaskResolved, 0, "an older lane mask is the lanes' edge too")
+            // nothing is converted on load: the stored mask stays until an S is written. The first such write drops it for good, so putting the half's S out lights nothing.
+            XCTAssertEqual(d.euclideousOutputSoloMask, 0b0100)
+            var t = k; t.tap(.halfSolo(1)); XCTAssertTrue(t.solos.isNone); XCTAssertEqual(t.outSolo, 0)
+            var stored = d; stored.writeSolos(t.solos); XCTAssertNil(stored.euclideousOutputSoloMask); XCTAssertNil(stored.euclideousPartSoloMask)
+            XCTAssertEqual(Self.render(stored).text, Self.render(plain).text)
+        }
     }
 
     // MARK: test 11 — the output solo is saved, and nothing else carries it
@@ -174,6 +186,25 @@ final class OutKeysTests: XCTestCase {
     }
     /// What 1.1.0 does with a session that has the field: its decoder is this one without the field (Models.swift and PresetStore.swift are unchanged between the build's commit, e084dc15, and the branch point), and this decoder
     /// passes over a key it doesn't know. So the session opens, and plays as it does with nothing soloed. The saved bytes differ from the unsoloed session's by that one key alone.
+    /// Test 11 as revised: the same for every new field, in the session and in its scenes. A document with an output soloed, its BEFORE written and a scene that holds its own solos, as a build without any of the three keys
+    /// reads it (they are passed over, at both depths): it opens, plays as if no output were soloed, and its scene loads as a scene always did.
+    func testABuildWithoutTheNewFieldsOpensTheSessionAndItsScenes() throws {
+        for drum in [false, true] {
+            let plain = O.doc(drum: drum); var d = plain
+            d.writeSolos(OutSolos(out: 0b0010)); fourfoldCaptureScene(0, in: &d)
+            XCTAssertNotNil(d.euclideousSolosBefore); XCTAssertEqual(d.fourfoldScenesResolved[0]?.solos?.out, 0b0010)
+            var o = try XCTUnwrap(JSONSerialization.jsonObject(with: try Self.encoder.encode(d)) as? [String: Any])
+            for key in ["euclideousOutputSoloMask", "euclideousSolosBefore"] { XCTAssertNotNil(o[key], key); o["later_" + key] = o[key]; o[key] = nil }
+            var slots = try XCTUnwrap(o["fourfoldScenes"] as? [[String: Any]]), scene = try XCTUnwrap(slots[0]["scene"] as? [String: Any])
+            XCTAssertNotNil(scene["solos"]); scene["later_solos"] = scene["solos"]; scene["solos"] = nil
+            slots[0]["scene"] = scene; o["fourfoldScenes"] = slots
+            var old = try XCTUnwrap(PresetStore.decode(try JSONSerialization.data(withJSONObject: o)))
+            XCTAssertNil(old.euclideousOutputSoloMask); XCTAssertNil(old.euclideousSolosBefore); XCTAssertNotNil(old.fourfoldScenesResolved[0]); XCTAssertNil(old.fourfoldScenesResolved[0]?.solos)
+            XCTAssertEqual(Self.render(old).text, Self.render(plain).text)
+            XCTAssertTrue(fourfoldLoadScene(0, in: &old)); XCTAssertEqual(Self.render(old).text, Self.render(plain).text)
+            XCTAssertNotEqual(Self.render(d).text, Self.render(plain).text)
+        }
+    }
     func testABuildWithoutTheFieldOpensTheSessionUnsoloed() throws {
         for drum in [false, true] {
             let plain = O.doc(drum: drum); var soloed = plain; soloed.euclideousOutputSoloMask = 0b0010
@@ -188,64 +219,156 @@ final class OutKeysTests: XCTestCase {
             XCTAssertNotEqual(Self.render(soloed).text, Self.render(plain).text)
         }
     }
-    /// Scenes don't hold it: capturing, loading and comparing a scene never reads or writes it; nor does the undo snapshot have a place for it.
-    func testScenesAndUndoDontHoldTheOutputSolo() {
-        var d = O.doc(drum: false); d.euclideousOutputSoloMask = 0b0001
-        fourfoldCaptureScene(0, in: &d)
-        XCTAssertFalse(fourfoldSceneEdited(document: d))
-        d.euclideousOutputSoloMask = 0b1000
-        XCTAssertFalse(fourfoldSceneEdited(document: d), "a solo never marks a scene edited")
-        d.euclideousLines?[0].pulses = 2; fourfoldCaptureScene(1, in: &d); d.euclideousOutputSoloMask = nil
-        fourfoldLoadScene(0, in: &d)
-        XCTAssertNil(d.euclideousOutputSoloMask, "a scene load leaves the solo as it is")
-        d.euclideousOutputSoloMask = 0b0110; fourfoldLoadScene(1, in: &d)
-        XCTAssertEqual(d.euclideousOutputSoloMask, 0b0110)
-        XCTAssertTrue(FourfoldScenesTests.notSceneFields.contains("euclideousOutputSoloMask"))
-        // the undo snapshot has no place for it, as it has none for the part solo: read from the source, since the snapshot has no plain initialiser
+    // MARK: REVISED 2026-12-30 — tests 17 and 18: a scene holds every M and S
+
+    /// `d` written into `s` as the page writes it: the lanes, masters and mutes through their own fields, the solos through the one write that is no load (`writeSolos`).
+    private static func written(_ d: OutKeysDoc, to s: PluginState) -> PluginState {
+        var e = s, k = d; let solos = d.solos
+        k.solos = OutKeysDoc(s).solos; k.apply(to: &e); e.writeSolos(solos)
+        return e
+    }
+    private static func lit(_ s: PluginState) -> [Bool] { let d = OutKeysDoc(s); return OutKey.all.map { d.isLit($0) } }
+
+    /// Test 11, §3.12: the undo snapshot still has no place for a solo (undoing an edit does to the output solo what it does to a part solo: nothing). A scene LOAD's step alone carries the solos as they were before it.
+    func testUndoLeavesTheSolosAloneButForASceneLoad() {
         let models = (try? String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Engine/Models.swift"), encoding: .utf8)) ?? ""
         let from = models.range(of: "struct EuclideousUndoSnapshot: Equatable {"), to = from.flatMap { models.range(of: "\n}\n", range: $0.upperBound..<models.endIndex) }
         let body = from.flatMap { f in to.map { String(models[f.upperBound..<$0.lowerBound]).lowercased() } } ?? ""
         XCTAssertGreaterThan(body.count, 2000, "the undo snapshot's source was found")
         XCTAssertTrue(body.contains("outputmutes"), "…and it is the one that holds the output mutes")
         XCTAssertFalse(body.contains("outputsolo") || body.contains("outsolo") || body.contains("partsolo"))
+
+        var d = O.doc(drum: false); d.writeSolos(OutSolos(part: 0b0100)); fourfoldCaptureScene(0, in: &d)
+        d.writeSolos(OutSolos(out: 0b0010)); d.euclideousOutputMutes = O.cells([0, 0, 0, 0], [0xFFFF, 0xFFFF, 0, 0xFFFF])
+        let before = d, load = FourfoldSceneStep.forLoad(document: d), other = FourfoldSceneStep(document: d, preset: false)
+        XCTAssertNil(other.solos); XCTAssertNil(FourfoldSceneStep(document: d, preset: true).solos, "a capture's, a box edit's and a preset's step hold none")
+        fourfoldLoadScene(0, in: &d)
+        XCTAssertEqual(OutSolos(stored: d), OutSolos(part: 0b0100))
+        var kept = d; other.apply(to: &kept); XCTAssertEqual(OutSolos(stored: kept), OutSolos(part: 0b0100), "any other step leaves the solos as they are")
+        load.apply(to: &d); XCTAssertEqual(OutSolos(stored: d), OutSolos(stored: before), "undoing the load puts the solos back as they were before it")
+        XCTAssertEqual(d.euclideousSolosBefore, before.euclideousSolosBefore, "BEFORE is no undo's to change")
+        // on the audio unit: the step a hand's load logs for the page carries them
+        let host = SessionHost(); host.load(before); SessionHost.turn()
+        host.au.sceneTap(0, enabled: true)                                                           // stopped: it loads at once
+        let log = host.au.takeSceneLog()
+        XCTAssertEqual(log.last?.kind, .load); XCTAssertEqual(log.last?.before?.solos, FourfoldSceneSolos(document: before))
+        XCTAssertEqual(OutSolos(stored: host.au.uiSceneDocument()), OutSolos(part: 0b0100))
     }
-
-    // MARK: test 4 — the press, as a pure function
-
-    func testThePressFromLitAndUnlitAtEveryLift() {
-        for was in [false, true] {
-            for (ms, tap) in [(0.0, true), (299.0, true), (300.0, false), (5000.0, false)] {
-                XCTAssertEqual(outKeyLift(lit: !was, downAt: 0, liftedAt: ms / 1000), tap ? .keeps(lit: !was) : .goesBack, "was lit \(was), lifted at \(ms) ms")
-                for k in OutKey.all {
-                    var f = OutKeyFingers<Int>()
-                    XCTAssertEqual(f.began(1, on: k, storedLit: was, at: 0), [.down(k, lit: !was)], "the key flips as the finger lands, whichever way it was")
-                    XCTAssertEqual(f.lifted(1, at: ms / 1000), [.up(k, keeps: tap ? !was : nil)], "\(k), was lit \(was), lifted at \(ms) ms")
-                    XCTAssertTrue(f.isEmpty)
-                }
+    /// Test 17: for 200 random sets of keys that §3.5 allows, capture then load brings back exactly that set, whatever was lit in between, and the scene reads unedited again.
+    func testCaptureThenLoadBringsBackEverySetOfKeys() {
+        var g = SessionRNG(0x5CE4E5)
+        func random(_ drum: Bool) -> PluginState {
+            var s = O.doc(drum: drum, { l, _ in l.riffOn = g.b(0.7); if drum { l.swapOn = g.b(0.6); l.notesOn = g.b(0.8) } else { l.notesOn = g.b(0.7) } })
+            var m = EuclideousOutputMutes(); for o in 0..<4 where g.b(0.35) { m[o].cells16 = 0 }
+            s.euclideousOutputMutes = m.isAllDefault ? nil : m
+            switch g.i(0...2) { case 1: s.euclideousPartSoloMask = UInt8(g.i(1...255)); case 2: s.euclideousOutputSoloMask = UInt8(g.i(1...15)); default: break }
+            return s
+        }
+        var differing = 0
+        for n in 0..<200 {
+            let drum = n % 2 == 1
+            var d = random(drum); fourfoldCaptureScene(n % 16, in: &d)
+            let want = Self.lit(d), solos = OutSolos(stored: d)
+            XCTAssertFalse(solos.parts != 0 && solos.outputs != 0)
+            let other = random(drum)                                                               // other keys are lit in between, by the writes a hand makes
+            d.euclideousLines = other.euclideousLines; d.euclideousOutputMutes = other.euclideousOutputMutes; d.writeSolos(OutSolos(stored: other))
+            if Self.lit(d) != want { differing += 1; XCTAssertTrue(fourfoldSceneEdited(document: d), "\(n): other keys are an edit of the scene") }
+            XCTAssertTrue(fourfoldLoadScene(n % 16, in: &d))
+            XCTAssertEqual(Self.lit(d), want, "\(n)"); XCTAssertTrue(OutSolos(stored: d).shows(solos), "\(n)")
+            XCTAssertFalse(fourfoldSceneEdited(document: d), "\(n)")
+        }
+        XCTAssertGreaterThan(differing, 150)
+    }
+    /// Test 17: one tap on any key lights the edited dot, and a tap on the playing scene puts every key back as it was captured.
+    func testOneTapOnAnyKeyIsAnEditOfTheScene() {
+        for (name, s0) in Self.docs() {
+            var s = s0; fourfoldCaptureScene(2, in: &s)
+            XCTAssertFalse(fourfoldSceneEdited(document: s), name)
+            for k in OutKey.all {
+                var d = OutKeysDoc(s); d.tap(k)
+                var e = Self.written(d, to: s)
+                XCTAssertTrue(fourfoldSceneEdited(document: e), "\(name) \(k)")
+                XCTAssertTrue(fourfoldLoadScene(2, in: &e)); XCTAssertFalse(fourfoldSceneEdited(document: e), "\(name) \(k): after the load")
+                XCTAssertEqual(Self.lit(e), Self.lit(s), "\(name) \(k): every key is back as it was captured")
             }
         }
-        XCTAssertEqual(OutKey.all.count, 24); XCTAssertEqual(Set(OutKey.all.map { $0.index }), Set(0..<24)); XCTAssertEqual(OutKeyFingers<Int>.holdSeconds, 0.3)
     }
-    /// §4.4, §4.5 — every finger is its own; a key takes one finger at a time; whatever ends a press but a lift stores nothing.
-    func testEveryFingerSettlesItsOwnKey() {
-        var f = OutKeyFingers<Int>()
-        XCTAssertEqual(f.began(1, on: .halfMute(0), storedLit: false, at: 0), [.down(.halfMute(0), lit: true)])
-        XCTAssertEqual(f.began(2, on: .halfMute(1), storedLit: false, at: 0.010), [.down(.halfMute(1), lit: true)], "two Ms landing 10 ms apart both mute")
-        XCTAssertEqual(f.began(3, on: .halfMute(0), storedLit: true, at: 0.020), [], "a key under a finger takes no second one")
-        XCTAssertEqual(f.lifted(3, at: 0.030), [])
-        XCTAssertEqual(f.lifted(1, at: 2), [.up(.halfMute(0), keeps: nil)]); XCTAssertEqual(f.keys, [.halfMute(1)])
-        XCTAssertEqual(f.lifted(2, at: 2.5), [.up(.halfMute(1), keeps: nil)], "…and both come back when the holds end")
-        // eight keys held at once settle one by one: four taps and four holds, in any order
-        for i in 0..<8 { XCTAssertEqual(f.began(10 + i, on: OutKey(index: i * 3)!, storedLit: i % 2 == 0, at: 5 + Double(i) * 0.2), [.down(OutKey(index: i * 3)!, lit: i % 2 != 0)]) }
-        for i in [5, 0, 7, 2, 1, 6, 3, 4] { XCTAssertEqual(f.lifted(10 + i, at: 5 + Double(i) * 0.2 + (i < 4 ? 0.25 : 0.35)), [.up(OutKey(index: i * 3)!, keeps: i < 4 ? i % 2 != 0 : nil)], "finger \(i)") }
-        XCTAssertTrue(f.isEmpty)
-        // a touch the system cancels, and everything that ends every press at once
-        _ = f.began(1, on: .outSolo(2), storedLit: false, at: 0); XCTAssertEqual(f.cancelled(1), [.up(.outSolo(2), keeps: nil)])
-        _ = f.began(1, on: .outSolo(2), storedLit: false, at: 0); _ = f.began(2, on: .outMute(0), storedLit: true, at: 0.01)
-        XCTAssertEqual(f.endAll(), [.up(.outSolo(2), keeps: nil), .up(.outMute(0), keeps: nil)]); XCTAssertTrue(f.isEmpty)
-        // a finger whose lift was never reported is let go, as a hold, when the next one lands
-        _ = f.began(1, on: .halfSolo(4), storedLit: false, at: 0)
-        XCTAssertEqual(f.began(2, on: .halfSolo(5), storedLit: false, at: 0.1, touching: [2]), [.up(.halfSolo(4), keeps: nil), .down(.halfSolo(5), lit: true)])
+    /// §3.14 — a slot's picture draws a part that its own scene's Ms and Ss leave silent on every output as it draws one that is off.
+    func testASlotsPictureLeavesOutWhatItsSceneSilences() throws {
+        for drum in [false, true] {
+            // the fixture's outputs, first half | second half: lane 1 A | B, lane 2 B | C, lane 3 C and D | D, lane 4 its own (D) | A
+            var d = O.doc(drum: drum, { l, _ in if drum { l.swapOn = true } })
+            func silenced(_ slot: Int) throws -> UInt8 { fourfoldSceneSilencedParts(try XCTUnwrap(d.fourfoldScenesResolved[slot]), before: d.euclideousSolosBefore) }
+            fourfoldCaptureScene(0, in: &d)
+            XCTAssertEqual(try silenced(0), 0)
+            d.euclideousOutputMutes = O.cells([0, 0, 0, 0], [0, 0xFFFF, 0xFFFF, 0]); fourfoldCaptureScene(1, in: &d)          // A and D muted
+            XCTAssertEqual(try silenced(1), 0b1110_0001, "lane 1's first, lane 3's second and both of lane 4's; lane 3's first still reaches C")
+            d.euclideousOutputMutes = O.cells([1, 0, 0, 0], [0x0F5A, 0xFFFF, 0xFFFF, 0xFFFF]); fourfoldCaptureScene(2, in: &d)
+            XCTAssertEqual(try silenced(2), 0, "painted cells are not a mute")
+            d.euclideousOutputMutes = nil; d.writeSolos(OutSolos(out: 0b0100)); fourfoldCaptureScene(3, in: &d)                 // C soloed
+            XCTAssertEqual(try silenced(3), ~UInt8(0b0001_1000), "only what reaches C: lane 2's second and lane 3's first")
+            d.writeSolos(OutSolos(part: 0b0000_0110)); fourfoldCaptureScene(4, in: &d)                                         // lane 1's second and lane 2's first soloed
+            XCTAssertEqual(try silenced(4), ~UInt8(0b0000_0110))
+            let tab = FourfoldSceneTabState(document: d), whole = tab.slots[0]
+            XCTAssertTrue(whole.picture[0].first.lit && whole.picture[0].second.lit, "the fixture's lane 1 plays both halves")
+            XCTAssertFalse(tab.slots[1].picture[0].first.lit); XCTAssertEqual(tab.slots[1].picture[0].second, whole.picture[0].second); XCTAssertEqual(tab.slots[1].picture[0].boxes, whole.picture[0].boxes)
+            XCTAssertEqual(tab.slots[1].picture[1], whole.picture[1]); XCTAssertTrue(tab.slots[1].picture[3].silent, "a lane with both halves silenced draws as one with both off")
+            XCTAssertEqual(tab.slots[2].picture, whole.picture)
+            XCTAssertTrue(tab.slots[4].picture[2].silent && tab.slots[4].picture[3].silent); XCTAssertTrue(tab.slots[4].picture[0].second.lit && !tab.slots[4].picture[0].first.lit)
+            // SEQ MODE's own thumbnail (seq-engine §1, mounted in no build): the part's track without its dots
+            XCTAssertFalse(tab.slots[1].lanes[0].top.plays); XCTAssertEqual(tab.slots[1].lanes[0].top.density, whole.lanes[0].top.density); XCTAssertEqual(tab.slots[1].lanes[0].bottom, whole.lanes[0].bottom)
+            // an old scene has no solos of its own: it is drawn with the session's BEFORE, as it loads
+            var f = try XCTUnwrap(d.fourfoldScenesResolved[4]); f.solos = nil
+            XCTAssertEqual(fourfoldSceneSilencedParts(f, before: nil), 0); XCTAssertEqual(fourfoldSceneSilencedParts(f, before: FourfoldSceneSolos(OutSolos(part: 1))), 0b1111_1110)
+        }
+    }
+    /// Test 18: OLD SCENES (§3.13).
+    func testOldScenesLoadWithTheSessionsBefore() {
+        /// `d` as a build before the revision saved it: no scene holds a solo, and there is no BEFORE. (Real bytes of such sessions: OutScenesAsSavedTests.)
+        func old(_ d: PluginState) -> PluginState {
+            var o = d, b = d.fourfoldScenesResolved
+            for i in 0..<fourfoldSceneCount { if var f = b[i] { f.solos = nil; b[i] = f } }
+            o.fourfoldScenes = b; o.euclideousSolosBefore = nil
+            return o
+        }
+        func keys(_ d: PluginState) -> (dMuted: Bool, riffSoloed: Bool, bMuted: Bool) { let k = OutKeysDoc(d); return (k.isLit(.outMute(3)), k.isLit(.halfSolo(0)), k.isLit(.outMute(1))) }
+        for drum in [false, true] {
+            // an old session with four scenes, output D muted and lane 1's RIFF soloed
+            var made = O.doc(drum: drum); made.euclideousPartSoloMask = 0b0000_0001; made.euclideousOutputMutes = O.cells([0, 0, 0, 0], [0xFFFF, 0xFFFF, 0xFFFF, 0])
+            for i in 0..<4 { made.euclideousLines?[2].pulses = 3 + i; fourfoldCaptureScene(i, in: &made) }
+            var s = old(made)
+            // no key touched: each scene loads as it always did and leaves the solos alone, whatever they are
+            for i in 0..<4 { var t = s; t.euclideousPartSoloMask = 0b1000; fourfoldLoadScene(i, in: &t); XCTAssertEqual(t.euclideousPartSoloMask, 0b1000); XCTAssertFalse(fourfoldSceneEdited(document: t)); XCTAssertNil(t.euclideousSolosBefore) }
+            // a tap on output B's M
+            var k = OutKeysDoc(s); k.tap(.outMute(1)); s = Self.written(k, to: s)
+            XCTAssertTrue(keys(s).bMuted); XCTAssertTrue(fourfoldSceneEdited(document: s))
+            for i in 0..<4 { var t = s; fourfoldLoadScene(i, in: &t); let got = keys(t); XCTAssertTrue(got.dMuted && got.riffSoloed && !got.bMuted, "scene \(i)") }
+            // a scene captured with B's M lit keeps it, and holds its own solos from now on
+            fourfoldCaptureScene(5, in: &s); XCTAssertNotNil(s.fourfoldScenesResolved[5]?.solos)
+            var t = s; fourfoldLoadScene(0, in: &t); XCTAssertFalse(keys(t).bMuted); fourfoldLoadScene(5, in: &t); XCTAssertTrue(keys(t).bMuted && keys(t).dMuted && keys(t).riffSoloed)
+            // an S is lit: BEFORE is the solos as they were just before that write, lane 1's RIFF, and every old scene brings it back
+            var c = s; c.writeSolos(OutSolos(out: 0b0100))
+            XCTAssertEqual(c.euclideousSolosBefore?.solos, OutSolos(part: 1))
+            for i in 0..<4 { var x = c; XCTAssertTrue(fourfoldSceneDiffers(document: x, from: x.fourfoldScenesResolved[i]!)); fourfoldLoadScene(i, in: &x); XCTAssertEqual(OutSolos(stored: x), OutSolos(part: 1), "scene \(i)"); XCTAssertFalse(fourfoldSceneEdited(document: x)) }
+            // undoing a capture over an old scene leaves it loading the same way
+            let step = FourfoldSceneStep(document: c, preset: false)
+            fourfoldCaptureScene(1, in: &c); XCTAssertEqual(c.fourfoldScenesResolved[1]?.solos?.solos, OutSolos(out: 0b0100), "capturing over one gives it its own")
+            var own = c; own.writeSolos(OutSolos()); fourfoldLoadScene(1, in: &own); XCTAssertEqual(OutSolos(stored: own), OutSolos(out: 0b0100))
+            step.apply(to: &c); XCTAssertNil(c.fourfoldScenesResolved[1]?.solos, "the undo puts the old scene back")
+            fourfoldLoadScene(1, in: &c); XCTAssertEqual(OutSolos(stored: c), OutSolos(part: 1), "…and it loads with BEFORE's, as the other old scenes do"); XCTAssertTrue(keys(c).dMuted)
+            // BEFORE is written once and never changes again
+            c.writeSolos(OutSolos(part: 0b1100)); c.writeSolos(OutSolos()); fourfoldLoadScene(0, in: &c)
+            XCTAssertEqual(c.euclideousSolosBefore?.solos, OutSolos(part: 1))
+            XCTAssertNil(s.fourfoldScenesResolved[0]?.solos, "no scene is rewritten by any of it")
+            // an old session with nothing muted or soloed: an S lit since goes out when any of its scenes loads
+            var plain = O.doc(drum: drum); for i in 0..<4 { plain.euclideousLines?[1].pulses = 2 + i; fourfoldCaptureScene(i, in: &plain) }
+            plain = old(plain)
+            for lit in [OutSolos(part: 0b0010_0000), OutSolos(out: 0b0001)] { for i in 0..<4 {
+                var p = plain; p.writeSolos(lit)
+                XCTAssertEqual(p.euclideousSolosBefore, FourfoldSceneSolos(OutSolos())); XCTAssertTrue(fourfoldSceneEdited(document: p), "one tap on an S lights the edited dot of an old scene too")
+                fourfoldLoadScene(i, in: &p); XCTAssertTrue(OutSolos(stored: p).isNone, "\(lit) scene \(i)")
+            } }
+        }
     }
 
     // MARK: tests 5, 6 — a finger down stores nothing, and a tap is heard once
@@ -258,7 +381,9 @@ final class OutKeysTests: XCTestCase {
             out.append((k + "-masters-off", O.doc(drum: drum, { _, _ in }, { $0.riffMaster = false; $0.swapMaster = false; $0.stackMaster = false; $0.drumMaster = false })))
             out.append((k + "-flags-off", O.doc(drum: drum, { l, i in if i % 2 == 0 { l.riffOn = false } else { l.notesOn = false }; if i == 3 { l.enabled = false } })))
             out.append((k + "-empty-second", O.doc(drum: drum, { l, i in if drum { l.swapOn = i == 0 } else if i > 0 { l.litNotes = 0; l.notesLitOrder = nil } })))
-            out.append((k + "-solos", O.doc(drum: drum, { _, _ in }, { $0.euclideousPartSoloMask = 0b0010_0101; $0.euclideousSoloMask = 0b1000; $0.euclideousOutputSoloMask = 0b0110 })))
+            out.append((k + "-solos", O.doc(drum: drum, { _, _ in }, { $0.euclideousPartSoloMask = 0b0010_0101; $0.euclideousSoloMask = 0b1000; $0.euclideousOutputSoloMask = 0b0110 })))   // both edges, as build 1.1.0 (20) could save
+            out.append((k + "-half-solos", O.doc(drum: drum, { _, _ in }, { $0.euclideousPartSoloMask = 0b0100_0010 })))
+            out.append((k + "-out-solos", O.doc(drum: drum, { _, _ in }, { $0.euclideousOutputSoloMask = 0b1001 })))
             out.append((k + "-muted", O.doc(drum: drum, { _, _ in }, { $0.euclideousOutputMutes = O.cells([0, 1, 2, 3], [0, 0xFFFF, 0x0F5A, 0]) })))
         }
         return out
@@ -331,14 +456,22 @@ final class OutKeysTests: XCTestCase {
         let up = try body(page, from: "private func outKeyUp(_ k: OutKey, keeps: Bool?) {", to: "\n    }\n")
         XCTAssertTrue(up.contains("case let .halfMute(p): cardBackToggle(p / 2, p % 2 == 1 ? .notes : .riff, want: keeps.map { !$0 })"))
         XCTAssertTrue(up.contains("case let .outMute(o): onEditOutputMute(true) { outLive.tapTile(&$0[o], output: o, shown:"))
-        XCTAssertTrue(up.contains("onOutKeyUp(k, writes && k.isSolo)"))
+        XCTAssertTrue(up.contains("onOutKeyUp(k, writes && k.isSolo ? keeps : nil)"))
         let toggle = try body(page, from: "private func cardBackToggle(_ idx: Int, _ part: EuclideousCardPart, want: Bool? = nil) {", to: "\n    }\n")
         XCTAssertTrue(toggle.contains("switch euclideousPartPlayTapKind(lines[idx], second: isNotes, masterOn: masterOn) {"))
         XCTAssertTrue(toggle.contains("case .enableWithMaster: onEnableLanePartSolo(idx, isNotes)")); XCTAssertTrue(toggle.contains("case .lane: edit(idx) { if euclideousPartPlayIsOn($0, second: isNotes) != want { euclideousPartPlayToggle(&$0, second: isNotes) } }"), "a plain tap (want nil) always toggles; OUT's M writes only what the key showed")
-        let down = try body(rootView, from: "func outKeyDown(_ k: OutKeyHeld) {", to: "\n    }\n"), lift = try body(rootView, from: "func outKeyUp(_ k: OutKey, latch: Bool) {", to: "\n    }\n")
+        let down = try body(rootView, from: "func outKeyDown(_ k: OutKeyHeld) {", to: "\n    }\n"), lift = try body(rootView, from: "func outKeyUp(_ k: OutKey, latch: Bool?) {", to: "\n    }\n")
         for src in [down, lift] { XCTAssertFalse(src.contains("euclideousRecordUndo"), "neither a finger down nor an S's tap is an undo step"); XCTAssertFalse(src.contains("checkpoint")) }
         XCTAssertFalse(down.contains("editDocument"), "a finger down writes nothing")
-        XCTAssertTrue(lift.contains("saveSoloMasks()")); XCTAssertTrue(lift.contains("au?.editDocument { $0.euclideousOutputSoloMask = v == 0 ? nil : v }"))
+        // test 5 as revised: a tap that puts other solos out is ONE write, through the one function that is no load (and keeps §3.13's BEFORE)
+        XCTAssertEqual(lift.components(separatedBy: "saveSoloMasks()").count, 2); XCTAssertFalse(lift.contains("editDocument"))
+        XCTAssertTrue(lift.contains("case let .halfSolo(p): s.set(part: p, lit: lit)")); XCTAssertTrue(lift.contains("case let .outSolo(o): s.set(output: o, lit: lit)"))
+        let save = try body(rootView, from: "func saveSoloMasks() {", to: "\n    }\n")
+        XCTAssertTrue(save.contains("au?.editDocument { $0.writeSolos(s) }")); XCTAssertEqual(save.components(separatedBy: "editDocument").count, 2)
+        XCTAssertEqual(rootView.components(separatedBy: "euclideousOutputSoloMask = v").count, 1); XCTAssertEqual(rootView.components(separatedBy: "$0.euclideousPartSoloMask =").count, 1, "no other write of a solo into the document")
+        var d = O.doc(drum: false); d.euclideousPartSoloMask = 0b0100_0001
+        var s = OutSolos(stored: d); s.set(output: 3, lit: true); d.writeSolos(s)
+        XCTAssertNil(d.euclideousPartSoloMask); XCTAssertEqual(d.euclideousOutputSoloMask, 0b1000); XCTAssertEqual(d.euclideousSolosBefore?.solos, OutSolos(part: 0b0100_0001))
     }
 
     // MARK: test 7 — M is the PLAY button, S is MIX's S
@@ -398,20 +531,80 @@ final class OutKeysTests: XCTestCase {
         XCTAssertEqual(d.showing(OutKeysHeld(keys: [OutKeyHeld(key: .halfSolo(1), lit: false)])).partSolo, 0b1010_0000)
     }
 
-    // MARK: test 8 — where a half's solo and an output's cross, with the keys
+    // MARK: test 8 (revised 2026-12-30) — ONE EDGE AT A TIME
 
-    func testLaneOnesKitAndOutputCSoloed() {
+    func testOneEdgeAtATime() {
         let s = O.doc(drum: true, { l, i in if i == 0 { l.notesOutMask = 0b0110; l.swapOn = true; l.swapMode = .layer } })
-        var d = OutKeysDoc(s); d.tap(.halfSolo(1)); d.tap(.outSolo(2))
-        var stored = s; d.apply(to: &stored)
-        let e = Self.render(stored)
-        XCTAssertGreaterThan(e.noteOns, 8); XCTAssertEqual(Set(e.ev.map { $0.cable }), [0, 3], "only lane 1's kit is heard, on C only")
+        var d = OutKeysDoc(s); d.tap(.halfSolo(1))                                                  // lane 1's KIT soloed
+        XCTAssertTrue(d.isLit(.halfSolo(1)))
+        // a tap on output C's S leaves only C heard, from every half, and lane 1's S out
+        var c = d; c.tap(.outSolo(2))
+        XCTAssertTrue(c.isLit(.outSolo(2))); XCTAssertFalse(c.isLit(.halfSolo(1))); XCTAssertEqual(c.soloedParts, 0)
+        let dDoc = Self.written(d, to: s), cDoc = Self.written(c, to: s)
+        let onlyC = Self.render(cDoc)
+        XCTAssertEqual(onlyC.text, Self.render(Self.mutedOutside(s, solo: 0b0100)).text, "exactly the session with A, B and D muted: every half that reaches C")
+        XCTAssertEqual(Set(onlyC.ev.map { $0.cable }), [0, 3]); XCTAssertGreaterThan(onlyC.noteOns, 8)
+        // a tap on lane 1's KIT S then leaves only lane 1's kit, on every output it is routed to
+        var k = c; k.tap(.halfSolo(1))
+        XCTAssertTrue(k.isLit(.halfSolo(1))); XCTAssertFalse(k.isLit(.outSolo(2))); XCTAssertEqual(k.soloedOutputs, 0)
+        let kDoc = Self.written(k, to: cDoc), onlyKit = Self.render(kDoc)
+        var partOnly = s; partOnly.euclideousPartSoloMask = 0b10
+        XCTAssertEqual(onlyKit.text, Self.render(partOnly).text); XCTAssertEqual(Set(onlyKit.ev.map { $0.cable }), [0, 2, 3], "on B and C, and its share of ALL")
+        // held instead of tapped, each comes back on the lift
+        let heldC = OutKeysHeld(keys: [Self.landed(.outSolo(2), on: d)])
+        XCTAssertEqual(Self.render(outKeysRenderDoc(dDoc, held: heldC)).text, onlyC.text, "held, it sounds as tapped")
+        let shown = OutKeysDoc(dDoc).showing(heldC); XCTAssertTrue(shown.isLit(.outSolo(2))); XCTAssertFalse(shown.isLit(.halfSolo(1)), "§4.2: the other edge's solos are set aside")
+        XCTAssertEqual(outKeysRenderDoc(dDoc, held: .none), dDoc); XCTAssertTrue(OutKeysDoc(dDoc).isLit(.halfSolo(1)), "…and come back on the lift: nothing was stored")
+        let heldK = OutKeysHeld(keys: [Self.landed(.halfSolo(1), on: c)])
+        XCTAssertEqual(Self.render(outKeysRenderDoc(cDoc, held: heldK)).text, onlyKit.text); XCTAssertTrue(OutKeysDoc(cDoc).isLit(.outSolo(2)))
+        // two Ss on one edge both stay lit
+        var two = OutKeysDoc(s); two.tap(.outSolo(0)); two.tap(.outSolo(2)); XCTAssertEqual(two.soloedOutputs, 0b0101)
+        var twoHalves = OutKeysDoc(s); twoHalves.tap(.halfSolo(0)); twoHalves.tap(.halfSolo(5)); XCTAssertEqual(twoHalves.soloedParts, 0b10_0001)
+        // putting an S out changes no other key
+        two.tap(.outSolo(0)); XCTAssertEqual(two.soloedOutputs, 0b0100); twoHalves.tap(.halfSolo(5)); XCTAssertEqual(twoHalves.soloedParts, 0b1)
+        // a half with M and S both lit is silent
         var both = d; both.tap(.halfMute(1)); XCTAssertTrue(both.isLit(.halfMute(1)) && both.isLit(.halfSolo(1)))
-        var silent = s; both.apply(to: &silent)
-        XCTAssertEqual(Self.render(silent).noteOns, 0, "a half with M and S both lit is silent")
-        // the same with fingers, storing nothing
-        let held = OutKeysHeld(keys: [OutKeyHeld(key: .halfSolo(1), lit: true), OutKeyHeld(key: .outSolo(2), lit: true)])
-        XCTAssertEqual(Self.render(outKeysRenderDoc(s, held: held)).text, e.text)
+        XCTAssertEqual(Self.render(Self.written(both, to: s)).noteOns, 0, "M always beats S")
+    }
+    /// Test 8: for each of the 24 keys, from 1,000 random states: an M changes no other key, and an S changes only Ss on the other edge (the ones its lighting puts out). The states have the header's masters on and every
+    /// lane's own switch on: with a master off, an M that turns a half on is the PLAY button's tap that turns the master back on, and in MELODIC that turns the same half off on the other lanes (`testMIsThePlayButton`).
+    func testAnMChangesNoOtherKeyAndAnSOnlyTheOtherEdgesSs() {
+        var g = SessionRNG(0x0E_D6E5)
+        for n in 0..<1000 {
+            let drum = n % 2 == 1
+            var s = O.doc(drum: drum, { l, _ in l.riffOn = g.b(0.7); if drum { l.swapOn = g.b(0.6); l.notesOn = g.b(0.8) } else { l.notesOn = g.b(0.7) } })
+            var m = EuclideousOutputMutes(); for o in 0..<4 { switch g.i(0...3) { case 0: m[o].cells16 = 0; case 1: m[o].cells16 = UInt16(g.i(1...0xFFFE)); default: break } }
+            s.euclideousOutputMutes = m.isAllDefault ? nil : m
+            switch g.i(0...3) { case 1: s.euclideousPartSoloMask = UInt8(g.i(1...255)); case 2: s.euclideousOutputSoloMask = UInt8(g.i(1...15)); case 3: s.euclideousSoloMask = UInt8(g.i(1...15)); default: break }
+            let d = OutKeysDoc(s)
+            for k in OutKey.all {
+                var t = d; t.tap(k, cells: 0x00F0)
+                XCTAssertNotEqual(t.isLit(k), d.isLit(k), "\(n) \(k)")
+                XCTAssertFalse(t.soloedParts != 0 && t.soloedOutputs != 0, "\(n) \(k): at most one edge has an S lit")
+                for other in OutKey.all where other != k && t.isLit(other) != d.isLit(other) {
+                    guard k.isSolo, other.isSolo, k.isOutput != other.isOutput, t.isLit(k), !t.isLit(other) else { XCTFail("\(n): \(k) changed \(other)"); continue }
+                }
+                if k.isSolo, t.isLit(k) { XCTAssertEqual(k.isOutput ? t.soloedParts : t.soloedOutputs, 0, "\(n) \(k): lighting it puts out every S on the other edge") }
+            }
+        }
+    }
+    /// Test 15, §6.2 as revised: Compact and the Minis have no S. With a solo lit on either edge, their tap on an output that a solo is silencing, or on a lane with both halves silenced by one, wants every solo cleared.
+    func testTheLayoutWithoutAnSClearsEverySolo() {
+        let live = OutGridLive(), s = O.doc(drum: false), lines = s.euclideousLinesResolved, mutes = s.euclideousOutputMutesResolved, masters = OutGridMasters()
+        for t in [OutGridTarget.tile(1), .header(2)] { XCTAssertNotEqual(live.want(t, lines: lines, mutes: mutes, masters: masters), .soloClear, "nothing soloed: the taps mute, as they did") }
+        XCTAssertEqual(live.want(.tile(1), lines: lines, mutes: mutes, masters: masters, outSolo: 0b0100), .soloClear); XCTAssertNotEqual(live.want(.tile(2), lines: lines, mutes: mutes, masters: masters, outSolo: 0b0100), .soloClear, "the soloed output's own tile still mutes")
+        XCTAssertEqual(live.want(.header(2), lines: lines, mutes: mutes, masters: masters, soloedParts: 0b0000_0001), .soloClear)
+        XCTAssertNotEqual(live.want(.header(0), lines: lines, mutes: mutes, masters: masters, soloedParts: 0b0000_0001), .soloClear, "a lane with a half soloed still mutes")
+        XCTAssertNotEqual(live.want(.header(1), lines: lines, mutes: mutes, masters: masters, soloedParts: 0b0000_1001), .soloClear)
+        XCTAssertTrue(outLaneSoloSilenced(3, soloedParts: 0b0011_1111)); XCTAssertFalse(outLaneSoloSilenced(3, soloedParts: 0))
+        var shown = outGridState(lines: lines, masters: masters, mutes: mutes, soloSilenced: { _, _ in true }, ranks: { _, _ in 0 }, outSolo: 0, soloedParts: 0b1)
+        shown = shown.showing([.soloClear]); XCTAssertEqual(shown.soloedParts, 0); XCTAssertEqual(shown.soloSilenced, [Bool](repeating: false, count: 8))
+        // the page's own taps, read from the source: both clear through the one funnel, which stores no solo on either edge
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let page = (try? String(contentsOf: root.appendingPathComponent("UI/EuclideousPage.swift"), encoding: .utf8)) ?? "", rootView = (try? String(contentsOf: root.appendingPathComponent("Shared/FourfoldRootView.swift"), encoding: .utf8)) ?? ""
+        XCTAssertTrue(page.contains("if outSolo != 0, outOutputSoloSilenced(o, mutes: outputMutes, solo: outSolo) { if shown ?? .soloClear == .soloClear { onOutSolosClear() } }"))
+        XCTAssertTrue(page.contains("if outLaneSoloSilenced(lane, soloedParts: outStored.soloedParts) { if shown ?? .soloClear == .soloClear { onOutSolosClear() } }"))
+        XCTAssertTrue(rootView.contains("solosLatched = OutSolos(); saveSoloMasks()"))
     }
 
     // MARK: test 9 — a key held across a scene load and a REVERT
@@ -465,6 +658,154 @@ final class OutKeysTests: XCTestCase {
         XCTAssertTrue(host.events[mark2...].contains { $0.isNoteOn && $0.cable == 2 }, "the finger lifts: B plays what the scene holds")
         host.stop(256)
         XCTAssertEqual(SessionCompare.hanging(host.events), [])
+    }
+
+    // MARK: test 9 (revised 2026-12-30) — an S on each edge, and keys held together
+
+    /// The page's press as a model (its own code is pinned from the source in `testTheTapsUseTheirOwnFunnels`): what is stored, and the keys down in the order they landed. A key flips from what it SHOWS as its finger
+    /// lands (§4.1); a tap writes what it showed as if no other key were down (§4.3); a hold writes nothing.
+    private struct Press {
+        var stored: OutKeysDoc, held = OutKeysHeld()
+        var shown: OutKeysDoc { stored.showing(held) }
+        mutating func down(_ k: OutKey) { held.keys.append(OutKeysTests.landed(k, on: shown)) }
+        mutating func up(_ k: OutKey, tap: Bool) { guard let h = held.held(k) else { return }; held.keys.removeAll { $0.key == k }; if tap { stored.set(k, lit: h.lit) } }
+        var bothEdges: Bool { shown.soloedParts != 0 && shown.soloedOutputs != 0 }
+    }
+    /// Two Ms landing 10 ms apart both mute, and both come back when the holds end. Eight keys held at once settle one by one.
+    func testTwoMsAndEightKeysHeldTogether() {
+        let s = O.doc(drum: true, { l, _ in l.swapOn = true }), start = OutKeysDoc(s)
+        var p = Press(stored: start)
+        p.down(.halfMute(0)); p.down(.halfMute(1))
+        XCTAssertTrue(p.shown.isLit(.halfMute(0)) && p.shown.isLit(.halfMute(1)))
+        var muted = s; muted.euclideousLines?[0].riffOn = false; muted.euclideousLines?[0].notesOn = false
+        XCTAssertEqual(Self.render(outKeysRenderDoc(s, held: p.held)).text, Self.render(muted).text, "two fingers on a lane's two Ms mute the lane")
+        p.up(.halfMute(0), tap: false)
+        XCTAssertFalse(p.shown.isLit(.halfMute(0))); XCTAssertTrue(p.shown.isLit(.halfMute(1)), "each is settled by its own finger")
+        p.up(.halfMute(1), tap: false)
+        XCTAssertEqual(p.stored, start); XCTAssertEqual(p.shown, start, "both come back when the holds end")
+        let keys: [OutKey] = [.halfMute(2), .halfMute(5), .outMute(0), .outMute(3), .halfSolo(1), .halfSolo(6), .halfMute(7), .outMute(1)]
+        var q = Press(stored: start); for k in keys { q.down(k) }
+        for k in keys { XCTAssertNotEqual(q.shown.isLit(k), start.isLit(k), "\(k) shows flipped") }
+        var want = start
+        for (n, i) in [3, 0, 6, 1, 7, 2, 5, 4].enumerated() {
+            let k = keys[i], tap = n % 2 == 0
+            q.up(k, tap: tap); if tap { want.set(k, lit: !start.isLit(k)) }
+            XCTAssertEqual(q.stored, want, "\(k)"); XCTAssertEqual(q.shown, want.showing(q.held), "\(k)")
+            for h in q.held.keys { XCTAssertEqual(q.shown.isLit(h.key), h.lit, "\(h.key) is still as its finger shows it") }
+        }
+        XCTAssertTrue(q.held.isEmpty); XCTAssertEqual(q.shown, want)
+    }
+    /// An S on each edge, landing and lifting in every order, as taps and as holds: the one that landed last shows and sounds, and when it lifts the other does (§4.5); of two tapped together the one lifted last stays
+    /// (§4.3); a hold writes nothing; and at no moment do both edges show an S lit.
+    func testAnSOnEachEdgeInEveryOrder() {
+        let s = O.doc(drum: true), a = OutKey.halfSolo(3), b = OutKey.outSolo(2)
+        var starts = [OutKeysDoc(s)]
+        var x = OutKeysDoc(s); x.tap(.halfSolo(6)); starts.append(x)
+        x = OutKeysDoc(s); x.tap(.outSolo(0)); starts.append(x)
+        var cases = 0
+        for start in starts { for first in [a, b] { for liftFirst in [a, b] { for tapFirstLift in [false, true] { for tapLastLift in [false, true] {
+            let second = first == a ? b : a, liftLast = liftFirst == a ? b : a, what = "\(first) then \(second), \(liftFirst) lifts first (\(tapFirstLift ? "tap" : "hold"), then \(tapLastLift ? "tap" : "hold"))"
+            var p = Press(stored: start)
+            p.down(first)
+            XCTAssertTrue(p.shown.isLit(first), what); XCTAssertFalse(p.bothEdges, what)
+            XCTAssertEqual(first.isOutput ? p.shown.soloedParts : p.shown.soloedOutputs, 0, "\(what): §4.2, the other edge's solos are set aside")
+            p.down(second)
+            XCTAssertTrue(p.shown.isLit(second), what); XCTAssertFalse(p.shown.isLit(first), "\(what): the one that landed last shows"); XCTAssertFalse(p.bothEdges, what)
+            XCTAssertEqual(p.stored, start, "\(what): nothing is stored while a finger is down")
+            XCTAssertEqual(Self.render(outKeysRenderDoc(Self.written(start, to: s), held: p.held), beats: 4).text, Self.render(Self.written({ var w = OutKeysDoc(s); w.set(second, lit: true); return w }(), to: s), beats: 4).text, "\(what): …and sounds")
+            p.up(liftFirst, tap: tapFirstLift)
+            XCTAssertTrue(p.shown.isLit(liftLast), "\(what): when one lifts, the other shows"); XCTAssertFalse(p.shown.isLit(liftFirst) && tapFirstLift == false, what); XCTAssertFalse(p.bothEdges, what)
+            p.up(liftLast, tap: tapLastLift)
+            XCTAssertTrue(p.held.isEmpty); XCTAssertFalse(p.bothEdges, what)
+            var want = start
+            if tapFirstLift { want.set(liftFirst, lit: true) }
+            if tapLastLift { want.set(liftLast, lit: true) }
+            XCTAssertEqual(p.stored, want, what)
+            if tapLastLift { XCTAssertTrue(p.stored.isLit(liftLast) && !p.stored.isLit(liftFirst), "\(what): the one lifted last stays") }
+            if !tapFirstLift && !tapLastLift { XCTAssertEqual(p.stored, start, "\(what): held, each comes back on the lift") }
+            cases += 1
+        } } } } }
+        XCTAssertEqual(cases, 48)
+    }
+    /// An S held across a scene load (or a REVERT, which lands the same fields) keeps its state until the finger lifts, then shows what the scene holds.
+    func testAnSHeldAcrossASceneLoadStaysAsItShows() {
+        var s = O.doc(drum: true); fourfoldCaptureScene(0, in: &s)                                      // scene 0: nothing soloed
+        s.writeSolos(OutSolos(out: 0b0010)); fourfoldCaptureScene(1, in: &s); fourfoldLoadScene(0, in: &s)   // scene 1: output B soloed
+        let held = OutKeysHeld(keys: [OutKeyHeld(key: .halfSolo(4), lit: true)])                     // a finger on lane 3's first S
+        XCTAssertTrue(OutKeysDoc(s).showing(held).isLit(.halfSolo(4)))
+        var one = s; fourfoldLoadScene(1, in: &one)
+        let shown = OutKeysDoc(one).showing(held)
+        XCTAssertTrue(shown.isLit(.halfSolo(4))); XCTAssertFalse(shown.isLit(.outSolo(1)), "the held S keeps its state: the scene's output solo is set aside under it")
+        var want = one; want.euclideousOutputSoloMask = nil; want.euclideousPartSoloMask = 0b1_0000
+        XCTAssertEqual(Self.render(outKeysRenderDoc(one, held: held)).text, Self.render(want).text)
+        XCTAssertTrue(OutKeysDoc(one).isLit(.outSolo(1))); XCTAssertFalse(OutKeysDoc(one).isLit(.halfSolo(4)), "the lift: what the scene holds")
+        XCTAssertFalse(fourfoldSceneEdited(document: one), "a hold marks no scene edited")
+    }
+
+    // MARK: test 17 (revised 2026-12-30) — a scene's solos land in the same buffer as the rest of it, on the real audio unit
+
+    private static let spb = 24_000.0                                                              // samples a beat at 120 and 48 kHz
+    private static func ons(_ host: SessionHost, from: Double, to: Double) -> [WireEvent] { host.events.filter { $0.isNoteOn && Double($0.sample) >= from * spb && Double($0.sample) < to * spb } }
+    /// A scene with a half soloed lands on its bar line while the kernel's live solo word (which a page that has spoken owns, and which outranks a snapshot's mask) still says "nothing soloed": from the line on only
+    /// that half is heard, in windows rendered with NO turn of the main thread, so before anything could have been written down. And the other way: a scene with nothing soloed lands under a live word that solos.
+    func testASceneLandsItsSolosInTheSameBufferAsTheRest() throws {
+        var s = O.doc(drum: true); s.fourfoldSceneSwitch = .bar
+        fourfoldCaptureScene(0, in: &s)                                                              // scene 0: nothing soloed
+        s.writeSolos(OutSolos(part: 0b0000_0001)); s.euclideousLines?[2].pulses = 5; fourfoldCaptureScene(1, in: &s)   // scene 1: lane 1's DRUM soloed (on A), and another rhythm on lane 3
+        s.writeSolos(OutSolos(out: 0b0010)); fourfoldCaptureScene(2, in: &s)                            // scene 2: output B soloed
+        fourfoldLoadScene(0, in: &s)
+        let host = SessionHost(); host.load(s); SessionHost.turn(); host.hold([48, 52, 55, 59, 60, 64, 67, 71])
+        host.au.setEuclideousPartSoloLive(0); host.au.setEuclideousSoloLive(0); host.au.setSceneChainLive(soloMask: 0, partSoloMask: 0, lockRevs: 0)   // a page has spoken
+        _ = host.run(to: 2, frames: 256)
+        host.au.sceneTap(1, enabled: true)
+        host.playTicking(to: 3.5, frames: 256)                                                       // the landing is prepared for the bar line at beat 4
+        XCTAssertGreaterThan(Set(Self.ons(host, from: 2, to: 3.9).map { $0.cable }).count, 3, "before the line every lane plays")
+        host.play(to: 6, frames: 256)                                                                // across the line and two beats on, with no turn of the main thread
+        XCTAssertEqual(host.au.uiSceneDocument().fourfoldActiveSceneResolved, 0, "nothing has been written down yet")
+        let after = Self.ons(host, from: 4, to: 6)
+        XCTAssertGreaterThan(after.count, 4); XCTAssertEqual(Set(after.map { $0.cable }), [0, 1], "from the line on, only lane 1's drum: on A and its share of ALL")
+        host.playTicking(to: 8.5, frames: 256)                                                       // the main thread writes it down: the document, and the live words with it
+        let doc = host.au.uiSceneDocument()
+        XCTAssertEqual(doc.fourfoldActiveSceneResolved, 1); XCTAssertEqual(OutSolos(stored: doc), OutSolos(part: 1)); XCTAssertFalse(host.au.uiSceneEdited())
+        XCTAssertEqual(Set(Self.ons(host, from: 6, to: 8.5).map { $0.cable }), [0, 1], "…and it stays so once the live box has caught up")
+        // an output's solo lands the same way (it is in the snapshot), and the half's solo goes out in the same buffer
+        host.au.sceneTap(2, enabled: true)
+        host.playTicking(to: 11.5, frames: 256); host.play(to: 14, frames: 256)
+        XCTAssertEqual(host.au.uiSceneDocument().fourfoldActiveSceneResolved, 1)
+        let b = Self.ons(host, from: 12, to: 14)
+        XCTAssertGreaterThan(b.count, 2); XCTAssertEqual(Set(b.map { $0.cable }), [0, 2], "only output B, from every half that reaches it")
+        // back to the scene with nothing soloed
+        host.playTicking(to: 14.5, frames: 256); host.au.sceneTap(0, enabled: true)
+        host.playTicking(to: 15.5, frames: 256); host.play(to: 18, frames: 256)
+        XCTAssertGreaterThan(Set(Self.ons(host, from: 16, to: 18).map { $0.cable }).count, 3, "everything is back on the line")
+        host.playTicking(to: 19, frames: 256)
+        XCTAssertTrue(OutSolos(stored: host.au.uiSceneDocument()).isNone)
+        host.stop(256)
+        XCTAssertEqual(SessionCompare.hanging(host.events), [])
+    }
+    /// REVERT, and a tap on the playing scene on BAR and on NOW, put the scene's own keys back when they land: a solo or a mute made since ends at the line.
+    func testARevertAndATapOnThePlayingScenePutTheKeysBack() throws {
+        for way in ["revert", "bar", "now"] {
+            var s = O.doc(drum: true); s.fourfoldSceneSwitch = way == "now" ? .now : .bar; s.fourfoldSceneRevert = way == "revert" ? 1 : 0
+            s.writeSolos(OutSolos(part: 0b0000_0001)); fourfoldCaptureScene(0, in: &s)              // the scene: lane 1's DRUM soloed, on A
+            let host = SessionHost(); host.load(s); SessionHost.turn(); host.hold([48, 52, 55, 59, 60, 64, 67, 71])
+            _ = host.run(to: 1, frames: 256)
+            // a hand lights output C's S, which puts the half's out, and mutes output A: the page's two writes and its live words
+            host.au.editDocument { $0.writeSolos(OutSolos(out: 0b0100)); $0.euclideousOutputMutes = O.cells([0, 0, 0, 0], [0, 0xFFFF, 0xFFFF, 0xFFFF]) }
+            host.au.setEuclideousPartSoloLive(0); host.au.setEuclideousSoloLive(0); host.au.setSceneChainLive(soloMask: 0, partSoloMask: 0, lockRevs: 0)
+            SessionHost.turn()
+            XCTAssertTrue(host.au.uiSceneEdited(), "\(way): one tap on a key lights the edited dot")
+            host.playTicking(to: 2.5, frames: 256)
+            XCTAssertEqual(Set(Self.ons(host, from: 1.5, to: 2.5).map { $0.cable }), [0, 3], "\(way): only C meanwhile")
+            if way != "revert" { host.au.sceneTap(0, enabled: true) }
+            host.playTicking(to: 9, frames: 256)
+            let doc = host.au.uiSceneDocument()
+            XCTAssertEqual(OutSolos(stored: doc), OutSolos(part: 1), "\(way)"); XCTAssertTrue(doc.euclideousOutputMutesResolved.isAllDefault, "\(way)"); XCTAssertFalse(host.au.uiSceneEdited(), "\(way)")
+            let after = Self.ons(host, from: 8, to: 9)
+            XCTAssertFalse(after.isEmpty, way); XCTAssertEqual(Set(after.map { $0.cable }), [0, 1], "\(way): the scene's own solo again")
+            host.stop(256)
+            XCTAssertEqual(SessionCompare.hanging(host.events), [], way)
+        }
     }
 
     // MARK: test 10 — ten thousand presses
@@ -544,7 +885,7 @@ final class OutKeysTests: XCTestCase {
         for (name, d) in Self.goldens where name.hasSuffix("cells-ratch") || name.hasSuffix("alt-out") || name.hasSuffix("fill") || name.hasSuffix("mute-cells") || name.hasPrefix("out/seeded-0") {
             for frames: UInt32 in [64, 1024] { for solo: UInt8 in [0b0001, 0b0110, 0b1011] {
                 var soloed = d; soloed.euclideousOutputSoloMask = solo
-                XCTAssertEqual(Self.render(soloed, frames: frames).text, Self.render(Self.mutedOutside(d, solo: solo), frames: frames).text, "\(name) at \(frames), \(String(solo, radix: 2))")
+                XCTAssertEqual(Self.render(soloed, frames: frames).text, Self.render(OutSolos(stored: d).parts != 0 ? d : Self.mutedOutside(d, solo: solo), frames: frames).text, "\(name) at \(frames), \(String(solo, radix: 2))")
             } }
         }
     }

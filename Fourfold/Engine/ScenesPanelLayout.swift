@@ -27,28 +27,29 @@ struct FourfoldSceneLaneLook: Equatable {
     init() {}
     init(boxes: [Bool], first: EuclideousMasterPip, second: EuclideousMasterPip, drum: Bool = false) { self.boxes = boxes; self.first = first; self.second = second; self.drum = drum }
     /// The ONE read of a lane among its four (a lane's pattern can be another's: EUCLID FROM, a borrowed RHYTHM).
-    init(lane: Int, lines: [EuclidLine]) {
+    init(lane: Int, lines: [EuclidLine], silenced: UInt8 = 0) {
         guard lane >= 0, lane < lines.count else { return }
-        let pips = euclideousLanePartPips(lines[lane])
+        let pips = euclideousLanePartPips(lines[lane], silenced: (silenced & (UInt8(1) << UInt8(2 * lane)) != 0, silenced & (UInt8(2) << UInt8(2 * lane)) != 0))
         boxes = euclideousLaneStripBoxes(lane: lane, lines: lines); first = pips[0]; second = pips[1]; drum = lines[lane].laneModeResolved == .drum
     }
     /// A stored scene's four lanes. `enabled` is the retired lane switch and stays the live lane's when a scene lands (`fourfoldSceneLineFieldsKeptLive`), so the live one is read. The header's PLAY masters are not in a scene and
     /// are not read.
-    static func four(scene: [EuclidLine], live: [EuclidLine]) -> [FourfoldSceneLaneLook] {
+    /// `silenced` (OUT GRID amendment 1, revised 2026-12-30, §3.14): the parts the scene's own Ms and Ss leave silent on every output (`fourfoldSceneSilencedParts`); each draws as a part that is off.
+    static func four(scene: [EuclidLine], live: [EuclidLine], silenced: UInt8 = 0) -> [FourfoldSceneLaneLook] {
         var lines = scene
         for i in lines.indices where i < live.count { lines[i].enabled = live[i].enabled }
-        return (0..<4).map { FourfoldSceneLaneLook(lane: $0, lines: lines) }
+        return (0..<4).map { FourfoldSceneLaneLook(lane: $0, lines: lines, silenced: silenced) }
     }
 }
 /// Each slot's four lanes, kept for as long as its scene's lanes (and the live lanes' retired switches) stay as they are: a scene's picture is worked out when the scene changes, not at every edit of the page. One per audio
 /// unit, read on the main thread like every `ui…` call.
 struct FourfoldScenePictureMemo {
-    private var kept = [(scene: [EuclidLine], enabled: [Bool?], four: [FourfoldSceneLaneLook])?](repeating: nil, count: fourfoldSceneCount)
-    mutating func four(slot i: Int, scene: [EuclidLine], live: [EuclidLine]) -> [FourfoldSceneLaneLook] {
+    private var kept = [(scene: [EuclidLine], enabled: [Bool?], silenced: UInt8, four: [FourfoldSceneLaneLook])?](repeating: nil, count: fourfoldSceneCount)
+    mutating func four(slot i: Int, scene: [EuclidLine], live: [EuclidLine], silenced: UInt8 = 0) -> [FourfoldSceneLaneLook] {
         let enabled = live.map(\.enabled)
-        if kept.indices.contains(i), let k = kept[i], k.enabled == enabled, k.scene == scene { return k.four }
-        let four = FourfoldSceneLaneLook.four(scene: scene, live: live)
-        if kept.indices.contains(i) { kept[i] = (scene, enabled, four) }
+        if kept.indices.contains(i), let k = kept[i], k.enabled == enabled, k.silenced == silenced, k.scene == scene { return k.four }
+        let four = FourfoldSceneLaneLook.four(scene: scene, live: live, silenced: silenced)
+        if kept.indices.contains(i) { kept[i] = (scene, enabled, silenced, four) }
         return four
     }
 }
@@ -127,6 +128,8 @@ struct FourfoldSceneThumbLane: Equatable {
     /// §1.5 / §1.6 — the ONE read of a captured lane. The header's PLAY masters are not in a scene and are not read.
     /// RIFF and DRUM: hits ÷ steps (a DRUM that SWAP replaces loses those hits). STACK: the rhythm's hits, every step with GAP, one step a pass with FIRST. SWAP: its own share of the lane's hits
     /// (MISSES: of its rests) — for PASSES and a hand-drawn pattern that fraction is an estimate (§1.6 allows it).
+    /// `silenced` (OUT GRID amendment 1 §3.14): the top and the bottom part as the scene's own Ms and Ss leave them; a silenced one draws only its track, as one that is off.
+    init(line l: EuclidLine, silenced: (top: Bool, bottom: Bool)) { self.init(line: l); if silenced.top { top.plays = false }; if silenced.bottom { bottom.plays = false } }
     init(line l: EuclidLine) {
         let steps = Double(max(1, l.steps)), h = min(1, Double(max(0, l.pulses)) / steps)
         drum = l.laneModeResolved == .drum
@@ -207,8 +210,9 @@ extension FourfoldSceneTabState {
         let live = d.euclideousLinesResolved
         slots = (0..<fourfoldSceneCount).map { i in
             guard let s = bank[i] else { return FourfoldSceneSlotLook() }
-            return FourfoldSceneSlotLook(filled: true, picture: memo.four(slot: i, scene: s.lines, live: live),
-                                         lanes: (0..<4).map { $0 < s.lines.count ? FourfoldSceneThumbLane(line: s.lines[$0]) : FourfoldSceneThumbLane() })
+            let silenced = fourfoldSceneSilencedParts(s, before: d.euclideousSolosBefore)            // OUT GRID amendment 1 §3.14
+            return FourfoldSceneSlotLook(filled: true, picture: memo.four(slot: i, scene: s.lines, live: live, silenced: silenced),
+                                         lanes: (0..<4).map { $0 < s.lines.count ? FourfoldSceneThumbLane(line: s.lines[$0], silenced: (silenced & (UInt8(1) << UInt8(2 * $0)) != 0, silenced & (UInt8(2) << UInt8(2 * $0)) != 0)) : FourfoldSceneThumbLane() })
         }
         active = d.fourfoldActiveSceneResolved; edited = fourfoldSceneEdited(document: d); seqOn = d.fourfoldSeqOnResolved
         sw = d.fourfoldSceneSwitchResolved; playheads = d.fourfoldScenePlayheadsResolved; revert = d.fourfoldSceneRevertResolved

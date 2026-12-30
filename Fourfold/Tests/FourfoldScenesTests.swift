@@ -31,6 +31,7 @@ final class FourfoldScenesTests: XCTestCase {
         d.euclideousSourcePlan = { var p = d.sourcePlanResolved; p.pickNotes = [60, 64, 67]; return p }(); d.euclideousNoteSource = .chords
         d.defaultKitNotes = [40, 41, 42, 43, 44, 45, 46, 47]; d.defaultKitVel = [Int](90...97).map { UInt8($0) }; d.defaultKitIsCustom = true
         d.euclideousChordSets = [chordGrid(0), chordGrid(1)]
+        d.euclideousSoloMask = 0b0100; d.euclideousPartSoloMask = 0b0010_0001; d.euclideousOutputSoloMask = 0b1010   // OUT GRID amendment 1 §3.10: the solos are scene fields, held raw
         return d
     }
     /// A chord grid with every stored field away from its default, different for the two grids.
@@ -70,10 +71,11 @@ final class FourfoldScenesTests: XCTestCase {
     }
 
     // MARK: 3 — the field table
-    /// §1.3 / §1.4: the stored document fields a scene does NOT hold. Not scene fields on purpose: the masters, solo, the chord grids, locks, MIDI setup and channels, HOLD / LATCH, ribbons, the pads' LINK / LATCH / LOCK, transport and rig settings, the
+    /// §1.3 / §1.4: the stored document fields a scene does NOT hold. Not scene fields on purpose: the masters, the chord grids, (the three solo masks were here until OUT GRID amendment 1's revision of 2026-12-30, §3.10: a scene
+    /// holds every M and S now; the session's BEFORE, §3.13, is not a scene's) locks, MIDI setup and channels, HOLD / LATCH, ribbons, the pads' LINK / LATCH / LOCK, transport and rig settings, the
     /// reel's keeps, how its page was left, and this ferry's own fields; the canon DELAY unit (the engine ignores it); every retired or 8x8 field.
     static let notSceneFields: Set<String> = ["fourfoldScenes", "fourfoldSceneSwitch", "fourfoldScenePlayheads", "fourfoldSceneRevert", "fourfoldActiveScene", "fourfoldSeqBoxes", "fourfoldSeqOn", "fourfoldSeqJumpWhen", "fourfoldSeqBase", "fourfoldSeqBaseFrom",
-        "riffMaster", "stackMaster", "drumMaster", "swapMaster", "euclideousSoloMask", "euclideousPartSoloMask", "euclideousOutputSoloMask", "euclideousChords", "activeChordSet", "euclideousLocks",
+        "riffMaster", "stackMaster", "drumMaster", "swapMaster", "euclideousSolosBefore", "euclideousChords", "activeChordSet", "euclideousLocks",
         "busChannels", "euclideousMidiInChannelMask", "euclideousHoldLatchMode", "ribbonSettings", "drumPadLink", "drumPadLatch", "drumPadLock", "euclideousHostStopBehavior",
         "euclideousSameNoteGuard", "euclideousClashPolicy", "euclideousCanonUnit", "euclideousCanonEntry", "euclideousFxCounts", "ignoreAllNotesOff", "reelKeeps", "reelView",
         // retired Fourfold fields (decode-only)
@@ -96,7 +98,7 @@ final class FourfoldScenesTests: XCTestCase {
         var source = Self.busy(); fourfoldCaptureScene(3, in: &source)
         var target = Self.fresh()
         target.fourfoldScenes = source.fourfoldScenes
-        target.riffMaster = false; target.euclideousPartSoloMask = 3; target.busChannels = [9, 9, 9, 9]; target.drumPadLatch = true
+        target.riffMaster = false; target.busChannels = [9, 9, 9, 9]; target.drumPadLatch = true
         target.euclideousLines![0].enabled = false
         let before = stored(target), want = stored(source), plain = stored(Self.fresh())
         XCTAssertTrue(fourfoldLoadScene(3, in: &target))
@@ -172,13 +174,14 @@ final class FourfoldScenesTests: XCTestCase {
             ("steps", { $0.euclideousLines![2].steps = 13 }), ("play stack", { $0.euclideousLines![1].notesOn = !$0.euclideousLines![1].notesOnResolved }), ("output", { $0.euclideousLines![0].riffOutMask = 0xF }),
             ("key", { $0.euclideousKeyRoot = 5 }), ("velocity grid", { $0.velocityLevels = [1, 1, 1, 1, 1, 1, 1, 1] }), ("min note", { $0.minNoteMs = 99 }), ("ALL", { $0.euclideousAllChain = [3] }),
             ("ratchet", { $0.euclideousEmitterRatchets = { var s = EmitterRatchetSet(); s[1].on = true; return s }() }), ("pick", { var p = $0.sourcePlanResolved; p.pickNotes = [61]; $0.euclideousSourcePlan = p }),
-            ("pad", { $0.euclideousLines![3].drumPadXValue = 1 }), ("default kit", { $0.defaultKitVel = [1, 2, 3, 4, 5, 6, 7, 8] })]
+            ("pad", { $0.euclideousLines![3].drumPadXValue = 1 }), ("default kit", { $0.defaultKitVel = [1, 2, 3, 4, 5, 6, 7, 8] }),
+            ("solo", { $0.euclideousPartSoloMask = 1 }), ("lane solo", { $0.euclideousSoloMask = 2 }), ("output solo", { $0.euclideousOutputSoloMask = 2 })]   // OUT GRID amendment 1 §3.10 (revised 2026-12-30)
         for (name, edit) in edits {
             var e = clean; edit(&e)
             XCTAssertTrue(fourfoldSceneEdited(document: e), name)
             fourfoldLoadScene(0, in: &e); XCTAssertFalse(fourfoldSceneEdited(document: e), "\(name): after a load")
         }
-        for (name, edit) in [("master", { $0.stackMaster = false }), ("solo", { $0.euclideousPartSoloMask = 1 }), ("channel", { $0.busChannels = [5, 5, 5, 5] })] as [(String, (inout PluginState) -> Void)] {
+        for (name, edit) in [("master", { $0.stackMaster = false }), ("channel", { $0.busChannels = [5, 5, 5, 5] })] as [(String, (inout PluginState) -> Void)] {
             var e = clean; edit(&e); XCTAssertFalse(fourfoldSceneEdited(document: e), "\(name) is not a scene field")
         }
     }
@@ -492,6 +495,7 @@ final class FourfoldScenesTests: XCTestCase {
         } } } }
         // a stored scene: the retired lane switch is the live lane's, the header's masters are nobody's
         var d = Self.busy()
+        d.euclideousSoloMask = nil; d.euclideousPartSoloMask = nil; d.euclideousOutputSoloMask = nil   // (what a scene's own solos do to its picture, OUT GRID amendment 1 §3.14: `OutKeysTests.testASlotsPictureLeavesOutWhatItsSceneSilences`)
         var lines = d.euclideousLinesResolved; lines[0].notesOn = true; lines[0].notesLitOrder = [0, 4]; lines[2].laneMode = .drum; lines[2].swapOn = true; lines[2].notesOn = true; d.euclideousLines = lines
         fourfoldCaptureScene(6, in: &d)
         let slot = FourfoldSceneTabState(document: d).slots[6]

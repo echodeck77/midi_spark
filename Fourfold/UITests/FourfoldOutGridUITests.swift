@@ -183,10 +183,66 @@ final class FourfoldOutGridUITests: XCTestCase {
         }
         XCTAssertEqual(key(app, "out.key.s.1").label, "Solo lane 1 riff"); XCTAssertEqual(key(app, "out.out.s.2").label, "Solo output B"); XCTAssertEqual(key(app, "out.out.m.3").label, "Mute output C")
         // undoing something else leaves a solo alone (test 11)
-        tap(app, key(app, "out.out.s.1")); tap(app, key(app, "out.key.s.3")); let steps = undo(app)
+        tap(app, key(app, "out.out.s.1")); let steps = undo(app)
         tap(app, out(app, part(0, false, 1))); XCTAssertEqual(undo(app), steps + 1); tap(app, named(app, "Undo"))
-        XCTAssertEqual(key(app, "out.out.s.1").value, "on"); XCTAssertEqual(key(app, "out.key.s.3").value, "on")
+        XCTAssertEqual(key(app, "out.out.s.1").value, "on")
         app.terminate()
+    }
+    /// Revised 2026-12-30, §3.5, §3.10, §3.12, tests 8 and 17 on the real page: an S on one edge puts out the Ss on the other, and a held one only sets them aside; a scene brings back its own Ms and Ss; one tap on a key
+    /// marks the scene edited; undoing the load puts the keys back as they were before it.
+    func testOneEdgeAtATimeAndASceneHoldsEveryMAndS() {
+        let app = open()
+        func v(_ ids: String...) -> [String] { ids.map { key(app, $0).value } }
+        func slot(_ n: Int) -> Node { out(app, "scenes.slot.\(n)") }
+        func capture(_ n: Int) { tap(app, out(app, "emitterTab.scenes")); at(app, slot(n)).press(forDuration: 0.9); Thread.sleep(forTimeInterval: 0.6); XCTAssertEqual(slot(n).value, "playing"); tap(app, named(app, "OUT")) }
+        tap(app, key(app, "out.key.s.2")); tap(app, key(app, "out.key.s.5"))
+        XCTAssertEqual(v("out.key.s.2", "out.key.s.5"), ["on", "on"], "two Ss on one edge both stay lit")
+        let steps = undo(app)
+        tap(app, key(app, "out.out.s.3"))
+        XCTAssertEqual(v("out.key.s.2", "out.key.s.5", "out.out.s.3"), ["off", "off", "on"], "an output's S puts out the halves'"); XCTAssertEqual(undo(app), steps, "…in a write that is no undo step")
+        tap(app, key(app, "out.key.s.2"))
+        XCTAssertEqual(v("out.key.s.2", "out.key.s.5", "out.out.s.3"), ["on", "off", "off"], "a half's S puts out the outputs'")
+        at(app, key(app, "out.out.s.1")).press(forDuration: 1.2); Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertEqual(v("out.key.s.2", "out.out.s.1"), ["on", "off"], "held, an S only sets the other edge's aside: they are back on the lift")
+        // scene 1: lane 1's STACK soloed and output D muted. Scene 2: output B soloed, nothing muted.
+        tap(app, key(app, "out.out.m.4")); capture(1)
+        tap(app, key(app, "out.out.s.2"))
+        tap(app, out(app, "emitterTab.scenes")); XCTAssertEqual(slot(1).value, "playing, edited", "one tap on a key lights the edited dot"); tap(app, named(app, "OUT"))
+        tap(app, key(app, "out.out.m.4")); capture(2)
+        XCTAssertEqual(v("out.key.s.2", "out.out.s.2", "out.out.m.4"), ["off", "on", "off"])
+        tap(app, out(app, "emitterTab.scenes")); tap(app, slot(1)); Thread.sleep(forTimeInterval: 0.6); XCTAssertEqual(slot(1).value, "playing"); tap(app, named(app, "OUT"))
+        XCTAssertEqual(v("out.key.s.2", "out.out.s.2", "out.out.m.4"), ["on", "off", "on"], "scene 1 comes back whole: its solo, its mute, and scene 2's solo out")
+        tap(app, named(app, "Undo"))
+        XCTAssertEqual(v("out.key.s.2", "out.out.s.2", "out.out.m.4"), ["off", "on", "off"], "undoing the load puts the keys back as they were before it")
+        tap(app, out(app, "emitterTab.scenes")); XCTAssertEqual(slot(2).value, "playing"); tap(app, slot(1)); Thread.sleep(forTimeInterval: 0.6); tap(app, named(app, "OUT"))
+        tap(app, key(app, "out.key.s.2"))
+        XCTAssertEqual(v("out.key.s.2"), ["off"]); tap(app, out(app, "emitterTab.scenes")); XCTAssertEqual(slot(1).value, "playing, edited")
+        tap(app, slot(1)); Thread.sleep(forTimeInterval: 0.6); XCTAssertEqual(slot(1).value, "playing", "a tap on the playing scene puts every key back"); tap(app, named(app, "OUT"))
+        XCTAssertEqual(v("out.key.s.2", "out.out.m.4"), ["on", "on"])
+        app.terminate()
+    }
+    /// §6.2 as revised, test 15 on the real page: Compact has no S. With a solo lit on either edge (lit on the FULL page; the app opens again with the session it had), a tap on a lane with both halves silenced by one,
+    /// or on an output that one is silencing, clears every solo instead of muting.
+    func testCompactsTapOnWhatASoloSilencesClearsEverySolo() {
+        for edge in ["halves", "outputs"] {
+            var app = open()
+            tap(app, key(app, edge == "halves" ? "out.key.s.1" : "out.out.s.1"))
+            XCTAssertEqual(key(app, edge == "halves" ? "out.key.s.1" : "out.out.s.1").value, "on")
+            Thread.sleep(forTimeInterval: 1.5); XCUIDevice.shared.press(.home); Thread.sleep(forTimeInterval: 1.5); app.terminate()      // the app keeps its session as it goes to the background
+            XCUIDevice.shared.orientation = .landscapeLeft
+            app = XCUIApplication(); app.launchArguments = ["--undo-probe", "-fourfold.compactMode", "always"]; app.launch()
+            tap(app, named(app, "OUT"))
+            let steps = undo(app), target = edge == "halves" ? "out.lane.3" : "out.output.2"
+            tap(app, out(app, target))
+            XCTAssertEqual(undo(app), steps, "\(edge): the tap muted nothing (no undo step, as any solo)")
+            tap(app, out(app, target)); XCTAssertEqual(undo(app), steps + 1, "\(edge): with no solo left, the same tap mutes, as it did")
+            tap(app, named(app, "Undo"))
+            Thread.sleep(forTimeInterval: 1.5); XCUIDevice.shared.press(.home); Thread.sleep(forTimeInterval: 1.5); app.terminate()
+            XCUIDevice.shared.orientation = .portrait
+            app = XCUIApplication(); app.launchArguments = ["--undo-probe"]; app.launch()
+            XCTAssertEqual(key(app, edge == "halves" ? "out.key.s.1" : "out.out.s.1").value, "off", "\(edge): the solo is cleared")
+            app.terminate()
+        }
     }
     /// §4.5 — the host hides the page under a finger that is on a key: the press ends and nothing is stored; the next tap is a tap.
     func testAKeyUnderAFingerAsTheHostHidesThePageStoresNothing() {

@@ -12022,10 +12022,10 @@ func euclideousLanePartIsOn(_ l: EuclidLine, second: Bool) -> Bool {
 func euclideousLaneSecondPartHasSomething(_ l: EuclidLine) -> Bool { l.laneModeResolved == .drum ? l.swapOnResolved : euclideousNotesHaveSelection(l) }
 /// One lane's two pips with no master in the way (a scene holds none): `[RIFF or DRUM, STACK or KIT]`. A pip is filled only when the lane will ACTUALLY play that part: the part is on and the lane produces output
 /// (`euclideousLaneRunsInEngine`), exactly as the header's masters light theirs.
-func euclideousLanePartPips(_ l: EuclidLine) -> [EuclideousMasterPip] {
+func euclideousLanePartPips(_ l: EuclidLine, silenced: (first: Bool, second: Bool) = (false, false)) -> [EuclideousMasterPip] {   // `silenced` (OUT GRID amendment 1 §3.14): a part its scene's Ms and Ss silence reads as one that is off
     let runs = euclideousLaneRunsInEngine(l)
-    return [euclideousMasterPips(master: true, parts: [euclideousLanePartIsOn(l, second: false) && runs])[0],
-            euclideousStackMasterPips(master: true, parts: [euclideousLanePartIsOn(l, second: true) && runs], hasRanks: [euclideousLaneSecondPartHasSomething(l)])[0]]
+    return [euclideousMasterPips(master: true, parts: [euclideousLanePartIsOn(l, second: false) && runs && !silenced.first])[0],
+            euclideousStackMasterPips(master: true, parts: [euclideousLanePartIsOn(l, second: true) && runs && !silenced.second], hasRanks: [euclideousLaneSecondPartHasSomething(l)])[0]]
 }
 /// RE-ENABLE ON ENABLE (Paul 2026-11-20): turn lane `lane`'s part ON and every OTHER lane's same part OFF, so re-enabling a
 /// stopped PLAY RIFF / PLAY STACK master from a single lane's switch leaves ONLY that lane playing. For NOTES (the stack), it

@@ -32,12 +32,13 @@ struct OutStage: View {
         let d = has("--drum")
         switch page {
         case "states2":
-            return [Board(name: "S on two halves", drum: d, keys: [.halfSolo(0), .halfSolo(5)]),
+            // (revised 2026-12-30, test 13's list: a solo on one edge puts out the other's, so no board has an S on both)
+            return [Board(name: "S on a half", drum: d, keys: [.halfSolo(0)]),
+                    Board(name: "S on two halves", drum: d, keys: [.halfSolo(0), .halfSolo(5)]),
                     Board(name: "S on an output", drum: d, keys: [.outSolo(2)]),
-                    Board(name: "S on a half and an output", drum: d, keys: [.halfSolo(3), .outSolo(2)]),
+                    Board(name: "S on an output with M on a half", drum: d, keys: [.outSolo(2), .halfMute(4)]),
                     Board(name: "an output with nothing routed (D)", drum: d, unrouteD: true),
-                    Board(name: "painted mutes on B and D", drum: d, painted: [1: 0b0111_0111_0111_0111, 3: 0b1111_0000_1111_0000]),
-                    Board(name: "M and S lit together; stopped", drum: d, keys: [.halfMute(4), .halfSolo(4), .outMute(0), .outSolo(0)], playing: false)]
+                    Board(name: "painted mutes on B and D", drum: d, painted: [1: 0b0111_0111_0111_0111, 3: 0b1111_0000_1111_0000])]
         case "cost":      // test 16: four busy outputs, in the layout there was and in the keys' layout, side by side; the stage prints what each costs to draw
             return [Board(name: "before: the headers' layout, four busy outputs", drum: d, headers: true, busy: true), Board(name: "after: the keys' layout, four busy outputs", drum: d, busy: true)]
         case "minis-drums":
@@ -55,7 +56,7 @@ struct OutStage: View {
                     Board(name: "M on a half", drum: d, keys: [.halfMute(2)]),
                     Board(name: "M on both halves of a lane", drum: d, keys: [.halfMute(2), .halfMute(3)]),
                     Board(name: "M on an output", drum: d, keys: [.outMute(1)]),
-                    Board(name: "S on a half", drum: d, keys: [.halfSolo(0)])]
+                    Board(name: "M on a half and an output", drum: d, keys: [.halfMute(2), .outMute(1)])]
         }
     }
 
@@ -82,7 +83,7 @@ struct OutStage: View {
     }
     private static func state(_ b: Board, _ d: OutKeysDoc) -> OutGridState {
         outGridState(lines: d.lines, masters: d.masters, mutes: d.mutes, soloSilenced: { euclideousPartSoloSilences(lane: $0, part: $1, soloMask: 0, partMask: d.soloedParts) },
-                     ranks: { ranksInPlay[2 * $0 + ($1 ? 1 : 0)] }, outSolo: d.outSolo, soloedParts: d.soloedParts, layout: b.headers ? .headers : .keys)
+                     ranks: { ranksInPlay[2 * $0 + ($1 ? 1 : 0)] }, outSolo: d.soloedOutputs, soloedParts: d.soloedParts, layout: b.headers ? .headers : .keys)
     }
     /// The notes: every part that plays has sent one that has ended (its name and gate line stay); on a playing board every other part holds one now. An output's mute holds a note back, as the engine's feed says it.
     private static func live(_ b: Board, _ d: OutKeysDoc) -> OutGridLive {

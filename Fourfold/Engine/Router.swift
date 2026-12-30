@@ -213,6 +213,9 @@ final class Router {
     private var sceneFreshLanes: UInt8 = 0
     private var sceneStepFrom = -Double.infinity                   // …and those lanes' count starts here (the line itself, or with RESTART mid-bar the bar line before it)
     private var sceneCarryFrom: Double? = nil                      // the line fell on the window's very end: the next window starts the scene there
+    // OUT GRID amendment 1 (revised 2026-12-30) §3.10: a scene's solos land with it. The kernel's two live solo words as they were in the window the newest landing was made in: while they are still that, nobody has spoken
+    // since, and the landed scene's own words are played (`FourfoldStagedScene.soloWord`); the first new word from the main thread is the truth again.
+    private var sceneSoloSeen: UInt16 = 0, scenePartSoloSeen: UInt16 = 0
     // LOADED LANES PLAY (ferry 2026-12-24): which whole document the newest snapshot belongs to, and — in the one window that first reads a new one while running — the musical beat it joined at (−∞ otherwise).
     private var documentLoadNow = 0
     private var loadJoinBeat = -Double.infinity
@@ -234,45 +237,52 @@ final class Router {
                        euclideousLockLive: UInt64 = 0, euclideousTestLive: UInt16 = 0, euclideousKitAudWord: UInt32 = 0, euclideousCCPreviewWord: UInt32 = 0, euclideousNotesAuditionLive: UInt16 = 0, euclideousDrumHoldLive: UInt64 = 0,
                        euclideousDrumAuditionLive: UInt16 = 0, euclideousRiffColumnHold: UInt8 = 0, euclideousRiffRankHold: UInt8 = 0, euclideousStackRankHold: UInt8 = 0, euclideousLoopLo: UInt8 = 0, euclideousLoopHi: UInt8 = 0,
                        sceneFlush: Bool = false, hostPlaying: Bool = true, out: MIDIEmitter?, diag: inout KernelDiag) {
-        func run(_ box: SnapshotBox, from frame: UInt32, frames: UInt32, first: Bool, _ diag: inout KernelDiag) {
+        func run(_ box: SnapshotBox, from frame: UInt32, frames: UInt32, first: Bool, solo: UInt16, part: UInt16, _ diag: inout KernelDiag) {
             process(box: box, pool: pool, playing: playing, beatPos: frame == 0 ? beatPos : beatPos + Double(frame) * (tempo / 60.0 / sampleRate), tempo: tempo, beatsPerBar: beatsPerBar, sampleRate: sampleRate,
                     timestampSample: timestampSample + Double(frame), frameCount: frames, laneMask: laneMask, panic: first && panic, euclideousAllNotesOff: first && euclideousAllNotesOff,
-                    euclideousSoloLive: euclideousSoloLive, euclideousPartSoloLive: euclideousPartSoloLive, euclideousPendingRolls: euclideousPendingRolls, euclideousHoldOverrides: euclideousHoldOverrides,
+                    euclideousSoloLive: solo, euclideousPartSoloLive: part, euclideousPendingRolls: euclideousPendingRolls, euclideousHoldOverrides: euclideousHoldOverrides,
                     euclideousLockLive: euclideousLockLive, euclideousTestLive: euclideousTestLive, euclideousKitAudWord: euclideousKitAudWord, euclideousCCPreviewWord: euclideousCCPreviewWord, euclideousNotesAuditionLive: euclideousNotesAuditionLive,
                     euclideousDrumHoldLive: euclideousDrumHoldLive, euclideousDrumAuditionLive: euclideousDrumAuditionLive, euclideousRiffColumnHold: euclideousRiffColumnHold, euclideousRiffRankHold: euclideousRiffRankHold,
                     euclideousStackRankHold: euclideousStackRankHold, euclideousLoopLo: euclideousLoopLo, euclideousLoopHi: euclideousLoopHi, sceneFlush: first && sceneFlush, out: out, diag: &diag)
         }
         if let l = sceneLanded, liveBox.sceneToken >= l._withUnsafeGuaranteedRef({ $0.token }) { sceneLanded = nil }   // the page has written it down: the live box is the truth again
         let box = sceneLanded?._withUnsafeGuaranteedRef { $0.box } ?? liveBox
+        // §3.10: the solo words this window's box plays with. A landed scene the page has not written down yet: its own, while the main thread has said nothing since it landed; anything else: the kernel's.
+        var solo = euclideousSoloLive, part = euclideousPartSoloLive
+        if let l = sceneLanded, solo == sceneSoloSeen, part == scenePartSoloSeen {
+            let (s, p) = l._withUnsafeGuaranteedRef { ($0.soloWord, $0.partSoloWord) }
+            if s != 0 { solo = s }; if p != 0 { part = p }
+        }
         let bps = sampleRate > 0 ? tempo / 60.0 / sampleRate : 0
         if let g = sceneCarryFrom {                                  // last window ended exactly on the line
             sceneCarryFrom = nil
             if playing, scenePrevValid, abs(beatPos - scenePrevEnd) <= 1e-3 { sceneTickFrom = g } else { sceneFreshLanes = 0 }
-            run(box, from: 0, frames: frameCount, first: true, &diag)
+            run(box, from: 0, frames: frameCount, first: true, solo: solo, part: part, &diag)
             sceneTickFrom = -.infinity; sceneFreshLanes = 0
             return
         }
-        guard playing, bps > 0, frameCount > 0, let staged else { run(box, from: 0, frames: frameCount, first: true, &diag); return }
+        guard playing, bps > 0, frameCount > 0, let staged else { run(box, from: 0, frames: frameCount, first: true, solo: solo, part: part, &diag); return }
         let jumped = scenePrevValid && abs(beatPos - scenePrevEnd) > 1e-3
         let (token, line, lateOK, wait, fresh, stepFrom) = staged._withUnsafeGuaranteedRef { s in
             (s.token, s.landingBeat, s.lateOK, s.run.map { $0 != sceneRun || jumped } ?? false || s.hostOnly && !hostPlaying || s.conditional && (FourfoldSceneLive.held(sceneLive) || FourfoldSceneLive.rev(sceneLive) != s.rev), s.freshLanes, min(s.countsFrom, s.landingBeat)) }
-        guard token > sceneLandedToken, token > liveBox.sceneToken, !wait else { run(box, from: 0, frames: frameCount, first: true, &diag); return }
+        guard token > sceneLandedToken, token > liveBox.sceneToken, !wait else { run(box, from: 0, frames: frameCount, first: true, solo: solo, part: part, &diag); return }
         let S = box.stepBeats, a = min(75, max(50, box.swing)) / 50.0
         let real = realOf(line, stepBeats: S, a: a), end = beatPos + Double(frameCount) * bps
         let late = real < beatPos - 1e-9
-        guard real <= end + 1e-9, !late || lateOK else { run(box, from: 0, frames: frameCount, first: true, &diag); return }
+        guard real <= end + 1e-9, !late || lateOK else { run(box, from: 0, frames: frameCount, first: true, solo: solo, part: part, &diag); return }
         let n = late ? 0 : UInt32(max(0, min(Double(frameCount), ((real - beatPos) / bps + 1e-6).rounded(.down))))
         if n > 0 {
             sceneTickBefore = line
-            run(box, from: 0, frames: n, first: true, &diag)
+            run(box, from: 0, frames: n, first: true, solo: solo, part: part, &diag)
             sceneTickBefore = .infinity
         }
+        sceneSoloSeen = euclideousSoloLive; scenePartSoloSeen = euclideousPartSoloLive               // §3.10: from here the scene's own solos, until the main thread next speaks
         sceneLandedBeat = late ? musicalOf(beatPos, stepBeats: S, a: a) : line
         sceneLanded = staged; sceneLandedToken = token; sceneFreshLanes = fresh; sceneStepFrom = stepFrom
         for i in 0..<4 where fresh & (UInt8(1) << UInt8(i)) != 0 { lastTick[Snap.euclideousRow * Router.tickDedupSlotsPerRow + i] = Int64.min }
         guard n < frameCount else { sceneCarryFrom = line; return }
         sceneTickFrom = line
-        staged._withUnsafeGuaranteedRef { run($0.box, from: n, frames: frameCount - n, first: n == 0, &diag) }
+        staged._withUnsafeGuaranteedRef { run($0.box, from: n, frames: frameCount - n, first: n == 0, solo: $0.soloWord != 0 ? $0.soloWord : euclideousSoloLive, part: $0.partSoloWord != 0 ? $0.partSoloWord : euclideousPartSoloLive, &diag) }
         sceneTickFrom = -.infinity; sceneFreshLanes = 0
     }
 

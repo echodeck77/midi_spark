@@ -48,6 +48,7 @@ func fourfoldSceneRevertNext(_ v: Int) -> Int {
 /// The stored `PluginState` fields a scene holds. Every other stored field is named, with its reason, in `FourfoldScenesTests.notSceneFields`: a field in neither list fails `testEveryStoredFieldIsInTheTableOnce`, so a new one has to be placed.
 let fourfoldSceneDocumentFields: Set<String> = ["euclideousLines", "euclideousRiff", "riffs", "activeRiff", "riffPoly", "polyRiff", "euclideousGridChance", "velocityGrid", "velocityLevels", "gateGrid", "minNoteMs", "euclideousAllChain",
     "euclideousKeyRoot", "euclideousKeyType", "euclideousOutputMutes", "euclideousEmitterRatchets", "euclideousEmitterCCs",
+    "euclideousSoloMask", "euclideousPartSoloMask", "euclideousOutputSoloMask",                 // OUT GRID amendment 1 as revised 2026-12-30, §3.10: a scene holds every M and S (the PLAY flags are its lanes'; the output mutes were here already)
     "euclideousSourcePlan", "euclideousNoteSource", "defaultKitNotes", "defaultKitVel", "defaultKitIsCustom", "euclideousChordSets"]
 /// A lane is a scene field whole, except these: the retired lane PLAY / STOP (undo leaves it alone too) and the inert MASK. Both stay the live lane's own when a scene lands.
 let fourfoldSceneLineFieldsKeptLive: Set<String> = ["enabled", "mask"]
@@ -84,6 +85,17 @@ func fourfoldSceneChordGridsEqual(_ a: MachineParams, _ b: MachineParams) -> Boo
         && a.chordsAdvanceConfig == b.chordsAdvanceConfig && a.honourRestartsResolved == b.honourRestartsResolved
 }
 
+/// OUT GRID amendment 1 as revised 2026-12-30, §3.10 — the three latched solo masks, raw as every scene field: the older lane mask, the eight parts (MIX's S and OUT's S on a half), the four outputs (OUT's S on an output).
+/// Also the shape of the session's BEFORE (§3.13, `PluginState.euclideousSolosBefore`).
+struct FourfoldSceneSolos: Codable, Equatable {
+    var lane: UInt8? = nil, part: UInt8? = nil, out: UInt8? = nil
+    init(document d: PluginState) { lane = d.euclideousSoloMask; part = d.euclideousPartSoloMask; out = d.euclideousOutputSoloMask }
+    init(_ s: OutSolos) { lane = s.lane == 0 ? nil : s.lane; part = s.part == 0 ? nil : s.part; out = s.out == 0 ? nil : s.out }
+    /// A load's write (a scene, a revert, an undone load): BEFORE is not this write's to make (§3.13).
+    func apply(to d: inout PluginState) { d.euclideousSoloMask = lane; d.euclideousPartSoloMask = part; d.euclideousOutputSoloMask = out }
+    var solos: OutSolos { OutSolos(lane: lane ?? 0, part: part ?? 0, out: out ?? 0) }
+}
+
 struct FourfoldSceneFields: Codable, Equatable {
     var lines: [EuclidLine] = []
     var riff: EuclideousRiff? = nil
@@ -109,6 +121,9 @@ struct FourfoldSceneFields: Codable, Equatable {
     var defaultKitIsCustom: Bool? = nil
     /// Amendment 1 §2.5: both chord grids. nil = a slot captured before it: loading it leaves the grids alone, and they are never an edit of it.
     var chords: [FourfoldSceneChordGrid]? = nil
+    /// OUT GRID amendment 1 (revised 2026-12-30) §3.10, §3.13: the solos. nil = a slot captured before scenes held them: it loads, compares and reverts with the session's BEFORE, and with no BEFORE it leaves the solos alone and
+    /// they are never an edit of it (`solosLoaded`).
+    var solos: FourfoldSceneSolos? = nil
     /// SEQ MODE §5.4 — not a scene's own: the row overrides the last row start wrote over this scene's lanes (nil = none in force). It rides here so every landing, the picker's kept copy and the
     /// history carry it with the fields; a SLOT never holds it (`fourfoldCaptureScene`), and a hand load therefore clears it (§5.8).
     var seqBase: FourfoldSeqPlay? = nil
@@ -126,8 +141,11 @@ struct FourfoldSceneFields: Codable, Equatable {
         sourcePlan = d.euclideousSourcePlan; noteSource = d.euclideousNoteSource
         defaultKitNotes = d.defaultKitNotes; defaultKitVel = d.defaultKitVel; defaultKitIsCustom = d.defaultKitIsCustom
         chords = d.euclideousChordSetsResolved.map(FourfoldSceneChordGrid.init)
+        solos = FourfoldSceneSolos(document: d)
         seqBase = d.fourfoldSeqBaseResolved; seqBaseFrom = d.fourfoldSeqBaseFromResolved
     }
+    /// §3.13 — the solos this scene loads with in a session whose BEFORE is `before`: its own; one captured before scenes held them, BEFORE's; nil: it leaves them alone.
+    func solosLoaded(before: FourfoldSceneSolos?) -> FourfoldSceneSolos? { solos ?? before }
     /// The ONE write (§2.5): every scene field onto the document, raw. A locked lane keeps its held fields (§2.9).
     func apply(to d: inout PluginState) {
         let live = d.euclideousLinesResolved
@@ -140,6 +158,7 @@ struct FourfoldSceneFields: Codable, Equatable {
         d.euclideousSourcePlan = sourcePlan; d.euclideousNoteSource = noteSource
         d.defaultKitNotes = defaultKitNotes; d.defaultKitVel = defaultKitVel; d.defaultKitIsCustom = defaultKitIsCustom
         if let chords { d.euclideousChordSets = Self.chordSets(chords, onto: d.euclideousChordSetsResolved) }
+        solosLoaded(before: d.euclideousSolosBefore)?.apply(to: &d)
         d.fourfoldSeqBase = seqBase.flatMap { $0.isNone ? nil : $0 }
         d.fourfoldSeqBaseFrom = seqBaseFrom.flatMap { $0.valid ? $0 : nil }
     }
@@ -237,6 +256,20 @@ func fourfoldSceneDiffers(document d: PluginState, from slot: FourfoldSceneField
         || d.sourcePlanResolved != t.sourcePlanResolved || d.euclideousNoteSourceResolved != t.euclideousNoteSourceResolved
         || d.defaultKitNotesResolved != t.defaultKitNotesResolved || d.defaultKitVelResolved != t.defaultKitVelResolved || d.defaultKitIsCustomResolved != t.defaultKitIsCustomResolved
         || !zip(d.euclideousChordSetsResolved, t.euclideousChordSetsResolved).allSatisfy { fourfoldSceneChordGridsEqual($0, $1) }
+        || !OutSolos(stored: d).shows(OutSolos(stored: t))                                           // §3.10: by the Ss that are lit (a scene with no solos of its own and no BEFORE left `t`'s as they are)
+}
+/// OUT GRID amendment 1 (revised 2026-12-30) §3.14 — the parts (bit 2 × lane + second) that a scene's own Ms and Ss leave silent on every output it is sent to: each of those outputs is muted or, with an output soloed, not
+/// one of them; or another half is soloed and this one isn't. (Its own PLAY flag, an M on a half, is read by the picture already.) A part sent nowhere is not one: no M or S silenced it.
+func fourfoldSceneSilencedParts(_ s: FourfoldSceneFields, before: FourfoldSceneSolos?) -> UInt8 {
+    let solos = s.solosLoaded(before: before)?.solos ?? OutSolos()
+    let heard = outOutputsHeard(s.outputMutes ?? EuclideousOutputMutes(), solo: solos.outputs)
+    var bits: UInt8 = 0
+    for p in 0..<8 where p / 2 < s.lines.count {
+        let l = s.lines[p / 2], mask = p % 2 == 1 ? l.notesOutMaskResolved(lane: p / 2) : l.riffOutMaskResolved(lane: p / 2)
+        let muted = mask != 0 && (0..<4).allSatisfy { mask & (UInt8(1) << UInt8($0)) == 0 || heard[$0].isFullyMuted }
+        if muted || (solos.parts != 0 && solos.parts & (UInt8(1) << UInt8(p)) == 0) { bits |= UInt8(1) << UInt8(p) }
+    }
+    return bits
 }
 func fourfoldSceneEdited(document d: PluginState) -> Bool {
     guard let i = d.fourfoldActiveSceneResolved, let s = d.fourfoldScenesResolved[i] else { return false }
@@ -312,6 +345,9 @@ struct FourfoldSceneStep: Equatable {
     /// SEQ MODE §5.4 — the row overrides in force when the step was recorded, so undoing a load, a capture or a row edit puts the baseline back with the lanes.
     var base: FourfoldSeqPlay? = nil
     var baseFrom: FourfoldSeqFrom? = nil
+    /// OUT GRID amendment 1 (revised 2026-12-30) §3.12 — set on a scene LOAD's step only (`forLoad`): the solos as they were before it, which undoing the load puts back. nil on every other step: undoing anything else leaves the
+    /// solos as they are, as it always did. (The output mutes are in the page's own snapshot.)
+    var solos: FourfoldSceneSolos? = nil
     var settings: Settings? = nil
     struct Settings: Equatable { var sw: FourfoldSceneSwitch?; var playheads: FourfoldScenePlayheads?; var revert: Int?; var seqOn: Bool? = nil; var jumpWhen: FourfoldSeqJumpWhen? = nil }
 
@@ -320,12 +356,15 @@ struct FourfoldSceneStep: Equatable {
         defaultKitNotes = d.defaultKitNotes; defaultKitVel = d.defaultKitVel; defaultKitIsCustom = d.defaultKitIsCustom
         if preset { settings = Settings(sw: d.fourfoldSceneSwitch, playheads: d.fourfoldScenePlayheads, revert: d.fourfoldSceneRevert, seqOn: d.fourfoldSeqOn, jumpWhen: d.fourfoldSeqJumpWhen) }
     }
+    /// §3.12 — the step of a scene load made from `d`: undoing it puts `d`'s solos back too.
+    static func forLoad(document d: PluginState) -> FourfoldSceneStep { var s = FourfoldSceneStep(document: d, preset: false); s.solos = FourfoldSceneSolos(document: d); return s }
     func apply(to d: inout PluginState) {
         if let on = seqSwitch { d.fourfoldSeqOn = on ? true : nil }
         d.fourfoldSeqBase = base; d.fourfoldSeqBaseFrom = baseFrom
         if boxesOnly { d.fourfoldSeqBoxes = seqBoxes; return }
         d.fourfoldScenes = bank.isEmpty ? nil : bank; d.fourfoldActiveScene = active; d.fourfoldSeqBoxes = seqBoxes
         d.defaultKitNotes = defaultKitNotes; d.defaultKitVel = defaultKitVel; d.defaultKitIsCustom = defaultKitIsCustom
+        solos?.apply(to: &d)
         if let s = settings { d.fourfoldSceneSwitch = s.sw; d.fourfoldScenePlayheads = s.playheads; d.fourfoldSceneRevert = s.revert; d.fourfoldSeqOn = s.seqOn; d.fourfoldSeqJumpWhen = s.jumpWhen }
     }
 }

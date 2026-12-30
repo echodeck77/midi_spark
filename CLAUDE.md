@@ -121,7 +121,7 @@ Partner-Claude inbox/outbox (`_dear_claude_code/`, `_dear_claude/`, gitignored, 
 ## Rules that bite (detail in `Docs/fourfold-architecture.md`)
 - **Engine fixes go in `Fourfold/Engine` only.** `AUExtension/` and `Tests/` are 8x8 State's, FROZEN.
 - **Walk and restart arithmetic** change in `euclideousLaneChainTick`/`Phase` and the restart
-  schedule only; solo rules in `euclideousPartAudible`/`euclideousLaneMayStrike` only; which OUTPUTS are heard (their mutes, their solos, a key under a finger) in `outOutputsHeard` only.
+  schedule only; solo rules in `euclideousPartAudible`/`euclideousLaneMayStrike` only; which OUTPUTS are heard (their mutes, their solos, a key under a finger) in `outOutputsHeard` only; lighting or putting out a latched solo in `OutSolos` only, and storing one that is no load through `writeSolos` only.
 - **Page layout** comes from `euclideousPageLayout(size:headerKind:)` — never from screen/window size.
 - **The extension's main-thread stack is 1 MB and nearly full:** page state stays in ONE
   `ObservableObject`; new page leaves are `AnyView`-returning functions.

@@ -58,6 +58,8 @@ struct OutGridState: Equatable {
         switch kind { case .cannotSound: return false; case .routed: return soloSilenced[k / 4] || outSoloSilenced(k % 4); case .notRouted: return soloSilenced[k / 4] }
     }
 }
+/// Amendment 1 §6.2 (revised 2026-12-30) — a lane with both halves silenced by a latched solo of the halves: another half is soloed and neither of this lane's is.
+func outLaneSoloSilenced(_ lane: Int, soloedParts: UInt8) -> Bool { soloedParts != 0 && soloedParts & (UInt8(3) << UInt8(2 * lane)) == 0 }
 /// §5.2 — the output has cells painted on the old MUTE tab. All sixteen of them is the output's mute, which its token shows.
 func outIsPainted(_ m: EuclideousOutputMute) -> Bool { m.hasMute && !m.isFullyMuted }
 /// Is a lane's part sent to an output.
@@ -138,7 +140,7 @@ enum OutGridTarget: Hashable { case button(part: Int, output: Int), tile(Int), c
 /// What the tap under a finger will leave behind. The grid shows it from the moment the finger lands (Paul 2026-12-24: a cell must answer at once) and the lift writes it.
 enum OutGridWant: Equatable {
     case route(part: Int, output: Int, on: Bool), mute(output: Int, EuclideousOutputMute), lane(Int, muted: Bool, plays: [Bool])
-    /// Amendment 1 §6.2 — the headers' layout has no S on an output: a tap on an output that a solo is silencing clears the output solos instead of muting it.
+    /// Amendment 1 §6.2 (revised 2026-12-30) — the headers' layout has no S: a tap on an output that a solo is silencing, or on a lane with both halves silenced by one, clears every solo instead of muting.
     case soloClear
 }
 
@@ -157,7 +159,7 @@ extension OutGridState {
             case let .route(p, o, on): if on { s.routed[p] |= UInt8(1) << UInt8(o) } else { s.routed[p] &= ~(UInt8(1) << UInt8(o)) }
             case let .mute(o, m): s.mutes[o] = m
             case let .lane(l, muted, plays): s.laneMuted[l] = muted; s.plays[2 * l] = plays[0]; s.plays[2 * l + 1] = plays[1]
-            case .soloClear: s.outSolo = 0
+            case .soloClear: s.outSolo = 0; s.soloedParts = 0; s.soloSilenced = [Bool](repeating: false, count: 8)
             }
         }
         return s
@@ -333,7 +335,7 @@ final class OutGridLive {
         if now != view.names { view.names = now }
     }
     /// What a tap on `t` will do: the tap's own function, on a copy. nil: nothing (a strip whose painted cells have gone).
-    func want(_ t: OutGridTarget, lines: [EuclidLine], mutes: EuclideousOutputMutes, masters: OutGridMasters, outSolo: UInt8 = 0) -> OutGridWant? {
+    func want(_ t: OutGridTarget, lines: [EuclidLine], mutes: EuclideousOutputMutes, masters: OutGridMasters, outSolo: UInt8 = 0, soloedParts: UInt8 = 0) -> OutGridWant? {
         switch t {
         case let .button(p, o):
             let lane = p / 2, second = p % 2 == 1
@@ -346,6 +348,7 @@ final class OutGridLive {
         case let .cells(o): guard outIsPainted(mutes[o]) else { return nil }; var m = mutes[o]; outClearCells(&m); return .mute(output: o, m)
         case let .header(lane):
             guard lane < lines.count else { return nil }
+            if outLaneSoloSilenced(lane, soloedParts: soloedParts) { return .soloClear }                              // amendment 1 §6.2 as revised
             var l = lines[lane]; _ = outHeaderTap(&l, remembered: taps.lanes[lane])
             return .lane(lane, muted: outLaneIsMuted(l), plays: [outPartPlays(l, second: false, masters: masters), outPartPlays(l, second: true, masters: masters)])
         }

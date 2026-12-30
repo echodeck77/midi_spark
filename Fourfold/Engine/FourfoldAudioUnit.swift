@@ -590,9 +590,23 @@ public class FourfoldAudioUnit: AUAudioUnit {
     func uiScene(_ i: Int) -> FourfoldSceneFields? { document.fourfoldScenesResolved[i] }
     /// The undo marker of a capture, load or preset step. nil in a release build that holds no scenes, so nothing there changes.
     func sceneStep(preset: Bool) -> FourfoldSceneStep? { fourfoldScenesEnabled || document.fourfoldScenes != nil ? FourfoldSceneStep(document: document, preset: preset) : nil }
+    /// OUT GRID amendment 1 (revised 2026-12-30) §3.12 — the marker of a scene LOAD made from `d` (nil: the document as it is): undoing it puts the solos back as they were before it, with everything else.
+    private func sceneLoadStep(from d: PluginState? = nil) -> FourfoldSceneStep? { fourfoldScenesEnabled || document.fourfoldScenes != nil ? FourfoldSceneStep.forLoad(document: d ?? document) : nil }
+    /// §3.10 — the two solo masks `d` plays with: its latched solos as OUT's keys under fingers show them (§4.4), with what fingers hold elsewhere on the page.
+    private func soloMasks(of d: PluginState) -> (lane: UInt8, part: UInt8) {
+        let k = outKeysHeld.holdsSolo ? OutKeysDoc(d).showing(outKeysHeld) : OutKeysDoc(d)
+        return (euclideousSoloEffective(latched: k.laneSolo, held: soloHeldLive.lane), euclideousPartSoloEffective(latched: k.partSolo, held: soloHeldLive.part))
+    }
+    /// §3.10 — a landing has been written into the document, and its solos with it: the chain's masks and the two live words are the document's from now on, page or no page (the page says the same when it follows). The
+    /// PART word first, as in `publishSoloLive`.
+    private func soloFollowsDocument() {
+        let m = soloMasks(of: document)
+        sceneChainLive.solo = m.lane; sceneChainLive.partSolo = m.part
+        kernel.setEuclideousPartSoloLive(m.part); kernel.setEuclideousSoloLive(m.lane)
+    }
 
     /// Prepare a landing (nil = withdraw the one standing). Everything the render thread needs is built here, off its thread; it only swaps to it.
-    func stageScene(_ s: FourfoldSceneDirector.Stage?, soloMask: UInt8 = 0, partSoloMask: UInt8 = 0, lockRevs: UInt32 = 0, enabled: Bool = fourfoldScenesEnabled) {   // `enabled`: §0.1 — the allocation audit lands scenes in a Release build
+    func stageScene(_ s: FourfoldSceneDirector.Stage?, lockRevs: UInt32 = 0, enabled: Bool = fourfoldScenesEnabled) {   // `enabled`: §0.1 — the allocation audit lands scenes in a Release build
         dispatchPrecondition(condition: .onQueue(.main))
         guard enabled, let s, let slotFields = s.slot == FourfoldSceneDirector.restoreSlot ? scenePreview?.fields : document.fourfoldScenesResolved[s.slot] else { store.stage(nil, keep: sceneLandedToken()); return }   // ferry 2 (c): a landing from the kept copy, not from a slot
         let restart = document.fourfoldScenePlayheadsResolved == .restart, landed = sceneLandedToken()
@@ -608,8 +622,9 @@ public class FourfoldAudioUnit: AUAudioUnit {
         else if s.kind == .load, let c = previewComposed(s.slot) { fields = c.fields; active = c.active }   // §6.2: a FROM being chosen — the row's scene with that lane laid over, previewed as a scene is
         var doc = was; fields.apply(to: &doc)
         let shown = outKeysRenderDoc(doc, held: outKeysHeld)                                           // OUT GRID amendment 1 §4.5: a key under a finger stays as it shows through the landing; `doc`, what the landing writes, never has it
-        let chain = FourfoldCompose.chain(FourfoldCompose.Input(lines: shown.euclideousLinesResolved, riff: doc.euclideousRiffResolved, riffs: doc.riffsResolved, activeRiff: doc.activeRiffResolved, soloMask: soloMask,
-                                                                locks: doc.euclideousLocksResolved, lockRevs: lockRevs, partSoloMask: partSoloMask))
+        let solo = soloMasks(of: doc)                                                                  // §3.10 (revised 2026-12-30): the scene's own solos land with it, in the chain and as the two words the render thread plays from the line on
+        let chain = FourfoldCompose.chain(FourfoldCompose.Input(lines: shown.euclideousLinesResolved, riff: doc.euclideousRiffResolved, riffs: doc.riffsResolved, activeRiff: doc.activeRiffResolved, soloMask: solo.lane,
+                                                                locks: doc.euclideousLocksResolved, lockRevs: lockRevs, partSoloMask: solo.part))
         let render = composeRenderDoc(shown, machines: [(id: FourfoldCompose.machineID, machine: chain, transpose: 0)], staging: FourfoldCompose.scene(chain: chain))
         let bar = s.startBeat ?? fourfoldSceneStartBeat(landing: s.landingBeat, barBeats: restartBarBeats)          // amendments 1 §1.1 and 3: RESTART counts from the host's 4-bar phrase line, wherever it lands
         let prepared = PreparedScene(fields: fields, slot: s.slot, kind: s.kind, landing: s.landingBeat, active: active, from: was, to: doc, fromStart: start, startBeat: restart ? bar : start.beat, chordsTop: (s.kind == .seq || s.rowStart) && restart && fourfoldSeqChordsRestartAtBox)   // v2 D3: a landing made while REC is armed starts as a row does
@@ -619,7 +634,8 @@ public class FourfoldAudioUnit: AUAudioUnit {
         sceneLastToken = max(sceneLastToken, s.token)
         scenePrepared = scenePrepared.filter { $0.key >= landed }
         scenePrepared[s.token] = prepared
-        store.stage(FourfoldStagedScene(token: s.token, box: box, landingBeat: s.landingBeat, lateOK: s.lateOK, conditional: s.kind == .revert, rev: s.rev, freshLanes: fresh, countsFrom: restart ? bar : nil, run: s.run, hostOnly: s.kind == .seq), keep: landed)
+        store.stage(FourfoldStagedScene(token: s.token, box: box, landingBeat: s.landingBeat, lateOK: s.lateOK, conditional: s.kind == .revert, rev: s.rev, freshLanes: fresh, countsFrom: restart ? bar : nil, run: s.run, hostOnly: s.kind == .seq,
+                                        soloWord: 0x100 | UInt16(solo.lane), partSoloWord: 0x100 | UInt16(solo.part)), keep: landed)
     }
     /// Amendment 2: the lanes count from `startBeat` (RESTART: the landing's bar line; CARRY: as before), and both chord grids go on from where they are — never from the top.
     private func landingStart(_ p: PreparedScene, token: UInt64, at beat: Double) -> FourfoldSceneStart {
@@ -641,6 +657,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         if let p = scenePrepared[token] {
             sceneStart = landedStart(p, token)
             editDocument { p.fields.apply(to: &$0); $0.fourfoldActiveScene = p.active }
+            soloFollowsDocument()
         }
         sceneCommitted = token
         scenePrepared = scenePrepared.filter { $0.key > token }
@@ -860,7 +877,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         return need
     }
     /// v2 §1.6 (D15): the marker of the first load after the sequence is started by hand — undo puts the scene back as it was, with the switch off (or the next row change would replace it again).
-    private func seqHandStep() -> FourfoldSceneStep? { var s = sceneStep(preset: false); s?.seqSwitch = false; return s }
+    private func seqHandStep() -> FourfoldSceneStep? { var s = sceneLoadStep(); s?.seqSwitch = false; return s }
     // MARK: SEQ MODE §5 — a row's PLAY states and outputs
     /// The row whose start wrote the document's lanes last (nil: a hand load, a preview or nothing since). Runtime only.
     private var seqLiveBox: Int?
@@ -925,8 +942,12 @@ public class FourfoldAudioUnit: AUAudioUnit {
         if old.scene != b.scene { if running, seqDone != .none { seqDone = .stale }; return }
         if seqRowWrite(b, wasPlay: old.play, wasFrom: fourfoldSeqFromNow(old, bank: document.fourfoldScenesResolved)) { composeOwnChain() }
     }
-    private var sceneChainLive: (solo: UInt8, partSolo: UInt8, lockRevs: UInt32) = (0, 0, 0)   // what the page last composed its chain with — a landing is prepared and written with the same
-    func setSceneChainLive(soloMask: UInt8, partSoloMask: UInt8, lockRevs: UInt32) { sceneChainLive = (soloMask, partSoloMask, lockRevs); lockRevsMovedOffPage = false }
+    private var sceneChainLive: (solo: UInt8, partSolo: UInt8, lockRevs: UInt32) = (0, 0, 0)   // what the page last composed its chain with — a landing is prepared and written with the same lock revisions
+    /// What fingers hold of the solos elsewhere on the page (the lane's SOLO tile, a header master, MIX's S): a landing's own solos are its scene's latched ones with these on top (§3.10).
+    private var soloHeldLive: (lane: UInt8, part: UInt8) = (0, 0)
+    func setSceneChainLive(soloMask: UInt8, partSoloMask: UInt8, lockRevs: UInt32, soloHeld: UInt8 = 0, partSoloHeld: UInt8 = 0) {
+        sceneChainLive = (soloMask, partSoloMask, lockRevs); soloHeldLive = (soloHeld, partSoloHeld); lockRevsMovedOffPage = false
+    }
     /// LANE LOCK 6.4 off the page (review 2026-12-19): the audio unit moved a lane's revision since the page last composed (`composeOffPage`, a host parameter on a locked lane). The page takes it up before its own
     /// resync bumps, so the two never count to the same number from different starts — a landed snap is released by a revision that DIFFERS, and two equal ones would leave L playing under a page that shows the edit.
     private var lockRevsMovedOffPage = false
@@ -974,7 +995,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         guard landed > sceneCommitted, sceneDirector.staged?.token != landed else { return }
         if let p = scenePrepared[landed] {
             let preview = p.kind == .load && scenePreview != nil                                  // with a copy kept, it comes back over whatever this was: no undo step
-            fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: preview ? .preview : p.kind, before: p.kind == .load && !preview ? sceneStep(preset: false) : nil, fields: p.fields))
+            fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: preview ? .preview : p.kind, before: p.kind == .load && !preview ? sceneLoadStep() : nil, fields: p.fields))
         }
         let kind = scenePrepared[landed]?.kind
         if let p = scenePrepared[landed] { recLanded(kind: p.kind, slot: p.slot, landing: p.landing) }
@@ -1159,12 +1180,12 @@ public class FourfoldAudioUnit: AUAudioUnit {
                 st.startBeat = Double(p.startBar) * restartBarBeats                                    // Paul 2026-12-18: inside a box, a hand tap and a REVERT count from the box's first bar, not the host's 4-bar line
             }
             if seqRec != nil, st.kind == .load || st.kind == .rec, scenePreview == nil { st.startBeat = st.landingBeat; st.rowStart = true }   // v2 D3 / D12: armed, a scene starts as a row does — so the take plays back as it was heard
-            stageScene(st, soloMask: sceneChainLive.solo, partSoloMask: sceneChainLive.partSolo, lockRevs: sceneChainLive.lockRevs, enabled: enabled)
+            stageScene(st, lockRevs: sceneChainLive.lockRevs, enabled: enabled)
         case .commit(let st):
             guard st.token > sceneCommitted, let p = scenePrepared[st.token] else { return }
             if st.kind == .load, let pv = scenePreview, pv.slot == nil {                         // review 2026-12-19: a real load made while the copy was on its way back — the copy comes back first, so the load's undo step is what was there before the preview
                 fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: .restore, before: nil, fields: pv.fields))
-                fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: .load, before: FourfoldSceneStep(document: pv.restored(document), preset: false), fields: p.fields))
+                fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: .load, before: sceneLoadStep(from: pv.restored(document)), fields: p.fields))
                 scenePreview = nil; previewForSeq = false
             } else if st.kind == .seq, seqHandStart || seqHistoryStart {                         // v2 §1.6 (D15): the first load after the sequence is started by hand is one undo step, as a hand tap is
                 // Review 2026-12-20: with the picker's copy waiting for this row, "as it was" is the COPY — the preview is never in an undo step (§3.2), and the copy's uncaptured edits are what the step keeps.
@@ -1174,14 +1195,14 @@ public class FourfoldAudioUnit: AUAudioUnit {
                 let moves = active != p.slot || base.fourfoldSeqBaseResolved != p.fields.seqBase || base.fourfoldSeqBaseFromResolved != p.fields.seqBaseFrom   // review 2026-12-21: the same scene with the row's switches or its FROM lane is a change too
                 if edited || (seqHandStart && moves) {                                 // started by an undo or a redo: a step only when edits would go with it
                     if let pv = scenePreview { fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: .restore, before: nil, fields: pv.fields)) }
-                    var before: FourfoldSceneStep? = was.map { FourfoldSceneStep(document: $0, preset: false) } ?? sceneStep(preset: false); before?.seqSwitch = false
+                    var before: FourfoldSceneStep? = sceneLoadStep(from: was); before?.seqSwitch = false
                     fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: .load, before: before, fields: p.fields))
                 } else { fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: .seq, before: nil, fields: p.fields)) }
             } else if st.kind == .rec, sceneEditedNow {                                           // v2 D13's net: an edit made in the last instant before a take's first line went with it — that is one undo step, never a loss
-                fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: .load, before: sceneStep(preset: false), fields: p.fields))
+                fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: .load, before: sceneLoadStep(), fields: p.fields))
             } else {
                 let preview = st.kind == .load && scenePreview?.slot != nil                      // ferry 2 §3.9: a load made in the picker is no undo step
-                fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: preview ? .preview : st.kind, before: st.kind == .load && !preview ? sceneStep(preset: false) : nil, fields: p.fields))
+                fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: preview ? .preview : st.kind, before: st.kind == .load && !preview ? sceneLoadStep() : nil, fields: p.fields))
             }
             if st.kind == .seq { seqHandStart = false; seqHistoryStart = false }
             recLanded(kind: st.kind, slot: st.slot, landing: st.landingBeat)
@@ -1201,6 +1222,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
                 stageScene(nil, enabled: enabled)
                 fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: .restore, before: nil, fields: pv.fields))
                 editDocument { $0 = pv.restored($0) }
+                soloFollowsDocument()
                 composeOwnChain()
                 previewEnded()
                 return
@@ -1211,8 +1233,9 @@ public class FourfoldAudioUnit: AUAudioUnit {
             seqLiveBox = nil
             stageScene(nil, enabled: enabled)
             let composed = preview ? previewComposed(slot) : nil, fields = composed?.fields ?? slotFields, active = composed?.active ?? slot   // §6.2: a FROM's preview, stopped
-            fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: preview ? .preview : .load, before: preview ? nil : sceneStep(preset: false), fields: fields))
+            fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: preview ? .preview : .load, before: preview ? nil : sceneLoadStep(), fields: fields))
             editDocument { fields.apply(to: &$0); $0.fourfoldActiveScene = active }
+            soloFollowsDocument()
             composeOwnChain()
         }
     }
