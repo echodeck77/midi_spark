@@ -63,6 +63,8 @@ enum FourfoldAuditAllowList {
         // (i … vii°, REST) are painted once at the left, and every cell says its own ("Column 3, iv", selected or not), so the 24 painted names are text with no element by design. 24 + the 8 the two step strips gave before.
         if screen.contains("harmony") { return 32 }   // HARMONY (2026-11-06): a dialog over the lane cards — two STEP STRIPS (each an ignored container whose inner column numbers the audit counts) + the two grids give ~9 unlocated; the covered lane cards accept via `underTheEditor`
         // (OUT's page was given four cards' worth on 2026-12-29 for 22 in landscape: they were the POOL cards beside it, not the grid's painted text. Over RIFF's cards it has none, like RATCH and the STACK grid: `screen`'s `overRiff`.)
+        // (2026-12-30, measured on iPadOS 26.5) On the POOL tab 16 to 18 of the 22 (landscape) to 26 (portrait) are the cards' row captions POOL, SOURCES, MIDI, RIFF and STACK: hidden from VoiceOver on purpose, the control beside each
+        // says its own name, so they are text with no element. With the five shown to VoiceOver in a build made for the look, the count fell to 6 and 8. What those last 6 to 8 are is not known. NOTES' 24 to 26 were not taken apart.
         return screen.contains("lane tab") ? unlocatedElementDetectionCeiling * 4 + 4 : unlocatedElementDetectionCeiling   // four cards' worth + 4: the NOTES tab in portrait measured 24 on the iPad Pro 11 and 26 on the iPad mini (adversarial review, 2026-10-29)
     }
 

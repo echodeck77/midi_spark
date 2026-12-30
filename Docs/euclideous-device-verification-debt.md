@@ -1650,7 +1650,8 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - The same with a Fourfold added to a session that is already playing: its window opens with its lights moving.
 
 ### A pop-up's cross on a small page (2026-12-30)
-- Only if an iPad on iPadOS 18 or older is at hand: Fourfold in AUM with its window made as small as it goes, a MELODIC lane's STACK tab, tap RANKS, then tap the middle of the pop-up's cross. Does it close? (On the iPadOS 18.6 simulator, on a page drawn at 0.44, the middle of the cross does nothing and its edges close it; iPadOS 26.5 is right.)
+- Only if an iPad on iPadOS 18 or older is at hand: Fourfold in AUM with its window made as small as it goes, a MELODIC lane's STACK tab, tap RANKS, then tap the cross of the pop-up at its right edge, and in its middle. Does each close it? (On the iPadOS 18.6 simulator at that size, 0.64, the last twentieth of the cross takes no touch; on a page at 0.44, smaller than AUM goes, its middle and right take none. iPadOS 26.5 is right.)
+- With VoiceOver on the POOL tab: is anything missing without a spoken "sources" over the chips, does "Add, lane 1" tell enough that it is the MIDI mode, and does the audition button say only "Audition pool, lane 1" (a UI test's tree shows an image "Audiobook" inside it)?
 
 ### CC PARTS (2026-12-29; on main the same day, in no uploaded build)
 - On a hardware drum machine over MIDI (a hat's decay on a CC, the slot FROM the lane's DRUM with VALUE GATE): each hat takes its own decay and not the last hit's.
