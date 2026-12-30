@@ -26,7 +26,7 @@ struct OutGridMasters: Equatable {
 struct OutGridState: Equatable {
     var drum = [Bool](repeating: false, count: 4)                    // per lane (a session is all one mode)
     var routed = [UInt8](repeating: 0, count: 8)                     // per part: its outputs, bit 0 = A
-    var plays = [Bool](repeating: true, count: 8)                    // per part: its PLAY, its master and its lane are on
+    var plays = [Bool](repeating: true, count: 8)                    // per part: its PLAY, its master and its lane are on (the keys' layout: no mute of the half is on, `outHalfNotMuted`; an empty half counts as playing)
     var soloSilenced = [Bool](repeating: false, count: 8)            // per part: MIX's solo keeps it quiet
     var laneMuted = [Bool](repeating: false, count: 4)
     var mutes = EuclideousOutputMutes()
@@ -67,6 +67,8 @@ func outIsRouted(_ l: EuclidLine, part p: Int, output o: Int) -> Bool { (p % 2 =
 
 /// Does a part play: its PLAY, its master and its lane are on.
 func outPartPlays(_ l: EuclidLine, second: Bool, masters: OutGridMasters) -> Bool { l.enabledResolved && laneSounds(euclideousPartPlayIsOn(l, second: second), masters.on(l, second: second)) }
+/// The keys' layout (Paul 2026-12-30): is a half free of every mute a button darkens for: its own M, its header's master and its lane's retired switch. Having nothing to play is no mute.
+func outHalfNotMuted(_ l: EuclidLine, second: Bool, masters: OutGridMasters) -> Bool { l.enabledResolved && laneSounds(!outHalfIsMuted(l, second: second), masters.on(l, second: second)) }
 /// §4.3 — a lane counts as muted when neither of its PLAY buttons is on, however that happened, or when its own PLAY tile in MIX has stopped it.
 func outLaneIsMuted(_ l: EuclidLine) -> Bool { !l.enabledResolved || !(euclideousPartPlayIsOn(l, second: false) || euclideousPartPlayIsOn(l, second: true)) }
 
@@ -82,9 +84,15 @@ func outGridState(lines: [EuclidLine], masters: OutGridMasters, mutes: Euclideou
             let p = lane * 2 + (second ? 1 : 0)
             s.routed[p] = second ? l.notesOutMaskResolved(lane: lane) : l.riffOutMaskResolved(lane: lane)
             s.plays[p] = outPartPlays(l, second: second, masters: masters)
-            if layout == .keys { s.playOn[p] = !outHalfIsMuted(l, second: second) }      // the headers' layout has no M on a half: its state is what it was
             s.soloSilenced[p] = soloSilenced(lane, second ? 1 : 0)
             s.ranks[p] = s.drum[lane] && !second ? 0 : ranks(lane, second)
+            if layout == .keys {                                                         // the headers' layout has no M on a half: its state is what it was
+                s.playOn[p] = !outHalfIsMuted(l, second: second)
+                // Paul 2026-12-30 ("an empty stack currently shows as darkened, but I want it lit, but with no visible ranks"): only a MUTE darkens a half's buttons (§2.9): its own M, its header's master, its lane's
+                // retired switch. A half with nothing to play (an empty stack, a kit whose second drum is off) is lit like any other, and shows no ranks.
+                s.plays[p] = outHalfNotMuted(l, second: second, masters: masters)
+                if second, !euclideousLaneSecondPartHasSomething(l) { s.ranks[p] = 0 }
+            }
         }
     }
     return s

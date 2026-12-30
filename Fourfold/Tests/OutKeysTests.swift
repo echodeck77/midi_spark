@@ -527,6 +527,32 @@ final class OutKeysTests: XCTestCase {
             XCTAssertEqual(OutKey.all.map { OutKeysDoc(opened).isLit($0) }, OutKey.all.map { OutKeysDoc(s).isLit($0) })
         }
     }
+    /// Paul 2026-12-30: "an empty stack currently shows as darkened, but I want it lit, but with no visible ranks". In the keys' layout only a mute darkens a half's buttons; a half with nothing to play is lit and shows no
+    /// ranks. The headers' layout (Compact, the Minis) is as it was.
+    func testAnEmptyHalfIsLitWithNoRanks() {
+        func state(_ lines: [EuclidLine], _ layout: OutGridFrames.Layout, masters: OutGridMasters = OutGridMasters()) -> OutGridState {
+            outGridState(lines: lines, masters: masters, mutes: EuclideousOutputMutes(), soloSilenced: { _, _ in false }, ranks: { _, _ in 0b0000_0101 }, layout: layout)
+        }
+        let fresh = Array(PluginState.makeInit().euclideousLinesResolved.prefix(4))
+        var keys = state(fresh, .keys)
+        for lane in 0..<4 { let p = 2 * lane + 1, o = Int(fresh[lane].notesOutMaskResolved(lane: lane).trailingZeroBitCount)
+            XCTAssertEqual(outButtonKind(keys, part: p, output: o), .routed, "a new session, lane \(lane + 1)'s stack: lit"); XCTAssertEqual(keys.ranks[p], 0, "…with no ranks"); XCTAssertFalse(keys.isLit(.halfMute(p)))
+            XCTAssertEqual(outButtonKind(state(fresh, .headers), part: p, output: o), .cannotSound, "the headers' layout is as it was") }
+        // a mute still darkens: the half's own M, its header's master, its lane's retired switch
+        var muted = fresh; muted[1].notesOn = false; keys = state(muted, .keys)
+        XCTAssertEqual(outButtonKind(keys, part: 3, output: Int(muted[1].notesOutMaskResolved(lane: 1).trailingZeroBitCount)), .cannotSound); XCTAssertTrue(keys.isLit(.halfMute(3)))
+        keys = state(fresh, .keys, masters: OutGridMasters(riff: true, stack: false, drum: true, kit: true))
+        XCTAssertEqual(outButtonKind(keys, part: 1, output: Int(fresh[0].notesOutMaskResolved(lane: 0).trailingZeroBitCount)), .cannotSound, "PLAY STACK off in the header"); XCTAssertFalse(keys.isLit(.halfMute(1)))
+        var stopped = fresh; stopped[2].enabled = false
+        XCTAssertEqual(outButtonKind(state(stopped, .keys), part: 5, output: Int(fresh[2].notesOutMaskResolved(lane: 2).trailingZeroBitCount)), .cannotSound)
+        // a stack with notes shows its ranks; a kit whose second drum is off is the drum session's empty half
+        var lit = fresh; lit[0].setLitOrder({ var o = EuclideousLitOrder(); o.append(0); o.append(2); return o }())
+        XCTAssertEqual(state(lit, .keys).ranks[1], 0b0000_0101)
+        var kit = G.drum(); kit.swapOn = false
+        keys = state([kit, kit, kit, kit], .keys)
+        XCTAssertEqual(keys.ranks[3], 0); XCTAssertEqual(outButtonKind(keys, part: 3, output: Int(kit.notesOutMaskResolved(lane: 1).trailingZeroBitCount)), .routed)
+        kit.swapOn = true; XCTAssertEqual(state([kit, kit, kit, kit], .keys).ranks[3], 0b0000_0101)
+    }
     func testSIsMixsS() {
         var d = OutKeysDoc(lines: O.lanes(drum: false), laneSolo: 0b0100, partSolo: 0b0000_0010)
         XCTAssertEqual((0..<8).map { d.isLit(.halfSolo($0)) }, [false, true, false, false, true, true, false, false], "an older lane solo shows as its two parts")
