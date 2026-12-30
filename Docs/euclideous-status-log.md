@@ -16604,3 +16604,5 @@ Asked after the open lines were landed: "Want me to build Fourfold and both Mini
 **Not proven.** Nothing on a device. The golden harness and the allocation audit were not run: the engine is untouched (the two functions are read by the page and by OUT's state only). The Minis' whole UI suites and their other shapes were not run.
 
 **My choices, unconfirmed** (in the pending list): a kit whose second drum is off counts as the drum session's empty stack; with a header's PLAY off the half's buttons stay darkened and its M unlit, and M no longer turns the header's button back on; Compact changed with the Minis, since it draws with their layout.
+
+**Build 1.1.0 (22), 2026-12-30 night (Paul: "Yes" to "Want me to build this and install it on the iPad (Fourfold and both Minis) and the iPhone (both Minis)?").** `sh Scripts/bump-build.sh`, 21 → 22; the version is untouched and the Minis stay 1.0.0 (1). Link is OFF. Release builds, signed for development.
