@@ -1550,6 +1550,15 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - A host other than AUM lists and loads the Controller.
 - Later, with punch (ferry §10): punching on the Controller feels as tight as on the instance · two hands, two sides, dense sessions: no dropped frames and no late notes.
 
+### GRIDS OVER THE LANES, Mini Melodic (2026-12-30; Paul's ask of that day; in no build)
+- In AUM on the phone (370 × 689) the lanes are 209 tall, so the riff grid over them has cells about 30 × 18 and the STACK grid rows 19 tall: can a cell be hit while playing? (In the app on the same phone they are 34 × 25 and 26.) The VEL and GATE grids alone have cells about 30 × 43.
+- The riff picture on the RIFF tab is taken for a button, and its tap is not mistaken for the "RIFF 2" line under it, which still opens the source picker.
+- STACK's grid button at the end of the BASS row is found, and its picture (the grid bar's, dim where no rank is lit) reads as the STACK grid.
+- The 1 pt line of the lane colour around the control that opened the grid is enough to say which one it was.
+- With the grid over the lanes the PLAY RIFF and PLAY STACK buttons of the four lanes are covered; the header's two masters are not. Is that missed while a grid is up?
+- VELOCITY and GATE: opening a walk now always brings the grid. Is that wanted every time, or does the grid get in the way of watching the strips?
+- On its side, and as a strip in a wide plug-in window, the grid is over the lanes beside the box: seen in no picture (the UI test ran upright only, unless the log says otherwise).
+
 ### MINI MELODIC 2 (on main since 2026-12-29, step 7 too; in no uploaded build; ferry `Docs/ferry-mini-melodic-2.md` §13)
 - The rate on the edit buttons can be read at arm's length (8 pt at every length on the 34-wide button since LANE BUTTONS, 2026-12-30; "1/16." and "1/16T" were 7).
 - LANE BUTTONS (2026-12-30): the 34-wide edit buttons are easy to hit with a thumb, upright and on its side; the steps, 12 narrower in all, still take a tap on one step at 16 STEPS (11.2 wide in AUM on a 402-wide phone, was 12); in AUM undo, redo and LOAD at 33 wide are still easy to hit.

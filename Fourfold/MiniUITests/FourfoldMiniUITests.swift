@@ -129,14 +129,19 @@ final class FourfoldMiniUITests: XCTestCase {
         // RIFF: the riff picture shows the riff grid, right of the edit buttons, over the strips
         tap(app, button("over-riff-button")); XCTAssertEqual(over(), ["over-riff"]); XCTAssertEqual(button("over-riff-button").value, "expanded"); lane(2, "Riff", "the box is as it was")
         var all = look(app)
-        let block = try XCTUnwrap(all.first { $0.id == "over-riff" }).frame, edits = (1...4).compactMap { n in all.first { $0.label == "Edit lane \(n)" }?.frame }, lanes = try XCTUnwrap(all.first { $0.label == "Lanes" }).frame
+        let block = try XCTUnwrap(all.first { $0.id == "over-riff" }).frame, edits = (1...4).compactMap { n in all.first { $0.label == "Edit lane \(n)" }?.frame }
+        let under = try XCTUnwrap(all.last { $0.label == "Lane 2" && $0.frame.height > 200 }).frame      // the box
+        func strips(_ all: [Node]) -> [Node] { all.filter { n in (1...4).contains { n.label == "Play riff, lane \($0)" || n.label == "Play stack, lane \($0)" || n.label == "Lane \($0) step strip" } } }
         XCTAssertEqual(edits.count, 4, "the 1234 buttons are there")
-        for e in edits { XCTAssertLessThanOrEqual(e.maxX, block.minX + 0.5, "an edit button is clear of the grid"); XCTAssertTrue(block.minY <= e.minY + 0.5 && block.maxY >= e.maxY - 0.5, "the grid is as tall as the four strips") }
-        XCTAssertTrue(lanes.insetBy(dx: -0.5, dy: -0.5).contains(block), "the grid is where the lanes are"); XCTAssertGreaterThan(block.width, lanes.width * 0.8)
-        XCTAssertFalse(all.contains { $0.label.hasPrefix("Play riff") && lanes.contains($0.frame) }, "the strips' rows are not there under it")
+        // (2.5: the grid's own panel is laid out 2 larger than the block all round and cut to it, as in the box, and what the page says of the block is that panel's frame)
+        for e in edits { XCTAssertLessThanOrEqual(e.maxX, block.minX + 2.5, "an edit button is clear of the grid"); XCTAssertTrue(block.minY <= e.minY + 0.5 && block.maxY >= e.maxY - 0.5, "the grid is as tall as the four strips") }
+        // (what the page says of the block's height is its panel's, with the layers that are cut away; the edit buttons above say how tall it is drawn)
+        if !Self.side { XCTAssertLessThan(block.minY, under.minY, "the grid is over the lanes, above the box"); XCTAssertLessThanOrEqual(block.maxX, under.maxX + 2.5) } else { XCTAssertLessThanOrEqual(block.maxX, under.minX + 2.5, "beside the box") }
+        XCTAssertGreaterThan(block.width, under.width * 0.8, "everything of the lanes but their edit buttons")
+        XCTAssertEqual(strips(all).count, 0, "the strips' rows are not there under it")
         // "When switching between lanes with the 1234 buttons, the new grid overlays should remain in place."
         for n in [4, 1, 3] { tap(app, "Edit lane \(n)"); XCTAssertEqual(over(), ["over-riff"], "lane \(n)"); lane(n, "Riff", "another lane, the same tab, the same grid") }
-        tap(app, button("over-riff-button")); XCTAssertEqual(over(), [], "a second tap takes it away"); XCTAssertTrue(look(app).contains { $0.label.hasPrefix("Play riff") && lanes.contains($0.frame) }, "and the strips are back")
+        tap(app, button("over-riff-button")); XCTAssertEqual(over(), [], "a second tap takes it away"); XCTAssertEqual(strips(look(app)).count, 12, "and the strips are back")
         // "When switching lane level tabs the new overlays should close."
         tap(app, button("over-riff-button")); XCTAssertEqual(over(), ["over-riff"]); boxTab(app, "Stack"); XCTAssertEqual(over(), []); lane(3, "Stack", "STACK"); boxTab(app, "Riff"); XCTAssertEqual(over(), [], "and it is not there on the way back")
 
@@ -161,7 +166,7 @@ final class FourfoldMiniUITests: XCTestCase {
         // the grid over the lanes is the real one: a touch sets a level, in one undo step, and only its own half is there
         boxTab(app, "Velocity"); tap(app, walk("Riff")); all = look(app)
         let grid = try XCTUnwrap(all.first { $0.id == "over-vel" }).frame, column = try XCTUnwrap(all.first { $0.label == "Velocity column 3" })
-        XCTAssertFalse(all.contains { $0.label == "Gate column 3" }, "VELOCITY has the VEL grid alone"); XCTAssertTrue(grid.contains(column.frame)); XCTAssertGreaterThan(column.frame.height, grid.height * 0.75, "in the whole of the height")
+        XCTAssertFalse(all.contains { $0.label == "Gate column 3" }, "VELOCITY has the VEL grid alone"); XCTAssertTrue(grid.contains(column.frame)); XCTAssertGreaterThan(column.frame.height, ((edits.map(\.maxY).max() ?? 0) - (edits.map(\.minY).min() ?? 0)) * 0.8, "in the whole of the lanes' height")
         XCTAssertEqual(column.value, "level 4", "a fresh session")
         point(app, column.frame.midX, column.frame.minY + column.frame.height * 0.63).tap(); Thread.sleep(forTimeInterval: 0.5)
         XCTAssertEqual(node(app, "column 3") { $0.label == "Velocity column 3" }.value, "level 2", "the third row down is level 2"); XCTAssertEqual(steps(app), (Int(before["undo"] ?? "") ?? -9) + 1, "one undo step")
