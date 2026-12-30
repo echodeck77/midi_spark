@@ -377,14 +377,14 @@ final class FourfoldOutGridUITests: XCTestCase {
     }
     /// The panel alone, upright: a screenshot of the page on its side is turned in its pixels.
     private func shotPanel(_ name: String, _ r: CGRect) {
-        guard let dir = ProcessInfo.processInfo.environment["FF_OUT_SHOTS"], !dir.isEmpty, r.width > 10, var cg = XCUIScreen.main.screenshot().image.cgImage else { return }
+        let shot = XCUIScreen.main.screenshot().image, scale = shot.scale
+        guard let dir = ProcessInfo.processInfo.environment["FF_OUT_SHOTS"], !dir.isEmpty, r.width > 10, var cg = shot.cgImage else { return }
         if XCUIDevice.shared.orientation.isLandscape, cg.height > cg.width,
            let ctx = CGContext(data: nil, width: cg.height, height: cg.width, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
-            ctx.translateBy(x: 0, y: CGFloat(cg.width)); ctx.rotate(by: -.pi / 2)
+            ctx.translateBy(x: CGFloat(cg.height), y: 0); ctx.rotate(by: .pi / 2)      // a quarter turn against the clock, as `sips -r 270` turns it
             ctx.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
             if let turned = ctx.makeImage() { cg = turned }
         }
-        let scale = XCUIScreen.main.scale
         guard let cut = cg.cropping(to: CGRect(x: r.minX * scale, y: r.minY * scale, width: r.width * scale, height: r.height * scale)) else { return }
         try? UIImage(cgImage: cut).pngData()?.write(to: URL(fileURLWithPath: "\(dir)/\(name).png"))
     }

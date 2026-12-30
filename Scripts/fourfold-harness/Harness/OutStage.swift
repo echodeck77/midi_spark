@@ -125,6 +125,7 @@ struct OutStage: View {
                         .offset(x: f.origin.x, y: f.origin.y)
                 }
                 .frame(width: b.panel.width, height: b.panel.height, alignment: .topLeading)
+                .clipShape(RoundedRectangle(cornerRadius: 12))      // (a view with no strip of its own begins at the card's corner: the OUT column's ground ends with the card)
             }
         }
         /// The panel's own tab strip, as built, with OUT chosen (drawn by the harness: the page's is private to it).
