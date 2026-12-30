@@ -1657,11 +1657,12 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 
 ## OUT GRID, AMENDMENT 1: the M and S keys (2026-12-30, branch `feature/out-mute-solo`, not on main; ferry `Docs/ferry-out-grid-amend-1.md` §11)
 - (OUT keys) Playing the eight lane Ms without looking, and without catching an S.
-- (OUT keys) The keys beside A to D, 34 × 23, are easy enough to hit. (On the glass they are smaller where the page is drawn scaled down: 30.9 × 21 on a 10.2-inch iPad on its side, 31.1 × 21.2 on an iPad mini upright.)
+- (OUT keys) The keys beside A to D are easy enough to hit, and so are the lane keys, which are as tall since Paul's word of 30 December: 34 × 25.7 and 35.6 × 25.7 at the smallest panel. (On the glass they are smaller where the page is drawn scaled down: 23.3 tall on a 10.2-inch iPad on its side, 23.6 on an iPad mini upright.)
 - (OUT keys) A tap and a hold are told apart without thinking, on M and on S.
 - (OUT keys) Without headers: RIFF and STACK are told apart by someone new to the app, and so are the red and green lanes by someone who confuses those colours.
 - (OUT keys) A solo left on is noticed after leaving the OUT tab.
 - (OUT keys) Everything reads in light mode.
 - (OUT keys, mine) A held M or S is heard at once. A part solo has a live word; a PLAY flag, an output's mute and an output's solo wait for the next snapshot, as a mute tap does today.
-- (OUT keys, mine) The routing buttons at their new height (47 where they were 59, on the smallest panels): still easy to hit, and their names and gate lines still read.
+- (OUT keys, mine) The routing buttons at their new height (52 where they were 59, on the smallest panels): still easy to hit, and their names and gate lines still read.
+- (OUT keys, Paul's red and yellow) A red M beside the red lane, and a yellow S beside the yellow lane, are still told from the lane's own colour: the lane is the band over its two Ms.
 

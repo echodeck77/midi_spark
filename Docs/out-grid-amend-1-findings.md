@@ -116,54 +116,68 @@ Ferry text: `Docs/ferry-out-grid-amend-1.md` (raw, as Paul sent it). Read agains
 
 ## As built (2026-12-30)
 
+### Paul's two changes to the ferry, the same day, on seeing the first pictures
+"Please narrow the height of the top M/S buttons. They currently look bigger than the side M/S buttons. Style M in red and S in yellow to follow the standard used on other instruments."
+
+| Ferry | Now |
+|---|---|
+| §1.3 the lane keys are 36 tall | **all 24 keys are one height:** a lane key is exactly as tall as an output's key, (content height − 22) ÷ 10, never over 36. At the reference 25.7, where the lane keys were 36 and the outputs' 23.1 |
+| §1.4 the rows are 47.25 at the reference | 52.4: the rows took the room the lane keys gave up (a row is two output keys and 1) |
+| §1.6 the corner is 53 × 73 | 53 × 52.4, as tall as the lane keys |
+| §1.10 "if height is short, the lane keys give first, down to 28" | gone: the keys follow the height at once; the lane key's floor is the outputs', 20. The width half of 1.10 stands |
+| §2.1 a lane key's letter is its lane's colour; §2.2 an output key's is grey | **M is red and S is yellow, on every key** |
+| §2.3 lit, M is light grey and S yellow | lit, M is red and S yellow, both with dark ink |
+| §2.1 the lane's colour on its four keys | it stays in the band along the top of the lane's two M keys, and nowhere else on the keys |
+
+My readings of his words, to confirm: "narrow" as "as tall as the side keys"; "in red and in yellow" as the letter at rest and the whole key when lit; the red is the tape dot's #F0475B (the app's one red that isn't a lane's), the yellow MIX's #F2C230.
+
 ### Every frame (page points; `OutKeysTests.testTheFramesAtEveryFullLayout` prints them into `build/out-keys-report.txt`)
-The OUT column is 53 (output key 34, 1, letter 18), 5 after the grid; lane columns 4 apart, a lane's halves 2.5; lane keys 36, 1, 36; the rows begin 5 below them and are 4 apart. An output key is half its row less a half point.
+The OUT column is 53 (output key 34, 1, letter 18), 5 after the grid; lane columns 4 apart, a lane's halves 2.5; the lane keys M, 1, S; the rows begin 5 below them and are 4 apart; a row is an output's M, 1, its S.
 
-| Layout | Panel | Content | Lane key | Routing button | Output key | Page drawn at | Routing button, output key on the glass |
+| Layout | Panel | Content | Lane key | Routing button | Output key | Page drawn at | On the glass: routing button; any key's height |
 |---|---|---|---|---|---|---|---|
-| mini landscape | 380.7 × 319 | 364.7 × 279 | 35.6 × 36 | 35.6 × 47.2 | 34 × 23.1 | 0.952 | 33.9 × 45.0, 32.4 × 22.0 |
-| mini portrait | 387 × 319.7 | 371 × 279.7 | 36.4 × 36 | 36.4 × 47.4 | 34 × 23.2 | 0.914 | 33.2 × **43.3**, 31.1 × 21.2 |
-| 10.2-inch landscape | 380.7 × 319 | 364.7 × 279 | 35.6 × 36 | 35.6 × 47.2 | 34 × 23.1 | 0.908 | 32.3 × **42.9**, 30.9 × 21.0 |
-| 10.2-inch portrait | 387 × 319.7 | 371 × 279.7 | 36.4 × 36 | 36.4 × 47.4 | 34 × 23.2 | 0.98 | 35.6 × 46.5, 33.3 × 22.7 |
-| Air 11 landscape | 380.7 × 319 | 364.7 × 279 | 35.6 × 36 | 35.6 × 47.2 | 34 × 23.1 | 0.992 | 35.3 × 46.9, 33.7 × 22.9 |
-| Air 11 portrait | 390 × 345.7 | 374 × 305.7 | 36.8 × 36 | 36.8 × 53.9 | 34 × 26.5 | 1 | the same |
-| Pro 11 landscape | 382 × 373 | 366 × 333 | 35.8 × 36 | 35.8 × 60.8 | 34 × 29.9 | 1 | the same |
-| Pro 11 portrait | 397 × 350.3 | 381 × 310.3 | 37.6 × 36 | 37.6 × 55.1 | 34 × 27.0 | 1 | the same |
-| Pro 11 M4 landscape | 387.3 × 373 | 371.3 × 333 | 36.4 × 36 | 36.4 × 60.8 | 34 × 29.9 | 1 | the same |
-| Pro 11 M4 portrait | 397 × 355.7 | 381 × 315.7 | 37.6 × 36 | 37.6 × 56.4 | 34 × 27.7 | 1 | the same |
-| Air 13 landscape | 380.7 × 402 | 364.7 × 362 | 35.6 × 36 | 35.6 × 68.0 | 34 × 33.5 | 1.148 | 40.8 × 78.1, 39.0 × 38.5 |
-| Air 13 portrait | 406.7 × 331.8 | 390.7 × 291.8 | 38.8 × 36 | 38.8 × 50.4 | 34 × 24.7 | 1.2 | 46.6 × 60.5, 40.8 × 29.7 |
-| Pro 13 landscape | 380.7 × 402.2 | 364.7 × 362.2 | 35.6 × 36 | 35.6 × 68.1 | 34 × 33.5 | 1.156 | 41.1 × 78.7, 39.3 × 38.8 |
-| Pro 13 portrait | 410 × 334.6 | 394 × 294.6 | 39.2 × 36 | 39.2 × 51.1 | 34 × 25.1 | 1.2 | 47.1 × 61.4, 40.8 × 30.1 |
+| mini landscape | 380.7 × 319 | 364.7 × 279 | 35.6 × 25.7 | 35.6 × 52.4 | 34 × 25.7 | 0.952 | 33.9 × 49.9; 24.5 |
+| mini portrait | 387 × 319.7 | 371 × 279.7 | 36.4 × 25.8 | 36.4 × 52.5 | 34 × 25.8 | 0.914 | 33.2 × 48.0; 23.6 |
+| 10.2-inch landscape | 380.7 × 319 | 364.7 × 279 | 35.6 × 25.7 | 35.6 × 52.4 | 34 × 25.7 | 0.908 | 32.3 × 47.6; 23.3 |
+| 10.2-inch portrait | 387 × 319.7 | 371 × 279.7 | 36.4 × 25.8 | 36.4 × 52.5 | 34 × 25.8 | 0.98 | 35.6 × 51.5; 25.3 |
+| Air 11 landscape | 380.7 × 319 | 364.7 × 279 | 35.6 × 25.7 | 35.6 × 52.4 | 34 × 25.7 | 0.992 | 35.3 × 52.0; 25.5 |
+| Air 11 portrait | 390 × 345.7 | 374 × 305.7 | 36.8 × 28.4 | 36.8 × 57.7 | 34 × 28.4 | 1 | the same |
+| Pro 11 landscape | 382 × 373 | 366 × 333 | 35.8 × 31.1 | 35.8 × 63.2 | 34 × 31.1 | 1 | the same |
+| Pro 11 portrait | 397 × 350.3 | 381 × 310.3 | 37.6 × 28.8 | 37.6 × 58.7 | 34 × 28.8 | 1 | the same |
+| Pro 11 M4 landscape | 387.3 × 373 | 371.3 × 333 | 36.4 × 31.1 | 36.4 × 63.2 | 34 × 31.1 | 1 | the same |
+| Pro 11 M4 portrait | 397 × 355.7 | 381 × 315.7 | 37.6 × 29.4 | 37.6 × 59.7 | 34 × 29.4 | 1 | the same |
+| Air 13 landscape | 380.7 × 402 | 364.7 × 362 | 35.6 × 34 | 35.6 × 69 | 34 × 34 | 1.148 | 40.8 × 79.2; 39.0 |
+| Air 13 portrait | 406.7 × 331.8 | 390.7 × 291.8 | 38.8 × 27 | 38.8 × 55 | 34 × 27 | 1.2 | 46.6 × 65.9; 32.4 |
+| Pro 13 landscape | 380.7 × 402.2 | 364.7 × 362.2 | 35.6 × 34 | 35.6 × 69 | 34 × 34 | 1.156 | 41.1 × 79.8; 39.3 |
+| Pro 13 portrait | 410 × 334.6 | 394 × 294.6 | 39.2 × 27.3 | 39.2 × 55.5 | 34 × 27.3 | 1.2 | 47.1 × 66.6; 32.7 |
 
-- **§1.10 gave way in no FULL layout, and none is under a floor in page points.** Nothing overlaps, nothing leaves the panel, a key's touch area never reaches another's or a routing button, and "E♭3", "127" and "B♭-1" fit inside the slots' width everywhere.
-- **On the glass two layouts are under 44 tall** (in bold): the whole page is drawn scaled down in those windows, as it always was. The old buttons were 59 tall there and stayed over 44; the new rows are 47, and don't. Nothing was shrunk or changed for it: it is in the device list.
+- **§1.10's width rule gave way in no FULL layout, and none is under a floor**, in page points or on the glass (the routing buttons are 47.6 tall at their smallest on the glass; with the ferry's 36-tall lane keys they were 42.9 there). Nothing overlaps, nothing leaves the panel, a key's touch area never reaches another's or a routing button, and "E♭3", "127" and "B♭-1" fit inside the slots' width everywhere.
+- **The keys are small on the glass on the smallest windows:** 23.3 tall on a 10.2-inch iPad on its side, 23.6 on an iPad mini upright. That is in the device list.
 - The Controller's side is never smaller than the FULL page's landscape panel, so it is inside this table.
 
 ### The layout at the Minis' view sizes (§6.3: pictures only, built into neither Mini)
-| View | Lane key | Routing button | Output key | |
-|---|---|---|---|---|
-| Mini Drums upright, 378 × 289 | 37.2 × 36 | 37.2 × 49.8 | 34 × 24.4 | |
-| Mini Drums on its side, 360 × 292 | 35 × 36 | 35 × 50.5 | 34 × 24.8 | |
-| Mini Drums strip, 480 × 250 | 50 × **28** | 50 × 44 | 34 × 21.5 | 1.10 gave way: the lane keys are at their floor, and so are the rows |
-| Mini Melodic upright, 346 × 330 | 33.2 × 36 | 33.2 × 60 | 34 × 29.5 | |
-| Mini Melodic upright (wide), 378 × 330 | 37.2 × 36 | 37.2 × 60 | 34 × 29.5 | |
-| Mini Melodic on its side, 360 × 338 | 35 × 36 | 35 × 62 | 34 × 30.5 | |
-| Mini Melodic strip, 500 × 250 | 52.5 × **28** | 52.5 × 44 | 34 × 21.5 | 1.10 gave way, as above |
+| View | Lane key | Routing button | Output key |
+|---|---|---|---|
+| Mini Drums upright, 378 × 289 | 37.2 × 26.7 | 37.2 × 54.4 | 34 × 26.7 |
+| Mini Drums on its side, 360 × 292 | 35 × 27 | 35 × 55 | 34 × 27 |
+| Mini Drums strip, 480 × 250 | 50 × 22.8 | 50 × 46.6 | 34 × 22.8 |
+| Mini Melodic upright, 346 × 330 | 33.2 × 30.8 | 33.2 × 62.6 | 34 × 30.8 |
+| Mini Melodic upright (wide), 378 × 330 | 37.2 × 30.8 | 37.2 × 62.6 | 34 × 30.8 |
+| Mini Melodic on its side, 360 × 338 | 35 × 31.6 | 35 × 64.2 | 34 × 31.6 |
+| Mini Melodic strip, 500 × 250 | 52.5 × 22.8 | 52.5 × 46.6 | 34 × 22.8 |
 
-None is under a floor. On a phone the Minis draw at 1, so these are the sizes on the glass. A plug-in window lower than 250 would be under the rows' floor.
+None is under a floor, and 1.10 gives way in none. On a phone the Minis draw at 1, so these are the sizes on the glass. A view lower than 237 would put the rows under 44.
 
-### Light-mode values (§8; dark is the ferry's own)
+### Light-mode values (§8; dark is the ferry's own, but for the keys' red and yellow, which are Paul's of 30 December)
 | What | Dark | Light | From |
 |---|---|---|---|
 | A key | #25282F | #FFFFFF | control |
-| A lane key's letter | the lane mixed 15 % with white | #AB4140, #0073A2, #8C6000, #3A7B20 | the lane's ink |
-| A lane M's band | the lane | the same four | the lane's ink |
-| An output key's letter | #A3AAB5 | #3F444D | label |
+| M: its letter at rest, its fill when lit | #F0475B | #C9283F | the tape dot's red; darkened for light so that it reads on a white key (my pick) |
+| S: its letter at rest, its fill when lit | #F2C230 | #957309 | MIX's latched S; in light its lightness mirror, as MIX's S is built there (the yellow has no light value of its own) |
+| A lit key's letter | #0D0F14 | #F7F8FA | selected ink |
+| A lane M's band | the lane | #AB4140, #0073A2, #8C6000, #3A7B20 | the lane's ink |
 | An output M's highlight | white 10 % | white 10 % (it doesn't show on white) | — |
 | S's lip | black 32 % | #15171C at 18 % | the lip the routing buttons have in light, 2.5 tall. (LIGHT MODE's own 1 pt lip under a control is another reading of "the light mode lip"; this one keeps the panel's keys alike.) |
-| Lit M: fill, letter | #DFE3EA, #0D0F14 | #474C56, #F7F8FA | selected fill and ink |
-| Lit S: fill, letter | #F2C230, #0D0F14 | #957309, #F7F8FA | as MIX's S is built there: its yellow has no light value of its own, so it is the lightness mirror |
 | The OUT column's ground | #1E2026 | #E2E5E9 | halfway between card (#EBEDF0) and ground (#D9DCE1) |
 | A to D at rest | #AAB0BA | #3F444D | label |
 | A to D while a note leaves | white, with a glow (white 42 %, radius 7) | #15171C, no glow | the sounding ink |
