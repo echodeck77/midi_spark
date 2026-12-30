@@ -16716,7 +16716,8 @@ struct OutGridFrames: Equatable {
     // amendment 1 §1: the keys' layout. The lane keys are `laneKeyH` tall, 1 apart, and the rows begin 5 below them; the OUT column is `outKeyW`, 1, `letterW` wide and 5 after the grid.
     static let laneKeyH: CGFloat = 36, keyGap: CGFloat = 1, keysToRows: CGFloat = 5, outKeyW: CGFloat = 34, letterW: CGFloat = 18, gridToOut: CGFloat = 5, groundLead: CGFloat = 2.5, groundRadius: CGFloat = 8
     // §1.10: the floors
-    static let minLaneKey = CGSize(width: 32, height: 28), minOutKey = CGSize(width: 28, height: 20), minLetterW: CGFloat = 14
+    // (Paul 2026-12-30: the lane keys are as tall as the outputs' keys, so their floor is the outputs' 20; the ferry's own was 28.)
+    static let minLaneKey = CGSize(width: 32, height: 20), minOutKey = CGSize(width: 28, height: 20), minLetterW: CGFloat = 14
     // §2.8: inside a button of the keys' layout
     static let keySlotInset: CGFloat = 4.5, keySlotTop: CGFloat = 4, keySlotsLeave: CGFloat = 19.25, keySlotFill: CGFloat = 0.83, keyDrumTop: CGFloat = 4.5, keyDrumAboveBottom: CGFloat = 16.25, keyLabelAboveBottom: CGFloat = 15.75, keyLineAboveBottom: CGFloat = 5
     // §5.3: an output's painted cells under its letter, two rows of eight
@@ -16838,15 +16839,17 @@ func outGridFrames(panel: CGSize, tabRow: Bool = true) -> OutGridFrames {
     return OutGridFrames(origin: CGPoint(x: pad, y: pad + strip), size: size, columnW: column, buttonW: max(0, (column - OutGridFrames.pairGap) / 2),
                          rowH: max(0, (size.height - OutGridFrames.headerH - 4 * OutGridFrames.gap) / 4))
 }
-/// OUT GRID amendment 1 §1 — the keys' layout in a panel of `panel` points, inside the same padding and below the same strip. §1.10: where the panel is short the lane keys give first, from 36 down to 28, to keep the rows at 44;
-/// where it is narrow the output keys give first, from 34 down to 28, then the letter's column, from 18 down to 14, to keep the buttons at 32. Nothing else shrinks: `underFloor` says when that wasn't enough.
+/// OUT GRID amendment 1 §1 — the keys' layout in a panel of `panel` points, inside the same padding and below the same strip.
+/// **The lane keys are exactly as tall as the outputs' keys** (Paul 2026-12-30, of the first pictures: "narrow the height of the top M/S buttons. They currently look bigger than the side M/S buttons"). An output's key is half its row less
+/// half a point, so with the lane keys at `h` the rows are 2h + 1, and the panel's height gives h = (height − 22) ÷ 10, never over the ferry's 36. This replaces §1.3's 36 and §1.10's "the lane keys give first": the rows take the room.
+/// §1.10, width: where the panel is narrow the output keys give first, from 34 down to 28, then the letter's column, from 18 down to 14, to keep the buttons at 32. Nothing else shrinks: `underFloor` says when that wasn't enough.
 func outKeyFrames(panel: CGSize, tabRow: Bool = true) -> OutGridFrames {
     typealias F = OutGridFrames
     let pad: CGFloat = 8, strip: CGFloat = tabRow ? 24 : 0
     let size = CGSize(width: max(0, panel.width - 2 * pad), height: max(0, panel.height - 2 * pad - strip))
-    // height: 2 lane keys, 1 between them, 5, then four rows 4 apart
+    // height: 2 lane keys, 1 between them, 5, then four rows 4 apart, each row two output keys 1 apart; all the keys one height
     let rowsLeave = F.keyGap + F.keysToRows + 3 * F.gap
-    let laneKeyH = min(F.laneKeyH, max(F.minLaneKey.height, (size.height - rowsLeave - 4 * F.minButton.height) / 2))
+    let laneKeyH = min(F.laneKeyH, max(0, (size.height - rowsLeave - 4 * F.keyGap) / 10))
     let rowH = max(0, (size.height - 2 * laneKeyH - rowsLeave) / 4)
     // width: four columns 4 apart of two buttons 2.5 apart, 5, then the OUT column
     let gridFloor = 4 * (2 * F.minButton.width + F.pairGap) + 3 * F.gap, room = size.width - F.gridToOut - gridFloor - F.keyGap      // what the output key and the letter may take while the buttons stay at 32

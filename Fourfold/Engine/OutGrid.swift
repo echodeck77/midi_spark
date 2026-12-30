@@ -482,10 +482,13 @@ enum OutGridStyle {
     static let cellSounds = FourfoldTone(dark: 0xAAB0BA, light: 0x3F444D), cellMuted = T.staticMark, cellNow = T.sounding
     // OUT GRID amendment 1 §2 (dark as written there) and §8 (light, from LIGHT MODE §1's tokens)
     // §2.1, §2.2 — a key: its fill (light: control); a lane key's letter is its lane mixed 15 % with white (light: the lane's ink) and its M has a band of the lane (light: its ink); an output key's letter (light: label)
-    static let mKey = FourfoldTone(dark: 0x25282F, light: T.control.light), outKeyInk = FourfoldTone(dark: 0xA3AAB5, light: T.label.light)
-    static let laneKeyWhite = 0.15, laneKeySize: CGFloat = 12.5, outKeySize: CGFloat = 11, band: CGFloat = 3, outKeyHighlight = 0.10, blockRadius: CGFloat = 6, innerRadius: CGFloat = 2
-    // §2.3 — lit: M (light: selected fill and ink), S (light: as MIX's S is built there: the yellow's lightness mirrored, and the selected ink)
-    static let litM = T.selectedFill, litInk = T.selectedInk, litS = FourfoldTone(dark: EuclideousMixV2SoloMetrics.latchedHex, light: fourfoldLightHex(EuclideousMixV2SoloMetrics.latchedHex))
+    static let mKey = FourfoldTone(dark: 0x25282F, light: T.control.light)
+    static let laneKeySize: CGFloat = 12.5, outKeySize: CGFloat = 11, band: CGFloat = 3, outKeyHighlight = 0.10, blockRadius: CGFloat = 6, innerRadius: CGFloat = 2
+    // **M is red and S is yellow, on every key** (Paul 2026-12-30, of the first pictures: "Style M in red and S in yellow to follow the standard used on other instruments"). This replaces §2.1's lane-coloured letters, §2.2's grey
+    // ones and §2.3's light grey lit M: at rest the letter has the colour, lit the key has it and the letter is dark. A lane's colour stays in the band along the top of its M keys. The red is the tape dot's (the app's one red that
+    // isn't a lane's), the yellow MIX's latched S; in light the red is darkened to read on a white key and the yellow is its lightness mirror, as MIX's S is built there.
+    static let mute = FourfoldTone(dark: FourfoldStyle.tapeDot, light: 0xC9283F), solo = FourfoldTone(dark: EuclideousMixV2SoloMetrics.latchedHex, light: fourfoldLightHex(EuclideousMixV2SoloMetrics.latchedHex))
+    static let litInk = T.selectedInk
     // §2.5 — the letters A to D: at rest (light: label), while a note leaves (light: the sounding ink, no glow), with nothing routed there or muted (light: disabled)
     static let letter = FourfoldTone(dark: 0xAAB0BA, light: T.label.light), letterLit = FourfoldTone(dark: 0xFFFFFF, light: T.sounding.light), letterOff = FourfoldTone(dark: 0x6A717C, light: T.disabled.light)
     static let letterSize: CGFloat = 16, letterGlow = 0.42, letterGlowRadius: CGFloat = 7

@@ -552,28 +552,32 @@ final class OutKeysTests: XCTestCase {
     // MARK: test 12 — the frames
 
     private func width(_ t: String, _ size: CGFloat, mono: Bool = false) -> CGFloat { (t as NSString).size(withAttributes: [.font: mono ? NSFont.monospacedSystemFont(ofSize: size, weight: .heavy) : NSFont.systemFont(ofSize: size, weight: .heavy)]).width }
-    /// §1's numbers at the reference: the panel of Paul's screenshot, 380.5 × 319, whose content below the tab strip is 364.5 × 279 from (8, 32).
+    /// §1's numbers at the reference: the panel of Paul's screenshot, 380.5 × 319, whose content below the tab strip is 364.5 × 279 from (8, 32). Since Paul's word of 2026-12-30 ("narrow the height of the top M/S buttons") the lane
+    /// keys are as tall as the outputs' keys, 25.7 here where the ferry had 36, and the rows 52.4 where it had 47.25; the widths are the ferry's.
     func testTheFramesAtTheReference() {
         let f = outKeyFrames(panel: CGSize(width: 380.5, height: 319)), e: CGFloat = 0.0001
+        func same(_ a: CGRect, _ b: CGRect, _ what: String, line: UInt = #line) { XCTAssertTrue(abs(a.minX - b.minX) < e && abs(a.minY - b.minY) < e && abs(a.width - b.width) < e && abs(a.height - b.height) < e, "\(what): \(a), expected \(b)", line: line) }
         XCTAssertEqual(f.origin, CGPoint(x: 8, y: 32)); XCTAssertEqual(f.size, CGSize(width: 364.5, height: 279)); XCTAssertEqual(f.layout, .keys)
         XCTAssertEqual(f.outColumnW, 53); XCTAssertEqual(f.outColumnX, 311.5, accuracy: e); XCTAssertEqual(f.gridW, 306.5, accuracy: e, "§1.1")
         XCTAssertEqual(f.columnW, 73.625, accuracy: e); XCTAssertEqual(f.buttonW, 35.5625, accuracy: e); XCTAssertEqual(f.columnX(1) - f.columnX(0) - f.columnW, 4, accuracy: e, "§1.2")
-        XCTAssertEqual(f.laneKey(part: 0, solo: false), CGRect(x: 0, y: 0, width: 35.5625, height: 36)); XCTAssertEqual(f.laneKey(part: 0, solo: true).minY, 37); XCTAssertEqual(f.laneKey(part: 1, solo: true).maxY, 73, "§1.3: 73 in all")
+        // all 24 keys are one height: (279 − 22) ÷ 10
+        XCTAssertEqual(f.laneKeyH, 25.7, accuracy: e); XCTAssertEqual(f.outKeyH, f.laneKeyH, accuracy: e, "a lane key is as tall as an output's key")
+        same(f.laneKey(part: 0, solo: false), CGRect(x: 0, y: 0, width: 35.5625, height: 25.7), "lane 1's first M"); XCTAssertEqual(f.laneKey(part: 0, solo: true).minY, 26.7, accuracy: e); XCTAssertEqual(f.laneKey(part: 1, solo: true).maxY, 52.4, accuracy: e, "M, 1, S")
         XCTAssertEqual(f.laneKey(part: 1, solo: false).minX - f.laneKey(part: 0, solo: false).maxX, 2.5, accuracy: e); XCTAssertEqual(f.laneKey(part: 7, solo: false).maxX, 306.5, accuracy: e)
-        XCTAssertEqual(f.rowY(0), 78); XCTAssertEqual(f.rowH, 47.25, accuracy: e); XCTAssertEqual(f.rowY(1) - f.rowY(0) - f.rowH, 4, accuracy: e); XCTAssertEqual(f.rowY(3) + f.rowH, 279, accuracy: e, "§1.4")
-        XCTAssertEqual(f.button(output: 2, lane: 3, second: true), CGRect(x: f.laneKey(part: 7, solo: false).minX, y: f.rowY(2), width: f.buttonW, height: f.rowH), "a half's routing buttons are under its keys, at the half's width and the row's height")
-        XCTAssertEqual(f.outKey(output: 0, solo: false), CGRect(x: 311.5, y: 78, width: 34, height: 23.125)); XCTAssertEqual(f.outKey(output: 0, solo: true).minY, 78 + 23.125 + 1, accuracy: e); XCTAssertEqual(f.outKey(output: 3, solo: true).maxY, 279, accuracy: e, "§1.5")
-        XCTAssertEqual(f.letterColumn(output: 1), CGRect(x: 346.5, y: f.rowY(1), width: 18, height: f.rowH)); XCTAssertEqual(f.letterColumn(output: 1).minX - f.outKey(output: 1, solo: false).maxX, 1, accuracy: e)
+        XCTAssertEqual(f.rowY(0), 57.4, accuracy: e, "5 below the lane keys"); XCTAssertEqual(f.rowH, 52.4, accuracy: e); XCTAssertEqual(f.rowY(1) - f.rowY(0) - f.rowH, 4, accuracy: e); XCTAssertEqual(f.rowY(3) + f.rowH, 279, accuracy: e, "§1.4")
+        same(f.button(output: 2, lane: 3, second: true), CGRect(x: f.laneKey(part: 7, solo: false).minX, y: f.rowY(2), width: f.buttonW, height: f.rowH), "a half's routing buttons are under its keys, at the half's width and the row's height")
+        same(f.outKey(output: 0, solo: false), CGRect(x: 311.5, y: 57.4, width: 34, height: 25.7), "A's M"); XCTAssertEqual(f.outKey(output: 0, solo: true).minY, 57.4 + 25.7 + 1, accuracy: e); XCTAssertEqual(f.outKey(output: 3, solo: true).maxY, 279, accuracy: e, "§1.5")
+        same(f.letterColumn(output: 1), CGRect(x: 346.5, y: f.rowY(1), width: 18, height: f.rowH), "B's letter"); XCTAssertEqual(f.letterColumn(output: 1).minX - f.outKey(output: 1, solo: false).maxX, 1, accuracy: e)
         XCTAssertEqual(f.letter(output: 1, painted: false).midY, f.letterColumn(output: 1).midY, accuracy: e, "centred in the last 18")
-        XCTAssertEqual(f.corner, CGRect(x: 311.5, y: 0, width: 53, height: 73), "§1.6")
-        XCTAssertEqual(f.ground, CGRect(x: 309, y: 0, width: 53 + 2.5 + 8, height: 279), "§1.7: from 2.5 before the column to the panel's trailing edge, from the top of the lane keys to the bottom of the last row")
+        same(f.corner, CGRect(x: 311.5, y: 0, width: 53, height: 52.4), "§1.6: the corner, over the OUT column and as tall as the lane keys")
+        same(f.ground, CGRect(x: 309, y: 0, width: 53 + 2.5 + 8, height: 279), "§1.7: from 2.5 before the column to the panel's trailing edge, from the top of the lane keys to the bottom of the last row")
         // §1.8: a key's touch area reaches halfway across each gap beside it; none overlaps another or a routing button
-        XCTAssertEqual(f.touch(.halfMute(1)), CGRect(x: 38.0625 - 1.25, y: 0, width: 35.5625 + 1.25 + 2, height: 36.5)); XCTAssertEqual(f.touch(.halfSolo(2)), CGRect(x: 77.625 - 2, y: 36.5, width: 35.5625 + 2 + 1.25, height: 36.5 + 2.5))
-        XCTAssertEqual(f.touch(.outMute(1)), CGRect(x: 311.5 - 2.5, y: f.rowY(1) - 2, width: 34 + 2.5 + 0.5, height: 23.125 + 2 + 0.5)); XCTAssertEqual(f.touch(.outSolo(3)).maxY, 279, accuracy: e)
+        same(f.touch(.halfMute(1)), CGRect(x: 38.0625 - 1.25, y: 0, width: 35.5625 + 1.25 + 2, height: 25.7 + 0.5), "a second half's M"); same(f.touch(.halfSolo(2)), CGRect(x: 77.625 - 2, y: 26.2, width: 35.5625 + 2 + 1.25, height: 25.7 + 0.5 + 2.5), "a first half's S")
+        same(f.touch(.outMute(1)), CGRect(x: 311.5 - 2.5, y: f.rowY(1) - 2, width: 34 + 2.5 + 0.5, height: 25.7 + 2 + 0.5), "B's M"); XCTAssertEqual(f.touch(.outSolo(3)).maxY, 279, accuracy: e)
         // §2.8: inside a routing button
-        let b = f.button(output: 0, lane: 0, second: false)
-        XCTAssertEqual(f.slot(rank: 8, in: b).minY - b.minY, 4, accuracy: e); XCTAssertEqual(f.slot(rank: 7, in: b).minY - f.slot(rank: 8, in: b).minY, 3.5, accuracy: e, "a pitch of (height − 19.25) ÷ 8")
-        XCTAssertEqual(f.slot(rank: 3, in: b).height, 3.5 * 0.83, accuracy: e); XCTAssertEqual(f.slot(rank: 3, in: b).minX - b.minX, 4.5, accuracy: e); XCTAssertEqual(b.maxX - f.slot(rank: 3, in: b).maxX, 4.5, accuracy: e)
+        let b = f.button(output: 0, lane: 0, second: false), pitch = (f.rowH - 19.25) / 8
+        XCTAssertEqual(f.slot(rank: 8, in: b).minY - b.minY, 4, accuracy: e); XCTAssertEqual(f.slot(rank: 7, in: b).minY - f.slot(rank: 8, in: b).minY, pitch, accuracy: e, "a pitch of (height − 19.25) ÷ 8"); XCTAssertEqual(pitch, 4.14375, accuracy: e)
+        XCTAssertEqual(f.slot(rank: 3, in: b).height, pitch * 0.83, accuracy: e); XCTAssertEqual(f.slot(rank: 3, in: b).minX - b.minX, 4.5, accuracy: e); XCTAssertEqual(b.maxX - f.slot(rank: 3, in: b).maxX, 4.5, accuracy: e)
         XCTAssertEqual(f.drumSlot(in: b).minY - b.minY, 4.5, accuracy: e); XCTAssertEqual(b.maxY - f.drumSlot(in: b).maxY, 16.25, accuracy: e)
         XCTAssertEqual(b.maxY - f.label(in: b).minY, 15.75, accuracy: e); XCTAssertEqual(b.maxY - f.gateLine(in: b, length: 9).minY, 5, accuracy: e); XCTAssertEqual(f.gateLine(in: b, length: 9).minX - b.minX, 4.5, accuracy: e)
         XCTAssertFalse(f.underFloor)
@@ -581,7 +585,7 @@ final class OutKeysTests: XCTestCase {
         let l = f.letter(output: 2, painted: true), first = f.segment(0, output: 2), last = f.segment(15, output: 2), col = f.letterColumn(output: 2)
         XCTAssertEqual(first.minY - l.maxY, 3, accuracy: e); XCTAssertEqual(first.height, 2.5); XCTAssertEqual(f.segment(8, output: 2).minY - first.maxY, 1, accuracy: e); XCTAssertEqual(last.maxX - first.minX, 16 - 0.5, accuracy: e)
         XCTAssertEqual((first.minX + last.maxX) / 2, col.midX, accuracy: e); XCTAssertEqual((l.minY + last.maxY) / 2, col.midY, accuracy: e, "the pair is centred in the row")
-        XCTAssertEqual(f.letterZone(output: 2), CGRect(x: 346.5 - 0.5, y: f.rowY(2), width: 18 + 0.5 + 8, height: f.rowH), "its column, the space beside it to the panel's edge, and the row's height")
+        same(f.letterZone(output: 2), CGRect(x: 346.5 - 0.5, y: f.rowY(2), width: 18 + 0.5 + 8, height: f.rowH), "its column, the space beside it to the panel's edge, and the row's height")
     }
     /// Every FULL layout, and the Controller's side (never smaller than the FULL page's landscape panel): everything inside the panel, nothing overlapping, nothing clipped, no floor reached. Prints each layout's frames.
     func testTheFramesAtEveryFullLayout() {
@@ -589,7 +593,8 @@ final class OutKeysTests: XCTestCase {
         for (name, panel, tabRow, scale) in OutGridTests.layouts where tabRow {
             let f = outKeyFrames(panel: panel, tabRow: true), eps: CGFloat = 0.001
             Self.report("OUT KEYS \(name): panel \(String(format: "%.1f × %.1f", panel.width, panel.height)) content \(String(format: "%.1f × %.1f", f.size.width, f.size.height)) lane key \(String(format: "%.1f × %.1f", f.buttonW, f.laneKeyH)) button \(String(format: "%.1f × %.1f", f.buttonW, f.rowH)) output key \(String(format: "%.1f × %.1f", f.outKeyW, f.outKeyH)) letter \(String(format: "%.0f", f.letterW)) scale \(String(format: "%.3f", scale)); on the screen: button \(String(format: "%.1f × %.1f", f.buttonW * scale, f.rowH * scale)), lane key \(String(format: "%.1f × %.1f", f.buttonW * scale, f.laneKeyH * scale)), output key \(String(format: "%.1f × %.1f", f.outKeyW * scale, f.outKeyH * scale))")
-            if f.laneKeyH < 36 || f.outKeyW < 34 || f.letterW < 18 { gave.append(name) }
+            if f.outKeyW < 34 || f.letterW < 18 { gave.append(name) }
+            XCTAssertEqual(f.laneKeyH, f.outKeyH, accuracy: eps, "\(name): all 24 keys are one height")
             if f.underFloor { under.append(name) }
             let body = euclideousSeqTabBodySize(panelWidth: panel.width, panelHeight: panel.height); XCTAssertEqual(f.size.width, body.width, accuracy: eps); XCTAssertEqual(f.size.height, body.height, accuracy: eps, "the body every other tab has")
             var all: [(String, CGRect)] = OutKey.all.map { ("\($0)", f.key($0)) } + (0..<4).map { ("letter \($0)", f.letterColumn(output: $0)) } + [("corner", f.corner)]
@@ -606,7 +611,7 @@ final class OutKeysTests: XCTestCase {
                 for o in 0..<4 { for p in 0..<8 { XCTAssertFalse(a.insetBy(dx: eps, dy: eps).intersects(f.button(output: o, lane: p / 2, second: p % 2 == 1)), "\(name): a key's touch area reaches a routing button") } } }
             let ground = f.ground.insetBy(dx: -eps, dy: -eps); XCTAssertTrue(ground.contains(f.corner), name); for o in 0..<4 { XCTAssertTrue(ground.contains(f.outKey(output: o, solo: true)) && ground.contains(f.letterColumn(output: o)), "\(name): row \(o) on the OUT column's ground") }
             // floors (§1.10), in page points and on the screen as the earlier ferry measured them
-            XCTAssertGreaterThanOrEqual(f.buttonW, 32, name); XCTAssertGreaterThanOrEqual(f.rowH, 44, name); XCTAssertGreaterThanOrEqual(f.laneKeyH, 28, name); XCTAssertGreaterThanOrEqual(f.outKeyW, 28, name); XCTAssertGreaterThanOrEqual(f.outKeyH, 20, name); XCTAssertGreaterThanOrEqual(f.letterW, 14, name)
+            XCTAssertGreaterThanOrEqual(f.buttonW, 32, name); XCTAssertGreaterThanOrEqual(f.rowH, 44, name); XCTAssertGreaterThanOrEqual(f.laneKeyH, 20, name); XCTAssertGreaterThanOrEqual(f.outKeyW, 28, name); XCTAssertGreaterThanOrEqual(f.outKeyH, 20, name); XCTAssertGreaterThanOrEqual(f.letterW, 14, name)
             // nothing clips: the longest labels inside a button's slots' width, the letters in their places, and the corner's word and arrow in the corner
             let b = f.button(output: 1, lane: 2, second: true), label = f.label(in: b)
             for t in ["E♭3", "127", "B♭-1"] { XCTAssertLessThanOrEqual(width(t, 10, mono: true), f.slotW + eps, "\(name): \(t)") }
@@ -623,11 +628,12 @@ final class OutKeysTests: XCTestCase {
     /// §1.10 — what gives, and in which order; and the Minis' view sizes (§6.3: for Paul's pictures only; nothing of this layout is built into them).
     func testTheFloors() {
         func f(_ w: CGFloat, _ h: CGFloat) -> OutGridFrames { outKeyFrames(panel: CGSize(width: w + 16, height: h + 16), tabRow: false) }
-        // height: the lane keys give first, from 36 down to 28, keeping the rows at 44
-        XCTAssertEqual(f(364.5, 266).laneKeyH, 36); XCTAssertEqual(f(364.5, 266).rowH, 44, accuracy: 0.001)
-        XCTAssertEqual(f(364.5, 258).laneKeyH, 32, accuracy: 0.001); XCTAssertEqual(f(364.5, 258).rowH, 44, accuracy: 0.001); XCTAssertFalse(f(364.5, 258).underFloor)
-        XCTAssertEqual(f(364.5, 250).laneKeyH, 28, accuracy: 0.001); XCTAssertEqual(f(364.5, 250).rowH, 44, accuracy: 0.001); XCTAssertFalse(f(364.5, 250).underFloor)
-        XCTAssertEqual(f(364.5, 240).laneKeyH, 28); XCTAssertLessThan(f(364.5, 240).rowH, 44); XCTAssertTrue(f(364.5, 240).underFloor, "nothing else shrinks: it is reported")
+        // height (Paul 2026-12-30): the lane keys are as tall as the outputs' keys, (height − 22) ÷ 10, never over 36; the rows are twice that and 1
+        XCTAssertEqual(f(364.5, 279).laneKeyH, 25.7, accuracy: 0.001); XCTAssertEqual(f(364.5, 279).rowH, 52.4, accuracy: 0.001)
+        XCTAssertEqual(f(364.5, 362).laneKeyH, 34, accuracy: 0.001); XCTAssertEqual(f(364.5, 362).outKeyH, 34, accuracy: 0.001)
+        XCTAssertEqual(f(364.5, 400).laneKeyH, 36); XCTAssertEqual(f(364.5, 400).rowH, 77.5, accuracy: 0.001, "over 382 the lane keys stay at 36 and the rows take the rest")
+        XCTAssertEqual(f(364.5, 237).laneKeyH, 21.5, accuracy: 0.001); XCTAssertEqual(f(364.5, 237).rowH, 44, accuracy: 0.001); XCTAssertFalse(f(364.5, 237).underFloor)
+        XCTAssertLessThan(f(364.5, 230).rowH, 44); XCTAssertTrue(f(364.5, 230).underFloor, "nothing else shrinks: it is reported")
         // width: the output keys give first, from 34 down to 28, then the letter's column, from 18 down to 14, keeping the buttons at 32
         XCTAssertEqual(f(336, 279).outKeyW, 34); XCTAssertEqual(f(336, 279).buttonW, 32, accuracy: 0.001)
         XCTAssertEqual(f(333, 279).outKeyW, 31, accuracy: 0.001); XCTAssertEqual(f(333, 279).letterW, 18); XCTAssertEqual(f(333, 279).buttonW, 32, accuracy: 0.001)
@@ -637,7 +643,7 @@ final class OutKeysTests: XCTestCase {
         // the Minis' views: Mini Drums' three (Docs/ferry-minis.md) and Mini Melodic's four (Docs/ferry-mini-melodic-2.md)
         for (name, w, h) in [("Mini Drums upright", 378.0, 289.0), ("Mini Drums side", 360, 292), ("Mini Drums strip", 480, 250), ("Mini Melodic upright", 346, 330), ("Mini Melodic upright wide", 378, 330), ("Mini Melodic side", 360, 338), ("Mini Melodic strip", 500, 250)] {
             let m = f(CGFloat(w), CGFloat(h))
-            Self.report("OUT KEYS at \(name) \(Int(w)) × \(Int(h)): lane key \(String(format: "%.1f × %.1f", m.buttonW, m.laneKeyH)) button \(String(format: "%.1f × %.1f", m.buttonW, m.rowH)) output key \(String(format: "%.1f × %.1f", m.outKeyW, m.outKeyH)) letter \(String(format: "%.0f", m.letterW))\(m.laneKeyH < 36 || m.outKeyW < 34 || m.letterW < 18 ? "; 1.10 gave way" : "")\(m.underFloor ? "; UNDER A FLOOR" : "")")
+            Self.report("OUT KEYS at \(name) \(Int(w)) × \(Int(h)): lane key \(String(format: "%.1f × %.1f", m.buttonW, m.laneKeyH)) button \(String(format: "%.1f × %.1f", m.buttonW, m.rowH)) output key \(String(format: "%.1f × %.1f", m.outKeyW, m.outKeyH)) letter \(String(format: "%.0f", m.letterW))\(m.outKeyW < 34 || m.letterW < 18 ? "; 1.10 gave way" : "")\(m.underFloor ? "; UNDER A FLOOR" : "")")
         }
     }
 }

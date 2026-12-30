@@ -116,7 +116,7 @@ struct OutStage: View {
         var body: some View {
             let f = b.headers ? outGridFrames(panel: b.panel, tabRow: b.tabRow) : outKeyFrames(panel: b.panel, tabRow: b.tabRow)
             VStack(alignment: .leading, spacing: 3) {
-                Text("\(b.name)\(f.underFloor ? "  \u{00B7} UNDER A FLOOR" : (f.laneKeyH < 36 || f.outKeyW < 34 || f.letterW < 18 ? "  \u{00B7} 1.10 gave way" : ""))").font(.system(size: 10, design: .monospaced)).foregroundColor(.gray)
+                Text("\(b.name)\(f.underFloor ? "  \u{00B7} UNDER A FLOOR" : (f.outKeyW < 34 || f.letterW < 18 ? "  \u{00B7} 1.10 gave way" : ""))").font(.system(size: 10, design: .monospaced)).foregroundColor(.gray)
                 ZStack(alignment: .topLeading) {
                     RoundedRectangle(cornerRadius: 12).fill(Color(hex: FourfoldStyle.card))
                     if b.tabRow { tabs.offset(x: 8, y: 8) }

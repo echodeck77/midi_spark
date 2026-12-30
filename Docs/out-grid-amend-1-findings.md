@@ -113,3 +113,83 @@ Ferry text: `Docs/ferry-out-grid-amend-1.md` (raw, as Paul sent it). Read agains
 10. **The Controller** shows the new layout (g).
 11. **§4.6:** in lock mode the panel takes no touches, so the keys take none; in random mode they work.
 12. **A locked lane's M** does what its PLAY button does: no undo step, and it goes back at the next grid line.
+
+## As built (2026-12-30)
+
+### Every frame (page points; `OutKeysTests.testTheFramesAtEveryFullLayout` prints them into `build/out-keys-report.txt`)
+The OUT column is 53 (output key 34, 1, letter 18), 5 after the grid; lane columns 4 apart, a lane's halves 2.5; lane keys 36, 1, 36; the rows begin 5 below them and are 4 apart. An output key is half its row less a half point.
+
+| Layout | Panel | Content | Lane key | Routing button | Output key | Page drawn at | Routing button, output key on the glass |
+|---|---|---|---|---|---|---|---|
+| mini landscape | 380.7 × 319 | 364.7 × 279 | 35.6 × 36 | 35.6 × 47.2 | 34 × 23.1 | 0.952 | 33.9 × 45.0, 32.4 × 22.0 |
+| mini portrait | 387 × 319.7 | 371 × 279.7 | 36.4 × 36 | 36.4 × 47.4 | 34 × 23.2 | 0.914 | 33.2 × **43.3**, 31.1 × 21.2 |
+| 10.2-inch landscape | 380.7 × 319 | 364.7 × 279 | 35.6 × 36 | 35.6 × 47.2 | 34 × 23.1 | 0.908 | 32.3 × **42.9**, 30.9 × 21.0 |
+| 10.2-inch portrait | 387 × 319.7 | 371 × 279.7 | 36.4 × 36 | 36.4 × 47.4 | 34 × 23.2 | 0.98 | 35.6 × 46.5, 33.3 × 22.7 |
+| Air 11 landscape | 380.7 × 319 | 364.7 × 279 | 35.6 × 36 | 35.6 × 47.2 | 34 × 23.1 | 0.992 | 35.3 × 46.9, 33.7 × 22.9 |
+| Air 11 portrait | 390 × 345.7 | 374 × 305.7 | 36.8 × 36 | 36.8 × 53.9 | 34 × 26.5 | 1 | the same |
+| Pro 11 landscape | 382 × 373 | 366 × 333 | 35.8 × 36 | 35.8 × 60.8 | 34 × 29.9 | 1 | the same |
+| Pro 11 portrait | 397 × 350.3 | 381 × 310.3 | 37.6 × 36 | 37.6 × 55.1 | 34 × 27.0 | 1 | the same |
+| Pro 11 M4 landscape | 387.3 × 373 | 371.3 × 333 | 36.4 × 36 | 36.4 × 60.8 | 34 × 29.9 | 1 | the same |
+| Pro 11 M4 portrait | 397 × 355.7 | 381 × 315.7 | 37.6 × 36 | 37.6 × 56.4 | 34 × 27.7 | 1 | the same |
+| Air 13 landscape | 380.7 × 402 | 364.7 × 362 | 35.6 × 36 | 35.6 × 68.0 | 34 × 33.5 | 1.148 | 40.8 × 78.1, 39.0 × 38.5 |
+| Air 13 portrait | 406.7 × 331.8 | 390.7 × 291.8 | 38.8 × 36 | 38.8 × 50.4 | 34 × 24.7 | 1.2 | 46.6 × 60.5, 40.8 × 29.7 |
+| Pro 13 landscape | 380.7 × 402.2 | 364.7 × 362.2 | 35.6 × 36 | 35.6 × 68.1 | 34 × 33.5 | 1.156 | 41.1 × 78.7, 39.3 × 38.8 |
+| Pro 13 portrait | 410 × 334.6 | 394 × 294.6 | 39.2 × 36 | 39.2 × 51.1 | 34 × 25.1 | 1.2 | 47.1 × 61.4, 40.8 × 30.1 |
+
+- **§1.10 gave way in no FULL layout, and none is under a floor in page points.** Nothing overlaps, nothing leaves the panel, a key's touch area never reaches another's or a routing button, and "E♭3", "127" and "B♭-1" fit inside the slots' width everywhere.
+- **On the glass two layouts are under 44 tall** (in bold): the whole page is drawn scaled down in those windows, as it always was. The old buttons were 59 tall there and stayed over 44; the new rows are 47, and don't. Nothing was shrunk or changed for it: it is in the device list.
+- The Controller's side is never smaller than the FULL page's landscape panel, so it is inside this table.
+
+### The layout at the Minis' view sizes (§6.3: pictures only, built into neither Mini)
+| View | Lane key | Routing button | Output key | |
+|---|---|---|---|---|
+| Mini Drums upright, 378 × 289 | 37.2 × 36 | 37.2 × 49.8 | 34 × 24.4 | |
+| Mini Drums on its side, 360 × 292 | 35 × 36 | 35 × 50.5 | 34 × 24.8 | |
+| Mini Drums strip, 480 × 250 | 50 × **28** | 50 × 44 | 34 × 21.5 | 1.10 gave way: the lane keys are at their floor, and so are the rows |
+| Mini Melodic upright, 346 × 330 | 33.2 × 36 | 33.2 × 60 | 34 × 29.5 | |
+| Mini Melodic upright (wide), 378 × 330 | 37.2 × 36 | 37.2 × 60 | 34 × 29.5 | |
+| Mini Melodic on its side, 360 × 338 | 35 × 36 | 35 × 62 | 34 × 30.5 | |
+| Mini Melodic strip, 500 × 250 | 52.5 × **28** | 52.5 × 44 | 34 × 21.5 | 1.10 gave way, as above |
+
+None is under a floor. On a phone the Minis draw at 1, so these are the sizes on the glass. A plug-in window lower than 250 would be under the rows' floor.
+
+### Light-mode values (§8; dark is the ferry's own)
+| What | Dark | Light | From |
+|---|---|---|---|
+| A key | #25282F | #FFFFFF | control |
+| A lane key's letter | the lane mixed 15 % with white | #AB4140, #0073A2, #8C6000, #3A7B20 | the lane's ink |
+| A lane M's band | the lane | the same four | the lane's ink |
+| An output key's letter | #A3AAB5 | #3F444D | label |
+| An output M's highlight | white 10 % | white 10 % (it doesn't show on white) | — |
+| S's lip | black 32 % | #15171C at 18 % | the lip the routing buttons have in light, 2.5 tall. (LIGHT MODE's own 1 pt lip under a control is another reading of "the light mode lip"; this one keeps the panel's keys alike.) |
+| Lit M: fill, letter | #DFE3EA, #0D0F14 | #474C56, #F7F8FA | selected fill and ink |
+| Lit S: fill, letter | #F2C230, #0D0F14 | #957309, #F7F8FA | as MIX's S is built there: its yellow has no light value of its own, so it is the lightness mirror |
+| The OUT column's ground | #1E2026 | #E2E5E9 | halfway between card (#EBEDF0) and ground (#D9DCE1) |
+| A to D at rest | #AAB0BA | #3F444D | label |
+| A to D while a note leaves | white, with a glow (white 42 %, radius 7) | #15171C, no glow | the sounding ink |
+| A to D, nothing routed or muted | #6A717C | #A7ACB5 | disabled |
+| OUT and its arrow | #DFE3EA | #3F444D | label |
+
+### What was hidden, and what was deleted
+- **Hidden on the FULL page and the Controller's side, kept in Compact and the Minis, nothing deleted:** the lane headers and their tap (`outHeaderTap`, `laneMuteTap`, the flags it remembers in `OutGridTaps.lanes`); the A–D tiles, their tokens and their tap (`outTileTap` is what an output's M now runs). `outGridFrames`, the old frame function, stays for them (§1.11).
+- **Deleted: nothing.** `cardBackToggle`'s own lines are now two shared functions, `euclideousPartPlayTapKind` and `euclideousPartPlayToggle` (`OutKeys.swift`), which it calls: the same edits in the same order, so that M on a half is the very same tap.
+
+### Where this meets other work
+- **The Minis** are on this branch and keep their OUT. Their code path changed in two places: a tile's muted look and a button's grey read the outputs heard (the same as before while nothing is soloed), and a tap on a tile that a solo silences clears the output solos (§6.2). A solo can only reach a Mini in a session saved by Fourfold.
+- **LIVE DISPLAY FIXES** isn't in the repo. If it changes what OUT lights, it meets this branch in `OutGridLights` (`UI/OutGridViews.swift`: the letters draw on `OutGridModel.token`'s light, the bars are untouched) and in `OutGrid.swift`.
+- **Unmerged branches that touch the same files** (`EuclideousPage.swift`, `FourfoldRootView.swift`, `Derivations.swift`, `Router.swift`): `origin/fix/drags-stop-and-light` (27 Dec), `fix/lane-ratchet-beside-a-fill` (28 Dec, two lines of the Router), and older ones (`feature/controller`, `fix/load-silent-lane`, `origin/fix/step-at-buffer-edge`, `fix/page-height`, `origin/feature/out-grid`, of 24 and 25 Dec, most of whose commits are on main already). None touches `OutGrid.swift` or `OutGridViews.swift` except the last two, which are OUT's own first ferry.
+- **Main** moved on while this was built only if another session landed: rebase before landing, `Docs/` conflicts keep both sides.
+
+### The guide and the App Store listing (§12.6; nothing of them was changed)
+- **The built-in guide** (`Docs/manual/fourfold-guide/index.html`) describes the OUT tab with headers and tiles: lines 195 to 199 ("Outputs A–D run down the side and the lanes across the top"), 260 to 271 ("tap a lane's number or an output's letter to mute it"), 351, 361, 475 to 478, 845 to 855 ("Lane number", "Painted mutes"). Its pictures `out-grid.jpg`, `overview.jpg` and `overview-drum.jpg` show the old OUT.
+- **The website's guide** (`fourfoldmidi-site/guide/index.html`) still describes the MUTE tab (lines 214, 449 to 451, 772 to 777; pictures `guide/img/out-mute.jpg`, `assets/overview.jpg`).
+- **The App Store screenshots** (`fourfold-appstore/screenshots`) show the MUTE panel open in 01, 03, 04 and 05 and its tab in 02, 06, 07 and 08; none shows OUT. `text/description.txt`:25–26 says "Mutes, ratchets and four CC slots on every output".
+
+### What the text and the code disagreed on, beyond "Readings" above
+13. **A held key and the PLAY buttons on the lane cards.** While a finger holds an M, OUT and the engine show the half muted; its PLAY button on the lane card still shows what is stored, and moves only on a tap. (Test 7's "always agree" holds for what is stored.)
+14. **§4.5, "a page opening over the panel":** counted as such: the settings, HARMONY, the guide, the kit editor, the presets and the reel. The small pop-ups (key, chords, a tab's menus) aren't.
+15. **§2.9 in the keys' layout:** a button made grey by a mute isn't dimmed as well when a solo also silences it; a button that isn't routed dims with its half, not with its output.
+16. **Compact and the Minis with an output soloed** (a session from Fourfold): the silenced outputs look muted there, since that layout has no other look for it, and a tap on one clears every output solo (§6.2).
+17. **A kit pad held down** sounds through an output's solo, as it does through an output's mute today (`Router.swift`:6247).
+18. **Seen and not looked into:** on a drum session where two lanes send the same drum to one output, muting the other outputs shifts a few of that output's own notes by a buffer (the same-pitch notes meet). That is the mute as built, on main too; a solo does exactly the same, event for event.
+

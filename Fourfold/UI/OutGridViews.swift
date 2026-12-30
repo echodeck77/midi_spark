@@ -380,25 +380,24 @@ private struct OutKeyCaps: View, Equatable {
         Canvas { ctx, _ in
             ctx.fill(rounded(f.ground, tl: OutGridFrames.groundRadius, tr: 0, bl: OutGridFrames.groundRadius, br: 0), with: .color(Color(tone: S.ground)))      // §1.7, §2.7
             corner(ctx)
-            for p in 0..<8 {      // §2.1: a lane's four keys read as one block: its four outer corners have radius 6, every other corner 2
+            for p in 0..<8 {      // §2.1: a lane's four keys read as one block: its four outer corners have radius 6, every other corner 2. The lane's colour is the band along the top of its Ms
                 let lane = p / 2, second = p % 2 == 1, o = S.blockRadius, i = S.innerRadius
-                let ink = Color.fourfoldThemed(dark: S.whitened(FourfoldLaneTone.dark[lane], S.laneKeyWhite), light: FourfoldLaneTone.lightHex(lane: lane, role: .ink))
-                cap(.halfMute(p), "M", S.laneKeySize, ink, tl: second ? i : o, tr: second ? o : i, bl: i, br: i, band: accents[lane % accents.count], ctx)
-                cap(.halfSolo(p), "S", S.laneKeySize, ink, tl: i, tr: i, bl: second ? i : o, br: second ? o : i, band: nil, ctx)
+                cap(.halfMute(p), "M", S.laneKeySize, tl: second ? i : o, tr: second ? o : i, bl: i, br: i, band: accents[lane % accents.count], ctx)
+                cap(.halfSolo(p), "S", S.laneKeySize, tl: i, tr: i, bl: second ? i : o, br: second ? o : i, band: nil, ctx)
             }
             for out in 0..<4 {    // §2.2: an output's two keys, the same with no lane colour anywhere
-                let o = S.blockRadius, i = S.innerRadius, ink = Color(tone: S.outKeyInk)
-                cap(.outMute(out), "M", S.outKeySize, ink, tl: o, tr: o, bl: i, br: i, band: nil, ctx)
-                cap(.outSolo(out), "S", S.outKeySize, ink, tl: i, tr: i, bl: o, br: o, band: nil, ctx)
+                let o = S.blockRadius, i = S.innerRadius
+                cap(.outMute(out), "M", S.outKeySize, tl: o, tr: o, bl: i, br: i, band: nil, ctx)
+                cap(.outSolo(out), "S", S.outKeySize, tl: i, tr: i, bl: o, br: o, band: nil, ctx)
             }
         }
         .frame(width: f.size.width + f.trailing, height: f.size.height, alignment: .topLeading)
         .allowsHitTesting(false).accessibilityHidden(true)
     }
-    /// §2.1–§2.3 — one key. Lit, an M is light and an S yellow, both with dark ink; its band or highlight and its lip stay.
-    private func cap(_ k: OutKey, _ letter: String, _ size: CGFloat, _ ink: Color, tl: CGFloat, tr: CGFloat, bl: CGFloat, br: CGFloat, band: Color?, _ ctx: GraphicsContext) {
-        let r = f.key(k), lit = s.isLit(k), shape = rounded(r, tl: tl, tr: tr, bl: bl, br: br)
-        ctx.fill(shape, with: .color(Color(tone: lit ? (k.isSolo ? S.litS : S.litM) : S.mKey)))
+    /// §2.1–§2.3 — one key. M is red and S is yellow (Paul 2026-12-30): at rest the letter, lit the key, with dark ink. Its band or highlight and its lip stay.
+    private func cap(_ k: OutKey, _ letter: String, _ size: CGFloat, tl: CGFloat, tr: CGFloat, bl: CGFloat, br: CGFloat, band: Color?, _ ctx: GraphicsContext) {
+        let r = f.key(k), lit = s.isLit(k), shape = rounded(r, tl: tl, tr: tr, bl: bl, br: br), ink = Color(tone: k.isSolo ? S.solo : S.mute)
+        ctx.fill(shape, with: .color(lit ? ink : Color(tone: S.mKey)))
         var c = ctx; c.clip(to: shape)
         if k.isSolo { c.fill(Path(CGRect(x: r.minX, y: r.maxY - OutGridFrames.lip, width: r.width, height: OutGridFrames.lip)), with: S.shade(S.lip)) }      // the raised-key lip the routing buttons have
         else if let band { c.fill(Path(CGRect(x: r.minX, y: r.minY, width: r.width, height: S.band)), with: .color(band)) }                                    // §2.1: a band 3 tall in the lane's colour, inside its shape
