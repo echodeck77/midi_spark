@@ -180,12 +180,12 @@ func euclideousPhoneLayout(_ r: EuclideousPhoneRoom) -> EuclideousPhoneLayout {
 
 /// §5.3, §5.4: a strip's parts. TALL: PLAY RIFF at the top of the leading column with the edit button under it, the count at the top of the trailing one with PLAY STACK under it, so that each PLAY button touches its own rail; the PLAY
 /// buttons take what a taller strip has to spare. SHORT: the edit button, PLAY RIFF, the steps, PLAY STACK, the strip's full height, and no count (`.zero`).
-/// `editHit` (5.5): 44 × 30 in TALL, down to the strip's edge; 27 by the strip's height in SHORT.
+/// `editHit` (5.5): 44 × 30 in TALL, down to the strip's edge; 27 by the strip's height in SHORT. `bar`: Mini Melodic's page, whose edit button is 44 wide (`EuclideousPhoneBarMetrics.editW`) and its `editHit` 49.
 struct EuclideousPhoneStripParts: Equatable { var edit: CGRect, editHit: CGRect, playRiff: CGRect, steps: CGRect, count: CGRect, playStack: CGRect }
-func euclideousPhoneStripParts(_ r: CGRect, variant: EuclideousPhoneVariant) -> EuclideousPhoneStripParts {
+func euclideousPhoneStripParts(_ r: CGRect, variant: EuclideousPhoneVariant, bar: Bool = false) -> EuclideousPhoneStripParts {
     typealias M = EuclideousPhoneMetrics
     if variant == .short {
-        let y = r.minY + M.shortPadV, h = max(1, r.height - 2 * M.shortPadV), edit = CGRect(x: r.minX + M.stripPadH, y: y, width: M.editW, height: h)
+        let y = r.minY + M.shortPadV, h = max(1, r.height - 2 * M.shortPadV), edit = CGRect(x: r.minX + M.stripPadH, y: y, width: bar ? EuclideousPhoneBarMetrics.editW : M.editW, height: h)
         let riff = CGRect(x: edit.maxX + M.inner, y: y, width: M.playW, height: h), stack = CGRect(x: r.maxX - M.stripPadH - M.playW, y: y, width: M.playW, height: h), sx = riff.maxX + M.toSteps
         return EuclideousPhoneStripParts(edit: edit, editHit: CGRect(x: r.minX, y: r.minY, width: edit.maxX + M.inner / 2 - r.minX, height: r.height), playRiff: riff,
                                          steps: CGRect(x: sx, y: y, width: max(1, stack.minX - M.fromSteps - sx), height: h), count: .zero, playStack: stack)
@@ -502,6 +502,9 @@ enum EuclideousPhoneBarMetrics {
     static let boxH: CGFloat = 342, boxMinH: CGFloat = 308
     /// §2.4: a strip in SIDE and STRIP is never under this.
     static let stripMinH: CGFloat = 44
+    /// LANE BUTTONS (Paul 2026-12-29, over §3.2's 22): a lane's edit button is as wide as a PLAY button, a finger's 44. The steps give up the 22; the header keeps §2.5's lines, settings over the edit buttons and the
+    /// masters over the PLAY buttons, so the key button gives up the same, and under a page 388 wide, where it is at its 98, the three icons do (30 in AUM on a 402-wide phone, 25 on a 375-wide one).
+    static let editW: CGFloat = 44
     /// §2.4: the smallest UPRIGHT page is 343 wide, which leaves a view 319. §2.3: in STRIP a lane tab's view and the leading column go down to 346.
     static let viewMinW: CGFloat = 319, stripViewW: CGFloat = 346, stripLeadMin: CGFloat = 346
     static func panelH(strip h: CGFloat) -> CGFloat { 4 * h + 3 * EuclideousPhoneMetrics.stripGap + 2 * panelPad }
@@ -567,7 +570,7 @@ private func euclideousPhoneBarLayout(_ r: EuclideousPhoneRoom) -> EuclideousPho
     let strips = (0..<4).map { CGRect(x: panel.minX + B.panelPad, y: panel.minY + B.panelPad + CGFloat($0) * (stripH + M.stripGap), width: max(1, panel.width - 2 * B.panelPad), height: stripH) }
 
     // §2.5 the header: settings over the edit buttons, the masters over the PLAY buttons, in every shape
-    let y = lead.minY + top - pad - M.headerH, parts = euclideousPhoneStripParts(strips[0], variant: .short), g = M.headerGap
+    let y = lead.minY + top - pad - M.headerH, parts = euclideousPhoneStripParts(strips[0], variant: .short, bar: true), g = M.headerGap
     func item(_ x0: CGFloat, _ x1: CGFloat) -> CGRect { CGRect(x: x0, y: y, width: max(1, x1 - x0), height: M.headerH) }
     let settings = item(panel.minX, parts.edit.maxX), riff = item(parts.playRiff.minX, parts.playRiff.minX + M.masterW), stack = item(parts.playStack.minX, panel.maxX)
     let free = stack.minX - riff.maxX, icons: CGFloat = 3
@@ -590,15 +593,15 @@ private func euclideousPhoneBarLayout(_ r: EuclideousPhoneRoom) -> EuclideousPho
 
 // MARK: - §3.2, §3.3 the rate on the edit button
 
-/// The lane's rate under its number: the division, with a full stop for DOT and a T for TRIP ("1/16", "1/16.", "1/16T"). 8 pt, or 7 where it would be wider than 20. `spoken` (§10.2): "1/16", "1/16 dotted", "1/16 triplet".
+/// The lane's rate under its number: the division, with a full stop for DOT and a T for TRIP ("1/16", "1/16.", "1/16T"), 9 pt on the 44-wide button (LANE BUTTONS; it was 8, or 7 to fit 22). `spoken` (§10.2): "1/16", "1/16 dotted", "1/16 triplet".
 func euclideousPhoneRateText(_ rate: ArpRate?) -> (text: String, spoken: String, size: CGFloat) {
     let r = euclideousRateDivisionFeel(rate ?? euclideousUnsetLaneRate), division = ["1/1", "1/2", "1/4", "1/8", "1/16", "1/32"][max(0, min(5, r.division))], feel = max(0, min(2, r.feel))
     let text = division + ["", ".", "T"][feel]
-    return (text, division + ["", " dotted", " triplet"][feel], CGFloat(text.count) * 8 * EuclideousHeaderStatusMetrics.statusAdvance > 20 ? 7 : 8)
+    return (text, division + ["", " dotted", " triplet"][feel], EuclideousPhoneEditMetrics.rateSize)
 }
 enum EuclideousPhoneEditMetrics {
-    /// §3.2: the number, 13 heavy, over the rate, their centres 15.5 apart, the pair centred down the button.
-    static let numberSize: CGFloat = 13, centres: CGFloat = 15.5
+    /// §3.2: the number, heavy, over the rate, the pair centred down the button. LANE BUTTONS (Paul 2026-12-29): on the 44-wide button the number is 16 (was 13), the rate 9, their centres 18.5 apart (was 15.5).
+    static let numberSize: CGFloat = 16, rateSize: CGFloat = 9, centres: CGFloat = 18.5
 }
 
 // MARK: - §4 the grid bar

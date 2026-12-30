@@ -15376,7 +15376,7 @@ private extension EuclideousPage {
 
     /// §5.2–§5.7: one strip. The built row (PLAY RIFF | steps | PLAY STACK) does everything it does on a card; the edit button is the strip's own, over it.
     func phoneLaneStrip(_ idx: Int, size: CGSize, variant: EuclideousPhoneVariant) -> some View {
-        let p = euclideousPhoneStripParts(CGRect(origin: .zero, size: size), variant: variant), accent = lane100(laneAccents[idx % laneAccents.count]), on = phoneEditLit(idx)
+        let p = euclideousPhoneStripParts(CGRect(origin: .zero, size: size), variant: variant, bar: phoneBar), accent = lane100(laneAccents[idx % laneAccents.count]), on = phoneEditLit(idx)
         let rate = euclideousPhoneRateText(idx < lines.count ? lines[idx].rate : nil)
         let tall = variant == .tall, row = CGRect(x: p.playRiff.minX, y: p.steps.minY, width: max(1, p.playStack.maxX - p.playRiff.minX), height: p.steps.height), ground = RoundedRectangle(cornerRadius: PM.stripRadius)
         return ZStack(alignment: .topLeading) {
@@ -15402,7 +15402,7 @@ private extension EuclideousPage {
         let accent = lane100(laneAccents[idx % laneAccents.count]), on = phoneEditLit(idx), ground = RoundedRectangle(cornerRadius: 7).fill(on ? accent : Color(hex: 0x2A2D34))
         return Group {
             if phoneBar {
-                // MINI MELODIC 2 §3.2–§3.4: the lane's number, 13 heavy, over its rate, their centres 15.5 apart and the pair centred down the button
+                // MINI MELODIC 2 §3.2–§3.4: the lane's number, heavy, over its rate, the pair centred down the button (sizes: `EuclideousPhoneEditMetrics`)
                 let rate = euclideousPhoneRateText(idx < lines.count ? lines[idx].rate : nil), half = EuclideousPhoneEditMetrics.centres / 2
                 ZStack {
                     Text("\(idx + 1)").font(.system(size: EuclideousPhoneEditMetrics.numberSize, weight: .heavy, design: .monospaced)).foregroundColor(on ? Color(hex: 0x111214) : accent).fixedSize().offset(y: -half)
