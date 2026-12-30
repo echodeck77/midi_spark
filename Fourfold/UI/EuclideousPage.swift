@@ -2635,6 +2635,13 @@ struct EuclideousPage: View {
         return laneCometRow(idx, line: cometLine, accent: accent, innerWidth: innerWidth, stripPlan: stripPlan, soloDimContent: soloDimContent, tall: tall, tileH: tileH, ground: LaneStripTidy.compactGround)   // LANE STRIP TIDY: a strip of these three (Compact, the phone, the Controller's LANES) sits on #1D1E22
     }
 
+    /// GRIDS OVER THE LANES: a TALL strip's leading column alone (PLAY RIFF or PLAY DRUM over the edit button), as the row draws it, for a Mini whose lanes are under a grid.
+    private func compactStripLead(_ idx: Int, height: CGFloat) -> AnyView {
+        let line = idx < lines.count ? lines[idx] : EuclidLine(noteSel: .all), planLane = tradedWithLane(idx)
+        let plan = laneStripPlan(planLane, euclideousDisplayLine(planLane, planLane < lines.count ? phaseLines[planLane] : line))
+        return phoneStripColumn(idx, isNotes: false, height: height, feed: clock.playing ? mixStripFeed(idx, plan: plan) : nil)   // the PLAY button never dims (§4.2)
+    }
+
     /// §2.4/§2.5: the selected lane's card — the same per-tab `tabContent` as the full card, WITHOUT the comet row header
     /// (the strips panel above shows all four), in a card frame with a 2 pt lane-colour line along the top inner edge.
     private func compactSelectedCard(_ L: EuclideousCompactLayout) -> some View {
@@ -6950,7 +6957,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .modifier(lockOutlineMod(idx, .riffOn, accent))
         .euclideousHelp("Riff source: which lane's riff position this lane plays. Tap to choose.")
         // GRIDS OVER THE LANES: in Mini Melodic the tile is two buttons, the picture ("Riff grid") and the label line ("Riff source", `riffTileLabelLine`)
-        if phoneBar { return AnyView(tile.accessibilityElement(children: .contain)) }
+        if phoneOvers { return AnyView(tile.accessibilityElement(children: .contain)) }
         return AnyView(tile
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
@@ -6961,7 +6968,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// the lane colour's 1 pt line around it. The rest of the tile opens the source picker, as the whole tile does in Fourfold.
     private func riffTileGrid(_ idx: Int, _ line: EuclidLine, _ accent: Color, size: CGFloat) -> AnyView {
         let grid = riffMiniGrid(idx, line, accent, size: size).frame(width: size, height: size)
-        guard phoneBar else { return AnyView(grid) }
+        guard phoneOvers else { return AnyView(grid) }
         let on = phoneOver == .riff
         return AnyView(grid
             .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(lane100(accent), lineWidth: on ? EuclideousPhoneOverMetrics.openBorder : 0).padding(-EuclideousPhoneOverMetrics.pictureRing))
@@ -6983,7 +6990,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 .opacity(on ? 1 : 0.42)
             riffSourceChevron
         }.fixedSize()
-        .modifier(EuclideousPhoneSourceLabel(on: phoneBar, value: euclideousRiffSourceVoiceOver(src)))
+        .modifier(EuclideousPhoneSourceLabel(on: phoneOvers, value: euclideousRiffSourceVoiceOver(src)))
     }
     /// §6: the four-row lane picker. Row = lane tab + a contour of that lane's walk; the current choice lit; a row that would loop
     /// (`canRead` false) is dashed + "FOLLOWS YOU" and unpickable; a pickable tap sets the source (one undo step) and closes; a tap on
@@ -7921,10 +7928,10 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .contentShape(Rectangle())
         .onTapGesture {
             // ONE WALK OPEN (Paul 2026-12-10): opening this walk closes every other one, on every lane
-            // GRIDS OVER THE LANES (Paul 2026-12-30, "walk and grid"): in Mini Melodic the tap that opens a walk puts its grid over the lanes, and the tap that closes it takes the grid away
+            // GRIDS OVER THE LANES (Paul 2026-12-30, "walk and grid"): in a Mini the tap that opens a walk puts its grid over the lanes, and the tap that closes it takes the grid away
             let now = euclideousVelTabToggled(gate ? drumGateOpen : drumVelOpen, lane: idx, column: kit ? 1 : 0)
             if gate { drumGateOpen = now } else { drumVelOpen = now }
-            if phoneBar { phoneSetOver(idx < now.count && now[idx] != 0 ? (gate ? .gate : .vel) : nil) }
+            if phoneOvers { phoneSetOver(idx < now.count && now[idx] != 0 ? (gate ? .gate : .vel) : nil) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(velPartSpoken(line, kit: kit)) \(gate ? "gate walk" : "walk")")   // §4.3 · GATE TAB §6.1 "Drum gate walk"
@@ -9059,15 +9066,15 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .accessibilityElement(children: .contain).accessibilityLabel("Bass")
         // GRIDS OVER THE LANES (Paul 2026-12-30): Mini Melodic's STACK tab has its grid button at the end of this row
         .overlay(alignment: .topLeading) {
-            if phoneBar {
+            if phoneOvers {
                 let b = euclideousPhoneStackGridButton(row: CGSize(width: width, height: rowH), used: EuclideousPlayAsRowsLayout.labelW + 6 + 44 + 6 + 130)
                 stackGridButton(accent).frame(width: b.width, height: b.height).offset(x: b.minX, y: b.minY)
             }
         }
     }
     /// STACK's grid button: the VELOCITY tab's grid button's look (fill #202125, radius 6, the lane colour's 1 pt line while its grid shows) with the grid bar's picture of the STACK grid, half as large again.
-    /// A tap shows the STACK grid over the lanes; a second tap takes it away.
-    private func stackGridButton(_ accent: Color) -> AnyView {
+    /// A tap shows the STACK grid over the lanes; a second tap takes it away. `drum`: Mini Drums' KIT tab's, at the end of the SWAP | LAYER row: the same button, its picture the kits' lit ranks, read "Kit grid".
+    private func stackGridButton(_ accent: Color, drum: Bool = false) -> AnyView {
         let on = phoneOver == .stack, M = EuclideousPhoneOverMetrics.self
         return AnyView(ZStack {
             RoundedRectangle(cornerRadius: M.buttonRadius).fill(Color(hex: 0x202125))
@@ -9076,7 +9083,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         }
         .contentShape(Rectangle())
         .onTapGesture { phoneTapOver(.stack) }
-        .accessibilityElement(children: .ignore).accessibilityLabel("Stack grid").accessibilityValue(on ? "expanded" : "collapsed").accessibilityAddTraits(.isButton).accessibilityIdentifier("over-stack-button"))
+        .accessibilityElement(children: .ignore).accessibilityLabel(EuclideousPhoneOver.stack.spoken(drum: drum)).accessibilityValue(on ? "expanded" : "collapsed").accessibilityAddTraits(.isButton).accessibilityIdentifier("over-stack-button"))
     }
     /// §A7/§A8: one segment of a PLAYS|RESTS or HOLD|FIRST control — coloured by the one rule (A1.1 selected+on, A1.4 selected+off, no fill + #8D939D unselected).
     private func notesSegment(_ label: String, selected: Bool, switchedOn: Bool, accent: Color, spoken: String, action: @escaping () -> Void) -> some View {
@@ -11579,6 +11586,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         func pos(_ r: CGRect, _ v: AnyView) -> AnyView { AnyView(v.frame(width: r.width, height: r.height).position(x: r.midX, y: r.midY)) }
         return ZStack(alignment: .topLeading) {
             pos(L.switchFrame, kitSwitch(idx, line, height: max(EuclideousKitCardMetrics.segH, L.switchFrame.height)))
+            if L.gridButton != .zero { pos(L.gridButton, stackGridButton(accent, drum: true)) }   // GRIDS OVER THE LANES: Mini Drums ("Same in mini drums, please", Paul 2026-12-30)
             pos(L.rows[1], kitOnRow(idx, line, L)).opacity(dim)
             pos(L.rows[2], kitBoxesRow(idx, line, L)).opacity(dim)
             pos(L.rows[3], kitPatternRow(idx, line, fullWidth: fullWidth, height: L.rows[3].height))   // §7.3: the 42 % is baked into the Canvas colours
@@ -15404,16 +15412,18 @@ private extension EuclideousPage {
     /// VELOCITY's and GATE's grid over the lanes is one half of the panel's view alone.
     var phoneOverHalf: EuclideousVelGateHalf? { phoneOver?.half }
     /// The grid over the lanes now: the lanes' tab's own (`EuclideousPhoneBox.overShown`).
-    var phoneOver: EuclideousPhoneOver? { onPhone && phoneBar ? phoneBox.overShown(tab: pageTab) : nil }
+    var phoneOver: EuclideousPhoneOver? { onPhone && phoneOvers ? phoneBox.overShown(tab: pageTab, drum: sessionDrum) : nil }
+    /// This product's lane tabs can show their grid over the lanes: both Minis.
+    var phoneOvers: Bool { FourfoldFeatures.current.gridsOverLanes }
     /// Shows `o` over the lanes, or takes the grid away. The grid is the panel's own view, so the panel's tab goes to it, as a grid bar button sends it.
     func phoneSetOver(_ o: EuclideousPhoneOver?) {
-        guard onPhone, phoneBar else { return }
+        guard onPhone, phoneOvers else { return }
         let was = phoneBox.over
         phoneBox.setOver(o)
         guard phoneBox.over != was else { return }
         ribbonSettingsOpen = false; closeGridChanceAll(); riffDragLastCell = nil
         if let now = phoneBox.over { riffPanelTab = now.panelTab }
-        UIAccessibility.post(notification: .announcement, argument: NSAttributedString(string: phoneBox.over?.spoken ?? phoneBox.spoken(showing: phoneGrid), attributes: [.accessibilitySpeechQueueAnnouncement: true]))
+        UIAccessibility.post(notification: .announcement, argument: NSAttributedString(string: phoneBox.over?.spoken(drum: sessionDrum) ?? phoneBox.spoken(showing: phoneGrid), attributes: [.accessibilitySpeechQueueAnnouncement: true]))
     }
     /// RIFF's riff picture and STACK's grid button: a tap shows the grid, a second tap takes it away.
     func phoneTapOver(_ o: EuclideousPhoneOver) { phoneSetOver(phoneBox.over == o ? nil : o) }
@@ -15426,7 +15436,7 @@ private extension EuclideousPage {
         }
         .frame(width: f.width, height: f.height, alignment: .topLeading)
         .clipShape(ground)
-        .accessibilityElement(children: .contain).accessibilityLabel(o.spoken).accessibilityIdentifier("over-\(o.rawValue)")
+        .accessibilityElement(children: .contain).accessibilityLabel(o.spoken(drum: sessionDrum)).accessibilityIdentifier("over-\(o.rawValue)")
     }
     /// One of the panel's three grids (RIFF, STACK, VEL and GATE: the panel's own tab says which) at a panel's size, with the % editor's layers: in the box, or over the lanes.
     func phoneGridPanel(_ size: CGSize) -> some View {
@@ -15510,6 +15520,8 @@ private extension EuclideousPage {
             }
             if phoneOver == nil {      // GRIDS OVER THE LANES: under the grid the row isn't drawn, takes no touches and isn't read; the edit button is
                 compactStripRow(idx, innerWidth: row.width, tall: tall, tileH: row.height).frame(width: row.width, height: row.height).offset(x: row.minX, y: row.minY)
+            } else if tall {           // …and in a TALL strip the column it stands in, with the PLAY button over it
+                compactStripLead(idx, height: row.height).frame(width: PM.columnW, height: row.height).offset(x: row.minX, y: row.minY)
             }
             if !tall { phoneEditLook(idx, size: p.edit.size).offset(x: p.edit.minX, y: p.edit.minY) }   // TALL draws it in the row's column, so that it grows with the row under a finger
             Color.clear.contentShape(Rectangle()).frame(width: p.editHit.width, height: p.editHit.height)
@@ -15705,7 +15717,13 @@ private extension EuclideousPage {
     /// §4.3: the button's picture, in its label's colour, from the grid's own data. Nothing in it reads the clock: it is drawn again when the data changes and never moves with playback.
     func phoneGridPicture(_ g: EuclideousPhoneGrid, ink: Color) -> some View {
         typealias P = EuclideousPhoneBarPicture
-        let ranks = effectiveGridRanks, lit = (0..<4).map { $0 < lines.count ? lines[$0].litNotesResolved : UInt8(0) }, levels = velocityGrid
+        let ranks = effectiveGridRanks, levels = velocityGrid
+        // (a DRUM lane's are its kit's lit ranks, as the KIT grid's cells are: Mini Drums' KIT grid button)
+        let lit = (0..<4).map { i -> UInt8 in
+            guard i < lines.count else { return 0 }
+            guard lines[i].laneModeResolved == .drum else { return lines[i].litNotesResolved }
+            return lines[i].drumPoolLitResolved(lane: i, template: laneKitTemplate(i)).prefix(8).enumerated().reduce(UInt8(0)) { $1.element ? $0 | UInt8(1) << UInt8($1.offset) : $0 }
+        }
         return Canvas { ctx, _ in
             switch g {
             case .riff: for m in P.riff(ranks: ranks) { ctx.fill(Path(m), with: .color(ink)) }

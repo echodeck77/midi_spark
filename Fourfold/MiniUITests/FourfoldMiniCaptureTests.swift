@@ -126,14 +126,30 @@ final class FourfoldMiniCaptureTests: XCTestCase {
         app.launchArguments.removeAll { $0 == "--fresh" }; app.launch(); if app.alerts.firstMatch.waitForExistence(timeout: 8) { shot("90-refused"); app.alerts.buttons.firstMatch.tap() } else { missing.append("the alert") }
     }
 
-    /// GRIDS OVER THE LANES (Paul 2026-12-30), Mini Melodic's: each lane tab's grid over the lanes, stopped and playing, and after a change of lane.
+    /// GRIDS OVER THE LANES (Paul 2026-12-30): each lane tab's grid over the lanes, stopped and playing, and after a change of lane. Mini Melodic's, or with `PRODUCT=drums` Mini Drums' (`overDrums`); `SHAPE=side`: on its side.
     private func over() {
         func id(_ i: String) -> Bool {
             let e = app.descendants(matching: .any).matching(identifier: i).firstMatch
             guard e.waitForExistence(timeout: 3), e.isHittable else { missing.append(i); return false }
             e.tap(); Thread.sleep(forTimeInterval: 0.4); return true
         }
-        launch(); guard tap("Edit lane 2") else { return }
+        let env = ProcessInfo.processInfo.environment, side = env["FOURFOLD_MINI_SHAPE"] == "side"
+        XCUIDevice.shared.orientation = side ? .landscapeLeft : .portrait
+        if env["FOURFOLD_MINI_PRODUCT"] == "drums" {
+            app = XCUIApplication(bundleIdentifier: "com.paulbarrett.FourfoldMiniDrums"); app.launchArguments = ["--fresh", "-fourfold.appearance", env["FOURFOLD_MINI_CAPTURE_APPEARANCE"] ?? "0"]
+            app.launch(); _ = app.buttons["Presets"].waitForExistence(timeout: 20); XCUIDevice.shared.orientation = side ? .landscapeLeft : .portrait; Thread.sleep(forTimeInterval: 1.5)
+            // Mini Drums: KIT (a lane opens on it), VELOCITY and GATE
+            guard tap("Edit lane 2") else { return }
+            shot("70-kit-tab"); if id("over-stack-button") { shot("71-over-kit"); if tap("Edit lane 3") { shot("72-over-kit-lane-3") } }
+            laneTab("Velocity"); shot("73-velocity-tab"); if tap("Drum walk") { shot("74-over-velocity") }
+            laneTab("Gate"); if tap("Kit gate walk") { shot("75-over-gate"); if tap("Edit lane 4") { shot("76-over-gate-lane-4") } }
+            tap("Edit lane 2"); tap("Play"); Thread.sleep(forTimeInterval: 2.3)
+            if tap("Drum gate walk") { shot("77-playing-over-gate", still: false) }
+            laneTab("Velocity"); if tap("Drum walk") { shot("78-playing-over-velocity", still: false) }
+            laneTab("Kit"); if id("over-stack-button") { shot("80-playing-over-kit", still: false) }
+            tap("Stop"); return
+        }
+        launch(); XCUIDevice.shared.orientation = side ? .landscapeLeft : .portrait; guard tap("Edit lane 2") else { return }
         if id("lane-Riff") { shot("70-riff-tab"); if id("over-riff-button") { shot("71-over-riff") } }
         if id("lane-Stack") { shot("72-stack-tab"); if id("over-stack-button") { shot("73-over-stack") } }
         if id("lane-Velocity"), tap("Riff walk") { shot("74-over-velocity") }

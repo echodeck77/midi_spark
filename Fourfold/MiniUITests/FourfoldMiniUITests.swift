@@ -173,6 +173,66 @@ final class FourfoldMiniUITests: XCTestCase {
         XCTAssertEqual(over(), ["over-vel"], "and the grid stays")
     }
 
+    /// GRIDS OVER THE LANES in Mini Drums ("Same in mini drums, please", Paul 2026-12-30): KIT's grid button at the end of the SWAP | LAYER row, and on VELOCITY and GATE walk and grid. The same rules on its own page: the grid
+    /// stays over a change of lane and goes with a change of tab; the lit lane's own button goes back to the grids (as built) and takes it away. In a TALL strip PLAY DRUM stays over the edit button.
+    func testTheGridOverTheLanesInMiniDrums() throws {
+        if !drums { throw XCTSkip("Mini Drums'") }
+        let app = open(), before = probe(app)
+        func over() -> [String] { look(app).filter { $0.id.hasPrefix("over-") && !$0.id.hasSuffix("-button") }.map(\.id) }
+        func button() -> Node { node(app, "KIT's grid button") { $0.id == "over-stack-button" } }
+        func walk(_ part: String, gate: Bool = false) -> Node { node(app, "\(part)'s walk") { $0.label == "\(part) \(gate ? "gate walk" : "walk")" && $0.button } }
+        func lane(_ n: Int, _ tab: String, _ what: String, line: UInt = #line) { XCTAssertEqual(box(app), Box(state: "Lane \(n)", edit: [n], tab: tab), what, line: line) }
+        func strips(_ all: [Node]) -> (drum: Int, rest: Int) { ((1...4).filter { n in all.contains { $0.label == "Play drum, lane \(n)" } }.count, all.filter { n in (1...4).contains { n.label == "Play kit, lane \($0)" || n.label == "Lane \($0) step strip" } }.count) }
+        tap(app, "Edit lane 2"); lane(2, "Kit", "a lane opens on KIT"); XCTAssertEqual(over(), [], "nothing over the lanes until it is asked for")
+        XCTAssertEqual(button().value, "collapsed"); XCTAssertEqual(button().label, "Kit grid"); XCTAssertTrue(button().button)
+        var all = look(app)
+        let whole = strips(all), swap = try XCTUnwrap(all.first { $0.label == "Swap" && $0.button }).frame, layer = try XCTUnwrap(all.first { $0.label == "Layer" && $0.button }).frame, key = button().frame
+        XCTAssertEqual(whole.drum, 4); XCTAssertEqual(whole.rest, 8)
+        XCTAssertGreaterThanOrEqual(key.minX, layer.maxX + 3, "the button is after SWAP | LAYER, in its row"); XCTAssertTrue(key.minY <= swap.midY && key.maxY >= swap.midY); XCTAssertGreaterThanOrEqual(key.width, 44); XCTAssertGreaterThanOrEqual(swap.width, 100)
+
+        // KIT: the grid button shows the KIT grid, right of the edit buttons, over the strips
+        tap(app, button()); XCTAssertEqual(over(), ["over-stack"]); XCTAssertEqual(button().value, "expanded"); lane(2, "Kit", "the box is as it was")
+        all = look(app)
+        let block = try XCTUnwrap(all.first { $0.id == "over-stack" }), edits = (1...4).compactMap { n in all.first { $0.label == "Edit lane \(n)" }?.frame }
+        let under = try XCTUnwrap(all.last { $0.label == "Lane 2" && $0.frame.height > 200 }).frame      // the box
+        XCTAssertEqual(block.label, "Kit grid"); XCTAssertEqual(edits.count, 4, "the 1234 buttons are there")
+        // (2.5: the grid's own panel is laid out larger than the block and cut to it, as in the box, and what the page says of the block is that panel's frame)
+        for e in edits { XCTAssertLessThanOrEqual(e.maxX, block.frame.minX + 2.5, "an edit button is clear of the grid") }
+        if !Self.side { XCTAssertLessThan(block.frame.minY, under.minY, "the grid is over the lanes, above the box"); XCTAssertLessThanOrEqual(block.frame.maxX, under.maxX + 2.5) } else { XCTAssertLessThanOrEqual(block.frame.maxX, under.minX + 2.5, "beside the box") }
+        XCTAssertGreaterThan(block.frame.width, under.width * 0.8, "everything of the lanes but their leading column")
+        let covered = strips(all)
+        XCTAssertEqual(covered.rest, 0, "PLAY KIT and the steps are not there under it"); XCTAssertTrue(covered.drum == 4 || covered.drum == 0, "PLAY DRUM stays in a TALL strip, where it stands over the edit button (\(covered.drum))")
+        if !Self.side { XCTAssertEqual(covered.drum, 4, "an iPhone 17 upright has TALL strips") }
+        // "When switching between lanes with the 1234 buttons, the new grid overlays should remain in place."
+        for n in [4, 1, 3] { tap(app, "Edit lane \(n)"); XCTAssertEqual(over(), ["over-stack"], "lane \(n)"); lane(n, "Kit", "another lane, the same tab, the same grid") }
+        tap(app, button()); XCTAssertEqual(over(), [], "a second tap takes it away"); XCTAssertEqual(strips(look(app)).rest, 8, "and the strips are back")
+        // "When switching lane level tabs the new overlays should close."
+        tap(app, button()); XCTAssertEqual(over(), ["over-stack"]); boxTab(app, "Euclid"); XCTAssertEqual(over(), []); lane(3, "Euclid", "EUCLID"); boxTab(app, "Kit"); XCTAssertEqual(over(), [], "and it is not there on the way back")
+        // the lit lane's own button goes back to the grids (as built): the grid over the lanes goes with the lane
+        tap(app, button()); XCTAssertEqual(over(), ["over-stack"]); tap(app, "Edit lane 3"); XCTAssertEqual(over(), []); XCTAssertEqual(box(app), Box(state: "Grids", edit: [], tab: "Kit")); XCTAssertEqual(strips(look(app)).rest, 8)
+        tap(app, "Edit lane 1"); XCTAssertEqual(over(), [], "a lane comes back without it"); lane(1, "Kit", "lane 1")
+
+        // VELOCITY and GATE: "walk and grid"
+        for (tab, gate, id) in [("Velocity", false, "over-vel"), ("Gate", true, "over-gate")] {
+            boxTab(app, tab); XCTAssertEqual(over(), [], tab); XCTAssertEqual(walk("Drum", gate: gate).value, "collapsed")
+            tap(app, walk("Drum", gate: gate)); XCTAssertEqual(over(), [id], "\(tab): the tap that opens a walk shows its grid"); XCTAssertEqual(walk("Drum", gate: gate).value, "expanded")
+            tap(app, walk("Kit", gate: gate)); XCTAssertEqual(over(), [id], "\(tab): the other walk, the same grid"); XCTAssertEqual(walk("Kit", gate: gate).value, "expanded"); XCTAssertEqual(walk("Drum", gate: gate).value, "collapsed")
+            tap(app, "Edit lane 4"); XCTAssertEqual(over(), [id], "\(tab): another lane"); XCTAssertEqual(walk("Kit", gate: gate).value, "collapsed", "its own walks are closed, as on every change of lane")
+            tap(app, walk("Kit", gate: gate)); XCTAssertEqual(over(), [id]); tap(app, walk("Kit", gate: gate)); XCTAssertEqual(over(), [], "\(tab): the tap that closes the walk takes the grid away"); tap(app, "Edit lane 1")
+        }
+        let quiet = probe(app)
+        XCTAssertEqual(quiet["undo"], before["undo"], "none of it is in undo"); XCTAssertEqual(quiet["snap"], before["snap"], "…nor in the document"); XCTAssertEqual(quiet["doc"], before["doc"])
+
+        // the grid over the lanes is the real one: a touch sets a level, in one undo step, and only its own half is there
+        boxTab(app, "Velocity"); tap(app, walk("Drum")); all = look(app)
+        let grid = try XCTUnwrap(all.first { $0.id == "over-vel" }).frame, column = try XCTUnwrap(all.first { $0.label == "Velocity column 3" })
+        XCTAssertFalse(all.contains { $0.label == "Gate column 3" }, "VELOCITY has the VEL grid alone"); XCTAssertTrue(grid.contains(column.frame)); XCTAssertGreaterThan(column.frame.height, ((edits.map(\.maxY).max() ?? 0) - (edits.map(\.minY).min() ?? 0)) * 0.7, "in the whole of the lanes' height")
+        let was = column.value, y = column.frame.minY + column.frame.height * (was == "level 2" ? 0.13 : 0.63), want = was == "level 2" ? "level 4" : "level 2"
+        point(app, column.frame.midX, y).tap(); Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertEqual(node(app, "column 3") { $0.label == "Velocity column 3" }.value, want, "a touch in the grid sets the level (it was \(was))"); XCTAssertEqual(steps(app), (Int(before["undo"] ?? "") ?? -9) + 1, "one undo step")
+        XCTAssertEqual(over(), ["over-vel"], "and the grid stays")
+    }
+
     /// Test 10: edit on, edit off, lane to lane, the kept tab, and the key panel closing back to what was there; none of it in the document or in undo.
     func testTheBox() throws {
         if !drums { throw XCTSkip("Mini Melodic's box has the grids in a bar of their own: testOneThingIsLit") }

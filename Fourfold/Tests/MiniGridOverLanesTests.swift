@@ -2,6 +2,7 @@
 //  GRIDS OVER THE LANES (Paul 2026-12-30): in Mini Melodic a lane's RIFF, STACK, VELOCITY or GATE tab can show its grid over the lanes (`PhoneLayout.swift`: `EuclideousPhoneOver`, `EuclideousPhoneBox.over`,
 //  `EuclideousPhoneLayout.overPanel`). His rules, word for word: "When switching lane level tabs the new overlays should close. When switching between lanes with the 1234 buttons, the new grid overlays should remain in
 //  place. When switching one of the main tabs it should close the overlay." The printed lines (GOL …) are the sizes for the log.
+//  Mini Drums since "Same in mini drums, please" the same day: KIT (the `.stack` grid), VELOCITY and GATE, on its own page (no grid bar, TALL strips where there is room).
 
 import XCTest
 
@@ -29,6 +30,10 @@ final class MiniGridOverLanesTests: XCTestCase {
         XCTAssertEqual(EuclideousPhoneOver.allCases.map(\.grid), [.riff, .stack, .velocityGate, .velocityGate])
         XCTAssertEqual(EuclideousPhoneOver.allCases.map(\.half), [nil, nil, .vel, .gate], "VELOCITY has the VEL grid alone, GATE the GATE grid alone")
         XCTAssertEqual(EuclideousPhoneOver.allCases.map(\.spoken), ["Riff grid", "Stack grid", "Velocity grid", "Gate grid"])
+        XCTAssertEqual(EuclideousPhoneOver.allCases.map { $0.spoken(drum: true) }, ["Riff grid", "Kit grid", "Velocity grid", "Gate grid"], "in DRUM the STACK grid is the KIT grid")
+        XCTAssertEqual(EuclideousPhoneOver.allCases.map { $0.tab(drum: false) }, [.riff, .notes, .velocity, .gate]); XCTAssertEqual(EuclideousPhoneOver.allCases.map { $0.tab(drum: true) }, [nil, .notes, .riff, .gate], "DRUM's VELOCITY is the tab MELODIC calls RIFF, and it has no riff grid")
+        let drumTabs = euclideousLaneStripOrder(drum: true, features: .miniDrums)
+        XCTAssertEqual(drumTabs.map { $0.label(drum: true) }, ["POOL", "EUCLID", "KIT", "VELOCITY", "GATE", "RESETS", "FILL"]); XCTAssertEqual(drumTabs[2...4].map { $0 }, [.notes, .riff, .gate])
         XCTAssertEqual(Set(EuclideousPhoneOver.allCases.map(\.rawValue)).count, 4, "the views' identifiers")
     }
 
@@ -72,11 +77,108 @@ final class MiniGridOverLanesTests: XCTestCase {
             for t in EuclideousPageTab.allCases { XCTAssertEqual(s.overShown(tab: t), s.over?.tab == t ? s.over : nil) }
             XCTAssertEqual(s.lit(covered: false, showing: s.grid), s.key ? .key : s.lane.map { .lane($0) } ?? .grid(s.grid), "what is lit does not know of it")
         }
-        // Mini Drums and Fourfold have none
-        for p in [FourfoldProduct.miniDrums, .fourfold] {
-            var d = EuclideousPhoneBox(product: p); d.tapEdit(0)
-            for o in EuclideousPhoneOver.allCases { d.tapOver(o); XCTAssertNil(d.over, "\(p)"); d.setOver(o); XCTAssertNil(d.over, "\(p)"); XCTAssertNil(d.overShown(tab: o.tab)) }
+        // Fourfold has none
+        var d = EuclideousPhoneBox(product: .fourfold); d.tapEdit(0)
+        for o in EuclideousPhoneOver.allCases { d.tapOver(o); XCTAssertNil(d.over); d.setOver(o); XCTAssertNil(d.over); XCTAssertNil(d.overShown(tab: o.tab)) }
+        XCTAssertTrue(FourfoldProduct.miniMelodic.features.gridsOverLanes); XCTAssertTrue(FourfoldProduct.miniDrums.features.gridsOverLanes); XCTAssertFalse(FourfoldProduct.fourfold.features.gridsOverLanes)
+        XCTAssertFalse(d.overs); XCTAssertTrue(EuclideousPhoneBox(product: .miniDrums).overs); XCTAssertTrue(EuclideousPhoneBox(product: .miniMelodic).overs)
+    }
+
+    // MARK: Mini Drums ("Same in mini drums, please")
+
+    /// Its page has no grid bar: the grids' tabs are in the box until a lane is, and the lit lane's own button goes back to them.
+    func testMiniDrumsTheSameRulesOnItsOwnPage() {
+        var b = EuclideousPhoneBox(product: .miniDrums)
+        XCTAssertFalse(b.bar)
+        b.tapOver(.stack); XCTAssertNil(b.over, "the box shows a grid: there is no lane tab")
+        b.tapEdit(1)
+        b.tapOver(.stack); XCTAssertEqual(b.over, .stack); XCTAssertEqual(b.overShown(tab: .notes, drum: true), .stack, "KIT's tab is .notes, its grid .stack")
+        b.tapOver(.stack); XCTAssertNil(b.over, "a second tap takes it away")
+        b.tapOver(.stack)
+        // "When switching between lanes with the 1234 buttons, the new grid overlays should remain in place."
+        for n in [0, 3, 2, 1] { b.tapEdit(n); XCTAssertEqual(b.over, .stack, "lane \(n + 1)"); XCTAssertEqual(b.lane, n) }
+        // "When switching lane level tabs the new overlays should close."
+        for t in EuclideousPageTab.allCases where t != .notes { XCTAssertNil(b.overShown(tab: t, drum: true), "\(t)") }
+        // the lit lane's own button: back to the grids (as built), and the grid over the lanes goes with the lane
+        b.tapEdit(1); XCTAssertNil(b.lane); XCTAssertNil(b.over)
+        b.tapEdit(1); XCTAssertNil(b.over, "and it is not there when the lane comes back")
+        // "When switching one of the main tabs it should close the overlay.": with a lane in the box the grids' tabs are not on the page; whatever picks a grid takes it away all the same
+        for g in EuclideousPhoneGrid.list(drum: true) { var t = b; t.setOver(.vel); XCTAssertEqual(t.over, .vel); t.tapGrid(g); XCTAssertNil(t.over, "\(g)") }
+        b.setOver(.gate); XCTAssertEqual(b.overShown(tab: .gate, drum: true), .gate); XCTAssertNil(b.overShown(tab: .riff, drum: true)); XCTAssertEqual(b.spoken, "Lane 2"); XCTAssertEqual(b.edited, 1)
+        b.setOver(.vel); XCTAssertEqual(b.overShown(tab: .riff, drum: true), .vel, "DRUM's VELOCITY tab"); XCTAssertNil(b.overShown(tab: .velocity, drum: true)); XCTAssertNil(b.overShown(tab: .gate, drum: true))
+        b.setOver(.riff); XCTAssertNil(b.overShown(tab: .riff, drum: true), "DRUM has no riff grid: nothing shows one")
+        // every state it can reach
+        let moves: [(inout EuclideousPhoneBox) -> Void] = [{ $0.setOver(nil) }] + (0..<4).map { n in { $0.tapEdit(n) } } + EuclideousPhoneGrid.list(drum: true).map { g in { $0.tapGrid(g) } }
+            + [EuclideousPhoneOver.stack, .vel, .gate].flatMap { o in [{ $0.tapOver(o) }, { $0.setOver(o) }] as [(inout EuclideousPhoneBox) -> Void] }
+        var states = [EuclideousPhoneBox(product: .miniDrums)], seen = states
+        while let s = states.popLast() { for move in moves { var t = s; move(&t); if !seen.contains(t) { seen.append(t); states.append(t) } } }
+        XCTAssertEqual(seen.count, 3 * (1 + 4) + 3 * 4 * 3, "three grids and a lane or none, as before; with a lane one of three grids over the lanes")
+        for s in seen { if s.over != nil { XCTAssertNotNil(s.lane) }; for t in EuclideousPageTab.allCases { XCTAssertEqual(s.overShown(tab: t, drum: true), s.over?.tab(drum: true) == t ? s.over : nil) } }
+    }
+
+    private var drumRooms: [(String, EuclideousPhoneRoom)] {
+        func r(_ w: CGFloat, _ h: CGFloat, top: CGFloat = 0, bottom: CGFloat = 0, side: CGFloat = 0, app: Bool) -> EuclideousPhoneRoom {
+            EuclideousPhoneRoom(size: CGSize(width: w - 2 * side, height: h - top - bottom), insetLeading: side > 0, insetTrailing: side > 0, app: app, key: false, bar: false)
         }
+        return [("UPRIGHT in AUM 370 × 689", r(370, 689, app: false)), ("UPRIGHT in AUM 370 × 671", r(370, 689, bottom: 18, app: false)), ("UPRIGHT in AUM 355 × 657", r(355, 657, bottom: 18, app: false)),
+                ("UPRIGHT app 402 × 874", r(402, 874, top: 62, bottom: 34, app: true)), ("SIDE app 874 × 402", r(874, 402, bottom: 20, side: 62, app: true)), ("STRIP 1194 × 270", r(1194, 270, app: false)),
+                ("UPRIGHT smallest 372 × 593", r(372, 593, app: false)), ("STRIP smallest 834 × 270", r(834, 270, app: false)), ("UPRIGHT app 375 × 667", r(375, 667, top: 20, app: true)),
+                ("UPRIGHT plug-in 744 × 1133", r(744, 1133, top: 24, bottom: 20, app: false)), ("SIDE plug-in 1366 × 1024", r(1366, 1024, top: 24, bottom: 20, app: false))]
+    }
+
+    func testMiniDrumsTheBlockCoversTheLanesAndLeavesTheirEditButtons() {
+        var variants = Set<EuclideousPhoneVariant>()
+        for (n, r) in drumRooms {
+            let L = euclideousPhoneLayout(r), O = L.overPanel, V = L.overView
+            variants.insert(L.variant)
+            XCTAssertEqual(L.bar, .zero, n)
+            XCTAssertTrue(L.lanesPanel.insetBy(dx: -eps, dy: -eps).contains(O), "\(n): in the lanes' panel")
+            XCTAssertEqual(V, O.insetBy(dx: 6, dy: 6), "\(n): drawn as the box is, 6 in")
+            XCTAssertEqual(O.minY, L.strips[0].minY, accuracy: eps, n); XCTAssertEqual(O.maxY, L.strips[3].maxY, accuracy: eps, n); XCTAssertEqual(O.maxX, L.strips[0].maxX, accuracy: eps, n)
+            for s in L.strips {
+                let p = euclideousPhoneStripParts(s, variant: L.variant)
+                XCTAssertEqual(O.minX, p.editHit.maxX, accuracy: eps, "\(n): it begins where the edit button's touch ends")
+                XCTAssertTrue(O.intersection(p.editHit).width < eps && O.intersection(p.edit).width < eps, "\(n): the 1234 buttons are in view and work")
+                // TALL: PLAY DRUM stands over the edit button in its column, and stays; the steps, the count and PLAY KIT are under the block. SHORT: all but the edit button is
+                if L.variant == .tall { XCTAssertTrue(O.intersection(p.playRiff).width < eps, "\(n): PLAY DRUM stays") }
+                for part in (L.variant == .tall ? [p.steps, p.count, p.playStack] : [p.playRiff, p.steps, p.playStack]) { XCTAssertTrue(O.insetBy(dx: -eps, dy: -eps).contains(part), "\(n): the rest of the strip is under it") }
+            }
+            XCTAssertTrue(O.intersection(L.box).isEmpty, "\(n): clear of the box")
+            let stack = euclideousStackGridLayout(box: euclideousPhoneGridPanel(view: V.size, .stack).size, phone: true)
+            XCTAssertEqual(stack.cell(row: stack.rowCount - 1, lane: 3).maxY, V.height + R.padding, accuracy: eps, "\(n): KIT fills the height"); XCTAssertEqual(stack.cell(row: 0, lane: 3).maxX, V.width + R.padding, accuracy: eps, n)
+            XCTAssertGreaterThanOrEqual(stack.rowH, 14, "\(n): a KIT row")
+            let box = euclideousPhoneGridPanel(view: V.size, .velocityGate).size, both = euclideousPhoneVelGatePanel(box: box)
+            for h in [EuclideousVelGateHalf.vel, .gate] {
+                let one = euclideousPhoneVelGatePanel(box: box, only: h)
+                XCTAssertEqual(one.contentBottom, box.height - R.padding, accuracy: eps, "\(n): \(h) alone fills the height"); XCTAssertEqual(one.cellFrame(h, column: 7, row: 1).maxX, V.width + R.padding, accuracy: eps, n)
+                XCTAssertGreaterThan(one.cellH, 2 * both.cellH, n); XCTAssertGreaterThanOrEqual(one.cellH, 34, "\(n): a cell of \(h) alone")
+            }
+            print("GOL DRUMS \(n): \(L.shape.rawValue.uppercased()) \(L.variant) block \(f(O.minX)), \(f(O.minY)), \(f(O.width)) × \(f(O.height)); view \(f(V.width)) × \(f(V.height)); "
+                  + "a KIT cell \(f(stack.colW)) × \(f(stack.rowH)); a VEL or GATE cell alone \(f(both.cellW)) × \(f(euclideousPhoneVelGatePanel(box: box, only: .vel).cellH)) (both together \(f(both.cellH)))")
+        }
+        XCTAssertEqual(variants, [.tall, .short], "both kinds of strip are among the sizes")
+    }
+
+    func testKitsGridButtonIsAtTheEndOfTheSwitchsRow() {
+        for (n, r) in drumRooms {
+            let L = euclideousPhoneLayout(r)
+            for subs in [false, true] {
+                let with = euclideousKitCardLayout(width: L.view.width, height: L.view.height, subOptions: subs, grow: true, gridButton: true), without = euclideousKitCardLayout(width: L.view.width, height: L.view.height, subOptions: subs, grow: true, gridButton: false)
+                let b = with.gridButton, row = with.rows[0]
+                XCTAssertEqual(b, euclideousPhoneKitGridButton(row: row), n)
+                XCTAssertEqual(b.maxX, row.maxX, accuracy: eps, "\(n): at the row's end"); XCTAssertEqual(b.minY, row.minY + 1, accuracy: eps, n); XCTAssertEqual(b.height, row.height - 2, accuracy: eps, n)
+                XCTAssertGreaterThanOrEqual(b.width, 44, n); XCTAssertLessThanOrEqual(b.width, 96, n); XCTAssertGreaterThanOrEqual(b.height, 30, n)
+                XCTAssertGreaterThanOrEqual(b.width, EuclideousPhoneBarPicture.size.width * EuclideousPhoneOverMetrics.pictureScale + 12, "\(n): the picture has room")
+                XCTAssertEqual(with.switchFrame.maxX, b.minX - 6, accuracy: eps, "\(n): the switch ends 6 before it"); XCTAssertEqual(with.switchFrame.minX, 0, n); XCTAssertGreaterThanOrEqual(with.switchFrame.width, 2 * 100, "\(n): SWAP and LAYER keep 100 each")
+                // nothing else on the card moves
+                var same = with; same.gridButton = .zero; same.switchFrame = without.switchFrame
+                XCTAssertEqual(same, without, n); XCTAssertEqual(without.gridButton, .zero); XCTAssertEqual(without.switchFrame.width, L.view.width, accuracy: eps, n)
+                if !subs { print("GOL DRUMS \(n): KIT's grid button \(f(b.minX)), \(f(b.minY)), \(f(b.width)) × \(f(b.height)); the switch \(f(with.switchFrame.width)) × \(f(with.switchFrame.height)) in a row \(f(row.width)) × \(f(row.height))") }
+            }
+        }
+        // Fourfold's KIT card has none (these tests are Fourfold's build)
+        let fourfold = euclideousKitCardLayout(width: 360.67, height: 233, subOptions: false)
+        XCTAssertEqual(fourfold.gridButton, .zero); XCTAssertEqual(fourfold.switchFrame.width, 360.67, accuracy: eps)
     }
 
     // MARK: the block over the lanes
@@ -138,9 +240,11 @@ final class MiniGridOverLanesTests: XCTestCase {
         }
     }
 
-    func testOnlyAPageWithTheGridBarHasTheBlock() {
-        XCTAssertEqual(euclideousPhoneLayout(room(402, 874, top: 62, bottom: 34, app: true, bar: false)).overPanel, .zero, "Mini Drums' page")
-        XCTAssertEqual(euclideousPhoneLayout(room(402, 874, top: 62, bottom: 34, app: true, bar: false)).overView, .zero)
+    func testBothMinisPagesHaveTheBlockAndOnlyMiniMelodicTheGridBar() {
+        for bar in [true, false] {
+            let L = euclideousPhoneLayout(room(402, 874, top: 62, bottom: 34, app: true, bar: bar))
+            XCTAssertNotEqual(L.overPanel, .zero); XCTAssertEqual(L.overView, L.overPanel.insetBy(dx: 6, dy: 6)); XCTAssertEqual(L.bar == .zero, !bar)
+        }
         XCTAssertTrue(FourfoldProduct.miniMelodic.features.gridBar); XCTAssertFalse(FourfoldProduct.miniDrums.features.gridBar); XCTAssertFalse(FourfoldProduct.fourfold.features.gridBar)
     }
 

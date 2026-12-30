@@ -106,11 +106,11 @@ struct EuclideousPhoneLayout: Equatable {
     var gridView: CGRect { bar == .zero ? view : box.insetBy(dx: EuclideousPhoneMetrics.boxPad, dy: EuclideousPhoneMetrics.boxPad) }
     /// MINI MELODIC 2 §6.1, §6.5: the key block has the lanes' place, drawn as the box is.
     var keyView: CGRect { lanesPanel.insetBy(dx: EuclideousPhoneMetrics.boxPad, dy: EuclideousPhoneMetrics.boxPad) }
-    /// GRIDS OVER THE LANES: the block a grid has over the lanes, drawn as the box is: from where the edit buttons' touch ends to the strips' far edge, the strips' own height. The edit buttons stay in view, and work.
-    /// `.zero` on a page without the grid bar.
+    /// GRIDS OVER THE LANES: the block a grid has over the lanes, drawn as the box is: from where the edit buttons' touch ends to the strips' far edge, the strips' own height. The edit buttons stay in view, and work;
+    /// in a TALL strip (Mini Drums' page, 5.3) so does the PLAY button over each, which shares their column.
     var overPanel: CGRect {
-        guard bar != .zero, let first = strips.first, let last = strips.last else { return .zero }
-        let x = euclideousPhoneStripParts(first, variant: .short, bar: true).editHit.maxX
+        guard let first = strips.first, let last = strips.last else { return .zero }
+        let x = euclideousPhoneStripParts(first, variant: variant, bar: bar != .zero).editHit.maxX
         return CGRect(x: x, y: first.minY, width: max(1, first.maxX - x), height: max(1, last.maxY - first.minY))
     }
     var overView: CGRect { overPanel == .zero ? .zero : overPanel.insetBy(dx: EuclideousPhoneMetrics.boxPad, dy: EuclideousPhoneMetrics.boxPad) }
@@ -343,9 +343,10 @@ struct EuclideousPhoneBox: Equatable {
     /// §7.7: the key panel is in the view, and no tab is selected. What was there before is kept under it.
     private(set) var key = false
     private(set) var bar = false
-    /// GRIDS OVER THE LANES (Paul 2026-12-30): the grid a lane's tab has put over the lanes; nil is none. Only a page with the grid bar has one, and only while a lane is in the box.
+    /// GRIDS OVER THE LANES (Paul 2026-12-30): the grid a lane's tab has put over the lanes; nil is none. Only a Mini has one (`overs`), and only while a lane is in the box.
     private(set) var over: EuclideousPhoneOver? = nil
-    init(product: FourfoldProduct = .current) { bar = product.features.gridBar; grid = product == .miniDrums ? .stack : product.features.chordsTab ? .chords : .riff }      // 6.5; MINI MELODIC 2 §5.3: RIFF
+    private(set) var overs = false
+    init(product: FourfoldProduct = .current) { bar = product.features.gridBar; overs = product.features.gridsOverLanes; grid = product == .miniDrums ? .stack : product.features.chordsTab ? .chords : .riff }      // 6.5; MINI MELODIC 2 §5.3: RIFF
     /// The lane whose strip and edit button are lit (5.5, 5.6): none while the key panel is open.
     var edited: Int? { key ? nil : lane }
     /// GRIDS OVER THE LANES: another lane's button leaves the grid over the lanes where it is.
@@ -353,12 +354,12 @@ struct EuclideousPhoneBox: Equatable {
     mutating func tapGrid(_ g: EuclideousPhoneGrid) { grid = g; key = false; if bar { lane = nil }; over = nil }
     mutating func tapKey() { key.toggle(); over = nil }
     mutating func closeKey() { key = false }
-    /// GRIDS OVER THE LANES: a lane tab's own control shows its grid over the lanes, or (nil) takes it away. Nothing happens on a page without the bar, with no lane in the box, or under the key and the chords.
-    mutating func setOver(_ o: EuclideousPhoneOver?) { over = bar && lane != nil && !key ? o : nil }
+    /// GRIDS OVER THE LANES: a lane tab's own control shows its grid over the lanes, or (nil) takes it away. Nothing happens in Fourfold, with no lane in the box, or under the key and the chords.
+    mutating func setOver(_ o: EuclideousPhoneOver?) { over = overs && lane != nil && !key ? o : nil }
     /// The control on RIFF and on STACK: a tap shows the grid, a second tap takes it away.
     mutating func tapOver(_ o: EuclideousPhoneOver) { setOver(over == o ? nil : o) }
     /// The grid that is over the lanes while the lanes' one tab is `tab`: its own, and no other tab's. (The page also takes it away when the tab changes, so that it isn't there on the way back.)
-    func overShown(tab: EuclideousPageTab) -> EuclideousPhoneOver? { over.flatMap { lane != nil && !key && $0.tab == tab ? $0 : nil } }
+    func overShown(tab: EuclideousPageTab, drum: Bool = false) -> EuclideousPhoneOver? { over.flatMap { lane != nil && !key && $0.tab(drum: drum) == tab ? $0 : nil } }
     /// §11.2
     var spoken: String { key ? "Key" : lane.map { "Lane \($0 + 1)" } ?? "Grids" }
     /// MINI MELODIC 2 §10.4: what the page changed to. `showing`: the grid in view (the page's, which follows the panel's own tab).
@@ -370,19 +371,24 @@ enum EuclideousPhoneLit: Equatable { case none, grid(EuclideousPhoneGrid), lane(
 
 // MARK: - GRIDS OVER THE LANES (Paul 2026-12-30): on RIFF, STACK, VELOCITY and GATE a lane's tab can show its grid over the lanes
 
-/// "When on velocity, gate, riff or stack it makes sense to be able to see and edit the grid … overlaying the Euclid lanes." Mini Melodic's page alone (the page with the grid bar), where the box shows a grid or a lane's tab
-/// and never both. RIFF's riff picture and STACK's grid button show and take away their grid; on VELOCITY and GATE a grid button opens its walk and the grid together ("walk and grid"). A change of the lanes' tab, a grid
-/// bar button, and the key and the chords take it away; another lane's button leaves it (`EuclideousPhoneBox`). VIEW STATE, as the box's.
+/// "When on velocity, gate, riff or stack it makes sense to be able to see and edit the grid … overlaying the Euclid lanes." The Minis' pages, where the box shows a grid or a lane's tab and never both; Mini Drums since
+/// "Same in mini drums, please" the same day, where the tabs are KIT (its grid is `.stack`), VELOCITY and GATE. RIFF's riff picture and STACK's or KIT's grid button show and take away their grid; on VELOCITY and GATE a
+/// grid button opens its walk and the grid together ("walk and grid"). A change of the lanes' tab, a grid bar button, and the key and the chords take it away; another lane's button leaves it; in Mini Drums, whose page
+/// has no grid bar, the lit lane's own button goes back to the grids and takes it away (`EuclideousPhoneBox`). VIEW STATE, as the box's.
 enum EuclideousPhoneOver: String, CaseIterable, Equatable {
     case riff, stack, vel, gate
     /// The lane tab it belongs to (STACK's tab is `.notes`).
     var tab: EuclideousPageTab { switch self { case .riff: return .riff; case .stack: return .notes; case .vel: return .velocity; case .gate: return .gate } }
+    /// …in a DRUM session, where VELOCITY is the tab MELODIC calls RIFF (`euclideousLaneStripOrder`) and there is no riff grid.
+    func tab(drum: Bool) -> EuclideousPageTab? { !drum ? tab : self == .riff ? nil : self == .vel ? .riff : tab }
     /// The grid panel's tab that draws it.
     var panelTab: EuclideousRiffPanelTab { switch self { case .riff: return .riff; case .stack: return .stack; case .vel, .gate: return .velocity } }
     var grid: EuclideousPhoneGrid { switch self { case .riff: return .riff; case .stack: return .stack; case .vel, .gate: return .velocityGate } }
     /// VELOCITY has the VEL grid alone and GATE the GATE grid alone, at twice the cells' height.
     var half: EuclideousVelGateHalf? { switch self { case .vel: return .vel; case .gate: return .gate; default: return nil } }
-    var spoken: String { switch self { case .riff: return "Riff grid"; case .stack: return "Stack grid"; case .vel: return "Velocity grid"; case .gate: return "Gate grid" } }
+    var spoken: String { spoken() }
+    /// In DRUM the STACK grid is the KIT grid.
+    func spoken(drum: Bool = false) -> String { switch self { case .riff: return "Riff grid"; case .stack: return drum ? "Kit grid" : "Stack grid"; case .vel: return "Velocity grid"; case .gate: return "Gate grid" } }
 }
 /// The looks of the controls that show a grid over the lanes: the VELOCITY tab's grid button's (radius 6, a 1 pt line of the lane colour while open). The riff picture's line stands 2 outside it; STACK's picture is the
 /// grid bar's, half as large again.
@@ -394,6 +400,11 @@ enum EuclideousPhoneOverMetrics {
 func euclideousPhoneStackGridButton(row: CGSize, used: CGFloat) -> CGRect {
     let w = max(44, min(96, row.width - used - 6))
     return CGRect(x: row.width - w, y: 1, width: w, height: max(1, row.height - 2))
+}
+/// KIT's grid button (Mini Drums): at the end of the SWAP | LAYER row, a quarter of the row wide, no wider than 96 and no narrower than 44; 1 in at the top and the bottom. The switch gives up that and 6 more.
+func euclideousPhoneKitGridButton(row: CGRect) -> CGRect {
+    let w = max(44, min(96, row.width / 4))
+    return CGRect(x: row.maxX - w, y: row.minY + 1, width: w, height: max(1, row.height - 2))
 }
 
 // MARK: - §7.1–§7.6 CHORDS

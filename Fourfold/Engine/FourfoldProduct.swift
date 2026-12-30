@@ -35,11 +35,13 @@ struct FourfoldFeatures: Equatable {
     var partRowsOnTabs = true   // the row with A to D and OCT on the RIFF tab, and EMIT and OCT on STACK. Off: both are on EUCLID (§7.6, §7.7)
     /// §2: a Mini's page with the grids' buttons in a bar of their own, always on it. (Mini Drums can take it later.)
     var gridBar = false
+    /// GRIDS OVER THE LANES (Paul 2026-12-30): a lane's tab can show its grid over the lanes (`EuclideousPhoneOver`). Both Minis; Fourfold shows a lane's tab and the grids side by side, and has none.
+    var gridsOverLanes = false
 
     static let fourfold = FourfoldFeatures(melodicMode: true, drumMode: true, mix: true, alt: true, ratch: true, cc: true, scenes: true, reel: true, harmony: true, input: true, randomAndLock: true)
     static let miniMelodic = FourfoldFeatures(melodicMode: true, drumMode: false, mix: false, alt: false, ratch: false, cc: false, scenes: false, reel: false, harmony: false, input: false, randomAndLock: false,
-                                              chordsTab: false, tilt: false, euclidFrom: false, flipHits: false, letRing: false, partRowsOnTabs: false, gridBar: true)
-    static let miniDrums = FourfoldFeatures(melodicMode: false, drumMode: true, mix: false, alt: false, ratch: false, cc: false, scenes: false, reel: false, harmony: false, input: false, randomAndLock: false)
+                                              chordsTab: false, tilt: false, euclidFrom: false, flipHits: false, letRing: false, partRowsOnTabs: false, gridBar: true, gridsOverLanes: true)
+    static let miniDrums = FourfoldFeatures(melodicMode: false, drumMode: true, mix: false, alt: false, ratch: false, cc: false, scenes: false, reel: false, harmony: false, input: false, randomAndLock: false, gridsOverLanes: true)
     /// The running product's.
     static let current = FourfoldProduct.current.features
     /// §9.4: the mode a Mini hasn't got, as the header's switch writes it: DRUM in Mini Melodic, MELODIC in Mini Drums.
