@@ -41,7 +41,7 @@ struct OutGridState: Equatable {
     var heard: EuclideousOutputMutes { outSolo == 0 ? mutes : outOutputsHeard(mutes, solo: outSolo) }
     /// An output a solo silences, and its own mute doesn't.
     func outSoloSilenced(_ o: Int) -> Bool { outSolo != 0 && outOutputSoloSilenced(o, mutes: mutes, solo: outSolo) }
-    /// §3.1–§3.4 — is a key lit. An M on a half is lit when its PLAY button shows off: its own PLAY, not its master's or its lane's (the header's masters light no M).
+    /// §3.1–§3.4 — is a key lit. An M on a half is lit when its own switch is off (Paul 2026-12-30): not for an empty stack, a master or its lane's retired switch.
     func isLit(_ k: OutKey) -> Bool {
         switch k {
         case let .halfMute(p): return !playOn[p]
@@ -50,7 +50,7 @@ struct OutGridState: Equatable {
         case let .outSolo(o): return outSolo & (UInt8(1) << UInt8(o)) != 0
         }
     }
-    var playOn = [Bool](repeating: true, count: 8)                   // per part: its PLAY button shows on
+    var playOn = [Bool](repeating: true, count: 8)                   // per part: its own switch is on (`outHalfIsMuted`)
     /// §2.9 — is a button drawn at 42 %. The headers' layout dims a part MIX's solo silences, whatever else is true of it, as built. The keys' layout: a routed button silenced by a solo, its half's or its output's; one that a mute
     /// has made grey isn't dimmed as well (the two never stack); one that isn't routed dims with its half.
     func dims(button k: Int, kind: OutButtonKind) -> Bool {
@@ -82,7 +82,7 @@ func outGridState(lines: [EuclidLine], masters: OutGridMasters, mutes: Euclideou
             let p = lane * 2 + (second ? 1 : 0)
             s.routed[p] = second ? l.notesOutMaskResolved(lane: lane) : l.riffOutMaskResolved(lane: lane)
             s.plays[p] = outPartPlays(l, second: second, masters: masters)
-            if layout == .keys { s.playOn[p] = euclideousPartPlayIsOn(l, second: second) }      // the headers' layout has no M on a half: its state is what it was
+            if layout == .keys { s.playOn[p] = !outHalfIsMuted(l, second: second) }      // the headers' layout has no M on a half: its state is what it was
             s.soloSilenced[p] = soloSilenced(lane, second ? 1 : 0)
             s.ranks[p] = s.drum[lane] && !second ? 0 : ranks(lane, second)
         }

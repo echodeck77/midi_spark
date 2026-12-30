@@ -4108,7 +4108,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         euclidFlipSpin[idx] += 1   // spin the button to show the flip happening
     }
     /// `want`: OUT's M key, lifted as a tap (OUT GRID amendment 1 §4.2): the half is left on or off as the key showed it, so where a scene, an undo or the host has brought that about in the turn before the write, nothing is written. nil: the PLAY button itself, a plain tap.
-    private func cardBackToggle(_ idx: Int, _ part: EuclideousCardPart, want: Bool? = nil) {
+    private func cardBackToggle(_ idx: Int, _ part: EuclideousCardPart) {
         let isNotes = part == .notes
         // RE-ENABLE ON ENABLE (Paul 2026-11-20): turning a lane's part ON while its master (PLAY RIFF / PLAY STACK) is OFF
         // re-enables the master with ONLY this lane playing (every other lane's same part turned off) — one undo step.
@@ -4126,14 +4126,14 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         // lane whose own PLAY/STOP is off (as every factory preset ships lane 4) was silent, with no visible way
         // to fix it since the lane PLAY moved to MIX. Turning a part OFF never touches `enabled`. One undo step.
         // Turning NOTES on with no note lit would change nothing (the layer reads on only while a note is selected — the factory document starts that way): the lowest note is lit in the same step.
-        // OUT GRID amendment 1 (2026-12-29) §3.1: the two roads and the lane's edit are `euclideousPartPlayTapKind` and `euclideousPartPlayToggle` (OutKeys.swift), unchanged, so that OUT's M key on this half IS this tap, and what the
-        // engine plays while a finger holds that key is worked out by the same code.
+        // OUT GRID amendment 1 (2026-12-29): the two roads and the lane's edit are `euclideousPartPlayTapKind` and `euclideousPartPlayToggle` (OutKeys.swift), unchanged. (OUT's M on a half was this tap until 2026-12-30;
+        // since Paul's "I'd prefer unmuted with an empty stack" it is the half's own switch alone: `outHalfSetMuted`.)
         guard idx < lines.count else { return }
         let drum = lines[idx].laneModeResolved == .drum
         let masterOn = drum ? (isNotes ? swapMaster : drumMaster) : (isNotes ? stackMaster : riffMaster)
         switch euclideousPartPlayTapKind(lines[idx], second: isNotes, masterOn: masterOn) {
         case .enableWithMaster: onEnableLanePartSolo(idx, isNotes)
-        case .lane: edit(idx) { if euclideousPartPlayIsOn($0, second: isNotes) != want { euclideousPartPlayToggle(&$0, second: isNotes) } }
+        case .lane: edit(idx) { euclideousPartPlayToggle(&$0, second: isNotes) }
         }
     }
 
@@ -14580,14 +14580,14 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         onOutKeyDown(held)
     }
     /// §4.1, §4.2 — …and has lifted. `keeps`: a tap, with what the key showed; it is stored only where the session isn't that already (a scene, an undo or the host may have brought it about under the finger). nil: a hold, or a
-    /// touch that was taken away, and nothing is stored. An S latches in the page's own funnel with no undo step, and one that lights puts out the other edge's (§3.5); an M on a half IS its PLAY button's tap (§3.1: the same function, the same undo step); an M on an output is the
+    /// touch that was taken away, and nothing is stored. An S latches in the page's own funnel with no undo step, and one that lights puts out the other edge's (§3.5); an M on a half writes the half's own switch, one undo step, and touches no other lane, no master and no note (§3.1 as Paul changed it on 2026-12-30); an M on an output is the
     /// output mute's own write, one undo step (§3.3). The key is let go and the write made in one turn, so one snapshot carries both and nothing changes in the sound.
     private func outKeyUp(_ k: OutKey, keeps: Bool?) {
         let writes = keeps.map { $0 != outStored.isLit(k) } ?? false
         onOutKeyUp(k, writes && k.isSolo ? keeps : nil)
         guard writes else { return }
         switch k {
-        case let .halfMute(p): cardBackToggle(p / 2, p % 2 == 1 ? .notes : .riff, want: keeps.map { !$0 })
+        case let .halfMute(p): if let muted = keeps { editStep(p / 2, true) { outHalfSetMuted(&$0, second: p % 2 == 1, muted: muted) } }
         case let .outMute(o): onEditOutputMute(true) { outLive.tapTile(&$0[o], output: o, shown: keeps.map { .mute(output: o, EuclideousOutputMute(cells16: $0 ? 0 : 0xFFFF)) }) }
         case .halfSolo, .outSolo: break
         }

@@ -1,7 +1,9 @@
 //  OutKeys.swift — OUT GRID, AMENDMENT 1 (Docs/ferry-out-grid-amend-1.md, 2026-12-29): an M and an S for every lane half and every output. Findings: Docs/out-grid-amend-1-findings.md.
 //  The 24 keys as plain values: which is lit, what a tap writes, what a finger that is down makes the engine play, and the one function that says which outputs are heard. The views only paint and report touches.
 //
-//  §3.1  M on a half is its PLAY button: lit when the button shows off, and a tap is the button's own tap (`euclideousPartPlayTap…`, which the lane card calls too).
+//  §3.1  M on a half is the half's own SWITCH and nothing else (Paul 2026-12-30, "I'd prefer unmuted with an empty stack"; his pick 1 of three): lit when the switch is off (`outHalfIsMuted`), and a tap flips it
+//        (`outHalfSetMuted`). A half with nothing to play (an empty stack, a kit's second drum off) is NOT muted: its switch is on. Until that day M was the lane card's PLAY button turned round, which shows off
+//        for an empty stack too, so a new session opened with four Ms lit. The PLAY button itself is unchanged (`euclideousPartPlayTap…`); the two agree whenever the half has something to play.
 //  §3.2  S on a half is MIX's part solo: the same latched mask.
 //  §3.3  M on an output is the output mute.
 //  §3.4  S on an output is `PluginState.euclideousOutputSoloMask`, the one new stored field.
@@ -38,6 +40,16 @@ func euclideousPartPlayToggle(_ l: inout EuclidLine, second: Bool) {
     l.notesOn = true
     l.enabled = true
     if !euclideousNotesHaveSelection(l) { var order = EuclideousLitOrder(); order.append(0); l.setLitOrder(order) }
+}
+
+// MARK: - §3.1: M on a half is the half's own switch (Paul 2026-12-30)
+
+/// Is a half muted: its own switch is off (RIFF or DRUM: `riffOn`; STACK or KIT: `notesOn`). Nothing else lights the M: not an empty stack, not a kit whose second drum is off, not a header master, not the lane's retired switch.
+func outHalfIsMuted(_ l: EuclidLine, second: Bool) -> Bool { second ? !l.notesOnResolved : !l.riffOnResolved }
+/// A tap's write: the switch, and no other lane, no master and no note. Unmuting also starts a lane whose own retired switch is off, as PLAY does, or the half would stay silent with nothing on the page to say why.
+func outHalfSetMuted(_ l: inout EuclidLine, second: Bool, muted: Bool) {
+    if second { l.notesOn = !muted } else { l.riffOn = !muted }
+    if !muted, !l.enabledResolved { l.enabled = true }
 }
 
 // MARK: - the keys
@@ -184,7 +196,7 @@ struct OutKeysDoc: Equatable {
     /// §3.1–§3.4 — is a key lit.
     func isLit(_ k: OutKey) -> Bool {
         switch k {
-        case let .halfMute(p): return p / 2 < lines.count && !euclideousPartPlayIsOn(lines[p / 2], second: p % 2 == 1)
+        case let .halfMute(p): return p / 2 < lines.count && outHalfIsMuted(lines[p / 2], second: p % 2 == 1)
         case let .halfSolo(p): return soloedParts & (UInt8(1) << UInt8(p)) != 0
         case let .outMute(o): return mutes[o].isFullyMuted
         case let .outSolo(o): return soloedOutputs & (UInt8(1) << UInt8(o)) != 0
@@ -196,13 +208,7 @@ struct OutKeysDoc: Equatable {
         case let .halfMute(p):
             let lane = p / 2, second = p % 2 == 1
             guard lane < lines.count else { return nil }
-            switch euclideousPartPlayTapKind(lines[lane], second: second, masterOn: masters.on(lines[lane], second: second)) {
-            case .lane: euclideousPartPlayToggle(&lines[lane], second: second)
-            case .enableWithMaster:
-                let drum = lines[lane].laneModeResolved == .drum
-                lines = euclideousEnableLanePartSolo(lines, lane: lane, isNotes: second, solo: !drum)
-                if drum { if second { masters.kit = true } else { masters.drum = true } } else if second { masters.stack = true } else { masters.riff = true }
-            }
+            outHalfSetMuted(&lines[lane], second: second, muted: !outHalfIsMuted(lines[lane], second: second))
         case let .halfSolo(p): var s = solos; s.set(part: p, lit: !isLit(k)); solos = s
         case let .outMute(o): var m = mutes[o]; let was = outTileTap(&m, remembered: cells); mutes[o] = m; return was
         case let .outSolo(o): var s = solos; s.set(output: o, lit: !isLit(k)); solos = s
