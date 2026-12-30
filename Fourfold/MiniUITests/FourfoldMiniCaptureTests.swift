@@ -50,7 +50,7 @@ final class FourfoldMiniCaptureTests: XCTestCase {
         dir = d; try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         let only = ProcessInfo.processInfo.environment["FOURFOLD_MINI_CAPTURE_ONLY"] ?? ""
         if only == "shape" { shape(); print("MINICAPTURE missing: \(missing.isEmpty ? "none" : missing.joined(separator: " | "))"); return }
-        for (name, part) in [("grids", grids), ("lanes", lanes), ("cards", cards), ("pages", pages), ("music", music), ("rest", rest), ("held", held)] where only.isEmpty || only == name { part(); app.terminate() }
+        for (name, part) in [("grids", grids), ("lanes", lanes), ("cards", cards), ("pages", pages), ("music", music), ("rest", rest), ("held", held), ("over", over)] where only.isEmpty || only == name { part(); app.terminate() }
         print("MINICAPTURE missing: \(missing.isEmpty ? "none" : missing.joined(separator: " | ")) · never still: \(moving.isEmpty ? "none" : moving.joined(separator: " | "))")
     }
 
@@ -124,6 +124,26 @@ final class FourfoldMiniCaptureTests: XCTestCase {
         tap("Stop"); tap("Undo"); Thread.sleep(forTimeInterval: 4); app.terminate()
         do { try MiniSessionFile().makeOther("DRUM") } catch { missing.append("a session of the other mode (\(error))"); return }
         app.launchArguments.removeAll { $0 == "--fresh" }; app.launch(); if app.alerts.firstMatch.waitForExistence(timeout: 8) { shot("90-refused"); app.alerts.buttons.firstMatch.tap() } else { missing.append("the alert") }
+    }
+
+    /// GRIDS OVER THE LANES (Paul 2026-12-30), Mini Melodic's: each lane tab's grid over the lanes, stopped and playing, and after a change of lane.
+    private func over() {
+        func id(_ i: String) -> Bool {
+            let e = app.descendants(matching: .any).matching(identifier: i).firstMatch
+            guard e.waitForExistence(timeout: 3), e.isHittable else { missing.append(i); return false }
+            e.tap(); Thread.sleep(forTimeInterval: 0.4); return true
+        }
+        launch(); guard tap("Edit lane 2") else { return }
+        if id("lane-Riff") { shot("70-riff-tab"); if id("over-riff-button") { shot("71-over-riff") } }
+        if id("lane-Stack") { shot("72-stack-tab"); if id("over-stack-button") { shot("73-over-stack") } }
+        if id("lane-Velocity"), tap("Riff walk") { shot("74-over-velocity") }
+        if id("lane-Gate"), tap("Stack gate walk") { shot("75-over-gate"); if tap("Edit lane 4") { shot("76-over-gate-lane-4") } }
+        tap("Edit lane 2"); tap("Play"); Thread.sleep(forTimeInterval: 2.3)
+        if tap("Riff gate walk") { shot("77-playing-over-gate", still: false) }
+        if id("lane-Velocity"), tap("Riff walk") { shot("78-playing-over-velocity", still: false) }
+        if id("lane-Riff"), id("over-riff-button") { shot("79-playing-over-riff", still: false) }
+        if id("lane-Stack"), id("over-stack-button") { shot("80-playing-over-stack", still: false) }
+        tap("Stop")
     }
 
     /// GRIDS, stopped and playing, and the % editors.

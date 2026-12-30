@@ -114,6 +114,60 @@ final class FourfoldMiniUITests: XCTestCase {
         XCTAssertEqual(after["undo"], before["undo"], "nothing in undo"); XCTAssertEqual(after["snap"], before["snap"], "…nor in the document"); XCTAssertEqual(after["doc"], before["doc"])
     }
 
+    /// GRIDS OVER THE LANES (Paul 2026-12-30): on RIFF, STACK, VELOCITY and GATE a lane's tab shows its grid over the lanes. "When switching lane level tabs the new overlays should close. When switching between lanes with
+    /// the 1234 buttons, the new grid overlays should remain in place. When switching one of the main tabs it should close the overlay." VELOCITY and GATE: "walk and grid". The edit buttons stay in view and work, the
+    /// grid is the real one (a touch on it is an edit, one undo step), and showing it is not in the document or in undo.
+    func testTheGridOverTheLanes() throws {
+        try melodicOnly(); let app = open(), before = probe(app)
+        func over() -> [String] { look(app).filter { $0.id.hasPrefix("over-") && !$0.id.hasSuffix("-button") }.map(\.id) }
+        func button(_ id: String) -> Node { node(app, id) { $0.id == id } }
+        func walk(_ part: String, gate: Bool = false) -> Node { node(app, "\(part)'s walk") { $0.label == "\(part) \(gate ? "gate walk" : "walk")" && $0.button } }
+        func lane(_ n: Int, _ tab: String, _ what: String, line: UInt = #line) { XCTAssertEqual(box(app), Box(state: "Lane \(n)", edit: [n], tab: tab), what, line: line) }
+        tap(app, "Edit lane 2"); boxTab(app, "Riff"); XCTAssertEqual(over(), [], "nothing over the lanes until it is asked for"); XCTAssertEqual(button("over-riff-button").value, "collapsed")
+        XCTAssertTrue(look(app).contains { $0.label == "Riff source" && $0.button }, "the tile's label line still opens the source picker")
+
+        // RIFF: the riff picture shows the riff grid, right of the edit buttons, over the strips
+        tap(app, button("over-riff-button")); XCTAssertEqual(over(), ["over-riff"]); XCTAssertEqual(button("over-riff-button").value, "expanded"); lane(2, "Riff", "the box is as it was")
+        var all = look(app)
+        let block = try XCTUnwrap(all.first { $0.id == "over-riff" }).frame, edits = (1...4).compactMap { n in all.first { $0.label == "Edit lane \(n)" }?.frame }, lanes = try XCTUnwrap(all.first { $0.label == "Lanes" }).frame
+        XCTAssertEqual(edits.count, 4, "the 1234 buttons are there")
+        for e in edits { XCTAssertLessThanOrEqual(e.maxX, block.minX + 0.5, "an edit button is clear of the grid"); XCTAssertTrue(block.minY <= e.minY + 0.5 && block.maxY >= e.maxY - 0.5, "the grid is as tall as the four strips") }
+        XCTAssertTrue(lanes.insetBy(dx: -0.5, dy: -0.5).contains(block), "the grid is where the lanes are"); XCTAssertGreaterThan(block.width, lanes.width * 0.8)
+        XCTAssertFalse(all.contains { $0.label.hasPrefix("Play riff") && lanes.contains($0.frame) }, "the strips' rows are not there under it")
+        // "When switching between lanes with the 1234 buttons, the new grid overlays should remain in place."
+        for n in [4, 1, 3] { tap(app, "Edit lane \(n)"); XCTAssertEqual(over(), ["over-riff"], "lane \(n)"); lane(n, "Riff", "another lane, the same tab, the same grid") }
+        tap(app, button("over-riff-button")); XCTAssertEqual(over(), [], "a second tap takes it away"); XCTAssertTrue(look(app).contains { $0.label.hasPrefix("Play riff") && lanes.contains($0.frame) }, "and the strips are back")
+        // "When switching lane level tabs the new overlays should close."
+        tap(app, button("over-riff-button")); XCTAssertEqual(over(), ["over-riff"]); boxTab(app, "Stack"); XCTAssertEqual(over(), []); lane(3, "Stack", "STACK"); boxTab(app, "Riff"); XCTAssertEqual(over(), [], "and it is not there on the way back")
+
+        // STACK: its grid button, at the end of the BASS row
+        boxTab(app, "Stack"); XCTAssertEqual(button("over-stack-button").value, "collapsed"); tap(app, button("over-stack-button")); XCTAssertEqual(over(), ["over-stack"]); XCTAssertEqual(button("over-stack-button").value, "expanded")
+        tap(app, "Edit lane 1"); XCTAssertEqual(over(), ["over-stack"]); lane(1, "Stack", "lane 1")
+        // "When switching one of the main tabs it should close the overlay."
+        gridButton(app, "Out"); XCTAssertEqual(over(), []); XCTAssertEqual(box(app), Box(state: "Grids", edit: [], tab: "Out")); tap(app, "Edit lane 1"); XCTAssertEqual(over(), [], "a lane comes back without it"); lane(1, "Stack", "lane 1 again")
+        tap(app, button("over-stack-button")); XCTAssertEqual(over(), ["over-stack"]); keyButton(app); XCTAssertEqual(over(), []); keyButton(app); XCTAssertEqual(over(), [], "the key and the chords take it away"); lane(1, "Stack", "back on the lane")
+
+        // VELOCITY and GATE: "walk and grid"
+        for (tab, gate, id) in [("Velocity", false, "over-vel"), ("Gate", true, "over-gate")] {
+            boxTab(app, tab); XCTAssertEqual(over(), [], tab); XCTAssertEqual(walk("Riff", gate: gate).value, "collapsed")
+            tap(app, walk("Riff", gate: gate)); XCTAssertEqual(over(), [id], "\(tab): the tap that opens a walk shows its grid"); XCTAssertEqual(walk("Riff", gate: gate).value, "expanded")
+            tap(app, walk("Stack", gate: gate)); XCTAssertEqual(over(), [id], "\(tab): the other walk, the same grid"); XCTAssertEqual(walk("Stack", gate: gate).value, "expanded"); XCTAssertEqual(walk("Riff", gate: gate).value, "collapsed")
+            tap(app, "Edit lane 4"); XCTAssertEqual(over(), [id], "\(tab): another lane"); XCTAssertEqual(walk("Stack", gate: gate).value, "collapsed", "its own walks are closed, as on every change of lane")
+            tap(app, walk("Stack", gate: gate)); XCTAssertEqual(over(), [id]); tap(app, walk("Stack", gate: gate)); XCTAssertEqual(over(), [], "\(tab): the tap that closes the walk takes the grid away"); tap(app, "Edit lane 1")
+        }
+        let quiet = probe(app)
+        XCTAssertEqual(quiet["undo"], before["undo"], "none of it is in undo"); XCTAssertEqual(quiet["snap"], before["snap"], "…nor in the document"); XCTAssertEqual(quiet["doc"], before["doc"])
+
+        // the grid over the lanes is the real one: a touch sets a level, in one undo step, and only its own half is there
+        boxTab(app, "Velocity"); tap(app, walk("Riff")); all = look(app)
+        let grid = try XCTUnwrap(all.first { $0.id == "over-vel" }).frame, column = try XCTUnwrap(all.first { $0.label == "Velocity column 3" })
+        XCTAssertFalse(all.contains { $0.label == "Gate column 3" }, "VELOCITY has the VEL grid alone"); XCTAssertTrue(grid.contains(column.frame)); XCTAssertGreaterThan(column.frame.height, grid.height * 0.75, "in the whole of the height")
+        XCTAssertEqual(column.value, "level 4", "a fresh session")
+        point(app, column.frame.midX, column.frame.minY + column.frame.height * 0.63).tap(); Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertEqual(node(app, "column 3") { $0.label == "Velocity column 3" }.value, "level 2", "the third row down is level 2"); XCTAssertEqual(steps(app), (Int(before["undo"] ?? "") ?? -9) + 1, "one undo step")
+        XCTAssertEqual(over(), ["over-vel"], "and the grid stays")
+    }
+
     /// Test 10: edit on, edit off, lane to lane, the kept tab, and the key panel closing back to what was there; none of it in the document or in undo.
     func testTheBox() throws {
         if !drums { throw XCTSkip("Mini Melodic's box has the grids in a bar of their own: testOneThingIsLit") }
