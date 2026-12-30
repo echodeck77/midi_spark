@@ -271,7 +271,11 @@ final class FourfoldControllerUITests: XCTestCase {
         popUp(.left, "Ranks"); inside(cell(.left, "Close"), "RANKS"); shot("ranks")
         let role = need(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Rank 3' AND label CONTAINS[c] 'return'")).firstMatch, "a role").label
         popUp(.page, "Ranks"); onBoth("rank 3 returns") { self.tap(self.cell($0, role)) }
-        tap(cell(.left, "Edit lane 2")); until("a tap beside it closes it, and does nothing else") { closed() && self.cell(.left, "Edit lane 1").isSelected }; tap(cell(.page, "Close"))
+        tap(cell(.left, "Edit lane 2")); until("a tap beside it closes it, and does nothing else") { closed() && self.cell(.left, "Edit lane 1").isSelected }
+        // (2026-12-30) The page's own pop-up is closed by its cross too, a fifth of the way in from its left edge. On the iPadOS 18.6 simulator, on this stage's small page (drawn at 0.44), a tap between 0.45 and 0.6 of the cross's width
+        // does nothing; 0.2, 0.4 and 0.95 close it, and so does its middle on a page at full size there, and on iPadOS 26.5 at this size. Not found out why: `Docs/pending-tasks.md`. Until this day the test did not look, and stopped two lines on at "DOWN page".
+        cell(.page, "Close").coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
+        until("the page's pop-up is closed by its cross") { !self.app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Close'")).allElementsBoundByIndex.contains { $0.frame.minY > self.line.frame.midY } }
         let order = need(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Order, 1 of'")).firstMatch, "ORDER's chip").label
         popUp(.left, order); inside(cell(.left, "Close"), "ORDER"); shot("order"); popUp(.page, order); onBoth("DOWN") { self.tap(self.cell($0, "DOWN")) }; until("chosen: it closes") { closed() }
         popUp(.left, "Ranks"); tab(.left, "Riff"); tab(.left, "Lanes"); until("another tab of the side closes it") { closed() && self.laneTab(.left, "notes").isSelected }
