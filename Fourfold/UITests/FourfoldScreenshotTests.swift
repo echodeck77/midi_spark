@@ -43,61 +43,33 @@ final class FourfoldScreenshotTests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait; Thread.sleep(forTimeInterval: 1)
     }
 
-    /// RESTART UNITS (2026-11-04); RESTARTS EDITOR V2 (2026-11-06): the restart tiles and editor — free, then set with a RIFF rhythm of its own lane, a PASS source of another lane, a melody HIT chain with WITH RHYTHM — in portrait and landscape,
-    /// playing. (Not run this session — no iOS simulator runtime; the labels/flow match the V2 design.)
-    func testTheRestartTilesAndEditor() {
+    /// RESETS, the lane tab (2026-12-30; in place of two tests of the restart tiles and their editor, `testTheRestartTilesAndEditor` and `testTheWithRhythmTileWithTheRhythmOff`: nothing on the page has opened that editor since the tab came,
+    /// 2026-11-14, so both could only fail). The four cards free; lane 1's rhythm woken, its count strip open; its melody woken too; the ALL row at every 2 bars. In portrait and landscape, playing.
+    func testTheResetsTab() {
         let device = XCUIDevice.shared
-        func any(_ e: XCUIElement, _ label: String) -> XCUIElement { e.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch }
         for (tag, o) in [("portrait", UIDeviceOrientation.portrait), ("landscape", .landscapeLeft)] {
             let app = XCUIApplication(); app.launchArguments = ["--fresh", "--autoplay"]; app.launch()
             device.orientation = o
             Thread.sleep(forTimeInterval: 2)
-            attach("11-restart-\(tag)-1-tiles-free")
-            let tile = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Rhythm restarts")).element(boundBy: 0)
-            XCTAssertTrue(tile.waitForExistence(timeout: 5), "the restart tile (\(tag))")
-            tile.tap(); Thread.sleep(forTimeInterval: 1)
-            let editor = app.descendants(matching: .any)["Restarts for lane 1"]
-            attach("11-restart-\(tag)-2-editor-free")
-            XCTAssertTrue(editor.exists, "the editor opened (\(tag))")
-            if editor.exists {
-                any(editor, "Count riffs").tap()   // §3: wakes the RHYTHM chain (RIFF of its own lane), appending a 1
-                any(editor, "Rhythm link 1, 1 riff").tap()   // steps the count chip
-                any(editor, "Count hits").tap()   // wakes the MELODY chain (HIT)
-                any(editor, "Melody restarts with the rhythm, off").tap()
-                Thread.sleep(forTimeInterval: 1.2)
-                attach("11-restart-\(tag)-3-editor-set")
-                editor.buttons.matching(NSPredicate(format: "label == %@", "Count passes")).element(boundBy: 0).tap()
-                editor.buttons.matching(NSPredicate(format: "label == %@", "Lane 2")).element(boundBy: 0).tap()
-                Thread.sleep(forTimeInterval: 0.8)
-                attach("11-restart-\(tag)-4-editor-pass-of-lane-2")
-                editor.buttons["Close restarts"].tap()
-            }
-            Thread.sleep(forTimeInterval: 1.2)
-            attach("11-restart-\(tag)-5-tiles-set")
+            let tab = app.buttons["Resets"].firstMatch
+            XCTAssertTrue(tab.waitForExistence(timeout: 5), "the RESETS tab (\(tag))")
+            tab.tap(); Thread.sleep(forTimeInterval: 1)
+            attach("11-resets-\(tag)-1-free")
+            func first(_ label: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label == %@", label)).element(boundBy: 0) }
+            XCTAssertTrue(first("Reset rhythm").waitForExistence(timeout: 5), "lane 1's RESET RHYTHM (\(tag))")
+            first("Reset rhythm").tap(); Thread.sleep(forTimeInterval: 1.2)
+            attach("11-resets-\(tag)-2-rhythm-every-bar")
+            XCTAssertTrue(first("Reset rhythm").isSelected, "lane 1's rhythm restarts (\(tag))")
+            first("Reset melody").tap(); Thread.sleep(forTimeInterval: 1.2)
+            attach("11-resets-\(tag)-3-melody-too")
+            XCTAssertTrue(first("Reset melody").isSelected, "lane 1's melody restarts (\(tag))")
+            let all = app.buttons["Reset all lanes every 2 bars"].firstMatch
+            XCTAssertTrue(all.exists, "the ALL row (\(tag))")
+            if all.exists { all.tap(); Thread.sleep(forTimeInterval: 1.2) }
+            attach("11-resets-\(tag)-4-all-every-2-bars")
             app.terminate()
         }
         device.orientation = .portrait
-    }
-
-    /// RESTART UNITS FIX 1 (2026-11-04): WITH RHYTHM switched on while the RHYTHM restart is off — lane 1's MELODY tile reads RHYTHM with the link glyph, runs its outer fill to the lane's next loop and dashes the riff notes a pass will not reach.
-    func testTheWithRhythmTileWithTheRhythmOff() {
-        let app = XCUIApplication(); app.launchArguments = ["--fresh", "--autoplay"]; app.launch()
-        XCUIDevice.shared.orientation = .portrait
-        Thread.sleep(forTimeInterval: 2)
-        attach("12-withrhythm-1-before")
-        let tile = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Rhythm restarts")).element(boundBy: 0)
-        XCTAssertTrue(tile.waitForExistence(timeout: 5), "the restart tile")
-        tile.tap(); Thread.sleep(forTimeInterval: 1)
-        let editor = app.descendants(matching: .any)["Restarts for lane 1"]
-        XCTAssertTrue(editor.exists, "the editor opened")
-        let w = editor.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Melody restarts with the rhythm, off")).firstMatch
-        XCTAssertTrue(w.waitForExistence(timeout: 3), "the link row"); w.tap()
-        Thread.sleep(forTimeInterval: 0.8)
-        attach("12-withrhythm-2-editor")
-        editor.buttons["Close restarts"].tap()
-        Thread.sleep(forTimeInterval: 2.5)
-        attach("12-withrhythm-3-tiles")
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Melody restarts with the rhythm")).element(boundBy: 0).exists, "the melody tile now reads 'with the rhythm'")
     }
 
     /// The page, playing, in each orientation (the page lays itself out from its size; every orientation the app declares is exercised).
