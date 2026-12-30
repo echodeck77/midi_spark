@@ -180,7 +180,7 @@ func euclideousPhoneLayout(_ r: EuclideousPhoneRoom) -> EuclideousPhoneLayout {
 
 /// §5.3, §5.4: a strip's parts. TALL: PLAY RIFF at the top of the leading column with the edit button under it, the count at the top of the trailing one with PLAY STACK under it, so that each PLAY button touches its own rail; the PLAY
 /// buttons take what a taller strip has to spare. SHORT: the edit button, PLAY RIFF, the steps, PLAY STACK, the strip's full height, and no count (`.zero`).
-/// `editHit` (5.5): 44 × 30 in TALL, down to the strip's edge; 27 by the strip's height in SHORT. `bar`: Mini Melodic's page, whose edit button is 44 wide (`EuclideousPhoneBarMetrics.editW`) and its `editHit` 49.
+/// `editHit` (5.5): 44 × 30 in TALL, down to the strip's edge; 27 by the strip's height in SHORT. `bar`: Mini Melodic's page, whose edit button is 34 wide (`EuclideousPhoneBarMetrics.editW`) and its `editHit` 39.
 struct EuclideousPhoneStripParts: Equatable { var edit: CGRect, editHit: CGRect, playRiff: CGRect, steps: CGRect, count: CGRect, playStack: CGRect }
 func euclideousPhoneStripParts(_ r: CGRect, variant: EuclideousPhoneVariant, bar: Bool = false) -> EuclideousPhoneStripParts {
     typealias M = EuclideousPhoneMetrics
@@ -502,9 +502,9 @@ enum EuclideousPhoneBarMetrics {
     static let boxH: CGFloat = 342, boxMinH: CGFloat = 308
     /// §2.4: a strip in SIDE and STRIP is never under this.
     static let stripMinH: CGFloat = 44
-    /// LANE BUTTONS (Paul 2026-12-29, over §3.2's 22): a lane's edit button is as wide as a PLAY button, a finger's 44. The steps give up the 22; the header keeps §2.5's lines, settings over the edit buttons and the
-    /// masters over the PLAY buttons, so the key button gives up the same, and under a page 388 wide, where it is at its 98, the three icons do (30 in AUM on a 402-wide phone, 25 on a 375-wide one).
-    static let editW: CGFloat = 44
+    /// LANE BUTTONS (Paul 2026-12-29, over §3.2's 22; 34 is his pick of 22, 34 and 44 on 2026-12-30): a lane's edit button is 34 wide. The steps give up the 12; the header keeps §2.5's lines, settings over the edit
+    /// buttons and the masters over the PLAY buttons, so the key button gives up the same, and under a page 378 wide, where it is at its 98, the three icons do (33.3 in AUM on a 402-wide phone, 28.3 on a 375-wide one).
+    static let editW: CGFloat = 34
     /// §2.4: the smallest UPRIGHT page is 343 wide, which leaves a view 319. §2.3: in STRIP a lane tab's view and the leading column go down to 346.
     static let viewMinW: CGFloat = 319, stripViewW: CGFloat = 346, stripLeadMin: CGFloat = 346
     static func panelH(strip h: CGFloat) -> CGFloat { 4 * h + 3 * EuclideousPhoneMetrics.stripGap + 2 * panelPad }
@@ -593,15 +593,15 @@ private func euclideousPhoneBarLayout(_ r: EuclideousPhoneRoom) -> EuclideousPho
 
 // MARK: - §3.2, §3.3 the rate on the edit button
 
-/// The lane's rate under its number: the division, with a full stop for DOT and a T for TRIP ("1/16", "1/16.", "1/16T"), 9 pt on the 44-wide button (LANE BUTTONS; it was 8, or 7 to fit 22). `spoken` (§10.2): "1/16", "1/16 dotted", "1/16 triplet".
+/// The lane's rate under its number: the division, with a full stop for DOT and a T for TRIP ("1/16", "1/16.", "1/16T"), 8 pt at every length on the 34-wide button (LANE BUTTONS; it was 7 for the five-character ones, to fit 22). `spoken` (§10.2): "1/16", "1/16 dotted", "1/16 triplet".
 func euclideousPhoneRateText(_ rate: ArpRate?) -> (text: String, spoken: String, size: CGFloat) {
     let r = euclideousRateDivisionFeel(rate ?? euclideousUnsetLaneRate), division = ["1/1", "1/2", "1/4", "1/8", "1/16", "1/32"][max(0, min(5, r.division))], feel = max(0, min(2, r.feel))
     let text = division + ["", ".", "T"][feel]
     return (text, division + ["", " dotted", " triplet"][feel], EuclideousPhoneEditMetrics.rateSize)
 }
 enum EuclideousPhoneEditMetrics {
-    /// §3.2: the number, heavy, over the rate, the pair centred down the button. LANE BUTTONS (Paul 2026-12-29): on the 44-wide button the number is 16 (was 13), the rate 9, their centres 18.5 apart (was 15.5).
-    static let numberSize: CGFloat = 16, rateSize: CGFloat = 9, centres: CGFloat = 18.5
+    /// §3.2: the number, heavy, over the rate, the pair centred down the button. LANE BUTTONS (Paul 2026-12-30, the 34 he picked from the sheet): on the 34-wide button the number is 14 (was 13), the rate 8, their centres 16.5 apart (was 15.5).
+    static let numberSize: CGFloat = 14, rateSize: CGFloat = 8, centres: CGFloat = 16.5
 }
 
 // MARK: - §4 the grid bar

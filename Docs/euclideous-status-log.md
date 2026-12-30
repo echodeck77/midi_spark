@@ -16378,3 +16378,13 @@ In all three the two header lines are 173 and 182 wide, with the built gaps of 6
 **Not proven.** Nothing on an iPad (a line in the device-debt list). Not run: golden and the allocation audit (no code the render thread runs changed), the other iPads' UI rounds, the audits, the reference pictures.
 
 **My choices, unconfirmed** (in the pending list): the frame is the same whatever the walk does, so with EVERY on HIT, a LEN under 8, a STRIDE over 1 or sixteen steps to the bar a point is not under the column it reads (B would be right there; not built); the tile runs 6 past the last column, 2 from the panel's edge; the page on end keeps the built graph; an off slot's dashed line keeps its own inset of 3.
+
+## LANE BUTTONS, Paul's pick: 34 wide (2026-12-30, early; branch `feature/mini-lane-buttons` from main `899b7db9`)
+
+**Asked (Paul, on the sheet of 22, 34 and 44):** "34 please".
+
+**Built.** `EuclideousPhoneBarMetrics.editW = 34` (was 44 for an hour, 22 before), with the text the sheet's 34 had: the number 14 heavy, the rate 8 at every length, their centres 16.5 apart. `editHit` is 39 by the strip's height. All else follows as the entry above says: settings is 41 wide over the buttons; a step at 16 STEPS is 13.2 in the app on a 402-wide phone (was 14 at 22), 11.2 in AUM there (was 12), 10.3 on a 375-wide phone in AUM (was 11); the key button is 122 in the app on a 402-wide phone (was 134); under a page 378 wide, where it is at its 98, the icons are 33.3 in AUM on a 402-wide phone and 28.3 on a 375-wide one (were 36 and 32.3). Mini Drums and Fourfold: nothing.
+
+**Proven.** `MiniMelodic2LayoutTests` and `PhoneLayoutTests`: 36 pass with the numbers above pinned (the widest rate 24.8 of 34). FULLSUITE
+
+**Not proven.** No UI test and no picture was taken of this exact build: the sheet's 34 was drawn by the same code from the same three numbers, and the UI tests passed at 44 an hour before (20 run, 2 skipped, 0 failed, upright and on its side). Nothing was touched on a phone.

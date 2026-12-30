@@ -33,7 +33,7 @@ final class MiniMelodic2LayoutTests: XCTestCase {
         let p = euclideousPhoneStripParts(L.strips[0], variant: .short, bar: true)
         XCTAssertEqual(L.settings.maxX, p.edit.maxX, accuracy: eps, n, file: file, line: line); XCTAssertEqual(L.riffMaster.minX, p.playRiff.minX, accuracy: eps, n, file: file, line: line)
         XCTAssertEqual(L.stackMaster.minX, p.playStack.minX, accuracy: eps, n, file: file, line: line); XCTAssertEqual(L.stackMaster.maxX, L.lanesPanel.maxX, accuracy: eps, n, file: file, line: line)
-        XCTAssertEqual(p.edit.width, 44, "\(n): LANE BUTTONS (Paul 2026-12-29), a finger's width", file: file, line: line); XCTAssertEqual(p.playRiff.width, p.edit.width, n, file: file, line: line); XCTAssertEqual(p.editHit.width, 49, accuracy: eps, n, file: file, line: line); XCTAssertEqual(p.editHit.height, L.strips[0].height, accuracy: eps, n, file: file, line: line)
+        XCTAssertEqual(p.edit.width, 34, "\(n): LANE BUTTONS (Paul 2026-12-30: \"34 please\")", file: file, line: line); XCTAssertEqual(p.editHit.width, 39, accuracy: eps, n, file: file, line: line); XCTAssertEqual(p.editHit.height, L.strips[0].height, accuracy: eps, n, file: file, line: line)
         // §2.4
         XCTAssertGreaterThanOrEqual(L.strips[0].height, (L.shape == .upright ? M.shortH : B.stripMinH) - eps, n, file: file, line: line); XCTAssertLessThanOrEqual(L.strips[0].height, M.stripMaxH + eps, n, file: file, line: line)
         XCTAssertGreaterThanOrEqual(L.view.height, M.viewMinH - eps, n, file: file, line: line)
@@ -64,31 +64,31 @@ final class MiniMelodic2LayoutTests: XCTestCase {
         }
         let A = euclideousPhoneLayout(room(370, 689, bottom: 18, app: false)); XCTAssertEqual(A.shape, .upright); XCTAssertEqual(A.scale, 1); XCTAssertEqual(A.transport, .zero); check(A, room(370, 689, bottom: 18, app: false), "AUM")
         r(row(A), 6, 6, 358, 44, "header"); r(A.lanesPanel, 6, 56, 358, 217, "lanes"); r(A.box, 6, 279, 358, 342, "box"); r(A.bar, 6, 627, 358, 38, "bar")
-        XCTAssertEqual(A.strips[0].height, 50, accuracy: eps); XCTAssertEqual(step(A), 10.6, accuracy: 0.05); size(A.gridView.size, 346, 330, "grid"); size(A.view.size, 346, 284, "lane tab")
+        XCTAssertEqual(A.strips[0].height, 50, accuracy: eps); XCTAssertEqual(step(A), 11.2, accuracy: 0.05); size(A.gridView.size, 346, 330, "grid"); size(A.view.size, 346, 284, "lane tab")
         inner(A, riff: (35.6, 33.1), key: (346, 205), root: (54.3, 40), scale: (83.5, 32), tile: (171, 37), chord: (35.6, 38.6), "UPRIGHT in AUM")
 
         let U = euclideousPhoneLayout(room(402, 874, top: 62, bottom: 34, app: true)); XCTAssertEqual(U.shape, .upright); XCTAssertEqual(U.scale, 1); check(U, room(402, 874, top: 62, bottom: 34, app: true), "app")
         r(U.transport, 6, 68, 390, 44, dy: 62, "transport"); r(row(U), 6, 118, 390, 44, dy: 62, "header"); r(U.lanesPanel, 6, 168, 390, 274, dy: 62, "lanes"); r(U.box, 6, 448, 390, 342, dy: 62, "box"); r(U.bar, 6, 796, 390, 38, dy: 62, "bar")
-        XCTAssertEqual(U.strips[0].height, 64.25, accuracy: eps); XCTAssertEqual(step(U), 12.6, accuracy: 0.05); size(U.gridView.size, 378, 330, "grid"); size(U.view.size, 378, 284, "lane tab")
+        XCTAssertEqual(U.strips[0].height, 64.25, accuracy: eps); XCTAssertEqual(step(U), 13.2, accuracy: 0.05); size(U.gridView.size, 378, 330, "grid"); size(U.view.size, 378, 284, "lane tab")
         inner(U, riff: (39.6, 33.1), key: (378, 262), root: (59.7, 52.6), scale: (91.5, 42.1), tile: (187, 48.6), chord: (39.6, 38.6), "UPRIGHT, app")
 
         let S = euclideousPhoneLayout(room(874, 402, top: 20, bottom: 20, side: 62, app: true)); XCTAssertEqual(S.shape, .side); XCTAssertEqual(S.scale, 1); check(S, room(874, 402, top: 20, bottom: 20, side: 62, app: true), "side")
         r(S.transport, 62, 26, 372, 44, dx: 62, dy: 20, "transport"); r(row(S), 62, 76, 372, 44, dx: 62, dy: 20, "header"); r(S.lanesPanel, 62, 126, 372, 206, dx: 62, dy: 20, "lanes")
         r(S.box, 440, 26, 372, 350, dx: 62, dy: 20, "box"); r(S.bar, 62, 338, 372, 38, dx: 62, dy: 20, "bar")
-        XCTAssertEqual(S.strips[0].height, 47.25, accuracy: eps); XCTAssertEqual(step(S), 11.5, accuracy: 0.05); size(S.gridView.size, 360, 338, "grid"); size(S.view.size, 360, 292, "lane tab")
+        XCTAssertEqual(S.strips[0].height, 47.25, accuracy: eps); XCTAssertEqual(step(S), 12.1, accuracy: 0.05); size(S.gridView.size, 360, 338, "grid"); size(S.view.size, 360, 292, "lane tab")
         inner(S, riff: (37.4, 34.1), key: (360, 194), root: (56.7, 37.6), scale: (87, 30.1), tile: (178, 34.8), chord: (37.4, 39.6), "SIDE, app")
 
         let T = euclideousPhoneLayout(room(1194, 270, app: false)); XCTAssertEqual(T.shape, .strip); XCTAssertEqual(T.scale, 1); XCTAssertEqual(T.transport, .zero); check(T, room(1194, 270, app: false), "strip")
         r(row(T), 4, 4, 600, 44, "header"); r(T.lanesPanel, 4, 52, 600, 214, "lanes"); r(T.box, 608, 4, 512, 262, "box"); r(T.bar, 1124, 4, 66, 262, "bar")
-        XCTAssertEqual(T.strips[0].height, 49.25, accuracy: eps); XCTAssertEqual(step(T), 25.7, accuracy: 0.05); size(T.gridView.size, 500, 250, "grid"); size(T.view.size, 410, 250, "lane tab")
+        XCTAssertEqual(T.strips[0].height, 49.25, accuracy: eps); XCTAssertEqual(step(T), 26.34, accuracy: 0.05); size(T.gridView.size, 500, 250, "grid"); size(T.view.size, 410, 250, "lane tab")
         inner(T, riff: (54.9, 24.3), key: (588, 202), root: (94.7, 39.3), scale: (144, 31.5), tile: (292, 36.4), chord: (54.9, 28.6), "STRIP")
-        // §2.5: one header: settings 51 wide over the 44-wide edit buttons (LANE BUTTONS, Paul 2026-12-29), the leading master 44, the trailing one out to the panel's edge. Where the key button is at its 98
-        // the three icons give up what the edit buttons took: 30 in AUM on a 402-wide phone, 34.7 in SIDE.
-        for (L, icon) in [(A, 30), (U, 36), (S, 34.67), (T, 44)] as [(EuclideousPhoneLayout, CGFloat)] {
-            XCTAssertEqual([L.settings.width, L.riffMaster.width, L.stackMaster.width], [51, 44, 51]); XCTAssertEqual(L.undo.width, icon, accuracy: 0.01); XCTAssertEqual(L.load.width, L.undo.width, accuracy: eps); XCTAssertEqual(L.redo.width, L.undo.width, accuracy: eps)
+        // §2.5: one header: settings 41 wide over the 34-wide edit buttons (LANE BUTTONS, Paul 2026-12-30), the leading master 44, the trailing one out to the panel's edge. Where the key button is at its 98
+        // the three icons give up what the edit buttons took: 33.3 in AUM on a 402-wide phone.
+        for (L, icon) in [(A, 33.33), (U, 36), (S, 36), (T, 44)] as [(EuclideousPhoneLayout, CGFloat)] {
+            XCTAssertEqual([L.settings.width, L.riffMaster.width, L.stackMaster.width], [41, 44, 51]); XCTAssertEqual(L.undo.width, icon, accuracy: 0.01); XCTAssertEqual(L.load.width, L.undo.width, accuracy: eps); XCTAssertEqual(L.redo.width, L.undo.width, accuracy: eps)
         }
-        // a 375-wide phone in AUM (355): the icons are 25 wide, the least on any phone there is
-        let small = euclideousPhoneLayout(room(355, 657, bottom: 18, app: false)); XCTAssertEqual(small.scale, 1); XCTAssertEqual(small.undo.width, 25, accuracy: 0.01); XCTAssertEqual(small.key.width, 98, accuracy: eps); XCTAssertEqual(step(small), 9.7, accuracy: 0.05)
+        // a 375-wide phone in AUM (355): the icons are 28.3 wide, the least on any phone there is
+        let small = euclideousPhoneLayout(room(355, 657, bottom: 18, app: false)); XCTAssertEqual(small.scale, 1); XCTAssertEqual(small.undo.width, 28.33, accuracy: 0.01); XCTAssertEqual(small.key.width, 98, accuracy: eps); XCTAssertEqual(step(small), 10.3, accuracy: 0.05)
     }
 
     /// Test 7: every size in the Minis ferry's test 7, and 370 × 689 and 355 × 657 with 18 at the bottom.
@@ -197,7 +197,7 @@ final class MiniMelodic2LayoutTests: XCTestCase {
             let t = euclideousPhoneRateText(rate), r = euclideousRateDivisionFeel(rate), division = ["1/1", "1/2", "1/4", "1/8", "1/16", "1/32"][r.division]
             XCTAssertEqual(t.text, division + ["", ".", "T"][r.feel], "\(rate)"); XCTAssertEqual(t.spoken, division + ["", " dotted", " triplet"][r.feel], "\(rate)")
             let w = CGFloat(t.text.count) * t.size * EuclideousHeaderStatusMetrics.statusAdvance; widest = max(widest, w)
-            XCTAssertEqual(t.size, 9, "\(t.text): one size on the 44-wide button (LANE BUTTONS)"); XCTAssertLessThanOrEqual(w, B.editW - 8, "\(t.text) has less than 4 to spare on a side")
+            XCTAssertEqual(t.size, 8, "\(t.text): one size on the 34-wide button (LANE BUTTONS)"); XCTAssertLessThanOrEqual(w, B.editW - 8, "\(t.text) has less than 4 to spare on a side")
         }
         XCTAssertEqual(euclideousPhoneRateText(euclideousRateFromDivisionFeel(division: 5, feel: 2)).text, "1/32T"); XCTAssertEqual(euclideousPhoneRateText(euclideousRateFromDivisionFeel(division: 4, feel: 1)).text, "1/16.")
         XCTAssertEqual(euclideousPhoneRateText(euclideousRateFromDivisionFeel(division: 4, feel: 2)).spoken, "1/16 triplet")

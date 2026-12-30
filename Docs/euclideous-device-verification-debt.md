@@ -1551,8 +1551,8 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - Later, with punch (ferry §10): punching on the Controller feels as tight as on the instance · two hands, two sides, dense sessions: no dropped frames and no late notes.
 
 ### MINI MELODIC 2 (on main since 2026-12-29, step 7 too; in no uploaded build; ferry `Docs/ferry-mini-melodic-2.md` §13)
-- The rate on the edit buttons can be read at arm's length (9 pt on the 44-wide button since LANE BUTTONS, 2026-12-29; it was 8, 7 for "1/16." and "1/16T").
-- LANE BUTTONS (2026-12-29): the 44-wide edit buttons are easy to hit with a thumb, upright and on its side; the steps, 22 narrower in all, still take a tap on one step at 16 STEPS (10.6 wide in AUM on a 402-wide phone, was 12); in AUM undo, redo and LOAD at 30 wide are still easy to hit.
+- The rate on the edit buttons can be read at arm's length (8 pt at every length on the 34-wide button since LANE BUTTONS, 2026-12-30; "1/16." and "1/16T" were 7).
+- LANE BUTTONS (2026-12-30): the 34-wide edit buttons are easy to hit with a thumb, upright and on its side; the steps, 12 narrower in all, still take a tap on one step at 16 STEPS (11.2 wide in AUM on a 402-wide phone, was 12); in AUM undo, redo and LOAD at 33 wide are still easy to hit.
 - The grid bar is easy to hit without setting off the home gesture.
 - The RIFF grid's button isn't taken for a lane's RIFF tab.
 - With the key and chords open, it's obvious how to get back to the lanes.
