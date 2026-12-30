@@ -974,7 +974,7 @@ struct FourfoldRootView: View {
         }
         tellOutKeys(after: was)
     }
-    /// The three latched solo masks as the page mirrors them (the outputs' as it counts, §3.5).
+    /// The three latched solo masks as the page mirrors them.
     var solosLatched: OutSolos {
         get { OutSolos(lane: euclideousSoloMask, part: euclideousPartSoloMask, out: euclideousOutputSoloMask) }
         nonmutating set { euclideousSoloMask = newValue.lane; euclideousPartSoloMask = newValue.part; euclideousOutputSoloMask = newValue.outputs }

@@ -128,8 +128,8 @@ Detail and history: the archive and the status log.
   `UndoAuditTests` reads the source for it.
   Proofs: `OutGridAsSavedTests` (pins from unmodified main in `Scripts/fourfold-harness/as-saved-out/`: never edit one), `OutGridTests`, `FourfoldOutGridUITests`, `run.sh --restore`.
 - **OUT's keys, revised 2026-12-30 (branch `feature/out-mute-solo`, NOT on main; the same ferry file, revised):** (1) ONE EDGE AT A TIME for solos: `OutSolos` (`Engine/OutKeys.swift`) is the three latched masks and the one place a
-  solo is lit or put out; lighting an S on one edge clears the other's. The outputs' solo that COUNTS is `outSoloCounted` (none while a half is soloed), read through `PluginState.euclideousOutputSoloMaskResolved`; a document
-  can hold both (build 1.1.0 (20) saved them) and then plays the lanes'. Every write of a solo that is no load goes through `PluginState.writeSolos`, which also writes BEFORE (`euclideousSolosBefore`) once. (2) A SCENE HOLDS EVERY
+  solo is lit or put out; lighting an S on one edge clears the other's. The rule is in the WRITES only: a document can hold both (build 1.1.0 (20) let two solos cross and saved them) and then plays and shows both, as it was
+  saved, until an S is next lit (THE RULE outranks the ferry's "the lanes' count"). Every write of a solo that is no load goes through `PluginState.writeSolos`, which also writes BEFORE (`euclideousSolosBefore`) once. (2) A SCENE HOLDS EVERY
   M AND S: `FourfoldSceneFields.solos` (`FourfoldSceneSolos`, nil in a slot captured before it, which then loads, compares and reverts with BEFORE, or leaves the solos alone when there is none). A scene LOAD's undo step carries
   the solos before it (`FourfoldSceneStep.forLoad`); no other step and no undo snapshot holds a solo. (3) A scene's solos LAND WITH IT: a half's solo reaches the engine by a live word that outranks the snapshot, so
   `FourfoldStagedScene` carries the scene's own two words and `Router.processScenes` plays them from the landing's line until the kernel's words next change (`sceneSoloSeen`); `FourfoldAudioUnit.soloFollowsDocument` then sets the

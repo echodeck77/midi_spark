@@ -7,8 +7,8 @@
 //  NO PIN MAY EVER BE EDITED TO MAKE THIS PASS. Capture refuses to overwrite: it writes only what is missing, and only under TEST_RUNNER_FF_PIN_AS_SAVED=1. The pins and the JSON were captured on main at `26008af6`, in a
 //  checkout of its own, with this file copied in; a fixture added later would be captured by later code and prove nothing about main.
 //
-//  Not here, and why: a session of build 1.1.0 (20) that holds a solo on BOTH edges. The revision's §3.5 says what such a document plays ("the lanes' count and the outputs' don't"), which is not what build 20 played
-//  (only where the two crossed). `OutKeysTests.testADocumentThatHoldsBothEdgesPlaysTheLanes` states it, and the report to Paul names it.
+//  "both-edges" is a session only build 1.1.0 (20) could save: an S lit over a lane AND beside an output (it let two solos cross). The revision's §3.5 says of such a document "the lanes' count and the outputs' don't";
+//  THE RULE says it sounds as it did. THE RULE is above all others: it is pinned here with the rest, and plays what main played (`OutKeysTests.testADocumentThatHoldsBothEdgesPlaysAsItWasSaved`).
 
 import XCTest
 
@@ -20,7 +20,7 @@ final class OutScenesAsSavedTests: XCTestCase {
     private static let buffers: [UInt32] = [64, 256, 1024]
     private static let encoder: JSONEncoder = { let e = JSONEncoder(); e.outputFormatting = [.sortedKeys]; return e }()
     static let slots = [0, 3, 9, 15]
-    static let names: [String] = ["mel", "drum"].flatMap { k in ["part-solo", "two-part-solos", "lane-mask", "no-solo", "output-solo"].map { "\(k)-\($0)" } }
+    static let names: [String] = ["mel", "drum"].flatMap { k in ["part-solo", "two-part-solos", "lane-mask", "no-solo", "output-solo", "both-edges"].map { "\(k)-\($0)" } }
 
     // MARK: fixtures (built by the capture only; the checks read main's JSON)
 
@@ -44,6 +44,7 @@ final class OutScenesAsSavedTests: XCTestCase {
         case "two-part-solos": return session(drum: drum) { $0.euclideousPartSoloMask = 0b0001_0101; if drum { $0.swapMaster = false } else { $0.stackMaster = false } }   // the first halves of lanes 1 to 3; lane 2's is off, so it has M and S both
         case "lane-mask": return session(drum: drum) { $0.euclideousSoloMask = 0b0100; $0.euclideousPartSoloMask = 0b0000_0010; $0.euclideousOutputMutes = O.cells([2, 0, 0, 0], [0x0F5A, 0xFFFF, 0xFFFF, 0xFFFF]) }
         case "no-solo": return session(drum: drum) { $0.euclideousOutputMutes = O.cells([0, 0, 0, 0], [0xFFFF, 0, 0xFFFF, 0xFFFF]); if drum { $0.drumMaster = false } else { $0.riffMaster = false } }
+        case "both-edges": return session(drum: drum) { $0.euclideousPartSoloMask = 0b0001_0001; $0.euclideousOutputSoloMask = 0b0101 }                // lanes 1 and 3's first halves, and outputs A and C
         default: return session(drum: drum) { $0.euclideousOutputSoloMask = 0b0110 }                                             // build 1.1.0 (20) could save one; no scene of its held it
         }
     }

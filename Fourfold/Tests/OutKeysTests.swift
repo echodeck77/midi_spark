@@ -98,8 +98,7 @@ final class OutKeysTests: XCTestCase {
             let (name, d) = goldens[i]
             for solo: UInt8 in 1..<16 {
                 var soloed = d; soloed.euclideousOutputSoloMask = solo
-                // revised §3.5: in a golden that has a half soloed the outputs' solo doesn't count, and it plays as it did
-                let a = Self.render(soloed), b = Self.render(OutSolos(stored: d).parts != 0 ? d : Self.mutedOutside(d, solo: solo))
+                let a = Self.render(soloed), b = Self.render(Self.mutedOutside(d, solo: solo))
                 lock.lock(); defer { lock.unlock() }
                 if a.text != b.text {
                     let x = a.text.split(separator: "\n"), y = b.text.split(separator: "\n"), i = zip(x, y).enumerated().first { $0.element.0 != $0.element.1 }?.offset ?? min(x.count, y.count)
@@ -134,28 +133,28 @@ final class OutKeysTests: XCTestCase {
             XCTAssertEqual(Self.render(all).text, plain.text, "all four soloed is nothing silenced")
         }
     }
-    /// §3.5 (revised 2026-12-30) — ONE EDGE AT A TIME: a document that holds a solo on both edges plays the lanes' and not the outputs'. Build 1.1.0 (20) could save one, and played only where the two crossed: this is the
-    /// one place where a session saved before the revision sounds different, by the revision's own rule ("if a document ever holds both, the lanes' count and the outputs' don't"). Reported to Paul.
-    func testADocumentThatHoldsBothEdgesPlaysTheLanes() {
-        for drum in [false, true] {
-            let plain = O.doc(drum: drum, { l, i in if i == 0 { l.notesOutMask = 0b0110; if drum { l.swapOn = true; l.swapMode = .layer } } })
-            var d = plain; d.euclideousPartSoloMask = 0b0000_0010
-            let lanes = Self.render(d)
-            XCTAssertGreaterThan(lanes.noteOns, 8)
-            d.euclideousOutputSoloMask = 0b0100
-            XCTAssertEqual(d.euclideousOutputSoloMaskResolved, 0, "the outputs' doesn't count")
-            XCTAssertEqual(Self.render(d).text, lanes.text, "it plays what the lanes' solo alone plays")
-            XCTAssertEqual(Set(lanes.ev.map { $0.cable }), [0, 2, 3], "lane 1's second half, on B and C and its share of ALL")
-            let k = OutKeysDoc(d)
-            XCTAssertTrue(k.isLit(.halfSolo(1))); XCTAssertFalse(k.isLit(.outSolo(2)), "…and its S doesn't show lit: at most one edge has an S lit")
-            var older = d; older.euclideousPartSoloMask = nil; older.euclideousSoloMask = 0b0001
-            XCTAssertEqual(older.euclideousOutputSoloMaskResolved, 0, "an older lane mask is the lanes' edge too")
-            // nothing is converted on load: the stored mask stays until an S is written. The first such write drops it for good, so putting the half's S out lights nothing.
-            XCTAssertEqual(d.euclideousOutputSoloMask, 0b0100)
-            var t = k; t.tap(.halfSolo(1)); XCTAssertTrue(t.solos.isNone); XCTAssertEqual(t.outSolo, 0)
-            var stored = d; stored.writeSolos(t.solos); XCTAssertNil(stored.euclideousOutputSoloMask); XCTAssertNil(stored.euclideousPartSoloMask)
-            XCTAssertEqual(Self.render(stored).text, Self.render(plain).text)
-        }
+    /// §3.5 (revised 2026-12-30) and THE RULE. Build 1.1.0 (20) let two solos cross, and could save a session with an S lit on both edges. The revision's text says of such a document "the lanes' count and the outputs'
+    /// don't"; that would change what a saved session plays, and THE RULE is above all others. So it plays, and shows, what build 20 played and showed: only where the two cross, with both Ss lit. The first S that is
+    /// LIT puts the other edge's out, as everywhere; an S put out changes no other key. (Real bytes of such a session, with its scenes: `OutScenesAsSavedTests`, "both-edges".) Reported to Paul.
+    func testADocumentThatHoldsBothEdgesPlaysAsItWasSaved() {
+        // lane 1's second half is on B (0b0010) in the fixture; send it to B and C, and solo that half and output C
+        var d = O.doc(drum: true, { l, i in if i == 0 { l.notesOutMask = 0b0110; l.swapOn = true; l.swapMode = .layer } })
+        d.euclideousPartSoloMask = 0b0000_0010; d.euclideousOutputSoloMask = 0b0100
+        let e = Self.render(d)
+        XCTAssertGreaterThan(e.noteOns, 8)
+        XCTAssertEqual(Set(e.ev.map { $0.cable }), [0, 3], "only where they cross: lane 1's kit on C, and its share of ALL")
+        let k = OutKeysDoc(d)
+        XCTAssertTrue(k.isLit(.halfSolo(1)) && k.isLit(.outSolo(2)), "both Ss show lit, as the sound is")
+        XCTAssertNil(d.euclideousSolosBefore, "nothing is converted on load")
+        // an S put out changes no other key
+        var t = k; t.tap(.halfSolo(1)); XCTAssertFalse(t.isLit(.halfSolo(1))); XCTAssertTrue(t.isLit(.outSolo(2)))
+        t = k; t.tap(.outSolo(2)); XCTAssertTrue(t.isLit(.halfSolo(1))); XCTAssertFalse(t.isLit(.outSolo(2)))
+        // an S lit puts out the other edge's: from then on one edge at a time
+        t = k; t.tap(.halfSolo(4)); XCTAssertEqual(t.soloedParts, 0b1_0010); XCTAssertEqual(t.soloedOutputs, 0)
+        t = k; t.tap(.outSolo(0)); XCTAssertEqual(t.soloedOutputs, 0b0101); XCTAssertEqual(t.soloedParts, 0)
+        // a scene captured of it brings both back, whole
+        var s = d; fourfoldCaptureScene(0, in: &s); s.writeSolos(OutSolos()); XCTAssertTrue(fourfoldSceneEdited(document: s))
+        fourfoldLoadScene(0, in: &s); XCTAssertEqual(OutSolos(stored: s), OutSolos(part: 0b10, out: 0b0100)); XCTAssertEqual(Self.render(s).text, e.text)
     }
 
     // MARK: test 11 — the output solo is saved, and nothing else carries it
@@ -575,12 +574,16 @@ final class OutKeysTests: XCTestCase {
             var s = O.doc(drum: drum, { l, _ in l.riffOn = g.b(0.7); if drum { l.swapOn = g.b(0.6); l.notesOn = g.b(0.8) } else { l.notesOn = g.b(0.7) } })
             var m = EuclideousOutputMutes(); for o in 0..<4 { switch g.i(0...3) { case 0: m[o].cells16 = 0; case 1: m[o].cells16 = UInt16(g.i(1...0xFFFE)); default: break } }
             s.euclideousOutputMutes = m.isAllDefault ? nil : m
-            switch g.i(0...3) { case 1: s.euclideousPartSoloMask = UInt8(g.i(1...255)); case 2: s.euclideousOutputSoloMask = UInt8(g.i(1...15)); case 3: s.euclideousSoloMask = UInt8(g.i(1...15)); default: break }
+            switch g.i(0...4) {                                                                    // none, one edge, or both as build 1.1.0 (20) could save them
+            case 1: s.euclideousPartSoloMask = UInt8(g.i(1...255)); case 2: s.euclideousOutputSoloMask = UInt8(g.i(1...15)); case 3: s.euclideousSoloMask = UInt8(g.i(1...15))
+            case 4: s.euclideousPartSoloMask = UInt8(g.i(1...255)); s.euclideousOutputSoloMask = UInt8(g.i(1...15))
+            default: break }
+            let crossed = OutSolos(stored: s).parts != 0 && OutSolos(stored: s).outputs != 0
             let d = OutKeysDoc(s)
             for k in OutKey.all {
                 var t = d; t.tap(k, cells: 0x00F0)
                 XCTAssertNotEqual(t.isLit(k), d.isLit(k), "\(n) \(k)")
-                XCTAssertFalse(t.soloedParts != 0 && t.soloedOutputs != 0, "\(n) \(k): at most one edge has an S lit")
+                if !crossed || (k.isSolo && t.isLit(k)) { XCTAssertFalse(t.soloedParts != 0 && t.soloedOutputs != 0, "\(n) \(k): at most one edge has an S lit") }
                 for other in OutKey.all where other != k && t.isLit(other) != d.isLit(other) {
                     guard k.isSolo, other.isSolo, k.isOutput != other.isOutput, t.isLit(k), !t.isLit(other) else { XCTFail("\(n): \(k) changed \(other)"); continue }
                 }
@@ -915,7 +918,7 @@ final class OutKeysTests: XCTestCase {
         for (name, d) in Self.goldens where name.hasSuffix("cells-ratch") || name.hasSuffix("alt-out") || name.hasSuffix("fill") || name.hasSuffix("mute-cells") || name.hasPrefix("out/seeded-0") {
             for frames: UInt32 in [64, 1024] { for solo: UInt8 in [0b0001, 0b0110, 0b1011] {
                 var soloed = d; soloed.euclideousOutputSoloMask = solo
-                XCTAssertEqual(Self.render(soloed, frames: frames).text, Self.render(OutSolos(stored: d).parts != 0 ? d : Self.mutedOutside(d, solo: solo), frames: frames).text, "\(name) at \(frames), \(String(solo, radix: 2))")
+                XCTAssertEqual(Self.render(soloed, frames: frames).text, Self.render(Self.mutedOutside(d, solo: solo), frames: frames).text, "\(name) at \(frames), \(String(solo, radix: 2))")
             } }
         }
     }

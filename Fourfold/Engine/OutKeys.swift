@@ -9,7 +9,8 @@
 //  §4    A key flips as the finger lands and stays so while it is down; lifted before 300 ms it keeps what it shows, later it goes back to what is stored (`OutKeyFingers`).
 //
 //  REVISED 2026-12-30 (the same file; the text of 29 December is Docs/ferry-out-grid-amend-1-of-29-dec.md):
-//  §3.5  ONE EDGE AT A TIME, for solos only: lighting an S on one edge puts out every S on the other (`OutSolos`). A document that holds both (build 1.1.0 (20) could store one) plays the lanes' and not the outputs'.
+//  §3.5  ONE EDGE AT A TIME, for solos only: lighting an S on one edge puts out every S on the other (`OutSolos`). A document that holds both (build 1.1.0 (20), which let two solos cross, could save one) plays and shows
+//        both, as that build did, until an S is next lit: THE RULE (nothing saved sounds different until the user changes something) outranks the ferry's "the lanes' count and the outputs' don't". Reported to Paul.
 //  §3.10 A scene holds every M and S (`FourfoldSceneSolos` in FourfoldScenes.swift); §3.13 the session's BEFORE (`PluginState.euclideousSolosBefore`), written by `writeSolos`, the one write of a solo that is no load.
 
 import Foundation
@@ -69,24 +70,20 @@ struct OutKeysHeld: Equatable {
 
 // MARK: - §3.4, §3.5: the latched solos
 
-/// §3.5 — the outputs' solo that counts: none while a half is soloed. At most one edge has an S lit; a document that holds both plays the lanes' (THE one read: `PluginState.euclideousOutputSoloMaskResolved`, `OutSolos.outputs`).
-@inline(__always) func outSoloCounted(parts: UInt8, out: UInt8) -> UInt8 { parts != 0 ? 0 : out & 0x0F }
-
 /// The latched solos of a session as they are stored: the older lane mask (folded into the parts by the first write), the eight parts, the four outputs.
 struct OutSolos: Equatable {
     var lane: UInt8 = 0, part: UInt8 = 0, out: UInt8 = 0
     init(lane: UInt8 = 0, part: UInt8 = 0, out: UInt8 = 0) { self.lane = lane & 0x0F; self.part = part; self.out = out & 0x0F }
-    /// As the document stores them, the outputs' raw: a solo there that doesn't count is still read, so that the first write of any S can drop it.
+    /// As the document stores them.
     init(stored s: PluginState) { self.init(lane: s.euclideousSoloMaskResolved, part: s.euclideousPartSoloMaskResolved, out: s.euclideousOutputSoloMask ?? 0) }
     /// The halves soloed, an older lane mask folded in.
     var parts: UInt8 { euclideousSoloFold(laneMask: lane, partMask: part) }
-    /// The outputs soloed (§3.5: none while a half is).
-    var outputs: UInt8 { outSoloCounted(parts: parts, out: out) }
+    /// The outputs soloed.
+    var outputs: UInt8 { out & 0x0F }
     var isNone: Bool { parts == 0 && outputs == 0 }
-    /// §3.5 — the halves' Ss become `new`. One that lights puts out every S of the outputs; one that goes out changes no other key. An output solo that didn't count is dropped by either, or putting the last half's S out would light it.
+    /// §3.5 — the halves' Ss become `new`. One that lights puts out every S of the outputs; one that goes out changes no other key.
     mutating func setParts(_ new: UInt8) {
-        let lights = new & ~parts != 0
-        out = lights ? 0 : outputs
+        if new & ~parts != 0 { out = 0 }
         part = new; lane = 0
     }
     mutating func set(part p: Int, lit: Bool) { let bit = UInt8(1) << UInt8(p); setParts(lit ? parts | bit : parts & ~bit) }
@@ -112,7 +109,7 @@ extension PluginState {
 
 // MARK: - §3.6: the outputs that are heard
 
-/// §3.6 — THE one function: the stored output mutes, the output solos that count (§3.5, `outSoloCounted`) and any finger that is down, as the mutes the engine and every display act on. An output that isn't heard has all sixteen cells clear, exactly as its
+/// §3.6 — THE one function: the stored output mutes, the stored output solos and any finger that is down, as the mutes the engine and every display act on. An output that isn't heard has all sixteen cells clear, exactly as its
 /// own mute would leave it, so soloing A is the same, everywhere, as muting B, C and D. One that is heard keeps its cells, painted ones included. M beats S: a muted output stays silent when it is soloed.
 /// With no output soloed and no finger down it returns `mutes` untouched (§3.7).
 func outOutputsHeard(_ mutes: EuclideousOutputMutes, solo: UInt8, held: OutKeysHeld = .none) -> EuclideousOutputMutes {
@@ -181,8 +178,8 @@ struct OutKeysDoc: Equatable {
 
     /// The parts a latched solo names, an older lane mask folded in.
     var soloedParts: UInt8 { euclideousSoloFold(laneMask: laneSolo, partMask: partSolo) }
-    /// The outputs soloed (§3.5: none while a half is).
-    var soloedOutputs: UInt8 { outSoloCounted(parts: soloedParts, out: outSolo) }
+    /// The outputs soloed.
+    var soloedOutputs: UInt8 { outSolo & 0x0F }
 
     /// §3.1–§3.4 — is a key lit.
     func isLit(_ k: OutKey) -> Bool {

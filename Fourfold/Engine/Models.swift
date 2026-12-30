@@ -5356,8 +5356,9 @@ struct PluginState: Codable, Equatable {
     // replaces it); nil and 0 ⇒ none ⇒ every document from before it sounds as it did. A scene field since the revision of 30 December (§3.10); no host parameter. Nothing reads it but `outOutputsHeard` (OutKeys.swift): an output that isn't soloed while
     // another is plays exactly as if its own mute were on. Keys under a finger are view state and never stored here.
     var euclideousOutputSoloMask: UInt8? = nil
-    /// The outputs soloed. REVISED 2026-12-30, §3.5 (one edge at a time): none while a half is soloed. A document can hold both (build 1.1.0 (20) let two solos cross): the lanes' count and the outputs' don't.
-    var euclideousOutputSoloMaskResolved: UInt8 { outSoloCounted(parts: euclideousSoloFold(laneMask: euclideousSoloMaskResolved, partMask: euclideousPartSoloMaskResolved), out: euclideousOutputSoloMask ?? 0) }
+    /// The outputs soloed. REVISED 2026-12-30, §3.5 (one edge at a time): every WRITE of a solo keeps at most one edge lit (`OutSolos`). A document can still hold both: build 1.1.0 (20) let two solos cross and saved
+    /// them. It plays as that build played it, only where the two cross, until an S is next lit (THE RULE: nothing saved sounds different until the user changes something).
+    var euclideousOutputSoloMaskResolved: UInt8 { (euclideousOutputSoloMask ?? 0) & 0x0F }
     // BEFORE (OUT GRID amendment 1 as revised 2026-12-30, §3.13): the three solo masks as they were just before the first write, from anywhere but a load, that changed any of them (`writeSolos`). Written once, never changed
     // again. A scene captured before scenes held the solos loads, compares and reverts with these; with none stored such a scene leaves the solos alone, as it always did. Additive-Optional; nothing reads it but the scenes.
     var euclideousSolosBefore: FourfoldSceneSolos? = nil
