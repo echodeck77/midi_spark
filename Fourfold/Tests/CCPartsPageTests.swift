@@ -213,6 +213,53 @@ final class CCPartsPageTests: XCTestCase {
 
     // MARK: amendment 1 §1.2 — a trace is worked out again when its bar or its settings change, and only then
 
+    // MARK: CC GRAPH ON THE GRID (Paul 2026-12-29) — on the page on its side the graph's bar spans the grid's eight columns
+
+    func testTheGraphsBarSpansTheGridsEightColumnsOnThePageOnItsSide() {
+        let sp8 = EuclideousMixMetrics.sp8
+        var onSide = 0
+        for (n, w, h) in [("mini", 1133.0, 744.0), ("10.2-inch", 1080, 810), ("Air 11", 1180, 820), ("Pro 11", 1194, 834), ("Pro 11 M4", 1210, 834), ("Air 13", 1366, 1024), ("Pro 13", 1376, 1032)] {
+            for (o, s) in [("landscape", CGSize(width: w, height: h)), ("portrait", CGSize(width: h, height: w))] {
+                let page = euclideousPageLayout(size: euclideousScaleToFit(s).renderSize), name = "\(n) \(o)"
+                let body = euclideousSeqTabBodySize(panelWidth: page.seq.width, panelHeight: page.seq.height)
+                for drum in [false, true] {
+                    let built = euclideousCCPageLayout(box: body, drum: drum)
+                    XCTAssertEqual(built, euclideousCCPageLayout(box: body, drum: drum, columns: nil), "\(name): without the grid's columns the page is as built")
+                    guard page.isLandscape else { continue }                                              // on end the two panels stand side by side: the page is given no columns there
+                    // the grid panel is right above the lower panel, at its width
+                    XCTAssertEqual(page.riff.minX, page.seq.minX, accuracy: 0.001, name); XCTAssertEqual(page.riff.width, page.seq.width, accuracy: 0.001, name); XCTAssertLessThanOrEqual(page.riff.maxY, page.seq.minY + 0.001, name)
+                    let cols = euclideousCCGridColumns(panel: page.seq.size), L = euclideousCCPageLayout(box: body, drum: drum, columns: cols)
+                    let G = euclideousVelGatePanelLayout(box: page.riff.size, phone: false), R = euclideousRiffPanelLayout(box: page.riff.size, phone: false)
+                    // the bar: the tile less its inset, in the page's own space
+                    let barX = page.seq.minX + sp8 + L.trace.minX + M.traceInset, barW = L.trace.width - 2 * M.traceInset
+                    for half in EuclideousVelGateHalf.allCases {
+                        XCTAssertEqual(barX, page.riff.minX + G.cellFrame(half, column: 0, row: 1).minX, accuracy: 0.001, "\(name): the bar begins at column 1's leading edge")
+                        XCTAssertEqual(barX + barW, page.riff.minX + G.cellFrame(half, column: 7, row: 1).maxX, accuracy: 0.001, "\(name): and ends at column 8's trailing edge")
+                    }
+                    XCTAssertEqual(barX, page.riff.minX + R.columnLeft(0), accuracy: 0.001, "\(name): the riff grid's columns are the same ones")
+                    // a lane of eight steps to the bar: step k's hit is at its column's leading edge or in the gap before it, never under the column before
+                    for k in 0..<8 {
+                        let x = barX + barW * CGFloat(k) / 8, col = page.riff.minX + R.columnLeft(k)
+                        XCTAssertLessThanOrEqual(x, col + 0.001, "\(name): step \(k + 1) is past its column's leading edge")
+                        XCTAssertGreaterThanOrEqual(x, col - R.colGap - 0.001, "\(name): step \(k + 1) is under the column before")
+                    }
+                    // only the graph's tile moved, and it is inside the panel
+                    var same = L; same.trace = built.trace; XCTAssertEqual(same, built, "\(name): nothing but the graph's tile moves")
+                    XCTAssertEqual(L.trace.minY, built.trace.minY); XCTAssertEqual(L.trace.height, built.trace.height)
+                    let tile = L.trace.offsetBy(dx: sp8, dy: 0)
+                    XCTAssertGreaterThanOrEqual(tile.minX, sp8, name); XCTAssertLessThanOrEqual(tile.maxX, page.seq.width - 2 + 0.001, "\(name): the tile reaches the panel's edge")
+                    XCTAssertGreaterThanOrEqual(L.trace.width, 0.85 * built.trace.width, "\(name): the graph lost more than a seventh of its width")
+                    if !drum { onSide += 1; print("CC GRAPH \(name): panel \(String(format: "%.1f", page.seq.width)) built tile \(String(format: "%.1f…%.1f", built.trace.minX, built.trace.maxX)) now \(String(format: "%.1f…%.1f", L.trace.minX, L.trace.maxX)) of body \(String(format: "%.1f", body.width)), \(String(format: "%.1f", page.seq.width - tile.maxX)) from the panel's edge") }
+                }
+            }
+        }
+        XCTAssertEqual(onSide, 7)
+        XCTAssertEqual(M.traceInset, 6)
+        // a grid too far left for the tile, or none to speak of: as built
+        let b = CGSize(width: 364, height: 300)
+        XCTAssertEqual(euclideousCCPageLayout(box: b, columns: EuclideousCCGridColumns(x: 3, width: 300)), euclideousCCPageLayout(box: b)); XCTAssertEqual(euclideousCCPageLayout(box: b, columns: EuclideousCCGridColumns(x: 40, width: 4)), euclideousCCPageLayout(box: b))
+    }
+
     func testATraceIsWorkedOutAgainOnlyWhenItsBarOrWhatItReadsChanges() {
         let d = OutGridAsSavedTests.doc(drum: false), cache = EuclideousCCTraceCache()
         var v = CCPartsModelTests.lane(d, 1), cc = EmitterCC(on: true, valueMode: .pingPong, driverLane: 2)

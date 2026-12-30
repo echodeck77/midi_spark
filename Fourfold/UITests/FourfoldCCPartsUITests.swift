@@ -109,4 +109,30 @@ extension FourfoldUndoAuditTests {
             app.terminate()
         }
     }
+
+    /// CC GRAPH ON THE GRID (Paul 2026-12-29): on the page on its side the graph of a slot's page stands on the eight columns of the grid above it (`euclideousCCPageLayout(columns:)`; the frames are pinned by
+    /// `CCPartsPageTests`). Here: the real page with the VEL and GATE grids above a slot on VEL, in a picture, and the graph's frame against the VALUE row's, which keeps the page's own edges.
+    func testCCGraphOnTheGrid_Picture() {
+        func shot(_ name: String) { let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = "ccgraph-\(name)"; a.lifetime = .keepAlways; add(a) }
+        app = XCUIApplication(); app.launchArguments = ["--fresh", "-fourfold.appearance", "0"]
+        app.launch(); XCUIDevice.shared.orientation = .landscapeLeft
+        _ = app.buttons["Presets"].waitForExistence(timeout: 15); Thread.sleep(forTimeInterval: 1.5)
+        let grids = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] 'Velocity and gate' OR label ==[c] 'VEL/GATE'")).firstMatch
+        XCTAssertTrue(grids.waitForExistence(timeout: 5), "the grid panel's VEL/GATE tab"); grids.tap(); Thread.sleep(forTimeInterval: 0.6)
+        guard let tab = ["C C emitters", "CC"].map({ app.buttons[$0].firstMatch }).first(where: { $0.exists }) else { return XCTFail("the CC tab was not found") }
+        tab.tap(); Thread.sleep(forTimeInterval: 0.8)
+        let slot = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Output A, CC '")).firstMatch
+        XCTAssertTrue(slot.waitForExistence(timeout: 5), "output A's first slot"); slot.tap(); Thread.sleep(forTimeInterval: 0.4); slot.press(forDuration: 0.8)
+        XCTAssertTrue(app.el("HIGH").waitForExistence(timeout: 5), "the slot's page")
+        func value(_ word: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: "cc.value.\(word)").firstMatch }
+        XCTAssertTrue(value("VEL").waitForExistence(timeout: 5)); value("VEL").tap(); Thread.sleep(forTimeInterval: 0.8)
+        let graph = app.descendants(matching: .any).matching(identifier: "cc.graph").firstMatch
+        XCTAssertTrue(graph.waitForExistence(timeout: 5), "the graph")
+        let g = graph.frame, first = value("HITS").frame, last = value("CLIMB").frame
+        print("CC GRAPH on the page: graph \(g) VALUE row \(first.minX)…\(last.maxX)")
+        // the grid's label column is to the graph's left (34 on this page: column 1 at 52 of the tab's body, the tile 6 before it, the page's edge at 12) and its last column ends 12 past the page's controls
+        XCTAssertEqual(g.minX - first.minX, 34, accuracy: 1.5, "the graph's leading edge"); XCTAssertEqual(g.maxX - last.maxX, 18, accuracy: 1.5, "the graph's trailing edge")
+        shot("1-stopped")
+        app.el("Back to CC").tap(); Thread.sleep(forTimeInterval: 0.6)
+    }
 }

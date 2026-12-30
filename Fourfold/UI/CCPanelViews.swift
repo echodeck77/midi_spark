@@ -189,7 +189,7 @@ struct CCTraceStill: View, Equatable {
         a.trace == b.trace && a.laneColours == b.laneColours && a.detailed == b.detailed && a.lineColour == b.lineColour && a.areaColour == b.areaColour && a.hideDots == b.hideDots && a.faintDividers == b.faintDividers
             && a.bgRadius == b.bgRadius && a.dashed == b.dashed
     }
-    static func inset(detailed: Bool, band: Bool) -> CGFloat { detailed ? 6 : (band ? 3 : 5) }   // §4.4: 3 pt top/bottom for a band
+    static func inset(detailed: Bool, band: Bool) -> CGFloat { detailed ? EuclideousCCPartsMetrics.traceInset : (band ? 3 : 5) }   // §4.4: 3 pt top/bottom for a band
     var body: some View {
         let _ = scheme
         Canvas { ctx, sz in draw(&ctx, sz) }
@@ -346,6 +346,7 @@ struct EuclideousCCExpandedView: View {
     var tileNotes: [[Int]] = []                       // DRUM mode, per tile (lane × 2 + part): the main drum's note, or the kit's lit ones from the lowest rank up
     var stopped = false                               // §5: the transport is stopped
     var onPreview: (Int, Int) -> Void = { _, _ in }   // §5: (slot, value) — HIGH or LOW moved while stopped
+    var gridColumns: EuclideousCCGridColumns? = nil   // CC GRAPH ON THE GRID: the grid's eight columns above the page (nil where no grid stands above it)
     @State private var pickerOpen = false
 
     private var output: Int { slot / EmitterCCSet.slotsPerEmitter }
@@ -357,7 +358,7 @@ struct EuclideousCCExpandedView: View {
     /// CC PARTS §6.5: the picker, while it is open, fills the page under the header in place of the trace, VALUE and every control.
     var body: some View {
         let cc = ccs[slot]
-        let L = euclideousCCPageLayout(box: bodySize, drum: drum)
+        let L = euclideousCCPageLayout(box: bodySize, drum: drum, columns: gridColumns)
         let kind = euclideousCCValueKind(mode: cc.valueMode, walk: cc.walkValue, second: second, drum: drum)
         let visible = euclideousCCVisibleControls(kind: kind, hold: cc.hold, ramp: cc.ramp)
         return ZStack(alignment: .topLeading) {
@@ -386,6 +387,7 @@ struct EuclideousCCExpandedView: View {
             .contentShape(Rectangle())
             .onTapGesture { withAnimation(.easeInOut(duration: 0.12)) { pickerOpen = true } }
             .accessibilityElement(children: .ignore).accessibilityLabel(euclideousCCFromAX(lane: driverLane + 1, second: second, drum: drum)).accessibilityAddTraits(.isButton)   // CC PARTS §7.1
+            .accessibilityIdentifier("cc.graph")
     }
     /// §4.1 / CC PARTS §6.3: the VALUE row — equal segments across the row: HITS · RIFF · VEL · GATE · PING · CLIMB (RIFF reads STACK while FROM is on a stack), and no RIFF in DRUM mode, where a slot still on RIFF lights none.
     /// Amendment 1 §1.5: where a word doesn't fit its segment, two rows of three (on DRUM three and then two, the second row's segments as wide as the first's).

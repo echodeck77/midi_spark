@@ -95,6 +95,8 @@ enum EuclideousCCPartsMetrics {
     static let labelFont: CGFloat = 9, labelTracking: CGFloat = 0.72
     static let ccLabelW: CGFloat = 13, onLabelW: CGFloat = 13, fromLabelW: CGFloat = 26          // "CC", "ON", "FROM" at 9 heavy, tracked: a slot each, so the header's frames are numbers
     static let gap: CGFloat = 6, minGap: CGFloat = 5
+    /// The open page's graph: from its tile's edge to its bar's, at each end and above and below (`CCTraceStill.inset`, as built). `euclideousCCPageLayout` reads it to stand the bar on the grid's columns.
+    static let traceInset: CGFloat = 6
     static let fromW: CGFloat = 91, fromPad: CGFloat = 6, fromNameGap: CGFloat = 5, fromNameFont: CGFloat = 11.5, chevronW: CGFloat = 8
     static var stepperW: CGFloat { 2 * stepperPad + 2 * stepperChevronW + ccLabelW + stepperNumberW + 3 * stepperGap }   // 101
     // §6.5 the picker

@@ -14433,7 +14433,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             case .ratch:   // RATCH tab ferry (2026-10-28): a per-output Euclid ratchet — four cards A–D
                 ratchTab(width: tabBody.width, height: tabBody.height, portrait: portrait)
             case .cc:   // CC tab (Nov 2026): a per-output CC emitter — four collapsed rows, tap to expand
-                ccTab(width: tabBody.width, height: tabBody.height, portrait: portrait)
+                // CC GRAPH ON THE GRID: only the page on its side has the grid panel right above this one at its width (`showTabRow`: not Compact and not a Mini, whose panels show one at a time)
+                ccTab(width: tabBody.width, height: tabBody.height, portrait: portrait, gridColumns: showTabRow && !portrait ? euclideousCCGridColumns(panel: CGSize(width: maxWidth, height: maxHeight)) : nil)
             case .scenes:   // SCENES capture tab (2026-12-17): sixteen slots — dev builds only
                 scenesPanel(width: tabBody.width, height: tabBody.height)
             case .seq:      // SEQ ferry 2 (2026-12-18): the sixteen boxes — in no build since 2026-12-24 (OUT GRID §6.4)
@@ -14866,14 +14867,14 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             return tr
         }
     }
-    private func ccTab(width: CGFloat, height: CGFloat, portrait: Bool) -> some View {
+    private func ccTab(width: CGFloat, height: CGFloat, portrait: Bool, gridColumns: EuclideousCCGridColumns? = nil) -> some View {
         // CC PARTS §6.4, amendment 1 §1.2: every slot's trace shows the bar that is playing, so while the transport runs the tab looks at the bar count ten times a second and builds its traces again only when the bar has
         // moved on (`EuclideousCCBarClock`). Stopped: the first bar, built once per change.
         let moving = clock.playing && viewAppeared
         let barBeats = max(1, clock.beatsPerBar)
-        return EuclideousCCBarClock(moving: moving, barAt: { Int((lanesMusicalBeat(real: walkTagBeat(at: $0)) / barBeats + 1e-9).rounded(.down)) }) { bar in ccTabBody(width: width, height: height, bar: bar) }
+        return EuclideousCCBarClock(moving: moving, barAt: { Int((lanesMusicalBeat(real: walkTagBeat(at: $0)) / barBeats + 1e-9).rounded(.down)) }) { bar in ccTabBody(width: width, height: height, bar: bar, gridColumns: gridColumns) }
     }
-    private func ccTabBody(width: CGFloat, height: CGFloat, bar: Int) -> AnyView {
+    private func ccTabBody(width: CGFloat, height: CGFloat, bar: Int, gridColumns: EuclideousCCGridColumns? = nil) -> AnyView {
         let barBeats = max(1, clock.beatsPerBar)
         let routes = ccLaneRoutesUI
         // CC SLOTS §2.1: each of the 16 slots (output×4 + slot) resolves its DRIVER lane (0-based); its trace is the driver lane's hits.
@@ -14915,7 +14916,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                                                  laneLines: (0..<4).map { $0 < lines.count ? lines[$0] : EuclidLine() }, laneBeat: { lanesMusicalBeat(real: walkTagBeat(at: $0)) }, playhead: playhead, playing: pulseLive,
                                                  outputMuted: outputMutes[(k / EmitterCCSet.slotsPerEmitter) % 4].isFullyMuted,
                                                  onEdit: onEditEmitterCC, onCollapse: { withAnimation(.easeInOut(duration: 0.15)) { ccExpanded = nil } },
-                                                 drum: drum, second: emitterCCs[k].partResolved == .second, partLanes: partLanes, tileNotes: tileNotes, stopped: !clock.playing, onPreview: onCCPreview)
+                                                 drum: drum, second: emitterCCs[k].partResolved == .second, partLanes: partLanes, tileNotes: tileNotes, stopped: !clock.playing, onPreview: onCCPreview, gridColumns: gridColumns)
                             .transition(.opacity)
                     } else {
                         EuclideousCCRowsPanel(bodySize: CGSize(width: width, height: height), ccs: emitterCCs, traces: traces, drivers: drivers, laneColours: laneCols, outputFullyMuted: (0..<4).map { outputMutes[$0].isFullyMuted }, playhead: playhead, playing: pulseLive,

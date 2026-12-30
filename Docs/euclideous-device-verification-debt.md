@@ -1648,6 +1648,7 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - GATE on a decay sounds like phrasing on a drum synth app.
 - A kit that plays one pass in four opens a send (FROM its KIT, HITS) for its own notes and the send is closed again within the pass.
 - Light mode: the picker's tiles, the trace's faint level lines and the rows' STACK / KIT word read well; the eight rank lines behind RIFF and STACK are fainter than the four level lines and still visible (#CACED6 on the tile's #D5D8DF, amendment 1).
+- (The graph on the grid, 2026-12-30) iPad on its side, VEL/GATE grids above a slot's page: each point of the graph sits at the leading edge of the grid column it reads (a lane of eight steps to the bar), the playhead runs under the grid's lit column, and the graph's tile, which now ends 2 pt from the panel's edge, doesn't look cramped there.
 - (Amendment 1, Paul's own check) Volca FM: CC 41 from 1 RIFF, VALUE on VEL, HOLD at 100, one tall VEL column. The accent lands on its own note, not on the note after it.
 - (Amendment 1, Paul's own check) A reverb send in AUM from a KIT: learnt by dragging HIGH while stopped; in a fill it opens on the fill's KIT-side drums only, and on a KIT-side LAND.
 - (Amendment 1) The header at the released size: every gap is 5 pt there and the stepper 86.7 wide; back, power, the stepper's ‹ and › and FROM are each easy to hit.

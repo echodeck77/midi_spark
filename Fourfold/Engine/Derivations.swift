@@ -12699,7 +12699,17 @@ struct EuclideousCCPageLayout: Equatable {
         return CGRect(x: pad + CGFloat(col) * (colW + colGap), y: gridTop + CGFloat(row) * (gridRowH + gridGap), width: colW, height: gridRowH)
     }
 }
-func euclideousCCPageLayout(box: CGSize, drum: Bool = false) -> EuclideousCCPageLayout {
+/// CC GRAPH ON THE GRID (Paul 2026-12-29, "A, please"): the riff grid's eight columns (the VEL and GATE grids stand on the same ones, `EuclideousVelGatePanelLayout`) as the lower panel's tab body sees them,
+/// where that panel sits right under the grid panel at its width — the page on its side (`euclideousPageLayout`'s `riff` and `seq`, one above the other). `x` = column 1's leading edge, `width` = to column 8's
+/// trailing edge. A pure function of the panel's width, as the grid's own columns are.
+struct EuclideousCCGridColumns: Equatable { var x: CGFloat; var width: CGFloat }
+func euclideousCCGridColumns(panel: CGSize) -> EuclideousCCGridColumns {
+    let r = euclideousRiffPanelLayout(box: panel, phone: false)
+    return EuclideousCCGridColumns(x: r.firstColumnX - EuclideousMixMetrics.sp8, width: r.gridSize.width)
+}
+/// `columns`: the grid's columns above the page (nil wherever no grid stands above it: the page on end, Compact, a Mini, a Controller). With them the graph's bar — the tile less `traceInset` at each end — spans
+/// exactly those eight columns, so a lane of eight steps to the bar has each hit at the leading edge of its step's column and the graph's playhead under the grid's own. Only the graph's tile moves.
+func euclideousCCPageLayout(box: CGSize, drum: Bool = false, columns: EuclideousCCGridColumns? = nil) -> EuclideousCCPageLayout {
     typealias M = EuclideousCCPartsMetrics
     var L = EuclideousCCPageLayout()
     let w = max(1, box.width - 2 * L.pad)
@@ -12724,6 +12734,7 @@ func euclideousCCPageLayout(box: CGSize, drum: Bool = false) -> EuclideousCCPage
     L.fits = L.floors.isEmpty
     L.header = CGRect(x: L.pad, y: 0, width: w, height: headerH)
     L.trace = CGRect(x: L.pad, y: headerH + gap, width: w, height: traceH)
+    if let c = columns, c.x - M.traceInset >= 0, c.width >= 8 { L.trace.origin.x = c.x - M.traceInset; L.trace.size.width = c.width + 2 * M.traceInset }
     L.valueRow = CGRect(x: L.pad, y: headerH + gap + traceH + gap, width: w, height: valueH)
     L.gridTop = gridTop(traceH)
     return L
