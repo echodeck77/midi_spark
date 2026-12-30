@@ -20,15 +20,16 @@ final class FourfoldProductTests: XCTestCase {
     /// §2.4: everything on in Fourfold; of the list in 2.4 nothing on in a Mini, which has one mode.
     func testFourfoldHasEveryFeatureAndAMiniOneMode() {
         // MINI MELODIC 2 §1.1: six more, which Mini Melodic alone turns off (Mini Drums keeps them), and the page with the grid bar, which it alone has
-        let second = ["chordsTab", "tilt", "euclidFrom", "flipHits", "letRing", "partRowsOnTabs"], page = "gridBar"
-        for f in Mirror(reflecting: FourfoldProduct.fourfold.features).children { XCTAssertEqual(f.value as? Bool, f.label != page, f.label ?? "") }
+        // GRIDS OVER THE LANES (Paul 2026-12-30): a lane's tab shows its grid over the lanes: both Minis, never Fourfold
+        let second = ["chordsTab", "tilt", "euclidFrom", "flipHits", "letRing", "partRowsOnTabs"], page = "gridBar", overs = "gridsOverLanes"
+        for f in Mirror(reflecting: FourfoldProduct.fourfold.features).children { XCTAssertEqual(f.value as? Bool, f.label != page && f.label != overs, f.label ?? "") }
         for (p, mode) in [(FourfoldProduct.miniMelodic, "melodicMode"), (.miniDrums, "drumMode")] {
             for f in Mirror(reflecting: p.features).children {
-                let label = f.label ?? "", on = label == mode || (p == .miniDrums && second.contains(label)) || (p == .miniMelodic && label == page)
+                let label = f.label ?? "", on = label == mode || label == overs || (p == .miniDrums && second.contains(label)) || (p == .miniMelodic && label == page)
                 XCTAssertEqual(f.value as? Bool, on, "\(p): \(label)")
             }
         }
-        XCTAssertEqual(Mirror(reflecting: FourfoldFeatures.fourfold).children.map { $0.label }, ["melodicMode", "drumMode", "mix", "alt", "ratch", "cc", "scenes", "reel", "harmony", "input", "randomAndLock"] + second + [page])
+        XCTAssertEqual(Mirror(reflecting: FourfoldFeatures.fourfold).children.map { $0.label }, ["melodicMode", "drumMode", "mix", "alt", "ratch", "cc", "scenes", "reel", "harmony", "input", "randomAndLock"] + second + [page, overs])
         XCTAssertEqual(FourfoldProduct.current, .fourfold, "this target defines no product flag")
         XCTAssertEqual(FourfoldFeatures.current, .fourfold)
         XCTAssertEqual(FourfoldProduct.allCases.map { $0.isMini }, [false, true, true])
