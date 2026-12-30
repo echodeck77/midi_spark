@@ -38,6 +38,14 @@ enum FourfoldAuditAllowList {
         ("textClipped", "HIT", "RIFF tab: ADVANCE EVERY's HIT | STEP (46 × 27). Flagged for HIT alone; drawn whole in the same crop"),
         ("textClipped", "MELODIC", "the header's MELODIC | DRUM (63 × 19 and 55 × 19): flagged in landscape only; both words drawn whole in a 3× crop of the recording (2026-12-29). The same heavy tracked mono as C MINOR beside it"),
         ("textClipped", "DRUM", "…its other half"),
+        ("textClipped", "OFFSET", "RATCH panel: the caption under each output's ratchet (28 × 8). Flagged on all four outputs in portrait and landscape; all six letters drawn in a 5× crop of the screenshot the audit judged, the T a pixel past its frame (2026-12-30, iPad Air 11-inch (M4), iPadOS 26.5)"),
+        ("textClipped", "RESET RHYTHM", "RESETS tab: the three buttons at the foot of each card (115 × 39), the name in the middle with a third of the width to spare; drawn whole in a 3× crop, portrait and landscape (2026-12-30). The tab had no audit before this day"),
+        ("textClipped", "RESET MELODY", "…the second of them"),
+        ("textClipped", "RESET LANE", "…the third, flagged in landscape only"),
+        ("textClipped", "HONOUR", "HARMONY: grid 1's pop-up, the caption of its RESTART row (32 × 8), flagged in landscape only; drawn whole in a 5× crop (2026-12-30)"),
+        ("textClipped", "LISTEN ON", "settings, MIDI IN: the block's name (61 × 10); drawn whole in a 4× crop (2026-12-30). The same tracked mono as the other accepted captions"),
+        ("textClipped", "ALL CHANNELS", "…its value, at the row's right end (89 × 13); drawn whole in the same crop"),
+        ("textClipped", "ALL-NOTES-OFF", "…the next block's name (88 × 10); drawn whole in the same crop"),
         ("textClipped", "C MINOR", "HARMONY (2026-11-06): the page's key title (24 pt heavy mono, truncating) and the app header's own key button — drawn whole in the pictures; the same heavy tracked mono family as the other accepted captions — confirm on device"),
     ] + harmonyClipped.map { (type: "textClipped", label: $0, why: "INPUTS + HARMONY (2026-11-06): a small heavy tracked-mono caption (the scale chips, the grid's row labels, the pill, PICK / MIDI IN / OCTAVES, the INPUTS rows) — drawn whole in the screenshots; the same false-positive family as TRANS / GATE — confirm on device") }
     /// The labels the audit flags as clipped on the HARMONY page, its popovers and the INPUTS tab (all drawn whole in `testTheHarmonyPage` / `testTheInputsTab`'s pictures), plus the page chrome that every one of those screens also carries (RHYTHM … LATCH, accepted stale since earlier ferries).
@@ -51,11 +59,10 @@ enum FourfoldAuditAllowList {
     /// TAB STRIP (2026-10-29): the page has ONE tab now, so a screen that shows a lane tab shows it on all FOUR cards at once — the NOTES placeholders and the LISTEN panels' unlabelled text that one card reported (≤ 6) are reported four times (measured: NOTES 16 landscape / 24 portrait, LISTEN 8 / 10; the same kinds
     /// of text, no new label). So a lane-tab screen accepts four cards' worth.
     static func unlocatedElementDetectionCeilingFor(screen: String) -> Int {
-        if screen.contains("harmony") { return 16 }   // HARMONY (2026-11-06): a dialog over the lane cards — two STEP STRIPS (each an ignored container whose inner column numbers the audit counts) + the two grids give ~9 unlocated; the covered lane cards accept via `underTheEditor`
-        // OUT GRID: the grid paints its lane numbers, output letters and part captions in one drawing, and VoiceOver has an element laid over each (`OutGridViews`: 4 headers, 4 tiles, 32 buttons). The audit counts the painted text: 22 in landscape on
-        // the iPad Air 11-inch (M4), on 2026-12-24 and again on 2026-12-29. As for a lane tab, four cards' worth + 4.
-        if screen.contains("page OUT") { return unlocatedElementDetectionCeiling * 4 + 4 }
-        if screen.contains("restart editor") { return screen.hasPrefix("landscape") ? 56 : 66 }   // measured 2026-11-04: 46 landscape, 56 portrait (+10) — the modal editor hides the page behind it: its unlocated text is that page, and findings with an element are judged by frame (`modalFrame`)
+        // (2026-12-30) 28 in portrait and 19 in landscape on the iPad Air 11-inch (M4), iPadOS 26.5; 24 and 21 on the iPad Pro 11-inch (M4), iPadOS 18.6. The grids have twelve rows each since the borrowed chords: their names
+        // (i … vii°, REST) are painted once at the left, and every cell says its own ("Column 3, iv", selected or not), so the 24 painted names are text with no element by design. 24 + the 8 the two step strips gave before.
+        if screen.contains("harmony") { return 32 }   // HARMONY (2026-11-06): a dialog over the lane cards — two STEP STRIPS (each an ignored container whose inner column numbers the audit counts) + the two grids give ~9 unlocated; the covered lane cards accept via `underTheEditor`
+        // (OUT's page was given four cards' worth on 2026-12-29 for 22 in landscape: they were the POOL cards beside it, not the grid's painted text. Over RIFF's cards it has none, like RATCH and the STACK grid: `screen`'s `overRiff`.)
         return screen.contains("lane tab") ? unlocatedElementDetectionCeiling * 4 + 4 : unlocatedElementDetectionCeiling   // four cards' worth + 4: the NOTES tab in portrait measured 24 on the iPad Pro 11 and 26 on the iPad mini (adversarial review, 2026-10-29)
     }
 
@@ -94,6 +101,9 @@ final class FourfoldAccessibilityTests: XCTestCase {
                         if name == "elementDetection" && label == "?" { unlocated += 1 }
                         var known = behindModal || (name == "textClipped" && FourfoldAuditAllowList.isRestartAxisLabel(label)) || FourfoldAuditAllowList.accepts(name, on: screen) || FourfoldAuditAllowList.known.contains { $0.type == name && label.hasPrefix($0.label) }
                             || (name == "elementDetection" && label == "?" && unlocated <= FourfoldAuditAllowList.unlocatedElementDetectionCeilingFor(screen: screen))
+                        // Settings (2026-12-30): the sheet lays each tab out a second time, unseen, to find its height (`EuclideousSettingsSheet`: opacity 0, no touches, hidden from VoiceOver). The audit still lists those copies and calls their
+                        // text clipped; a crop at each one's frame shows none of it. A finding there that a finger cannot reach is one of them.
+                        if !known, name == "textClipped", screen.hasSuffix(" settings"), issue.element?.isHittable == false { known = true }
                         if !known, name != "hitRegion", screen.hasSuffix(" reel"), issue.element?.isHittable == false { known = true }      // the page the reel covers is not drawn, but its text is still in the audit's snapshot
                         if !known { mineUnknown += 1 }
                         let detail = label == "?" ? " | " + issue.detailedDescription.replacingOccurrences(of: "\n", with: " ") : ""   // an issue with no element (elementDetection) says where only in its detail
@@ -114,25 +124,16 @@ final class FourfoldAccessibilityTests: XCTestCase {
     private func settle() { Thread.sleep(forTimeInterval: 1) }
 
     /// One test per screen and orientation (a fresh app each): the audit is slow and Apple's test daemon occasionally dies mid-run, so a crash costs one screen, not all of them.
-    private func screen(_ name: String, landscape: Bool, _ prepare: (XCUIApplication) throws -> Void) rethrows {
+    /// `overRiff` (2026-12-30): the lane cards are put on RIFF first. A fresh app opens on POOL, whose four cards give the audit 22 pieces of text with no element in landscape and 26 in portrait (iPad Air 11-inch (M4), iPadOS 26.5; the
+    /// LANE MODE screens, which are those cards, are judged against four cards' worth). Every screen that left them in view counted them as its own and failed on them alone: RATCH, the STACK grid, settings, HARMONY; OUT's 22 had been
+    /// taken for its grid's. RIFF's cards give none, so over them a screen is judged on its own text.
+    private func screen(_ name: String, landscape: Bool, overRiff: Bool = false, _ prepare: (XCUIApplication) throws -> Void) rethrows {
         XCUIDevice.shared.orientation = landscape ? .landscapeLeft : .portrait
         let app = XCUIApplication.fresh(); settle()
+        if overRiff { laneTab("Riff, ")(app); settle() }
         try prepare(app); settle()
+        let seen = XCTAttachment(screenshot: app.screenshot()); seen.name = "screen-" + "\(landscape ? "landscape" : "portrait") \(name)".replacingOccurrences(of: " ", with: "-"); seen.lifetime = .keepAlways; add(seen)   // what the audit judged, beside its report
         audit(app, "\(landscape ? "landscape" : "portrait") \(name)")
-    }
-    /// RESTART UNITS (2026-11-04); RESTARTS EDITOR V2 (2026-11-06): the restart editor with a PASS-counting rhythm chain (a source square dashed-unavailable), an active HIT melody chain and WITH RHYTHM lit, so every kind of control (FREE pills, chips, source squares, count chips, the link row, the timelines) exists when the audit looks.
-    private func restartEditor(_ app: XCUIApplication) {
-        let tile = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Rhythm restarts")).element(boundBy: 0)
-        XCTAssertTrue(tile.waitForExistence(timeout: 5), "the restart tile")
-        tile.tap(); Thread.sleep(forTimeInterval: 1)
-        // §3: a unit-chip tap wakes its chain — RHYTHM on PASS (its source squares, the lane itself dashed-unavailable), MELODY on HIT; then the link row lights WITH RHYTHM. Every kind of control is up when the audit looks.
-        for label in ["Count passes", "Count hits", "Melody restarts with the rhythm, off"] {
-            let e = app.el(label); if e.waitForExistence(timeout: 3) { e.tap() } else { XCTFail("the editor has no \(label)") }
-        }
-        Thread.sleep(forTimeInterval: 0.6)
-        let dialog = app.descendants(matching: .any)["Restarts for lane 1"]
-        XCTAssertTrue(dialog.waitForExistence(timeout: 3), "the editor dialog")
-        modalFrame = dialog.frame
     }
     private func laneTab(_ prefix: String) -> (XCUIApplication) -> Void { { $0.els(prefix: prefix).element(boundBy: 0).tap() } }
     // HOCKET RETIRED (2026-11-17): the `hocket` audit opener is removed with the two audits that used it.
@@ -167,35 +168,35 @@ final class FourfoldAccessibilityTests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.6)
     }
 
-    func testAuditHarmonyPagePortrait()  { screen("harmony page", landscape: false, harmonyPage) }   // INPUTS + HARMONY (2026-11-06)
-    func testAuditHarmonyPageLandscape() { screen("harmony page", landscape: true, harmonyPage) }
-    func testAuditHarmonyPopoverPortrait()  { screen("harmony popover", landscape: false, harmonyPopover) }
-    func testAuditHarmonyPopoverLandscape() { screen("harmony popover", landscape: true, harmonyPopover) }
-    func testAuditMixPanelPortrait() throws { try screen("mix panel", landscape: false) { try $0.openMix() } }   // MIX ROWS (2026-11-03): the panel; the card backs are retired
-    func testAuditLanesPortrait()    { screen("page OUT", landscape: false) { $0.buttons["Out"].tap() } }   // OUT GRID (2026-12-24): OUT took MUTE's place
-    func testAuditRatchPortrait()    { screen("page RATCH", landscape: false) { $0.buttons["Ratchet"].tap() } }   // RATCH tab ferry (2026-10-28)
+    func testAuditHarmonyPagePortrait()  { screen("harmony page", landscape: false, overRiff: true, harmonyPage) }   // INPUTS + HARMONY (2026-11-06)
+    func testAuditHarmonyPageLandscape() { screen("harmony page", landscape: true, overRiff: true, harmonyPage) }
+    func testAuditHarmonyPopoverPortrait()  { screen("harmony popover", landscape: false, overRiff: true, harmonyPopover) }
+    func testAuditHarmonyPopoverLandscape() { screen("harmony popover", landscape: true, overRiff: true, harmonyPopover) }
+    func testAuditMixPanelPortrait() throws { try screen("mix panel", landscape: false, overRiff: true) { try $0.openMix() } }   // MIX ROWS (2026-11-03): the panel; the card backs are retired
+    func testAuditLanesPortrait()    { screen("page OUT", landscape: false, overRiff: true) { $0.buttons["Out"].tap() } }   // OUT GRID (2026-12-24): OUT took MUTE's place
+    func testAuditRatchPortrait()    { screen("page RATCH", landscape: false, overRiff: true) { $0.buttons["Ratchet"].tap() } }   // RATCH tab ferry (2026-10-28)
     func testAuditRiffTabPortrait()  { screen("lane tab RIFF", landscape: false, laneTab("Riff, ")) }
-    func testAuditStackGridPortrait() { screen("stack grid", landscape: false) { $0.buttons["Stack"].firstMatch.tap() } }   // STACK GRID (2026-11-08): the riff panel's RIFF | STACK switch and the four-lane grid
-    func testAuditStackGridLandscape() { screen("stack grid", landscape: true) { $0.buttons["Stack"].firstMatch.tap() } }
+    func testAuditStackGridPortrait() { screen("stack grid", landscape: false, overRiff: true) { $0.buttons["Stack"].firstMatch.tap() } }   // STACK GRID (2026-11-08): the riff panel's RIFF | STACK switch and the four-lane grid
+    func testAuditStackGridLandscape() { screen("stack grid", landscape: true, overRiff: true) { $0.buttons["Stack"].firstMatch.tap() } }
     func testAuditNotesTabPortrait() { screen("lane tab NOTES", landscape: false, laneTab("Stack, ")) }
     // ANSWER tab removed (Paul 2026-11-25): the ANSWER audits are gone (no tab to reach).
     func testAuditPoolTabPortrait() { screen("lane tab LANE MODE", landscape: false, laneTab("Pool, ")) }   // POOL → INPUTS → LANE MODE (2026-11-25): NOW · SOURCES · MIDI · CANON
     func testAuditPresetsPortrait()  { screen("presets", landscape: false, open("Presets", expect: "PRESETS")) }
-    func testAuditSwingPortrait()    { screen("swing", landscape: false, open("Swing, straight", expect: "SWING")) }
-    func testAuditSettingsPortrait() { screen("settings", landscape: false) { $0.buttons["Settings"].tap() } }
+    // The header's swing button and its pop-up were removed on 2026-11-19 (HEADER v2 §6.4, `EuclideousPage`: "SWING REMOVED"): the two swing audits could only stop at "No matches found", and are gone with it (2026-12-30).
+    func testAuditSettingsPortrait() { screen("settings", landscape: false, overRiff: true) { $0.buttons["Settings"].tap() } }
     // HOCKET RETIRED (2026-11-17): the hocket pop-up audits are removed (no button to open it).
-    func testAuditRestartEditorPortrait() { screen("restart editor", landscape: false, restartEditor) }   // RESTART UNITS (2026-11-04)
+    // RESETS (2026-12-30): the restart pop-up these two audited has had nothing to open it since the RESETS tab took its controls onto the lane cards (2026-11-14, `7076f22e`); they stopped at "the restart tile". The screen that replaced it is audited in its place.
+    func testAuditResetsTabPortrait() { screen("lane tab RESETS", landscape: false, laneTab("Resets")) }
 
-    func testAuditMixPanelLandscape() throws { try screen("mix panel", landscape: true) { try $0.openMix() } }
-    func testAuditLanesLandscape()    { screen("page OUT", landscape: true) { $0.buttons["Out"].tap() } }
-    func testAuditRatchLandscape()    { screen("page RATCH", landscape: true) { $0.buttons["Ratchet"].tap() } }   // RATCH tab ferry (2026-10-28)
+    func testAuditMixPanelLandscape() throws { try screen("mix panel", landscape: true, overRiff: true) { try $0.openMix() } }
+    func testAuditLanesLandscape()    { screen("page OUT", landscape: true, overRiff: true) { $0.buttons["Out"].tap() } }
+    func testAuditRatchLandscape()    { screen("page RATCH", landscape: true, overRiff: true) { $0.buttons["Ratchet"].tap() } }   // RATCH tab ferry (2026-10-28)
     func testAuditRiffTabLandscape()  { screen("lane tab RIFF", landscape: true, laneTab("Riff, ")) }
     func testAuditNotesTabLandscape() { screen("lane tab NOTES", landscape: true, laneTab("Stack, ")) }
     func testAuditPoolTabLandscape() { screen("lane tab LANE MODE", landscape: true, laneTab("Pool, ")) }   // POOL → INPUTS → LANE MODE (2026-11-25)
     func testAuditPresetsLandscape()  { screen("presets", landscape: true, open("Presets", expect: "PRESETS")) }
-    func testAuditSwingLandscape()    { screen("swing", landscape: true, open("Swing, straight", expect: "SWING")) }
-    func testAuditSettingsLandscape() { screen("settings", landscape: true) { $0.buttons["Settings"].tap() } }
-    func testAuditRestartEditorLandscape() { screen("restart editor", landscape: true, restartEditor) }
+    func testAuditSettingsLandscape() { screen("settings", landscape: true, overRiff: true) { $0.buttons["Settings"].tap() } }
+    func testAuditResetsTabLandscape() { screen("lane tab RESETS", landscape: true, laneTab("Resets")) }
     /// REEL LOOPS (2026-12-23): the reel with a loop picked, a keep, and toggles on and off — stopped: a page that redraws itself 30 times a second times the audit out.
     private func reel(_ app: XCUIApplication) {
         app.buttons["Play"].tap(); Thread.sleep(forTimeInterval: 4); app.buttons["Stop"].tap(); Thread.sleep(forTimeInterval: 0.5)

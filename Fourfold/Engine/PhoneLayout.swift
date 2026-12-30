@@ -106,6 +106,14 @@ struct EuclideousPhoneLayout: Equatable {
     var gridView: CGRect { bar == .zero ? view : box.insetBy(dx: EuclideousPhoneMetrics.boxPad, dy: EuclideousPhoneMetrics.boxPad) }
     /// MINI MELODIC 2 §6.1, §6.5: the key block has the lanes' place, drawn as the box is.
     var keyView: CGRect { lanesPanel.insetBy(dx: EuclideousPhoneMetrics.boxPad, dy: EuclideousPhoneMetrics.boxPad) }
+    /// GRIDS OVER THE LANES: the block a grid has over the lanes, drawn as the box is: from where the edit buttons' touch ends to the strips' far edge, the strips' own height. The edit buttons stay in view, and work.
+    /// `.zero` on a page without the grid bar.
+    var overPanel: CGRect {
+        guard bar != .zero, let first = strips.first, let last = strips.last else { return .zero }
+        let x = euclideousPhoneStripParts(first, variant: .short, bar: true).editHit.maxX
+        return CGRect(x: x, y: first.minY, width: max(1, first.maxX - x), height: max(1, last.maxY - first.minY))
+    }
+    var overView: CGRect { overPanel == .zero ? .zero : overPanel.insetBy(dx: EuclideousPhoneMetrics.boxPad, dy: EuclideousPhoneMetrics.boxPad) }
     /// In the order they are drawn, and read (11.1).
     var header: [CGRect] {
         let all = euclideousPhoneSettingsLeads(shape, variant) ? [settings, riffMaster, undo, redo, key, load, stackMaster] : [riffMaster, undo, redo, key, load, settings, stackMaster]
@@ -307,11 +315,12 @@ func euclideousPhoneRiffPanel(box: CGSize) -> EuclideousRiffPanelLayout {
     let cellW = max(1, (view.width - G.labelW - R.labelGap - 7 * G.gap) / 8), rowH = (view.height - 4 * rail.h - 3 * rail.gap - G.gap - 7 * G.gap) / 8
     return EuclideousRiffPanelLayout(box: box, cellW: cellW, rowH: rowH, cellH: max(1, rowH), labelW: G.labelW, tabRowH: R.tabRowH, colGap: G.gap, rowGap: G.gap, gridToRails: G.gap, railH: rail.h, railGap: rail.gap)
 }
-func euclideousPhoneVelGatePanel(box: CGSize) -> EuclideousVelGatePanelLayout {
+/// `only` (GRIDS OVER THE LANES): that half alone, with its footer, in the whole of the height.
+func euclideousPhoneVelGatePanel(box: CGSize, only: EuclideousVelGateHalf? = nil) -> EuclideousVelGatePanelLayout {
     typealias R = EuclideousRiffPanelMetrics; typealias G = EuclideousPhoneGridMetrics
     let riff = euclideousPhoneRiffPanel(box: box), h = box.height - R.padding - riff.gridTop, f = G.footer(low: h <= G.lowView), foot = 4 * f.bar + 3 * f.gap
-    let half = max(1, (h - 2 * (f.above + foot) - f.below) / 2)
-    return EuclideousVelGatePanelLayout(riff: riff, halfH: half, cellH: max(1, (half - 3 * G.gap) / 4), rowGap: G.gap, halfToFooter: f.above, footerH: foot, footerToHalf: f.below, barH: f.bar, barGap: f.gap)
+    let half = max(1, only == nil ? (h - 2 * (f.above + foot) - f.below) / 2 : h - f.above - foot)
+    return EuclideousVelGatePanelLayout(riff: riff, halfH: half, cellH: max(1, (half - 3 * G.gap) / 4), rowGap: G.gap, halfToFooter: f.above, footerH: foot, footerToHalf: f.below, barH: f.bar, barGap: f.gap, only: only)
 }
 /// The grids are drawn by the page's own views, which keep a panel's 8 pt of padding and (RIFF, VEL/GATE) a tab row's room at the top. In a Mini they are laid out for a panel that much larger than `view` and moved up and left by the
 /// same, so what they draw fills it.
@@ -334,13 +343,22 @@ struct EuclideousPhoneBox: Equatable {
     /// §7.7: the key panel is in the view, and no tab is selected. What was there before is kept under it.
     private(set) var key = false
     private(set) var bar = false
+    /// GRIDS OVER THE LANES (Paul 2026-12-30): the grid a lane's tab has put over the lanes; nil is none. Only a page with the grid bar has one, and only while a lane is in the box.
+    private(set) var over: EuclideousPhoneOver? = nil
     init(product: FourfoldProduct = .current) { bar = product.features.gridBar; grid = product == .miniDrums ? .stack : product.features.chordsTab ? .chords : .riff }      // 6.5; MINI MELODIC 2 §5.3: RIFF
     /// The lane whose strip and edit button are lit (5.5, 5.6): none while the key panel is open.
     var edited: Int? { key ? nil : lane }
-    mutating func tapEdit(_ n: Int) { lane = bar || edited != n ? n : nil; key = false }
-    mutating func tapGrid(_ g: EuclideousPhoneGrid) { grid = g; key = false; if bar { lane = nil } }
-    mutating func tapKey() { key.toggle() }
+    /// GRIDS OVER THE LANES: another lane's button leaves the grid over the lanes where it is.
+    mutating func tapEdit(_ n: Int) { lane = bar || edited != n ? n : nil; key = false; if lane == nil { over = nil } }
+    mutating func tapGrid(_ g: EuclideousPhoneGrid) { grid = g; key = false; if bar { lane = nil }; over = nil }
+    mutating func tapKey() { key.toggle(); over = nil }
     mutating func closeKey() { key = false }
+    /// GRIDS OVER THE LANES: a lane tab's own control shows its grid over the lanes, or (nil) takes it away. Nothing happens on a page without the bar, with no lane in the box, or under the key and the chords.
+    mutating func setOver(_ o: EuclideousPhoneOver?) { over = bar && lane != nil && !key ? o : nil }
+    /// The control on RIFF and on STACK: a tap shows the grid, a second tap takes it away.
+    mutating func tapOver(_ o: EuclideousPhoneOver) { setOver(over == o ? nil : o) }
+    /// The grid that is over the lanes while the lanes' one tab is `tab`: its own, and no other tab's. (The page also takes it away when the tab changes, so that it isn't there on the way back.)
+    func overShown(tab: EuclideousPageTab) -> EuclideousPhoneOver? { over.flatMap { lane != nil && !key && $0.tab == tab ? $0 : nil } }
     /// §11.2
     var spoken: String { key ? "Key" : lane.map { "Lane \($0 + 1)" } ?? "Grids" }
     /// MINI MELODIC 2 §10.4: what the page changed to. `showing`: the grid in view (the page's, which follows the panel's own tab).
@@ -349,6 +367,34 @@ struct EuclideousPhoneBox: Equatable {
     func lit(covered: Bool, showing g: EuclideousPhoneGrid) -> EuclideousPhoneLit { covered ? .none : key ? .key : lane.map { .lane($0) } ?? .grid(g) }
 }
 enum EuclideousPhoneLit: Equatable { case none, grid(EuclideousPhoneGrid), lane(Int), key }
+
+// MARK: - GRIDS OVER THE LANES (Paul 2026-12-30): on RIFF, STACK, VELOCITY and GATE a lane's tab can show its grid over the lanes
+
+/// "When on velocity, gate, riff or stack it makes sense to be able to see and edit the grid … overlaying the Euclid lanes." Mini Melodic's page alone (the page with the grid bar), where the box shows a grid or a lane's tab
+/// and never both. RIFF's riff picture and STACK's grid button show and take away their grid; on VELOCITY and GATE a grid button opens its walk and the grid together ("walk and grid"). A change of the lanes' tab, a grid
+/// bar button, and the key and the chords take it away; another lane's button leaves it (`EuclideousPhoneBox`). VIEW STATE, as the box's.
+enum EuclideousPhoneOver: String, CaseIterable, Equatable {
+    case riff, stack, vel, gate
+    /// The lane tab it belongs to (STACK's tab is `.notes`).
+    var tab: EuclideousPageTab { switch self { case .riff: return .riff; case .stack: return .notes; case .vel: return .velocity; case .gate: return .gate } }
+    /// The grid panel's tab that draws it.
+    var panelTab: EuclideousRiffPanelTab { switch self { case .riff: return .riff; case .stack: return .stack; case .vel, .gate: return .velocity } }
+    var grid: EuclideousPhoneGrid { switch self { case .riff: return .riff; case .stack: return .stack; case .vel, .gate: return .velocityGate } }
+    /// VELOCITY has the VEL grid alone and GATE the GATE grid alone, at twice the cells' height.
+    var half: EuclideousVelGateHalf? { switch self { case .vel: return .vel; case .gate: return .gate; default: return nil } }
+    var spoken: String { switch self { case .riff: return "Riff grid"; case .stack: return "Stack grid"; case .vel: return "Velocity grid"; case .gate: return "Gate grid" } }
+}
+/// The looks of the controls that show a grid over the lanes: the VELOCITY tab's grid button's (radius 6, a 1 pt line of the lane colour while open). The riff picture's line stands 2 outside it; STACK's picture is the
+/// grid bar's, half as large again.
+enum EuclideousPhoneOverMetrics {
+    static let buttonRadius: CGFloat = 6, openBorder: CGFloat = 1, pictureRing: CGFloat = 2, pictureScale: CGFloat = 1.5
+}
+/// STACK's grid button: at the end of the BASS row, in what the row's own controls leave (`used`: the label, the switch and HOLD | FIRST with their gaps), 6 from them, no wider than 96 and no narrower than 44; 1 in at the
+/// top and the bottom, as HOLD | FIRST is.
+func euclideousPhoneStackGridButton(row: CGSize, used: CGFloat) -> CGRect {
+    let w = max(44, min(96, row.width - used - 6))
+    return CGRect(x: row.width - w, y: 1, width: w, height: max(1, row.height - 2))
+}
 
 // MARK: - §7.1–§7.6 CHORDS
 

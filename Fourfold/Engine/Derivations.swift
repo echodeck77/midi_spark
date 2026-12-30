@@ -15335,11 +15335,15 @@ struct EuclideousVelGatePanelLayout: Equatable {
     var halfH: CGFloat, cellH: CGFloat
     /// FOURFOLD MINIS §6.7: a Mini's own (`euclideousPhoneVelGatePanel`); the defaults are Fourfold's.
     var rowGap: CGFloat = M.rowGap, halfToFooter: CGFloat = M.halfToFooter, footerH: CGFloat = M.footerH, footerToHalf: CGFloat = M.footerToHalf, barH: CGFloat = M.footerBarH, barGap: CGFloat = M.footerBarGap
+    /// GRIDS OVER THE LANES (Paul 2026-12-30): a Mini's grid over the lanes has one half alone (VELOCITY's VEL, GATE's GATE); nil, as everywhere else, is both.
+    var only: EuclideousVelGateHalf? = nil
+    /// The halves that are drawn and take touches, top first.
+    var halves: [EuclideousVelGateHalf] { only.map { [$0] } ?? [.vel, .gate] }
     var box: CGSize { riff.box }
     var cellW: CGFloat { riff.cellW }
     var colGap: CGFloat { riff.colGap }
     var gridW: CGFloat { riff.cellW * 8 + riff.colGap * 7 }
-    func halfTop(_ h: EuclideousVelGateHalf) -> CGFloat { riff.gridTop + (h == .vel ? 0 : halfH + halfToFooter + footerH + footerToHalf) }   // VEL on top (Paul 2026-12-11)
+    func halfTop(_ h: EuclideousVelGateHalf) -> CGFloat { riff.gridTop + (h == .vel || only != nil ? 0 : halfH + halfToFooter + footerH + footerToHalf) }   // VEL on top (Paul 2026-12-11)
     func footerTop(_ h: EuclideousVelGateHalf) -> CGFloat { halfTop(h) + halfH + halfToFooter }
     func labelFrame(_ h: EuclideousVelGateHalf) -> CGRect { CGRect(x: EuclideousRiffPanelMetrics.padding, y: halfTop(h), width: riff.labelW, height: halfH) }
     /// The half's grid in panel space (column 0's left, row 4's top).
@@ -15355,11 +15359,11 @@ struct EuclideousVelGatePanelLayout: Equatable {
         return CGRect(x: riff.columnLeft(c), y: top, width: cellW, height: barH)
     }
     /// The panel's bottom edge of content (the GATE footer's bottom — GATE is the lower half) — never past `box.height − padding` at a box the riff panel accepts.
-    var contentBottom: CGFloat { footerTop(.gate) + footerH }
+    var contentBottom: CGFloat { footerTop(only ?? .gate) + footerH }
 }
-func euclideousVelGatePanelLayout(box: CGSize, phone: Bool = FourfoldProduct.current.isMini) -> EuclideousVelGatePanelLayout {
+func euclideousVelGatePanelLayout(box: CGSize, phone: Bool = FourfoldProduct.current.isMini, only: EuclideousVelGateHalf? = nil) -> EuclideousVelGatePanelLayout {
     typealias M = EuclideousVelGatePanelMetrics
-    if phone { return euclideousPhoneVelGatePanel(box: box) }
+    if phone { return euclideousPhoneVelGatePanel(box: box, only: only) }      // `only` is a Mini's alone: Fourfold's panel always has both
     let r = euclideousRiffPanelLayout(box: box, phone: false)
     let avail = box.height - EuclideousRiffPanelMetrics.padding - r.gridTop
     let halfH = max(4 * 1 + 3 * M.rowGap, (avail - 2 * (M.halfToFooter + M.footerH) - M.footerToHalf) / 2)
@@ -15396,8 +15400,7 @@ func euclideousVelGateFooterLook(column c: Int, first a: Int, second b: Int) -> 
 func euclideousVelGatePanelHit(_ p: CGPoint, layout l: EuclideousVelGatePanelLayout, lock: EuclideousVelGateHalf? = nil) -> (half: EuclideousVelGateHalf, column: Int, level: Int)? {
     let half: EuclideousVelGateHalf
     if let h = lock { half = h }
-    else if l.gridFrame(.gate).contains(p) { half = .gate }
-    else if l.gridFrame(.vel).contains(p) { half = .vel }
+    else if let h = l.halves.last(where: { l.gridFrame($0).contains(p) }) { half = h }
     else { return nil }
     let g = l.gridFrame(half)
     let col = max(0, min(7, Int((p.x - g.minX) / max(1, l.cellW + l.colGap))))
