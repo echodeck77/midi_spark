@@ -416,16 +416,18 @@ final class FourfoldOutGridUITests: XCTestCase {
                 tap(app, named(app, "Play"))
                 for (i, wait) in [3.0, 0.33, 0.41].enumerated() { Thread.sleep(forTimeInterval: wait); snap("02-playing-\(i)") }
                 k("out.key.m.3"); Thread.sleep(forTimeInterval: 1.2); snap("03-m-on-a-half"); k("out.key.m.4"); Thread.sleep(forTimeInterval: 1.2); snap("04-m-on-both-halves-of-a-lane"); k("out.key.m.3"); k("out.key.m.4")
-                k("out.out.m.2"); Thread.sleep(forTimeInterval: 1.2); snap("05-m-on-an-output"); k("out.out.m.2")
-                k("out.key.s.1"); Thread.sleep(forTimeInterval: 1.2); snap("06-s-on-a-half"); k("out.key.s.6"); Thread.sleep(forTimeInterval: 1.2); snap("07-s-on-two-halves"); k("out.key.s.1"); k("out.key.s.6")
-                k("out.out.s.3"); Thread.sleep(forTimeInterval: 1.2); snap("08-s-on-an-output"); k("out.key.s.4"); Thread.sleep(forTimeInterval: 1.2); snap("09-s-on-a-half-and-an-output"); k("out.out.s.3"); k("out.key.s.4")
-                k("out.key.m.5"); k("out.key.s.5"); k("out.out.m.1"); k("out.out.s.1"); Thread.sleep(forTimeInterval: 1.2); snap("10-m-and-s-together"); k("out.key.m.5"); k("out.key.s.5"); k("out.out.m.1"); k("out.out.s.1")
+                // (revised 2026-12-30: test 13's list. An S on one edge puts out the other's, so no picture has both; each line leaves the keys as it found them.)
+                k("out.out.m.2"); Thread.sleep(forTimeInterval: 1.2); snap("05-m-on-an-output"); k("out.key.m.3"); Thread.sleep(forTimeInterval: 1.2); snap("06-m-on-a-half-and-an-output"); k("out.out.m.2"); k("out.key.m.3")
+                k("out.key.s.1"); Thread.sleep(forTimeInterval: 1.2); snap("07-s-on-a-half"); k("out.key.s.6"); Thread.sleep(forTimeInterval: 1.2); snap("08-s-on-two-halves"); k("out.key.s.1"); k("out.key.s.6")
+                k("out.out.s.3"); Thread.sleep(forTimeInterval: 1.2); snap("09-s-on-an-output"); k("out.key.m.5"); Thread.sleep(forTimeInterval: 1.2); snap("10-s-on-an-output-with-m-on-a-half"); k("out.key.m.5")
+                k("out.key.s.4"); Thread.sleep(forTimeInterval: 1.2); snap("11-a-halfs-s-has-put-the-outputs-out"); k("out.key.s.4")
+                k("out.key.m.5"); k("out.key.s.5"); k("out.out.m.1"); Thread.sleep(forTimeInterval: 1.2); snap("12-m-and-s-together-on-a-half-and-m-on-an-output"); k("out.key.m.5"); k("out.key.s.5"); k("out.out.m.1")
                 for p in [5, 7, 8] { let b = out(app, "out.part.\(p).4"); if b.value == "on" { at(app, b).tap() } }          // nothing leaves on D
-                Thread.sleep(forTimeInterval: 1.5); snap("11-an-output-with-nothing-routed")
-                tap(app, named(app, "Stop")); Thread.sleep(forTimeInterval: 2); snap("12-stopped")
+                Thread.sleep(forTimeInterval: 1.5); snap("13-an-output-with-nothing-routed")
+                tap(app, named(app, "Stop")); Thread.sleep(forTimeInterval: 2); snap("14-stopped")
                 if !drum {
                     app.buttons["Presets"].firstMatch.tap(); need(app.buttons["FILL BREAK STUTTER, factory preset"].firstMatch, "the preset").tap(); Thread.sleep(forTimeInterval: 1.5)
-                    snap("13-painted-mutes"); tap(app, named(app, "Play")); Thread.sleep(forTimeInterval: 2.2); snap("14-painted-mutes-playing"); tap(app, named(app, "Stop"))
+                    snap("15-painted-mutes"); tap(app, named(app, "Play")); Thread.sleep(forTimeInterval: 2.2); snap("16-painted-mutes-playing"); tap(app, named(app, "Stop"))
                 }
                 app.terminate()
             } }

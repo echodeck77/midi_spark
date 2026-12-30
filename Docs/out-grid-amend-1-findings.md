@@ -251,3 +251,14 @@ The ferry's text was replaced on 30 December (`Docs/ferry-out-grid-amend-1.md`; 
 - **What is not whole is undo:** undoing a preset load puts back the lanes, the PLAY flags, the output mutes and the scenes, and leaves the preset's solos lit. A scene load's undo now puts the solos back (3.12); a preset load's doesn't.
 - **And a preset's BEFORE comes with it:** BEFORE is saved in the session, so a preset saved after a key was used carries its own.
 - **To decide:** should undoing a preset load put the solos back as a scene load's undo does? And should saving a preset with a solo lit be allowed to bring it back silently, or should a preset always open with no solo?
+
+## What the checks say, for the revision (2026-12-30; the numbers are in the status log's entry "AS REVISED 30 DECEMBER")
+- **Test 1, NOTHING SAVED CHANGES:** no difference. Twelve sessions saved by main's own code (`26008af6`), with every scene of each loaded in turn: 228 pins, none edited (`OutScenesAsSavedTests`). The older as-saved classes and the factory presets: their pins untouched, all pass. Golden: identical, 139 documents.
+- **Test 3, SOLO IS MUTE:** no difference, on every golden with each set of outputs soloed (179 documents, 2,685 pairs of renders).
+- **Tests 5, 6, 8, 9, 11, 17, 18:** `OutKeysTests`, 38 tests, all pass. Test 15: Compact's 41 pictures and the Minis' stopped pictures are the same as main's; the clearing taps pass on the real page in Compact.
+- **Test 12, frames:** unchanged by the revision; the lists are above ("Every frame").
+- **Test 13, pictures:** eight sheets of the twelve states (melodic and drum, dark and light), in `build/out-keys-pictures/stage-revised/`, and the real page's own in `build/out-keys-pictures/page-revised/`. Looked at; sent to Paul.
+- **Test 16:** 0 allocations over 116 documents in Release; the same output at 64, 256 and 1024 frames (the pins); four busy outputs cost 373 µs a frame to draw, where the headers' layout cost 470.
+- **Existing tests changed, and why:** `FourfoldScenesTests` (the three solo masks moved from "not a scene's" to the scene's list; a solo is now an edit of a scene; one picture test clears the fixture's new solos). `OutKeysTests`: "a half's and an output's solo leave only where they cross" became "a document that holds both plays as it was saved"; "scenes don't hold the output solo" became the scene tests; the source pins of the lift follow its new signature. `FourfoldOutGridUITests`: the solo test no longer expects an S on both edges to stay lit, and the picture list has no such state.
+- **Full unit suite:** 4,124 passed, 9 skipped, 0 failed.
+
