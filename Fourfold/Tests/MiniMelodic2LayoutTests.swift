@@ -123,17 +123,19 @@ final class MiniMelodic2LayoutTests: XCTestCase {
     func testNoSizeBreaksAnything() {
         for app in [true, false] { for w in stride(from: CGFloat(200), through: 1400, by: 53) { for h in stride(from: CGFloat(160), through: 1400, by: 41) {
             let r = room(w, h, app: app), L = euclideousPhoneLayout(r), need = B.minSize(L.shape, app: app); check(L, r, "\(app) \(w) × \(h)")
-            XCTAssertEqual(L.scale, min(1, w / need.width, h / need.height), accuracy: 1e-9)
+            let most = min(w / need.width, h / need.height), full = euclideousPhoneFullSize(L.shape)      // BIG ROOMS (Paul 2026-12-30): past the full size the page is drawn larger (`PhoneLayoutTests.testBigRooms`)
+            XCTAssertEqual(L.scale, most <= 1 ? most : max(1, min(most, max(w / full.width, h / full.height))), accuracy: 1e-9, "\(w) × \(h)")
             if app { XCTAssertNotEqual(L.shape, .strip) }
-            if h >= w { XCTAssertEqual(L.shape, .upright) } else { XCTAssertNotEqual(L.shape, .upright) }
+            if h >= w { XCTAssertEqual(L.shape, .upright) } else if L.shape == .upright { XCTAssertGreaterThan(euclideousPhoneCover(.upright, r), euclideousPhoneCover(.side, r), "\(w) × \(h)"); XCTAssertLessThan(w / h, 1.5, "\(w) × \(h)") }
         } } }
-        // UPRIGHT, a point at a time: the box is 342 while a strip is between 50 and 96; under 50 the box gives up height, down to 308; over 96 it takes the rest, up to 600
-        for h in stride(from: CGFloat(637), through: 1500, by: 1) {
+        // UPRIGHT, a point at a time: the box is 342 while a strip is between 50 and 96; under 50 the box gives up height, down to 308; over 96 it takes the rest, which is 5 at the most: at 860, the largest iPhone's room, the page is
+        // full, and a taller room has it larger (BIG ROOMS; the box went on to 600 before)
+        for h in stride(from: CGFloat(637), through: 860, by: 1) {
             let r = room(402, h, app: false), L = euclideousPhoneLayout(r), s = L.strips[0].height, b = L.box.height; check(L, r, "402 × \(h)")
             XCTAssertEqual(L.scale, 1)
             if s > 50 + eps && s < 96 - eps { XCTAssertEqual(b, 342, accuracy: eps, "\(h)") }
             if b < 342 - eps { XCTAssertEqual(s, 50, accuracy: eps, "\(h)"); XCTAssertGreaterThanOrEqual(b, 308 - eps) }
-            if b > 342 + eps { XCTAssertEqual(s, 96, accuracy: eps, "\(h)"); XCTAssertLessThanOrEqual(b, 600 + eps) }
+            if b > 342 + eps { XCTAssertEqual(s, 96, accuracy: eps, "\(h)"); XCTAssertLessThanOrEqual(b, 347 + eps) }
         }
         // SIDE or STRIP: the same seam as before, where SIDE would leave a lane tab's view under 250
         for h in stride(from: CGFloat(250), through: 420, by: 0.25) { let r = room(1194, h, app: false), L = euclideousPhoneLayout(r); check(L, r, "1194 × \(h)"); XCTAssertEqual(L.shape == .strip, h < 320, "\(h)") }

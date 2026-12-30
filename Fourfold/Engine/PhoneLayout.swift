@@ -49,8 +49,11 @@ enum EuclideousPhoneMetrics {
     static let viewMinH: CGFloat = 250
     /// The widest lane tab: RIFF, whose STRIDE box needs 348. STRIP keeps its own 360 (3.3).
     static let viewMinW: CGFloat = 348, stripViewW: CGFloat = 360, stripLeadMin: CGFloat = 360
-    /// §3.8 what the page grows to; past it, it sits centred.
+    /// §3.8 what the page grows to. BIG ROOMS (Paul 2026-12-30, on pictures of Mini Melodic in AUM on his iPad) took the rest of 3.8 away: past the largest iPhone's room the page is drawn larger (`euclideousPhoneZoom`); it no
+    /// longer sits centred with its box stretched to 600.
     static let columnMaxW: CGFloat = 600, boxMaxH: CGFloat = 600
+    /// BIG ROOMS: the tallest room a shape is laid out in, which is the largest iPhone's (440 × 956 less its safe area: 860 upright, 420 on its side). So every iPhone's page is as it was, and a taller room has that page, larger.
+    static let fullUprightH: CGFloat = 860, fullSideH: CGFloat = 420
 
     static func panelH(_ s: EuclideousPhoneShape, strip h: CGFloat) -> CGFloat { 4 * h + 3 * stripGap + 2 * panelPad(s) }     // UPRIGHT 313 TALL, 217 SHORT
     /// A box whose view is `h` tall, with its tabs above it, or beside it in STRIP.
@@ -69,9 +72,43 @@ enum EuclideousPhoneMetrics {
 /// §3.3, §3.4: the shape for a room. STRIP is a plug-in's alone, where SIDE, laid out in this room, would leave the box's view under 250.
 func euclideousPhoneShape(_ r: EuclideousPhoneRoom) -> EuclideousPhoneShape {
     if r.size.height >= r.size.width { return .upright }
-    guard !r.app else { return .side }
     let need = euclideousPhoneNeed(.side, r)
-    return r.size.height / min(1, r.size.width / need.width) < need.height ? .strip : .side
+    if !r.app, r.size.height / min(1, r.size.width / need.width) < need.height { return .strip }
+    // BIG ROOMS: a room a little wider than tall (AUM's window on an upright iPad, 834 × 777) is UPRIGHT where that covers more of it than SIDE does. No iPhone's room is one: on its side a phone is SIDE's own shape.
+    return euclideousPhoneCover(.upright, r) > euclideousPhoneCover(.side, r) + 1e-9 ? .upright : .side
+}
+
+// MARK: - BIG ROOMS (Paul 2026-12-30): past a phone's size the page is drawn larger
+
+/// The room a shape is FULL at, its padding included: past it nothing on the page grows. STRIP has none (it is chosen for a room too short for SIDE).
+func euclideousPhoneFullSize(_ s: EuclideousPhoneShape) -> CGSize {
+    typealias M = EuclideousPhoneMetrics
+    let pad = M.pad(s)
+    switch s {
+    case .upright: return CGSize(width: M.columnMaxW + 2 * pad, height: M.fullUprightH)      // 612 × 860
+    case .side: return CGSize(width: 2 * M.columnMaxW + M.columnGap2 + 2 * pad, height: M.fullSideH)      // 1218 × 420
+    case .strip: return CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+    }
+}
+/// How much larger than life the page is drawn: 1 in every room up to the shape's full size, so on every iPhone. Past it, what makes the page fill the room's width or its height, whichever asks for more, and never so much that
+/// the room, in the page's own points, would be under the shape's smallest size (there the page keeps its full size in the other direction and sits centred, as it always did).
+func euclideousPhoneZoom(_ s: EuclideousPhoneShape, _ r: EuclideousPhoneRoom) -> CGFloat {
+    guard s != .strip else { return 1 }
+    let need = euclideousPhoneNeed(s, r), full = euclideousPhoneFullSize(s), most = min(r.size.width / need.width, r.size.height / need.height)
+    return most > 1 ? max(1, min(most, max(r.size.width / full.width, r.size.height / full.height))) : 1
+}
+/// How much of a room a shape's page covers, 0 to 1: the page fills its room up to the shape's full size, at the scale it is drawn at.
+func euclideousPhoneCover(_ s: EuclideousPhoneShape, _ r: EuclideousPhoneRoom) -> CGFloat {
+    let need = euclideousPhoneNeed(s, r), full = euclideousPhoneFullSize(s), most = min(r.size.width / need.width, r.size.height / need.height)
+    let scale = most < 1 ? max(0.05, most) : euclideousPhoneZoom(s, r), w = max(need.width, r.size.width / scale), h = max(need.height, r.size.height / scale)
+    return min(w, full.width) * min(h, full.height) / (w * h)
+}
+/// The page's scale in a room and the room in the page's own points. Under the shape's smallest size the page is laid out at that size and drawn smaller (3.7); past its full size it is drawn larger (BIG ROOMS).
+/// At a limit the numbers are the limit itself, not a division's idea of it: the views' own floors compare exactly.
+func euclideousPhoneScale(_ s: EuclideousPhoneShape, _ r: EuclideousPhoneRoom) -> (scale: CGFloat, size: CGSize) {
+    let need = euclideousPhoneNeed(s, r), byW = r.size.width / need.width, byH = r.size.height / need.height, zoom = euclideousPhoneZoom(s, r)
+    let scale = zoom > 1 ? zoom : max(0.05, min(1, byW, byH))
+    return (scale, CGSize(width: scale == 1 ? r.size.width : scale == byW ? need.width : max(need.width, r.size.width / scale), height: scale == 1 ? r.size.height : scale == byH ? need.height : max(need.height, r.size.height / scale)))
 }
 /// The shape's smallest size in this room: no padding on a side that has a safe-area inset (UPRIGHT keeps its own).
 private func euclideousPhoneNeed(_ s: EuclideousPhoneShape, _ r: EuclideousPhoneRoom) -> CGSize {
@@ -129,14 +166,12 @@ func euclideousPhoneSettingsLeads(_ s: EuclideousPhoneShape, _ v: EuclideousPhon
 func euclideousPhoneLayout(_ r: EuclideousPhoneRoom) -> EuclideousPhoneLayout {
     typealias M = EuclideousPhoneMetrics
     if r.bar { return euclideousPhoneBarLayout(r) }      // MINI MELODIC 2 §2
-    let shape = euclideousPhoneShape(r), need = euclideousPhoneNeed(shape, r), byW = r.size.width / need.width, byH = r.size.height / need.height, scale = max(0.05, min(1, byW, byH))
-    // At the minimum the numbers are the minimum itself, not a division's idea of it: the views' own floors compare exactly.
-    let w = scale == 1 ? r.size.width : scale == byW ? need.width : max(need.width, r.size.width / scale), h = scale == 1 ? r.size.height : scale == byH ? need.height : max(need.height, r.size.height / scale)
-    let pad = M.pad(shape), top = M.topH(app: r.app, shape)
+    let shape = euclideousPhoneShape(r), fit = euclideousPhoneScale(shape, r), scale = fit.scale, w = fit.size.width, h = fit.size.height
+    let pad = M.pad(shape), top = M.topH(app: r.app, shape), hh = min(h, euclideousPhoneFullSize(shape).height)      // BIG ROOMS: laid out in no more than the full height, centred in the rest
 
     var lead: CGRect, box: CGRect, variant = EuclideousPhoneVariant.short, stripH: CGFloat      // `lead`: the column with the header and the lanes
     if shape == .upright {
-        let cw = min(M.columnMaxW, w - 2 * pad), room = h - 2 * pad - top - pad                      // what the lanes and the box share
+        let cw = min(M.columnMaxW, w - 2 * pad), room = hh - 2 * pad - top - pad                     // what the lanes and the box share
         variant = room - M.panelH(shape, strip: M.tallH) >= M.boxH(shape, view: M.viewMinH) ? .tall : .short      // §3.6
         stripH = variant == .tall ? M.tallH : M.shortH
         var bh = room - M.panelH(shape, strip: stripH)
@@ -151,7 +186,7 @@ func euclideousPhoneLayout(_ r: EuclideousPhoneRoom) -> EuclideousPhoneLayout {
         let boxMin = M.stripViewW + M.tabColumnW + M.tabToView + 2 * M.boxPad
         if strip, bw < boxMin { bw = boxMin; lw = both - gap - bw }                                   // §3.3: the leading column gives up width, down to 360
         lw = min(M.columnMaxW, lw); bw = min(M.columnMaxW, bw)                                         // §3.8
-        stripH = min(M.stripMaxH, (h - 2 * pad - top - 2 * M.panelPad(shape) - 3 * M.stripGap) / 4)
+        stripH = min(M.stripMaxH, (hh - 2 * pad - top - 2 * M.panelPad(shape) - 3 * M.stripGap) / 4)
         let lh = top + M.panelH(shape, strip: stripH), bh = min(M.boxMaxH, lh), x = l + (both - lw - gap - bw) / 2, y = (h - lh) / 2
         lead = CGRect(x: x, y: y, width: lw, height: lh)
         box = CGRect(x: lead.maxX + gap, y: y, width: bw, height: bh)
@@ -585,13 +620,12 @@ func euclideousPhoneMinSize(_ s: EuclideousPhoneShape, app: Bool, bar: Bool) -> 
 /// The strips are the SHORT ones at every height (§3.1) and the header has one arrangement, settings over the edit buttons (§2.5).
 private func euclideousPhoneBarLayout(_ r: EuclideousPhoneRoom) -> EuclideousPhoneLayout {
     typealias M = EuclideousPhoneMetrics; typealias B = EuclideousPhoneBarMetrics
-    let shape = euclideousPhoneShape(r), need = euclideousPhoneNeed(shape, r), byW = r.size.width / need.width, byH = r.size.height / need.height, scale = max(0.05, min(1, byW, byH))
-    let w = scale == 1 ? r.size.width : scale == byW ? need.width : max(need.width, r.size.width / scale), h = scale == 1 ? r.size.height : scale == byH ? need.height : max(need.height, r.size.height / scale)
-    let pad = M.pad(shape), top = M.topH(app: r.app, shape), rows = 2 * B.panelPad + 3 * M.stripGap
+    let shape = euclideousPhoneShape(r), fit = euclideousPhoneScale(shape, r), scale = fit.scale, w = fit.size.width, h = fit.size.height
+    let pad = M.pad(shape), top = M.topH(app: r.app, shape), rows = 2 * B.panelPad + 3 * M.stripGap, hh = min(h, euclideousPhoneFullSize(shape).height)      // BIG ROOMS, as above
 
     var lead: CGRect, box: CGRect, bar: CGRect, stripH: CGFloat      // `lead`: the transport row, the header and the lanes
     if shape == .upright {
-        let cw = min(M.columnMaxW, w - 2 * pad), room = h - 2 * pad - top - 2 * pad - B.barH             // what the lanes and the box share (§2.4)
+        let cw = min(M.columnMaxW, w - 2 * pad), room = hh - 2 * pad - top - 2 * pad - B.barH            // what the lanes and the box share (§2.4)
         var bh = B.boxH
         stripH = (room - bh - rows) / 4
         if stripH < M.shortH { stripH = M.shortH; bh = room - B.panelH(strip: stripH) }
@@ -604,7 +638,7 @@ private func euclideousPhoneBarLayout(_ r: EuclideousPhoneRoom) -> EuclideousPho
         let l = r.insetLeading ? 0 : pad, t = r.insetTrailing ? 0 : pad, both = w - l - t
         if shape == .side {
             let cw = min(M.columnMaxW, (both - M.columnGap2) / 2)
-            stripH = min(M.stripMaxH, (h - 2 * pad - top - pad - B.barH - rows) / 4)
+            stripH = min(M.stripMaxH, (hh - 2 * pad - top - pad - B.barH - rows) / 4)
             let ph = B.panelH(strip: stripH), lh = top + ph + pad + B.barH, x = l + (both - 2 * cw - M.columnGap2) / 2, y = (h - lh) / 2
             lead = CGRect(x: x, y: y, width: cw, height: top + ph)
             bar = CGRect(x: x, y: lead.maxY + pad, width: cw, height: B.barH)
@@ -615,7 +649,7 @@ private func euclideousPhoneBarLayout(_ r: EuclideousPhoneRoom) -> EuclideousPho
             if tw < B.stripTrailMin { tw = B.stripTrailMin; lw = both - gap - tw }                     // §2.3: the leading column gives up width, down to 346
             lw = min(M.columnMaxW, lw)
             let bw = min(M.columnMaxW, tw - gap - B.columnW)
-            stripH = min(M.stripMaxH, (h - 2 * pad - top - rows) / 4)
+            stripH = min(M.stripMaxH, (hh - 2 * pad - top - rows) / 4)
             let lh = top + B.panelH(strip: stripH), bh = min(M.boxMaxH, lh), x = l + (both - lw - gap - bw - gap - B.columnW) / 2, y = (h - lh) / 2
             lead = CGRect(x: x, y: y, width: lw, height: lh)
             box = CGRect(x: lead.maxX + gap, y: y, width: bw, height: bh)

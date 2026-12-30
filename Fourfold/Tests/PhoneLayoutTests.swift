@@ -132,7 +132,8 @@ final class PhoneLayoutTests: XCTestCase {
 
     private func check(_ L: EuclideousPhoneLayout, _ r: EuclideousPhoneRoom, _ name: String) {
         let page = CGRect(origin: .zero, size: L.size), pad = M.pad(L.shape)
-        XCTAssertLessThanOrEqual(L.scale, 1); XCTAssertEqual(L.size.width * L.scale, r.size.width, accuracy: 0.01, name); XCTAssertEqual(L.size.height * L.scale, r.size.height, accuracy: 0.01, name)
+        let full = euclideousPhoneFullSize(L.shape); if r.size.width <= full.width + eps && r.size.height <= full.height + eps { XCTAssertLessThanOrEqual(L.scale, 1, "\(name): larger than life in a room no bigger than the full one") }      // BIG ROOMS
+        XCTAssertEqual(L.size.width * L.scale, r.size.width, accuracy: 0.01, name); XCTAssertEqual(L.size.height * L.scale, r.size.height, accuracy: 0.01, name)
         let blocks = [L.transport, L.lanesPanel, L.box].filter { $0 != .zero } + L.header
         for (i, a) in blocks.enumerated() { XCTAssertTrue(inside(a, page), "\(name): block \(i) \(a)"); for b in blocks[(i + 1)...] { XCTAssertFalse(a.insetBy(dx: eps, dy: eps).intersects(b), "\(name): \(a) over \(b)") } }
         XCTAssertGreaterThanOrEqual(min(L.lanesPanel.minX, page.maxX - L.box.maxX), (L.shape == .upright || !r.insetLeading ? pad : 0) - eps, name)
@@ -173,13 +174,53 @@ final class PhoneLayoutTests: XCTestCase {
     func testNoSizeBreaksAnything() {
         for app in [true, false] { for key in [true, false] { for w in stride(from: CGFloat(200), through: 1400, by: 53) { for h in stride(from: CGFloat(160), through: 1400, by: 41) {
             let r = room(w, h, app: app, key: key), L = euclideousPhoneLayout(r), need = M.minSize(L.shape, app: app); check(L, r, "\(app) \(w) × \(h)")
-            XCTAssertEqual(L.scale, min(1, w / need.width, h / need.height), accuracy: 1e-9)
+            // BIG ROOMS: under the smallest size the page is drawn smaller, past the full one larger, and never so much larger that the room would be under the smallest size
+            let most = min(w / need.width, h / need.height), full = euclideousPhoneFullSize(L.shape)
+            XCTAssertEqual(L.scale, most <= 1 ? most : max(1, min(most, max(w / full.width, h / full.height))), accuracy: 1e-9, "\(w) × \(h)")
+            XCTAssertGreaterThanOrEqual(L.size.width, need.width - eps); XCTAssertGreaterThanOrEqual(L.size.height, need.height - eps)
             if app { XCTAssertNotEqual(L.shape, .strip, "3.4") }
-            if h >= w { XCTAssertEqual(L.shape, .upright) } else { XCTAssertNotEqual(L.shape, .upright) }
+            // a room wider than tall is UPRIGHT only where that covers more of it, and never one as wide for its height as a phone on its side (1.9 to 1 at the least)
+            if h >= w { XCTAssertEqual(L.shape, .upright) } else if L.shape == .upright { XCTAssertGreaterThan(euclideousPhoneCover(.upright, r), euclideousPhoneCover(.side, r), "\(w) × \(h)"); XCTAssertLessThan(w / h, 1.5, "\(w) × \(h)") }
         } } } }
         // the seams, a quarter of a point at a time
         for h in stride(from: CGFloat(250), through: 420, by: 0.25) { let r = room(1194, h, app: false), L = euclideousPhoneLayout(r); check(L, r, "1194 × \(h)"); XCTAssertEqual(L.shape == .strip, h < 320, "\(h): SIDE's view would be under 250") }
         for h in stride(from: CGFloat(640), through: 900, by: 0.25) { let r = room(402, h, app: true), L = euclideousPhoneLayout(r); check(L, r, "402 × \(h)"); XCTAssertEqual(L.variant == .tall, h >= 739, "\(h): TALL while the view keeps 250") }
+    }
+
+    /// BIG ROOMS (Paul 2026-12-30, on pictures of Mini Melodic in AUM on his iPad): every iPhone's page is as it was, and a room past the largest iPhone's has that page, larger, in place of a page that sat centred with a stretched box.
+    func testBigRooms() {
+        typealias B = EuclideousPhoneBarMetrics
+        // every iPhone, both Minis, app and plug-in, both ways up: no larger than life, and in a room no bigger than the full one
+        for c in cases() where !c.name.contains("window") && !Self.pads.contains(where: { c.name.hasSuffix("\(f($0.0)) × \(f($0.1))") }) {
+            for bar in [false, true] where c.room.key || !bar {
+                var r = c.room; r.bar = bar
+                let L = euclideousPhoneLayout(r), full = euclideousPhoneFullSize(L.shape)
+                XCTAssertEqual(L.shape, c.shape, c.name); XCTAssertLessThanOrEqual(L.scale, 1, c.name); XCTAssertEqual(euclideousPhoneZoom(L.shape, r), 1, c.name)
+                XCTAssertLessThanOrEqual(r.size.width, full.width, c.name); XCTAssertLessThanOrEqual(r.size.height, full.height, c.name)
+            }
+        }
+        func melodic(_ w: CGFloat, _ h: CGFloat) -> EuclideousPhoneRoom { var r = room(w, h, app: false); r.bar = true; return r }
+        // Paul's second picture: AUM's window at its largest on an upright iPad Pro 11. The page fills it from edge to edge, 1.36 times life size; its box is 342 tall, where it was 587
+        let tall = euclideousPhoneLayout(melodic(834, 1100))
+        XCTAssertEqual(tall.shape, .upright); XCTAssertEqual(tall.scale, 834 / 612, accuracy: 1e-9); XCTAssertEqual(tall.size.width, 612, accuracy: eps); XCTAssertEqual(tall.size.height, 1100 * 612 / 834, accuracy: eps)
+        XCTAssertEqual(tall.box.height, B.boxH, accuracy: eps); XCTAssertEqual(tall.lanesPanel.minX, 6, accuracy: eps); XCTAssertEqual(tall.lanesPanel.maxX, 606, accuracy: eps)
+        XCTAssertEqual(tall.settings.minY, 6, accuracy: eps); XCTAssertEqual(tall.bar.maxY, tall.size.height - 6, accuracy: eps); XCTAssertEqual(tall.strips[0].height, 84.04, accuracy: 0.01)
+        // his first: the same window with AUM's own rows in view, a little wider than tall. UPRIGHT now, filling the height and nine tenths of the width, where SIDE left a third of the height empty
+        let r = melodic(834, 777), wide = euclideousPhoneLayout(r)
+        XCTAssertEqual(wide.shape, .upright); XCTAssertEqual(wide.scale, 777 / 637, accuracy: 1e-9); XCTAssertEqual(wide.size.height, 637, accuracy: eps)
+        XCTAssertEqual(euclideousPhoneCover(.upright, r), 0.895, accuracy: 0.001); XCTAssertEqual(euclideousPhoneCover(.side, r), 0.663, accuracy: 0.001)
+        XCTAssertEqual(wide.settings.minY, 6, accuracy: eps); XCTAssertEqual(wide.bar.maxY, 631, accuracy: eps)
+        // an iPad on its side stays SIDE, larger: two columns at their narrowest fill the width
+        let side = euclideousPhoneLayout(melodic(1194, 790))
+        XCTAssertEqual(side.shape, .side); XCTAssertEqual(side.scale, 1194 / 680, accuracy: 1e-9); XCTAssertEqual(side.box.height, 408, accuracy: eps)
+        // the seam: at the full size nothing is larger, a point past it is
+        for (s, bar) in [(EuclideousPhoneShape.upright, true), (.upright, false), (.side, true), (.side, false)] {
+            let z = euclideousPhoneFullSize(s); var at = room(z.width, z.height, app: false); at.bar = bar; var past = room(z.width + 1, z.height + 1, app: false); past.bar = bar
+            XCTAssertEqual(euclideousPhoneZoom(s, at), 1); XCTAssertGreaterThan(euclideousPhoneZoom(s, past), 1); XCTAssertEqual(euclideousPhoneZoom(.strip, past), 1)
+        }
+        // Mini Drums, the same two windows
+        let drums = euclideousPhoneLayout(room(834, 1100, app: false, key: false)); XCTAssertEqual(drums.shape, .upright); XCTAssertEqual(drums.scale, 834 / 612, accuracy: 1e-9); XCTAssertEqual(drums.variant, .tall)
+        XCTAssertEqual(euclideousPhoneLayout(room(834, 777, app: false, key: false)).shape, .upright)
     }
 
     /// §3.1: Fourfold's page never has it, and a view with no size yet is still a page.
