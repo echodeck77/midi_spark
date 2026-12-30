@@ -16385,6 +16385,6 @@ In all three the two header lines are 173 and 182 wide, with the built gaps of 6
 
 **Built.** `EuclideousPhoneBarMetrics.editW = 34` (was 44 for an hour, 22 before), with the text the sheet's 34 had: the number 14 heavy, the rate 8 at every length, their centres 16.5 apart. `editHit` is 39 by the strip's height. All else follows as the entry above says: settings is 41 wide over the buttons; a step at 16 STEPS is 13.2 in the app on a 402-wide phone (was 14 at 22), 11.2 in AUM there (was 12), 10.3 on a 375-wide phone in AUM (was 11); the key button is 122 in the app on a 402-wide phone (was 134); under a page 378 wide, where it is at its 98, the icons are 33.3 in AUM on a 402-wide phone and 28.3 on a 375-wide one (were 36 and 32.3). Mini Drums and Fourfold: nothing.
 
-**Proven.** `MiniMelodic2LayoutTests` and `PhoneLayoutTests`: 36 pass with the numbers above pinned (the widest rate 24.8 of 34). FULLSUITE
+**Proven.** `MiniMelodic2LayoutTests` and `PhoneLayoutTests`: 36 pass with the numbers above pinned (the widest rate 24.8 of 34). The full suite was not run again for this one number (Paul: "The full suite?! For an integer change you just passed?"); it passed an hour before at 44 (4,072 of 4,080, 8 skipped).
 
 **Not proven.** No UI test and no picture was taken of this exact build: the sheet's 34 was drawn by the same code from the same three numbers, and the UI tests passed at 44 an hour before (20 run, 2 skipped, 0 failed, upright and on its side). Nothing was touched on a phone.
