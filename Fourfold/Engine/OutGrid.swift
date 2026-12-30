@@ -31,8 +31,32 @@ struct OutGridState: Equatable {
     var laneMuted = [Bool](repeating: false, count: 4)
     var mutes = EuclideousOutputMutes()
     var ranks = [UInt8](repeating: 0, count: 8)                      // per part: the ranks in play, bit 0 = rank 1; 0 for the main drum, which has none
+    // OUT GRID amendment 1: the latched solo of the outputs (bit 0 = A) and of the parts, and which of the two layouts shows it. `mutes` stay the STORED mutes (an output's own M, its painted cells, what a tap writes);
+    // what sounds is `heard`.
+    var outSolo: UInt8 = 0, soloedParts: UInt8 = 0
+    var layout = OutGridFrames.Layout.headers
     func used(output o: Int) -> Bool { routed.contains { $0 & (UInt8(1) << UInt8(o)) != 0 } }
     func painted(output o: Int) -> Bool { outIsPainted(mutes[o]) }
+    /// §3.6 — the outputs heard: the stored mutes with every output a solo silences muted.
+    var heard: EuclideousOutputMutes { outSolo == 0 ? mutes : outOutputsHeard(mutes, solo: outSolo) }
+    /// An output a solo silences, and its own mute doesn't.
+    func outSoloSilenced(_ o: Int) -> Bool { outSolo != 0 && outOutputSoloSilenced(o, mutes: mutes, solo: outSolo) }
+    /// §3.1–§3.4 — is a key lit. An M on a half is lit when its PLAY button shows off: its own PLAY, not its master's or its lane's (the header's masters light no M).
+    func isLit(_ k: OutKey) -> Bool {
+        switch k {
+        case let .halfMute(p): return !playOn[p]
+        case let .halfSolo(p): return soloedParts & (UInt8(1) << UInt8(p)) != 0
+        case let .outMute(o): return mutes[o].isFullyMuted
+        case let .outSolo(o): return outSolo & (UInt8(1) << UInt8(o)) != 0
+        }
+    }
+    var playOn = [Bool](repeating: true, count: 8)                   // per part: its PLAY button shows on
+    /// §2.9 — is a button drawn at 42 %. The headers' layout dims a part MIX's solo silences, whatever else is true of it, as built. The keys' layout: a routed button silenced by a solo, its half's or its output's; one that a mute
+    /// has made grey isn't dimmed as well (the two never stack); one that isn't routed dims with its half.
+    func dims(button k: Int, kind: OutButtonKind) -> Bool {
+        guard layout == .keys else { return soloSilenced[k / 4] }
+        switch kind { case .cannotSound: return false; case .routed: return soloSilenced[k / 4] || outSoloSilenced(k % 4); case .notRouted: return soloSilenced[k / 4] }
+    }
 }
 /// §5.2 — the output has cells painted on the old MUTE tab. All sixteen of them is the output's mute, which its token shows.
 func outIsPainted(_ m: EuclideousOutputMute) -> Bool { m.hasMute && !m.isFullyMuted }
@@ -44,9 +68,10 @@ func outPartPlays(_ l: EuclidLine, second: Bool, masters: OutGridMasters) -> Boo
 /// §4.3 — a lane counts as muted when neither of its PLAY buttons is on, however that happened, or when its own PLAY tile in MIX has stopped it.
 func outLaneIsMuted(_ l: EuclidLine) -> Bool { !l.enabledResolved || !(euclideousPartPlayIsOn(l, second: false) || euclideousPartPlayIsOn(l, second: true)) }
 
-func outGridState(lines: [EuclidLine], masters: OutGridMasters, mutes: EuclideousOutputMutes, soloSilenced: (_ lane: Int, _ part: Int) -> Bool, ranks: (_ lane: Int, _ second: Bool) -> UInt8) -> OutGridState {
+func outGridState(lines: [EuclidLine], masters: OutGridMasters, mutes: EuclideousOutputMutes, soloSilenced: (_ lane: Int, _ part: Int) -> Bool, ranks: (_ lane: Int, _ second: Bool) -> UInt8,
+                  outSolo: UInt8 = 0, soloedParts: UInt8 = 0, layout: OutGridFrames.Layout = .headers) -> OutGridState {
     var s = OutGridState()
-    s.mutes = mutes
+    s.mutes = mutes; s.outSolo = outSolo & 0x0F; s.soloedParts = soloedParts; s.layout = layout
     for lane in 0..<4 where lane < lines.count {
         let l = lines[lane]
         s.drum[lane] = l.laneModeResolved == .drum
@@ -55,6 +80,7 @@ func outGridState(lines: [EuclidLine], masters: OutGridMasters, mutes: Euclideou
             let p = lane * 2 + (second ? 1 : 0)
             s.routed[p] = second ? l.notesOutMaskResolved(lane: lane) : l.riffOutMaskResolved(lane: lane)
             s.plays[p] = outPartPlays(l, second: second, masters: masters)
+            if layout == .keys { s.playOn[p] = euclideousPartPlayIsOn(l, second: second) }      // the headers' layout has no M on a half: its state is what it was
             s.soloSilenced[p] = soloSilenced(lane, second ? 1 : 0)
             s.ranks[p] = s.drum[lane] && !second ? 0 : ranks(lane, second)
         }
@@ -110,12 +136,16 @@ struct OutGridTaps: Equatable {
 enum OutGridTarget: Hashable { case button(part: Int, output: Int), tile(Int), cells(Int), header(Int) }
 
 /// What the tap under a finger will leave behind. The grid shows it from the moment the finger lands (Paul 2026-12-24: a cell must answer at once) and the lift writes it.
-enum OutGridWant: Equatable { case route(part: Int, output: Int, on: Bool), mute(output: Int, EuclideousOutputMute), lane(Int, muted: Bool, plays: [Bool]) }
+enum OutGridWant: Equatable {
+    case route(part: Int, output: Int, on: Bool), mute(output: Int, EuclideousOutputMute), lane(Int, muted: Bool, plays: [Bool])
+    /// Amendment 1 §6.2 — the headers' layout has no S on an output: a tap on an output that a solo is silencing clears the output solos instead of muting it.
+    case soloClear
+}
 
 extension OutGridWant {
     /// On, for a button; muted, for an output or a lane.
     var on: Bool {
-        switch self { case let .route(_, _, on): return on; case let .mute(_, m): return m.isFullyMuted; case let .lane(_, muted, _): return muted }
+        switch self { case let .route(_, _, on): return on; case let .mute(_, m): return m.isFullyMuted; case let .lane(_, muted, _): return muted; case .soloClear: return false }
     }
 }
 extension OutGridState {
@@ -127,6 +157,7 @@ extension OutGridState {
             case let .route(p, o, on): if on { s.routed[p] |= UInt8(1) << UInt8(o) } else { s.routed[p] &= ~(UInt8(1) << UInt8(o)) }
             case let .mute(o, m): s.mutes[o] = m
             case let .lane(l, muted, plays): s.laneMuted[l] = muted; s.plays[2 * l] = plays[0]; s.plays[2 * l + 1] = plays[1]
+            case .soloClear: s.outSolo = 0
             }
         }
         return s
@@ -302,14 +333,16 @@ final class OutGridLive {
         if now != view.names { view.names = now }
     }
     /// What a tap on `t` will do: the tap's own function, on a copy. nil: nothing (a strip whose painted cells have gone).
-    func want(_ t: OutGridTarget, lines: [EuclidLine], mutes: EuclideousOutputMutes, masters: OutGridMasters) -> OutGridWant? {
+    func want(_ t: OutGridTarget, lines: [EuclidLine], mutes: EuclideousOutputMutes, masters: OutGridMasters, outSolo: UInt8 = 0) -> OutGridWant? {
         switch t {
         case let .button(p, o):
             let lane = p / 2, second = p % 2 == 1
             guard lane < lines.count else { return nil }
             var l = lines[lane]; euclideousPartOutToggle(&l, lane: lane, notes: second, output: o)
             return .route(part: p, output: o, on: outIsRouted(l, part: p, output: o))
-        case let .tile(o): var m = mutes[o]; _ = outTileTap(&m, remembered: taps.cells[o]); return .mute(output: o, m)
+        case let .tile(o):
+            if outSolo & 0x0F != 0, outOutputSoloSilenced(o, mutes: mutes, solo: outSolo) { return .soloClear }      // amendment 1 §6.2
+            var m = mutes[o]; _ = outTileTap(&m, remembered: taps.cells[o]); return .mute(output: o, m)
         case let .cells(o): guard outIsPainted(mutes[o]) else { return nil }; var m = mutes[o]; outClearCells(&m); return .mute(output: o, m)
         case let .header(lane):
             guard lane < lines.count else { return nil }
@@ -339,11 +372,13 @@ final class OutGridLive {
     func forgetTaps() { taps = OutGridTaps() }
     /// The page has taken up the audio unit's document: four times a second, and whenever it comes back on screen. `n`: how many whole ones the audio unit has been given. A new number is another document (a preset, or a session from
     /// the host, with the page open or away): nothing in it has been sent yet, and no tap has muted anything in it. A host parameter doesn't move it, so what was sent still stands.
-    func tookUp(document n: Int) {
+    /// True for another document: every press on the keys ends with it (amendment 1 §4.5).
+    @discardableResult func tookUp(document n: Int) -> Bool {
         let another = document != nil && document != n
         if another { model = OutGridModel(); offWatch = OutGridOffWatch(); forgetTaps(); leftOver = true; moved &+= 1 }
         document = n
         if another { tell(names) }
+        return another
     }
 }
 
@@ -395,6 +430,19 @@ enum OutGridAX {
     static func muted(_ muted: Bool) -> String { muted ? "muted" : "not muted" }
     /// §8.2 — the tile's second action, while its output has painted cells to clear.
     static let clear = "Clear painted mutes"
+    // amendment 1 §7
+    static func half(_ part: Int, drum: Bool) -> String { "lane \(part / 2 + 1) \(drum ? (part % 2 == 1 ? "kit" : "drum") : (part % 2 == 1 ? "stack" : "riff"))" }
+    /// §7.1 — "Mute lane 2 kit", "Solo lane 2 kit", "Mute output A", "Solo output A".
+    static func key(_ k: OutKey, drum: (_ lane: Int) -> Bool) -> String {
+        switch k {
+        case let .halfMute(p): return "Mute " + half(p, drum: drum(p / 2))
+        case let .halfSolo(p): return "Solo " + half(p, drum: drum(p / 2))
+        case let .outMute(o): return "Mute output \(euclideousOutputLetter(o))"
+        case let .outSolo(o): return "Solo output \(euclideousOutputLetter(o))"
+        }
+    }
+    /// §7.3 — the letter: static text, or with painted mutes a button that clears them.
+    static func letter(_ output: Int, painted: Bool) -> String { painted ? "Output \(euclideousOutputLetter(output)), clear painted mutes" : "Output \(euclideousOutputLetter(output))" }
 }
 
 // MARK: - §2–§4: how a button looks
@@ -402,7 +450,8 @@ enum OutGridAX {
 enum OutButtonKind: Equatable { case notRouted, routed, cannotSound }
 func outButtonKind(_ s: OutGridState, part: Int, output: Int) -> OutButtonKind {
     guard s.routed[part] & (UInt8(1) << UInt8(output)) != 0 else { return .notRouted }
-    return s.plays[part] && !s.mutes[output].isFullyMuted ? .routed : .cannotSound
+    // amendment 1 §2.9: in the keys' layout a mute makes a button grey (its output's own M) and a solo dims it (`dims`); in the headers' layout, which has no other look for it, an output a solo silences looks muted (§6.1)
+    return s.plays[part] && !(s.layout == .keys ? s.mutes : s.heard)[output].isFullyMuted ? .routed : .cannotSound
 }
 
 /// §4.6 — is a note's bar drawn on its button. One the output held back shows where the part is routed. It never left, so nothing says when it ends: a NEXT part's stays open until the part strikes again, and no longer shows once the part has
@@ -431,6 +480,22 @@ enum OutGridStyle {
     static let heldBack = FourfoldTone(dark: 0x7A808A, light: 0x626873), heldBackAlpha = 0.50, mutedNumber = FourfoldTone(dark: 0x8A909A, light: 0x626873), headerSize: CGFloat = 14
     // §5.2 — a painted cell: it sounds, it is muted, it is the one playing now
     static let cellSounds = FourfoldTone(dark: 0xAAB0BA, light: 0x3F444D), cellMuted = T.staticMark, cellNow = T.sounding
+    // OUT GRID amendment 1 §2 (dark as written there) and §8 (light, from LIGHT MODE §1's tokens)
+    // §2.1, §2.2 — a key: its fill (light: control); a lane key's letter is its lane mixed 15 % with white (light: the lane's ink) and its M has a band of the lane (light: its ink); an output key's letter (light: label)
+    static let mKey = FourfoldTone(dark: 0x25282F, light: T.control.light), outKeyInk = FourfoldTone(dark: 0xA3AAB5, light: T.label.light)
+    static let laneKeyWhite = 0.15, laneKeySize: CGFloat = 12.5, outKeySize: CGFloat = 11, band: CGFloat = 3, outKeyHighlight = 0.10, blockRadius: CGFloat = 6, innerRadius: CGFloat = 2
+    // §2.3 — lit: M (light: selected fill and ink), S (light: as MIX's S is built there: the yellow's lightness mirrored, and the selected ink)
+    static let litM = T.selectedFill, litInk = T.selectedInk, litS = FourfoldTone(dark: EuclideousMixV2SoloMetrics.latchedHex, light: fourfoldLightHex(EuclideousMixV2SoloMetrics.latchedHex))
+    // §2.5 — the letters A to D: at rest (light: label), while a note leaves (light: the sounding ink, no glow), with nothing routed there or muted (light: disabled)
+    static let letter = FourfoldTone(dark: 0xAAB0BA, light: T.label.light), letterLit = FourfoldTone(dark: 0xFFFFFF, light: T.sounding.light), letterOff = FourfoldTone(dark: 0x6A717C, light: T.disabled.light)
+    static let letterSize: CGFloat = 16, letterGlow = 0.42, letterGlowRadius: CGFloat = 7
+    // §2.6, §2.7 — the corner's OUT and arrow (light: label), and the OUT column's ground (light: halfway between card and ground)
+    static let corner = FourfoldTone(dark: 0xDFE3EA, light: T.label.light), cornerSize: CGFloat = 13, arrow = CGSize(width: 10, height: 7), arrowStroke: CGFloat = 1.75, cornerGap: CGFloat = 4
+    static let ground = FourfoldTone(dark: 0x1E2026, light: midway(T.card.light, T.ground.light))
+    static func midway(_ a: UInt32, _ b: UInt32) -> UInt32 {
+        func c(_ shift: UInt32) -> UInt32 { UInt32(((Double((a >> shift) & 0xFF) + Double((b >> shift) & 0xFF)) / 2).rounded()) << shift }
+        return c(16) | c(8) | c(0)
+    }
     /// §3.2 — a lane's colour mixed `t` of the way to white.
     static func whitened(_ hex: UInt32, _ t: Double = slotWhite) -> UInt32 {
         func c(_ shift: UInt32) -> UInt32 { let v = Double((hex >> shift) & 0xFF); return UInt32((v + (255 - v) * t).rounded()) << shift }

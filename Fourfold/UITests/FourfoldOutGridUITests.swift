@@ -1,6 +1,9 @@
 //  FourfoldOutGridUITests.swift — OUT GRID (Docs/ferry-out-grid.md) §9: what only the real page can show. A tap routes through the same field and undo step as the lane tab's token, and both views agree; a lane header and an output tile
 //  mute and put back exactly what was playing; a long press is one tap, and a finger that slides off is none. The light, the notes, the frames and the looks are `OutGridTests`.
 //  Pictures of the grid in every state are written as PNGs into TEST_RUNNER_FF_OUT_SHOTS when it names a folder.
+//
+//  OUT GRID, AMENDMENT 1 (Docs/ferry-out-grid-amend-1.md): the FULL page has an M and an S for every lane half and every output, no lane headers and no tiles. Its tests are the ones named "…Key…" below. The lane header and the
+//  output tile live on in Compact and the Minis (§6.2), so the first ferry's tests of them run in Compact (`open(compact: true)`), unchanged in what they ask.
 
 import XCTest
 
@@ -30,11 +33,16 @@ final class FourfoldOutGridUITests: XCTestCase {
     private func named(_ app: XCUIApplication, _ label: String) -> Node { node(app, label) { $0.label == label } }
     private func undo(_ app: XCUIApplication) -> Int { let r = UndoProbeReading(out(app, "undoProbe").value); XCTAssertTrue(r.consistent, "the page, the document and the engine agree: \(r.raw.prefix(80))"); return r.undo }
 
-    private func open(drum: Bool = false, _ extra: [String] = []) -> XCUIApplication {
-        let app = XCUIApplication(); app.launchArguments = ["--fresh", "--undo-probe"] + extra; app.launch()
+    /// `compact`: the first ferry's layout, which Compact keeps (a dev build's setting; never in portrait).
+    private func open(drum: Bool = false, compact: Bool = false, _ extra: [String] = []) -> XCUIApplication {
+        if compact { XCUIDevice.shared.orientation = .landscapeLeft }
+        let app = XCUIApplication(); app.launchArguments = ["--fresh", "--undo-probe"] + (compact ? ["-fourfold.compactMode", "always"] : []) + extra; app.launch()
         if drum { mode(app, "Drum") }
-        _ = out(app, "out.lane.1"); return app
+        if compact { tap(app, named(app, "OUT")) }
+        _ = out(app, compact ? "out.lane.1" : "out.key.m.1"); return app
     }
+    private func key(_ app: XCUIApplication, _ id: String) -> Node { out(app, id) }
+    private func plays(_ app: XCUIApplication, _ lane: Int, drum: Bool = false) -> [String] { (drum ? ["Play drum", "Play kit"] : ["Play riff", "Play stack"]).map { named(app, "\($0), lane \(lane)").value } }
     private func mode(_ app: XCUIApplication, _ name: String) { tap(app, node(app, "the \(name) mode switch") { $0.label == name && !$0.id.hasPrefix("emitterTab") && $0.frame.minY < 260 }) }
     private func shot(_ name: String) {
         guard let dir = ProcessInfo.processInfo.environment["FF_OUT_SHOTS"], !dir.isEmpty else { return }
@@ -73,7 +81,7 @@ final class FourfoldOutGridUITests: XCTestCase {
     /// §4.2, §4.3 — a tap mutes, a second tap puts back exactly what was playing, each one undo step.
     func testALaneHeaderAndAnOutputTileMute() {
         for drum in [false, true] {
-            let app = open(drum: drum)
+            let app = open(drum: drum, compact: true)
             func plays(_ lane: Int) -> [String] { (drum ? ["Play drum", "Play kit"] : ["Play riff", "Play stack"]).map { named(app, "\($0), lane \(lane)").value } }
             for lane in 1...4 {
                 let h = out(app, "out.lane.\(lane)"), before = plays(lane), steps = undo(app)
@@ -97,7 +105,7 @@ final class FourfoldOutGridUITests: XCTestCase {
 
     /// Muted, un-muted and undone, a lane whose stack was off is muted again, and the next tap still brings back the riff alone. However often.
     func testUndoneToAMuteATapStillPutsBackWhatWasPlaying() {
-        let app = open()
+        let app = open(compact: true)
         func plays() -> [String] { ["Play riff, lane 1", "Play stack, lane 1"].map { named(app, $0).value } }
         func press(_ label: String) { tap(app, named(app, label)) }
         press("Play stack, lane 1"); press("Play stack, lane 1")                                                  // the stack has a lit note, and is off
@@ -111,7 +119,7 @@ final class FourfoldOutGridUITests: XCTestCase {
     }
     /// The host mutes output A while a finger that is about to is down on it. The tile has shown it muted since the finger landed, and the lift leaves it so.
     func testALiftLeavesWhatTheTileHasShownThoughTheHostWasFirst() {
-        let app = open(), a = out(app, "out.output.1"); XCTAssertEqual(a.value, "not muted")
+        let app = open(compact: true), a = out(app, "out.output.1"); XCTAssertEqual(a.value, "not muted")
         probe("hostMuteSoon"); at(app, a).press(forDuration: 2); Thread.sleep(forTimeInterval: 0.5)
         XCTAssertEqual(out(app, "out.output.1").value, "muted")
         tap(app, a); XCTAssertEqual(out(app, "out.output.1").value, "not muted", "the next tap is a tap")
@@ -120,21 +128,111 @@ final class FourfoldOutGridUITests: XCTestCase {
     /// A scene lands and the page has not followed it yet: its timers are stopped here; in life that is a thirtieth of a second. A tap on an output mutes that one in the scene that is playing now, and brings nothing of the scene before back.
     func testATapRightAfterASceneLandsLeavesItsOtherMutesAlone() {
         let app = open()
-        func mutes() -> [String] { (1...4).map { out(app, "out.output.\($0)").value } }
+        func m(_ o: Int) -> Node { out(app, "out.out.m.\(o)") }
+        func mutes() -> [String] { (1...4).map { m($0).value } }
         func capture(_ n: Int) { tap(app, out(app, "emitterTab.scenes")); at(app, out(app, "scenes.slot.\(n)")).press(forDuration: 0.9); Thread.sleep(forTimeInterval: 0.6); XCTAssertEqual(out(app, "scenes.slot.\(n)").value, "playing") }
-        tap(app, out(app, "out.output.2")); tap(app, out(app, "out.output.3")); capture(1)                        // scene 1 has B and C muted
-        tap(app, named(app, "OUT")); tap(app, out(app, "out.output.2")); tap(app, out(app, "out.output.3")); capture(2)      // scene 2, playing, nothing
+        tap(app, m(2)); tap(app, m(3)); capture(1)                                                                // scene 1 has B and C muted
+        tap(app, named(app, "OUT")); tap(app, m(2)); tap(app, m(3)); capture(2)                                  // scene 2, playing, nothing
         tap(app, named(app, "Play")); Thread.sleep(forTimeInterval: 1); probe("hostStopPage"); Thread.sleep(forTimeInterval: 0.3)      // first the page's timers, then the scene, or a slow machine is past the bar line
         tap(app, out(app, "scenes.slot.1")); Thread.sleep(forTimeInterval: 4)                                                        // the bar line passes
-        tap(app, named(app, "OUT")); XCTAssertEqual(mutes(), ["not muted", "not muted", "not muted", "not muted"], "the page still shows scene 2")
-        tap(app, out(app, "out.output.1")); probe("hostRunPage"); Thread.sleep(forTimeInterval: 1)
-        XCTAssertEqual(mutes(), ["muted", "muted", "muted", "not muted"], "scene 1's B and C, and the tap's A")
-        tap(app, named(app, "Undo")); XCTAssertEqual(mutes(), ["not muted", "muted", "muted", "not muted"], "one step back: the tap alone")
+        tap(app, named(app, "OUT")); XCTAssertEqual(mutes(), ["off", "off", "off", "off"], "the page still shows scene 2")
+        tap(app, m(1)); probe("hostRunPage"); Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(mutes(), ["on", "on", "on", "off"], "scene 1's B and C, and the tap's A")
+        tap(app, named(app, "Undo")); XCTAssertEqual(mutes(), ["off", "on", "on", "off"], "one step back: the tap alone")
+    }
+
+    // MARK: - amendment 1: the M and S keys of the FULL page
+
+    /// §3.1, §4, tests 5 and 7 — M on a half is its PLAY button: a tap flips both, with the one undo step the button makes, whichever of the two is used; a hold stores nothing. In both modes.
+    func testAHalfsMKeyIsItsPlayButton() {
+        for drum in [false, true] {
+            let app = open(drum: drum), names = drum ? ["Play drum", "Play kit"] : ["Play riff", "Play stack"], words = drum ? ["drum", "kit"] : ["riff", "stack"]
+            XCTAssertFalse(look(app).contains { $0.id.hasPrefix("out.lane.") }, "no lane headers")
+            for (lane, second) in [(1, false), (2, true), (4, false)] {
+                let p = (lane - 1) * 2 + (second ? 1 : 0) + 1, id = "out.key.m.\(p)", play = "\(names[second ? 1 : 0]), lane \(lane)"
+                let k = key(app, id), steps = undo(app)
+                XCTAssertEqual(k.label, "Mute lane \(lane) \(words[second ? 1 : 0])")
+                XCTAssertEqual(k.value, named(app, play).value == "on" ? "off" : "on", "M is lit exactly when the PLAY button shows off")
+                tap(app, k); Thread.sleep(forTimeInterval: 0.4)
+                XCTAssertNotEqual(key(app, id).value, k.value, "a tap stays"); XCTAssertEqual(key(app, id).value, named(app, play).value == "on" ? "off" : "on"); XCTAssertEqual(undo(app), steps + 1, "\(id): the PLAY button's undo step")
+                tap(app, named(app, play)); Thread.sleep(forTimeInterval: 0.4)
+                XCTAssertEqual(key(app, id).value, k.value, "the PLAY button moves the key"); XCTAssertEqual(undo(app), steps + 2)
+                // a hold lasts as long as the finger and stores nothing
+                at(app, k).press(forDuration: 1.2); Thread.sleep(forTimeInterval: 0.5)
+                XCTAssertEqual(key(app, id).value, k.value, "\(id): a hold goes back"); XCTAssertEqual(undo(app), steps + 2, "…with no undo step")
+                // a finger that slides off still belongs to its key: lifted elsewhere after a while, it was a hold
+                at(app, k).press(forDuration: 0.5, thenDragTo: at(app, k).withOffset(CGVector(dx: 0, dy: 200))); Thread.sleep(forTimeInterval: 0.5)
+                XCTAssertEqual(key(app, id).value, k.value); XCTAssertEqual(undo(app), steps + 2)
+                tap(app, named(app, "Undo")); tap(app, named(app, "Undo")); XCTAssertEqual(undo(app), steps); XCTAssertEqual(key(app, id).value, k.value)
+            }
+            app.terminate()
+        }
+    }
+    /// §3.2–§3.4, test 5 — the S keys and the outputs' M: a tap stays; an S makes no undo step, an output's M one; a hold stores nothing; an output's solo is kept through the session being hidden and shown.
+    func testTheSoloKeysAndAnOutputsMuteKey() {
+        let app = open()
+        for id in ["out.key.s.1", "out.key.s.4", "out.out.s.2", "out.out.m.3"] {
+            let k = key(app, id), steps = undo(app), isM = id.contains(".m.")
+            XCTAssertEqual(k.value, "off", id)
+            tap(app, k); XCTAssertEqual(key(app, id).value, "on", "\(id): a tap stays"); XCTAssertEqual(undo(app), steps + (isM ? 1 : 0), "\(id): \(isM ? "one undo step, as the tile made" : "a solo is no undo step")")
+            at(app, k).press(forDuration: 1.2); Thread.sleep(forTimeInterval: 0.5)
+            XCTAssertEqual(key(app, id).value, "on", "\(id): a hold on a lit key goes back to lit"); XCTAssertEqual(undo(app), steps + (isM ? 1 : 0))
+            tap(app, k); XCTAssertEqual(key(app, id).value, "off"); XCTAssertEqual(undo(app), steps + (isM ? 2 : 0))
+            at(app, k).press(forDuration: 1.2); Thread.sleep(forTimeInterval: 0.5)
+            XCTAssertEqual(key(app, id).value, "off", "\(id): a hold stores nothing"); XCTAssertEqual(undo(app), steps + (isM ? 2 : 0))
+        }
+        XCTAssertEqual(key(app, "out.key.s.1").label, "Solo lane 1 riff"); XCTAssertEqual(key(app, "out.out.s.2").label, "Solo output B"); XCTAssertEqual(key(app, "out.out.m.3").label, "Mute output C")
+        // undoing something else leaves a solo alone (test 11)
+        tap(app, key(app, "out.out.s.1")); tap(app, key(app, "out.key.s.3")); let steps = undo(app)
+        tap(app, out(app, part(0, false, 1))); XCTAssertEqual(undo(app), steps + 1); tap(app, named(app, "Undo"))
+        XCTAssertEqual(key(app, "out.out.s.1").value, "on"); XCTAssertEqual(key(app, "out.key.s.3").value, "on")
+        app.terminate()
+    }
+    /// §4.5 — the host hides the page under a finger that is on a key: the press ends and nothing is stored; the next tap is a tap.
+    func testAKeyUnderAFingerAsTheHostHidesThePageStoresNothing() {
+        let app = open()
+        for id in ["out.key.m.1", "out.key.s.2", "out.out.m.3", "out.out.s.4"] {
+            let k = key(app, id), steps = undo(app)
+            probe("hideSoon"); at(app, k).press(forDuration: 2); Thread.sleep(forTimeInterval: 0.6)
+            XCTAssertEqual(key(app, id).value, k.value, "\(id): the page was hidden under the finger"); XCTAssertEqual(undo(app), steps)
+            tap(app, k); XCTAssertNotEqual(key(app, id).value, k.value, "\(id): the next tap is a tap")
+            tap(app, k); XCTAssertEqual(key(app, id).value, k.value)
+        }
+        app.terminate()
+    }
+    /// §5.3, test 14 — FILL BREAK STUTTER stores cells painted on output B. Only B's letter is a button: a tap clears that output's cells in one undo step, and undo brings them back; any other letter ignores touches.
+    func testPaintedCellsUnderALetterCanBeCleared() {
+        let app = open()
+        app.buttons["Presets"].firstMatch.tap(); need(app.buttons["FILL BREAK STUTTER, factory preset"].firstMatch, "the preset").tap(); Thread.sleep(forTimeInterval: 1.2)
+        shot("keys-painted-1-as-stored")
+        func letter(_ o: Int) -> Node { out(app, "out.output.\(o)") }
+        XCTAssertEqual((1...4).map { letter($0).label }, ["Output A", "Output B, clear painted mutes", "Output C", "Output D"])
+        XCTAssertEqual((1...4).map { letter($0).button }, [false, true, false, false], "a letter is a button only while its output has painted cells")
+        let steps = undo(app)
+        for o in [1, 3, 4] { tap(app, letter(o)); XCTAssertEqual(undo(app), steps, "letter \(o) takes no touches") }
+        tap(app, letter(2)); XCTAssertEqual(undo(app), steps + 1, "one undo step"); XCTAssertEqual(letter(2).label, "Output B"); XCTAssertEqual(key(app, "out.out.m.2").value, "off", "cleared, not muted")
+        shot("keys-painted-2-cleared")
+        tap(app, named(app, "Undo")); XCTAssertEqual(letter(2).label, "Output B, clear painted mutes", "undo brings them back"); XCTAssertEqual(undo(app), steps)
+        // the M beside it covers the pattern and gives it back
+        tap(app, key(app, "out.out.m.2")); XCTAssertEqual(key(app, "out.out.m.2").value, "on"); XCTAssertEqual(letter(2).label, "Output B"); shot("keys-painted-3-b-muted")
+        tap(app, key(app, "out.out.m.2")); XCTAssertEqual(letter(2).label, "Output B, clear painted mutes", "the pattern came back with the output")
+        app.terminate()
+    }
+    /// §7.2 — what VoiceOver reads, in its order: the lane keys, lane by lane, each half's M then its S; then row by row the eight routing buttons, the output's M, its S and its letter. The corner says nothing.
+    func testWhatVoiceOverReadsOfTheKeys() {
+        let app = open(drum: true)
+        let all = look(app).filter { $0.id.hasPrefix("out.") }
+        XCTAssertEqual(all.filter { $0.id.hasPrefix("out.key.") }.map { $0.label }.prefix(6), ["Mute lane 1 drum", "Solo lane 1 drum", "Mute lane 1 kit", "Solo lane 1 kit", "Mute lane 2 drum", "Solo lane 2 drum"])
+        XCTAssertEqual(all.count, 16 + 4 * 11, "16 lane keys, and for each output eight buttons, two keys and a letter")
+        let row = all.filter { $0.id.hasSuffix(".1") && !$0.id.hasPrefix("out.key.") || $0.id == "out.output.1" || $0.id.hasPrefix("out.out.") && $0.id.hasSuffix(".1") }
+        XCTAssertEqual(row.map { $0.label }, (1...4).flatMap { ["Lane \($0) drum to output A", "Lane \($0) kit to output A"] } + ["Mute output A", "Solo output A", "Output A"], "row A, in the order it is read")
+        XCTAssertTrue(all.allSatisfy { ["on", "off", ""].contains($0.value) }); XCTAssertFalse(look(app).contains { $0.label == "OUT" && $0.id.isEmpty && $0.frame.width < 60 && $0.frame.minY > 300 && !$0.button }, "the corner is hidden")
+        app.terminate()
     }
 
     /// §4.4 / §9.9 — holding does nothing extra: one tap, on release inside. A finger that slides off does nothing at all.
     func testALongPressIsOneTapAndASlideOffIsNone() {
-        let app = open()
+        let app = open(compact: true)
         for id in [part(0, false, 1), part(3, false, 2), "out.output.3", "out.lane.2"] {
             let e = out(app, id), steps = undo(app), solos = look(app).filter { $0.label.hasPrefix("Solo") }.map { $0.label + $0.value }
             at(app, e).press(forDuration: 1.6); Thread.sleep(forTimeInterval: 0.5)
@@ -148,7 +246,7 @@ final class FourfoldOutGridUITests: XCTestCase {
 
     /// A host may hide the page without taking it away (AUM closing the plug-in's window), and no lift need ever be reported. A finger on OUT at that moment is let go: its late lift is no tap, and the button works afterwards.
     func testAFingerDownAsTheHostHidesThePageIsNoTap() {
-        let app = open()
+        let app = open(compact: true)
         for id in [part(0, false, 1), "out.output.3", "out.lane.2"] {
             let e = out(app, id), steps = undo(app)
             probe("hideSoon"); at(app, e).press(forDuration: 2); Thread.sleep(forTimeInterval: 0.6)
@@ -158,7 +256,7 @@ final class FourfoldOutGridUITests: XCTestCase {
     }
     /// …and a host may give the audio unit another session while the page is away. What OUT remembers of the old one goes with it: a lane saved muted there has nothing to put back, so a tap turns both of its parts on.
     func testAnotherSessionWhileThePageIsHiddenTakesTheMutesMemoryWithIt() {
-        let app = open()
+        let app = open(compact: true)
         func plays() -> [String] { ["Play riff, lane 1", "Play stack, lane 1"].map { named(app, $0).value } }
         func press(_ label: String) { tap(app, named(app, label)) }
         press("Play stack, lane 1"); press("Play stack, lane 1")                                                  // the stack has a lit note, and is off
@@ -177,7 +275,7 @@ final class FourfoldOutGridUITests: XCTestCase {
     /// §5.2, §5.3 / §9.10 — FILL BREAK STUTTER stores cells painted on output B (beat 4 of every bar is silent). Its strip takes the bottom of B's tile and nobody else's: a tap there clears them in one undo step, and undo puts
     /// them back. Higher up the tile is the output's mute, and a second tap brings the pattern back with it.
     func testPaintedCellsCanBeSeenAndCleared() {
-        let app = open()
+        let app = open(compact: true)
         app.buttons["Presets"].firstMatch.tap(); need(app.buttons["FILL BREAK STUTTER, factory preset"].firstMatch, "the preset").tap(); Thread.sleep(forTimeInterval: 1.2)
         shot("painted-1-as-stored")
         func poke(_ o: Int, _ y: CGFloat) { let t = out(app, "out.output.\(o)"); app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: t.frame.midX, dy: t.frame.minY + t.frame.height * y)).tap(); Thread.sleep(forTimeInterval: 0.5) }
@@ -238,29 +336,56 @@ final class FourfoldOutGridUITests: XCTestCase {
         shot("compact-out"); app.terminate()
     }
 
-    /// For the eye: the ferry's three boards and the muted looks, dark and light, in both orientations.
+    /// For the eye (amendment 1, test 13): dark and light, both modes: at rest and playing; M on a half, on both halves of a lane, on an output; S on a half, on two, on an output, on a half and an output; an output with nothing
+    /// routed; painted mutes. Each picture is the whole screen and, beside it, the panel alone (`…-panel.png`).
     func testPictures() throws {
         guard ProcessInfo.processInfo.environment["FF_OUT_SHOTS"].map({ !$0.isEmpty }) == true else { throw XCTSkip("TEST_RUNNER_FF_OUT_SHOTS not set") }
         continueAfterFailure = true
-        let only = ProcessInfo.processInfo.environment["FF_OUT_ORIENTATION"] ?? ""
-        for (oName, o) in [("port", UIDeviceOrientation.portrait), ("land", .landscapeLeft)] where only.isEmpty || only == oName {
+        let only = ProcessInfo.processInfo.environment["FF_OUT_ORIENTATION"] ?? "land", looks = ProcessInfo.processInfo.environment["FF_OUT_LOOKS"] ?? "dark light"
+        for (oName, o) in [("port", UIDeviceOrientation.portrait), ("land", .landscapeLeft)] where only == "both" || only == oName {
             XCUIDevice.shared.orientation = o
-            for (look, appearance) in [("dark", "0"), ("light", "1")] { for drum in [false, true] {
+            for (look, appearance) in [("dark", "0"), ("light", "1")] where looks.contains(look) { for drum in [false, true] {
                 let app = open(drum: drum, ["-fourfold.appearance", appearance]), tag = "\(oName)-\(look)-\(drum ? "drum" : "melodic")"
+                func panel() -> CGRect { let all = self.look(app).filter { $0.id.hasPrefix("out.") }.map { $0.frame }; return all.reduce(all.first ?? .zero) { $0.union($1) }.insetBy(dx: -12, dy: -40) }
+                func snap(_ name: String) { shot("\(tag)-\(name)"); shotPanel("\(tag)-\(name)-panel", panel()) }
+                func k(_ id: String) { at(app, out(app, id)).tap(); Thread.sleep(forTimeInterval: 0.35) }
+                snap("00-as-opened")
                 if drum { let kit = self.look(app).filter { $0.label.hasPrefix("Lane ") && $0.label.contains(", ") && $0.frame.width > 20 && $0.inside.count > 1 && $0.value.hasPrefix("off") }     // light some of the kit: a fresh drum session has none lit
                     for (i, n) in kit.enumerated() where i % 9 == 2 || i % 7 == 3 { tap(app, n) } }
-                for l in 1...4 { let b = named(app, "\(drum ? "Play kit" : "Play stack"), lane \(l)"); if b.value == "off" { tap(app, b) } }
-                let h = out(app, "out.lane.4"); if h.value == "muted" { tap(app, h) }
-                shot("\(tag)-1-before-any-note")
-                tap(app, named(app, "Play")); Thread.sleep(forTimeInterval: 3); shot("\(tag)-2-as-opened"); Thread.sleep(forTimeInterval: 0.4); shot("\(tag)-2-as-opened-b")
+                for p in [2, 4, 6, 8] { if out(app, "out.key.m.\(p)").value == "on" { k("out.key.m.\(p)") } }          // every stack or kit plays
+                for p in [5, 7] { if out(app, "out.key.m.\(p)").value == "on" { k("out.key.m.\(p)") } }
                 let page = self.look(app), want: [[Int]] = [[0], [0, 1], [1], [1, 2], [2, 3], [0], [3], [1, 3]]     // each part's outputs on the "all four outputs" boards
                 for p in 0..<8 { for o in 0..<4 { if let b = page.first(where: { $0.id == "out.part.\(p + 1).\(o + 1)" }), (b.value == "on") != want[p].contains(o) { at(app, b).tap() } } }
-                for (i, wait) in [2.5, 0.33, 0.41, 0.57].enumerated() { Thread.sleep(forTimeInterval: wait); shot("\(tag)-3-four-outputs-\(i)") }
-                for id in ["out.output.2", "out.lane.3"] { if let n = page.first(where: { $0.id == id }) { at(app, n).tap() } }
-                for i in 0..<3 { Thread.sleep(forTimeInterval: i == 0 ? 2 : 0.3); shot("\(tag)-4-b-and-lane-3-muted-\(i)") }
-                tap(app, named(app, "Stop")); Thread.sleep(forTimeInterval: 2); shot("\(tag)-5-stopped")
+                Thread.sleep(forTimeInterval: 0.5); snap("01-at-rest")
+                tap(app, named(app, "Play"))
+                for (i, wait) in [3.0, 0.33, 0.41].enumerated() { Thread.sleep(forTimeInterval: wait); snap("02-playing-\(i)") }
+                k("out.key.m.3"); Thread.sleep(forTimeInterval: 1.2); snap("03-m-on-a-half"); k("out.key.m.4"); Thread.sleep(forTimeInterval: 1.2); snap("04-m-on-both-halves-of-a-lane"); k("out.key.m.3"); k("out.key.m.4")
+                k("out.out.m.2"); Thread.sleep(forTimeInterval: 1.2); snap("05-m-on-an-output"); k("out.out.m.2")
+                k("out.key.s.1"); Thread.sleep(forTimeInterval: 1.2); snap("06-s-on-a-half"); k("out.key.s.6"); Thread.sleep(forTimeInterval: 1.2); snap("07-s-on-two-halves"); k("out.key.s.1"); k("out.key.s.6")
+                k("out.out.s.3"); Thread.sleep(forTimeInterval: 1.2); snap("08-s-on-an-output"); k("out.key.s.4"); Thread.sleep(forTimeInterval: 1.2); snap("09-s-on-a-half-and-an-output"); k("out.out.s.3"); k("out.key.s.4")
+                k("out.key.m.5"); k("out.key.s.5"); k("out.out.m.1"); k("out.out.s.1"); Thread.sleep(forTimeInterval: 1.2); snap("10-m-and-s-together"); k("out.key.m.5"); k("out.key.s.5"); k("out.out.m.1"); k("out.out.s.1")
+                for p in [5, 7, 8] { let b = out(app, "out.part.\(p).4"); if b.value == "on" { at(app, b).tap() } }          // nothing leaves on D
+                Thread.sleep(forTimeInterval: 1.5); snap("11-an-output-with-nothing-routed")
+                tap(app, named(app, "Stop")); Thread.sleep(forTimeInterval: 2); snap("12-stopped")
+                if !drum {
+                    app.buttons["Presets"].firstMatch.tap(); need(app.buttons["FILL BREAK STUTTER, factory preset"].firstMatch, "the preset").tap(); Thread.sleep(forTimeInterval: 1.5)
+                    snap("13-painted-mutes"); tap(app, named(app, "Play")); Thread.sleep(forTimeInterval: 2.2); snap("14-painted-mutes-playing"); tap(app, named(app, "Stop"))
+                }
                 app.terminate()
             } }
         }
+    }
+    /// The panel alone, upright: a screenshot of the page on its side is turned in its pixels.
+    private func shotPanel(_ name: String, _ r: CGRect) {
+        guard let dir = ProcessInfo.processInfo.environment["FF_OUT_SHOTS"], !dir.isEmpty, r.width > 10, var cg = XCUIScreen.main.screenshot().image.cgImage else { return }
+        if XCUIDevice.shared.orientation.isLandscape, cg.height > cg.width,
+           let ctx = CGContext(data: nil, width: cg.height, height: cg.width, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+            ctx.translateBy(x: 0, y: CGFloat(cg.width)); ctx.rotate(by: -.pi / 2)
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+            if let turned = ctx.makeImage() { cg = turned }
+        }
+        let scale = XCUIScreen.main.scale
+        guard let cut = cg.cropping(to: CGRect(x: r.minX * scale, y: r.minY * scale, width: r.width * scale, height: r.height * scale)) else { return }
+        try? UIImage(cgImage: cut).pngData()?.write(to: URL(fileURLWithPath: "\(dir)/\(name).png"))
     }
 }

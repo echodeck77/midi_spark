@@ -1654,3 +1654,14 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - (Amendment 1) The header at the released size: every gap is 5 pt there and the stepper 86.7 wide; back, power, the stepper's ‹ and › and FROM are each easy to hit.
 - (Amendment 1) A host window 730 to 834 wide (COMPACT): the CC page's header is on two lines; at 730 VALUE is in two rows of three and each control's name is above its bar. All of it reads and taps well, and the trace under it is still worth having.
 - (Amendment 1) Every slot's trace shows the bar that is playing and steps on at the bar line, also for a slot that was on before; stopped, it shows the first bar and nothing moves.
+
+## OUT GRID, AMENDMENT 1: the M and S keys (2026-12-30, branch `feature/out-mute-solo`, not on main; ferry `Docs/ferry-out-grid-amend-1.md` §11)
+- (OUT keys) Playing the eight lane Ms without looking, and without catching an S.
+- (OUT keys) The keys beside A to D, 34 × 23, are easy enough to hit. (On the glass they are smaller where the page is drawn scaled down: 30.9 × 21 on a 10.2-inch iPad on its side, 31.1 × 21.2 on an iPad mini upright.)
+- (OUT keys) A tap and a hold are told apart without thinking, on M and on S.
+- (OUT keys) Without headers: RIFF and STACK are told apart by someone new to the app, and so are the red and green lanes by someone who confuses those colours.
+- (OUT keys) A solo left on is noticed after leaving the OUT tab.
+- (OUT keys) Everything reads in light mode.
+- (OUT keys, mine) A held M or S is heard at once. A part solo has a live word; a PLAY flag, an output's mute and an output's solo wait for the next snapshot, as a mute tap does today.
+- (OUT keys, mine) The routing buttons at their new height (47 where they were 59, on the smallest panels): still easy to hit, and their names and gate lines still read.
+

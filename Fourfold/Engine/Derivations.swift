@@ -16704,34 +16704,64 @@ func outGateLineLength(ms: Double, width: CGFloat) -> CGFloat {
 
 /// §1 / §7.3 — every frame of the OUT grid. Rows are outputs A–D (0…3), columns lanes 1–4 (0…3); a cell is two buttons, the riff or drum (`second` false) and the stack or kit. Frames are in the grid's own points, `origin` is the
 /// grid's place in its panel. Plain numbers: nothing here allocates.
+/// Two layouts since OUT GRID amendment 1 (Docs/ferry-out-grid-amend-1.md §1): `.headers`, the first ferry's (a lane header over each column, the outputs' tiles down the leading edge), which Compact and the Minis keep (§6.2, §1.11);
+/// and `.keys` (an M and an S over each half, the outputs at the trailing edge with an M, an S and a plain letter each), from `outKeyFrames`.
 struct OutGridFrames: Equatable {
+    enum Layout: Equatable { case headers, keys }
     static let headerH: CGFloat = 28, gap: CGFloat = 4, leadW: CGFloat = 36, pairGap: CGFloat = 2.5
     static let slotInset: CGFloat = 5, slotTop: CGFloat = 4.5, slotPitch: CGFloat = 4.5, slotH: CGFloat = 3.75, drumH: CGFloat = 33.5
     static let lip: CGFloat = 2.5, lineH: CGFloat = 2, lineAboveLip: CGFloat = 1.5
     static let token: CGFloat = 28, stripH: CGFloat = 3, stripGap: CGFloat = 4, clearH: CGFloat = 20
     static let minButton = CGSize(width: 32, height: 44)
+    // amendment 1 §1: the keys' layout. The lane keys are `laneKeyH` tall, 1 apart, and the rows begin 5 below them; the OUT column is `outKeyW`, 1, `letterW` wide and 5 after the grid.
+    static let laneKeyH: CGFloat = 36, keyGap: CGFloat = 1, keysToRows: CGFloat = 5, outKeyW: CGFloat = 34, letterW: CGFloat = 18, gridToOut: CGFloat = 5, groundLead: CGFloat = 2.5, groundRadius: CGFloat = 8
+    // §1.10: the floors
+    static let minLaneKey = CGSize(width: 32, height: 28), minOutKey = CGSize(width: 28, height: 20), minLetterW: CGFloat = 14
+    // §2.8: inside a button of the keys' layout
+    static let keySlotInset: CGFloat = 4.5, keySlotTop: CGFloat = 4, keySlotsLeave: CGFloat = 19.25, keySlotFill: CGFloat = 0.83, keyDrumTop: CGFloat = 4.5, keyDrumAboveBottom: CGFloat = 16.25, keyLabelAboveBottom: CGFloat = 15.75, keyLineAboveBottom: CGFloat = 5
+    // §5.3: an output's painted cells under its letter, two rows of eight
+    static let cellsW: CGFloat = 16, cellRowH: CGFloat = 2.5, cellRowGap: CGFloat = 1, cellsBelowLetter: CGFloat = 3, letterH: CGFloat = 16
 
     let origin: CGPoint, size: CGSize
     let columnW: CGFloat, buttonW: CGFloat, rowH: CGFloat
+    var layout = Layout.headers
+    /// The keys' layout only: the height of a lane key, the widths of an output key and of the letter's column (each can give way, §1.10), and how far the panel reaches past the grid's trailing edge (the OUT column's ground runs to it).
+    var laneKeyH: CGFloat = 0, outKeyW: CGFloat = 0, letterW: CGFloat = 0, trailing: CGFloat = 0
 
-    func columnX(_ lane: Int) -> CGFloat { Self.leadW + Self.gap + CGFloat(lane) * (columnW + Self.gap) }
-    func rowY(_ output: Int) -> CGFloat { Self.headerH + Self.gap + CGFloat(output) * (rowH + Self.gap) }
+    private var keys: Bool { layout == .keys }
+    private var rowsTop: CGFloat { keys ? 2 * laneKeyH + Self.keyGap + Self.keysToRows : Self.headerH + Self.gap }
+    func columnX(_ lane: Int) -> CGFloat { (keys ? 0 : Self.leadW + Self.gap) + CGFloat(lane) * (columnW + Self.gap) }
+    func rowY(_ output: Int) -> CGFloat { rowsTop + CGFloat(output) * (rowH + Self.gap) }
     func header(lane: Int) -> CGRect { CGRect(x: columnX(lane), y: 0, width: columnW, height: Self.headerH) }
     func tile(output: Int) -> CGRect { CGRect(x: 0, y: rowY(output), width: Self.leadW, height: rowH) }
     func button(output: Int, lane: Int, second: Bool) -> CGRect { CGRect(x: columnX(lane) + (second ? buttonW + Self.pairGap : 0), y: rowY(output), width: buttonW, height: rowH) }
 
     // inside a button `b`
-    var slotW: CGFloat { max(0, buttonW - 2 * Self.slotInset) }
+    var slotInset: CGFloat { keys ? Self.keySlotInset : Self.slotInset }
+    var slotW: CGFloat { max(0, buttonW - 2 * slotInset) }
+    /// amendment 1 §2.8: the eight slots share the button's height less 19.25.
+    private var keySlotPitch: CGFloat { max(0, rowH - Self.keySlotsLeave) / 8 }
     /// §2.5: rank 8 at the top.
-    func slot(rank: Int, in b: CGRect) -> CGRect { CGRect(x: b.minX + Self.slotInset, y: b.minY + Self.slotTop + CGFloat(8 - rank) * Self.slotPitch, width: slotW, height: Self.slotH) }
+    func slot(rank: Int, in b: CGRect) -> CGRect {
+        keys ? CGRect(x: b.minX + slotInset, y: b.minY + Self.keySlotTop + CGFloat(8 - rank) * keySlotPitch, width: slotW, height: keySlotPitch * Self.keySlotFill)
+             : CGRect(x: b.minX + Self.slotInset, y: b.minY + Self.slotTop + CGFloat(8 - rank) * Self.slotPitch, width: slotW, height: Self.slotH)
+    }
     /// §2.6: the main drum's one recess, in the slots' place.
-    func drumSlot(in b: CGRect) -> CGRect { CGRect(x: b.minX + Self.slotInset, y: b.minY + Self.slotTop, width: slotW, height: Self.drumH) }
+    func drumSlot(in b: CGRect) -> CGRect {
+        keys ? CGRect(x: b.minX + slotInset, y: b.minY + Self.keyDrumTop, width: slotW, height: max(0, b.height - Self.keyDrumAboveBottom - Self.keyDrumTop))
+             : CGRect(x: b.minX + Self.slotInset, y: b.minY + Self.slotTop, width: slotW, height: Self.drumH)
+    }
     /// Where a note's bar goes: its rank's slot, or for one without a rank the whole recess.
     func bar(rank: Int, in b: CGRect) -> CGRect { (1...8).contains(rank) ? slot(rank: rank, in: b) : drumSlot(in: b) }
-    /// §2.8: the gate line, `length` long, 1.5 above the lip and leading-aligned with the slots.
-    func gateLine(in b: CGRect, length: CGFloat) -> CGRect { CGRect(x: b.minX + Self.slotInset, y: b.maxY - Self.lip - Self.lineAboveLip - Self.lineH, width: min(slotW, length), height: Self.lineH) }
-    /// §2.7: the room between the slots and the gate line; the label is centred in it.
-    func label(in b: CGRect) -> CGRect { let top = slot(rank: 1, in: b).maxY, bottom = gateLine(in: b, length: 0).minY; return CGRect(x: b.minX, y: top, width: b.width, height: max(0, bottom - top)) }
+    /// §2.8: the gate line, `length` long, leading-aligned with the slots: 1.5 above the lip, or in the keys' layout 5 above the button's bottom.
+    func gateLine(in b: CGRect, length: CGFloat) -> CGRect {
+        CGRect(x: b.minX + slotInset, y: keys ? b.maxY - Self.keyLineAboveBottom : b.maxY - Self.lip - Self.lineAboveLip - Self.lineH, width: min(slotW, length), height: Self.lineH)
+    }
+    /// §2.7: the room between the slots and the gate line; the label is centred in it. In the keys' layout its line starts 15.75 above the bottom.
+    func label(in b: CGRect) -> CGRect {
+        let top = keys ? b.maxY - Self.keyLabelAboveBottom : slot(rank: 1, in: b).maxY, bottom = gateLine(in: b, length: 0).minY
+        return CGRect(x: b.minX, y: top, width: b.width, height: max(0, bottom - top))
+    }
 
     // inside an output's tile
     /// §1.4, §5.2: the token centred, or moved up so that it and the painted strip under it are centred as a pair.
@@ -16741,10 +16771,64 @@ struct OutGridFrames: Equatable {
     }
     /// §5.2: the painted cells' strip, 16 segments across 28.
     func strip(output: Int) -> CGRect { let k = token(output: output, painted: true); return CGRect(x: k.minX, y: k.maxY + Self.stripGap, width: Self.token, height: Self.stripH) }
-    /// One of the strip's 16 segments, half a point apart.
-    func segment(_ i: Int, output: Int) -> CGRect { let s = strip(output: output), w = s.width / 16; return CGRect(x: s.minX + CGFloat(i) * w + 0.25, y: s.minY, width: w - 0.5, height: s.height) }
+    /// One of the painted cells' 16 segments: across the strip, half a point apart; in the keys' layout two rows of eight under the letter (amendment 1 §5.3).
+    func segment(_ i: Int, output: Int) -> CGRect {
+        if keys {
+            let l = letter(output: output, painted: true), w = Self.cellsW / 8, x = letterColumn(output: output).midX - Self.cellsW / 2, y = l.maxY + Self.cellsBelowLetter + CGFloat(i / 8) * (Self.cellRowH + Self.cellRowGap)
+            return CGRect(x: x + CGFloat(i % 8) * w + 0.25, y: y, width: w - 0.5, height: Self.cellRowH)
+        }
+        let s = strip(output: output), w = s.width / 16
+        return CGRect(x: s.minX + CGFloat(i) * w + 0.25, y: s.minY, width: w - 0.5, height: s.height)
+    }
     /// §5.3: the bottom 20 of the tile, which clears the painted cells. On a tall row the strip starts above it, and the zone grows just enough to hold the strip.
     func clearZone(output: Int) -> CGRect { let t = tile(output: output), y = min(t.maxY - Self.clearH, strip(output: output).minY - 3.5); return CGRect(x: t.minX, y: y, width: t.width, height: t.maxY - y) }
+
+    // MARK: amendment 1 — the keys' layout
+    /// §1.1: the OUT column, at the trailing edge.
+    var outColumnW: CGFloat { outKeyW + Self.keyGap + letterW }
+    var outColumnX: CGFloat { size.width - outColumnW }
+    var gridW: CGFloat { max(0, outColumnX - Self.gridToOut) }
+    /// §1.3: a half's M, and its S under it, at the top of its column.
+    func laneKey(part: Int, solo: Bool) -> CGRect { CGRect(x: columnX(part / 2) + (part % 2 == 1 ? buttonW + Self.pairGap : 0), y: solo ? laneKeyH + Self.keyGap : 0, width: buttonW, height: laneKeyH) }
+    /// §1.5: an output's M over its S, sharing the row's height.
+    var outKeyH: CGFloat { max(0, (rowH - Self.keyGap) / 2) }
+    func outKey(output: Int, solo: Bool) -> CGRect { CGRect(x: outColumnX, y: rowY(output) + (solo ? outKeyH + Self.keyGap : 0), width: outKeyW, height: outKeyH) }
+    func key(_ k: OutKey) -> CGRect {
+        switch k { case let .halfMute(p): return laneKey(part: p, solo: false); case let .halfSolo(p): return laneKey(part: p, solo: true); case let .outMute(o): return outKey(output: o, solo: false); case let .outSolo(o): return outKey(output: o, solo: true) }
+    }
+    /// §1.8: a key's touch area reaches halfway across each gap beside it.
+    func touch(_ k: OutKey) -> CGRect {
+        let r = key(k)
+        switch k {
+        case let .halfMute(p), let .halfSolo(p):
+            let second = p % 2 == 1, lead = second ? Self.pairGap / 2 : (p == 0 ? 0 : Self.gap / 2), trail = second ? (p == 7 ? Self.gridToOut / 2 : Self.gap / 2) : Self.pairGap / 2
+            let top: CGFloat = k.isSolo ? Self.keyGap / 2 : 0, bottom = k.isSolo ? Self.keysToRows / 2 : Self.keyGap / 2
+            return CGRect(x: r.minX - lead, y: r.minY - top, width: r.width + lead + trail, height: r.height + top + bottom)
+        case let .outMute(o), let .outSolo(o):
+            let top = k.isSolo ? Self.keyGap / 2 : (o == 0 ? Self.keysToRows / 2 : Self.gap / 2), bottom = k.isSolo ? (o == 3 ? 0 : Self.gap / 2) : Self.keyGap / 2
+            return CGRect(x: r.minX - Self.gridToOut / 2, y: r.minY - top, width: r.width + Self.gridToOut / 2 + Self.keyGap / 2, height: r.height + top + bottom)
+        }
+    }
+    /// §1.5: the letter's column, the last `letterW` of the row.
+    func letterColumn(output: Int) -> CGRect { CGRect(x: size.width - letterW, y: rowY(output), width: letterW, height: rowH) }
+    /// The letter's own line, centred in its column, or moved up so that it and the painted cells under it are centred as a pair (§5.3).
+    func letter(output: Int, painted: Bool) -> CGRect {
+        let c = letterColumn(output: output), h = Self.letterH + (painted ? Self.cellsBelowLetter + 2 * Self.cellRowH + Self.cellRowGap : 0)
+        return CGRect(x: c.minX, y: c.midY - h / 2, width: c.width, height: Self.letterH)
+    }
+    /// §5.3: where a tap clears an output's painted cells: its letter's column, the space beside it to the panel's edge, and the row's height.
+    func letterZone(output: Int) -> CGRect { let c = letterColumn(output: output); return CGRect(x: c.minX - Self.keyGap / 2, y: c.minY, width: c.width + Self.keyGap / 2 + trailing, height: c.height) }
+    /// §1.6: the corner over the OUT column.
+    var corner: CGRect { CGRect(x: outColumnX, y: 0, width: outColumnW, height: 2 * laneKeyH + Self.keyGap) }
+    /// §1.7: the OUT column's ground: from 2.5 before it to the panel's trailing edge, from the top of the lane keys to the bottom of the last row.
+    var ground: CGRect { CGRect(x: outColumnX - Self.groundLead, y: 0, width: outColumnW + Self.groundLead + trailing, height: rowY(3) + rowH) }
+    /// §1.10: is anything still under its floor after the lane keys, the output keys and the letter's column have given what they may.
+    var underFloor: Bool {
+        guard keys else { return buttonW < Self.minButton.width || rowH < Self.minButton.height }
+        let e: CGFloat = 0.001
+        return buttonW < Self.minButton.width - e || rowH < Self.minButton.height - e || laneKeyH < Self.minLaneKey.height - e || buttonW < Self.minLaneKey.width - e
+            || outKeyW < Self.minOutKey.width - e || outKeyH < Self.minOutKey.height - e || letterW < Self.minLetterW - e
+    }
 }
 /// §1.1, §1.6 — the grid in a panel of `panel` points: inside its 8 pt padding, below its tab strip (20 and a gap of 4), or filling it when the strip isn't there (Compact, whose strip is the page's own).
 func outGridFrames(panel: CGSize, tabRow: Bool = true) -> OutGridFrames {
@@ -16753,6 +16837,23 @@ func outGridFrames(panel: CGSize, tabRow: Bool = true) -> OutGridFrames {
     let column = max(0, (size.width - OutGridFrames.leadW - 4 * OutGridFrames.gap) / 4)
     return OutGridFrames(origin: CGPoint(x: pad, y: pad + strip), size: size, columnW: column, buttonW: max(0, (column - OutGridFrames.pairGap) / 2),
                          rowH: max(0, (size.height - OutGridFrames.headerH - 4 * OutGridFrames.gap) / 4))
+}
+/// OUT GRID amendment 1 §1 — the keys' layout in a panel of `panel` points, inside the same padding and below the same strip. §1.10: where the panel is short the lane keys give first, from 36 down to 28, to keep the rows at 44;
+/// where it is narrow the output keys give first, from 34 down to 28, then the letter's column, from 18 down to 14, to keep the buttons at 32. Nothing else shrinks: `underFloor` says when that wasn't enough.
+func outKeyFrames(panel: CGSize, tabRow: Bool = true) -> OutGridFrames {
+    typealias F = OutGridFrames
+    let pad: CGFloat = 8, strip: CGFloat = tabRow ? 24 : 0
+    let size = CGSize(width: max(0, panel.width - 2 * pad), height: max(0, panel.height - 2 * pad - strip))
+    // height: 2 lane keys, 1 between them, 5, then four rows 4 apart
+    let rowsLeave = F.keyGap + F.keysToRows + 3 * F.gap
+    let laneKeyH = min(F.laneKeyH, max(F.minLaneKey.height, (size.height - rowsLeave - 4 * F.minButton.height) / 2))
+    let rowH = max(0, (size.height - 2 * laneKeyH - rowsLeave) / 4)
+    // width: four columns 4 apart of two buttons 2.5 apart, 5, then the OUT column
+    let gridFloor = 4 * (2 * F.minButton.width + F.pairGap) + 3 * F.gap, room = size.width - F.gridToOut - gridFloor - F.keyGap      // what the output key and the letter may take while the buttons stay at 32
+    let outKeyW = min(F.outKeyW, max(F.minOutKey.width, room - F.letterW))
+    let letterW = min(F.letterW, max(F.minLetterW, room - outKeyW))
+    let gridW = max(0, size.width - (outKeyW + F.keyGap + letterW) - F.gridToOut), column = max(0, (gridW - 3 * F.gap) / 4)
+    return OutGridFrames(origin: CGPoint(x: pad, y: pad + strip), size: size, columnW: column, buttonW: max(0, (column - F.pairGap) / 2), rowH: rowH, layout: .keys, laneKeyH: laneKeyH, outKeyW: outKeyW, letterW: letterW, trailing: pad)
 }
 
 // MARK: - DRUM RATCH ON THE LANES (Docs/ferry-drum-ratch-lanes.md) §2 — counting and deciding (pure; the Router and every display call these, never a second derivation)

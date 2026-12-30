@@ -296,12 +296,14 @@ struct FourfoldHolds {
         var ribbons = [0, 0, 0]                                                                    // riff column, riff rank, stack rank (0: none)
         var solo: UInt8 = 0, parts: UInt8 = 0                                                      // lanes and parts under a finger
         var locks = [0, 0, 0, 0]                                                                   // fingers on a locked lane's controls, by lane
+        var outKeys: [OutKeyHeld] = []                                                             // OUT GRID amendment 1 §4: the M and S keys under fingers, in the order they landed
         /// SCENES §3.4: the fingers that perform and edit nothing: they do not hold a REVERT off.
-        var performing: Int { ribbons.filter { $0 > 0 }.count + drums.count + (cell == nil ? 0 : 1) + (test == nil ? 0 : 1) + (solo | parts == 0 ? 0 : 1) }
+        var performing: Int { ribbons.filter { $0 > 0 }.count + drums.count + (cell == nil ? 0 : 1) + (test == nil ? 0 : 1) + (solo | parts == 0 ? 0 : 1) + outKeys.count }   // (OUT's M and S keys, §4.5: a held key doesn't delay a REVERT)
         /// Is something held that was not, or something else in its place? (A lift is no press.)
         func presses(since was: Held) -> Bool {
             (test != nil && test != was.test) || (cell != nil && cell != was.cell) || (pool != nil && pool != was.pool) || drums.contains { was.drums[$0.key] != $0.value }
                 || zip(ribbons, was.ribbons).contains { $0 > 0 && $0 != $1 } || solo & ~was.solo != 0 || parts & ~was.parts != 0
+                || outKeys.contains { k in !was.outKeys.contains { $0.key == k.key } }
         }
     }
     /// `place`: one view of the page, `whole` or a part of it. `window`: the window it is in, which can go without the view being told.
@@ -315,6 +317,7 @@ struct FourfoldHolds {
         for lane in 0..<4 { h.drums[lane] = latest { $0.drums[lane] } }
         for i in 0..<3 { h.ribbons[i] = latest { $0.ribbons[i] > 0 ? $0.ribbons[i] : nil } ?? 0 }
         for e in live { h.solo |= e.solo; h.parts |= e.parts; for l in 0..<4 { h.locks[l] += e.locks[l] } }
+        for e in live { for k in e.outKeys { h.outKeys.removeAll { $0.key == k.key }; h.outKeys.append(k) } }      // a key held in two windows is the later one's
         return h
     }
     func held(_ place: AnyObject) -> Held { entries.first { $0.place === place }?.held ?? Held() }
@@ -329,6 +332,8 @@ struct FourfoldHolds {
     }
     mutating func gone(_ place: AnyObject) { entries.removeAll { $0.place == nil || $0.place === place } }
     mutating func gone(window: AnyObject) { entries.removeAll { $0.place == nil || $0.window == nil || $0.window === window } }
+    /// OUT GRID amendment 1 §4.5: every press on OUT's keys ends, in every window, and nothing is stored (another session or preset has been loaded).
+    mutating func letGoOutKeys() { for i in entries.indices { entries[i].held.outKeys = [] }; entries.removeAll { $0.held == Held() } }
     /// Unlocked, a lane has no finger to wait for.
     mutating func unlock(_ lane: Int) { for i in entries.indices { entries[i].held.locks[lane] = 0 } }
 }

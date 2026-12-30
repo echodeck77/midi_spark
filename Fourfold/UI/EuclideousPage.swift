@@ -954,6 +954,10 @@ struct EuclideousPage: View {
     // PER-PART SOLO (MIX v2, 2026-11-05): the part masks (bit 2n = lane n's riff, 2n + 1 = its notes) — latched (saved) and held (a finger down; UI only).
     let partSoloMask: UInt8
     let partSoloHeld: UInt8
+    // OUT GRID amendment 1 (2026-12-29): the latched solo of the four outputs (bit 0 = A), and OUT's M and S keys under fingers, in every window (view state; §4.3). `outKeysEpoch` moves when every press must end (§4.5).
+    let outSolo: UInt8
+    let outKeys: OutKeysHeld
+    let outKeysEpoch: Int
     // INPUTS TEST (2026-11-08; MOMENTARY 2026-11-11): which lane is auditioning its pool (nil = none — the headphones button's running state), down/up for the press. Ephemeral UI only (a live word to the kernel); never saved, never undone.
     var testLane: Int? = nil
     var onTestDown: (Int) -> Void = { _ in }
@@ -1075,6 +1079,9 @@ struct EuclideousPage: View {
     /// PER-PART SOLO (MIX v2): a part's S button (part index 2·lane + 0 riff / 1 notes) — down puts it in the held mask, up clears it and, for a tap, flips the latched bit (lane solo's rule).
     let onPartSoloDown: (Int) -> Void
     let onPartSoloUp: (Int, Bool) -> Void
+    /// OUT GRID amendment 1 §4: a finger lands on one of OUT's M or S keys, and lifts (true: a tap on an S, which latches it). Neither is an undo step.
+    let onOutKeyDown: (OutKeyHeld) -> Void
+    let onOutKeyUp: (OutKey, Bool) -> Void
     // FOURFOLD SETTINGS (2026-10-15 ferry) — the sheet's own 4 document fields, threaded in the same plain
     // live-mirror/onSet shape as every field above. `ignoreAllNotesOff`/`busChannels`/`allOutputName` are the
     // EXISTING, already-live fields/constants this ferry's MIDI IN/PORTS tabs give a SECOND UI surface to — not new model, new UI only.
@@ -2087,7 +2094,7 @@ struct EuclideousPage: View {
             switch tab {
             case .ratch: ratchTab(width: size.width, height: size.height, portrait: true)
             case .cc: ccTab(width: size.width, height: size.height, portrait: true)
-            default: EuclideousStackBreak { outTab(panel: CGSize(width: size.width + 2 * sp8, height: size.height + 2 * sp8), tabRow: false) }
+            default: EuclideousStackBreak { outTab(panel: CGSize(width: size.width + 2 * sp8, height: size.height + 2 * sp8), tabRow: false, keys: true) }   // (OUT GRID amendment 1: the Controller's side shows Fourfold's own layout, never smaller than the FULL page's)
             }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
@@ -3961,7 +3968,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             poolName: { n, pool in euclideousDisplayNoteName(UInt8(max(0, min(127, n))), source: noteSource, pool: pool.map { UInt8(max(0, min(127, $0))) }, keyRoot: keyRoot, keyType: keyType) },
             riffGlyphs: (0..<4).map { riffGlyph($0, $0 < lines.count ? lines[$0] : EuclidLine(noteSel: .all)) },
             rolls: rollLive, beatAt: { walkTagBeat(at: $0) }, clock: clock, live: pulseLive, stripMode: mixStripMode, toggleMode: mixToggleMode,
-            outputMuted: (0..<4).map { outputMutes[$0].isFullyMuted },   // ONE MUTED RULE (2026-12-12): output A–D shows muted only when ALL 16 MUTE cells are cleared (`isFullyMuted`)
+            outputMuted: (0..<4).map { outputsHeard[$0].isFullyMuted },   // ONE MUTED RULE (2026-12-12): output A–D shows muted only when ALL 16 MUTE cells are cleared (`isFullyMuted`)
             drumTemplateSets: (0..<4).map { laneTemplateSet($0) },   // DRUM KIT ferry: each lane's own template filter for the MIX pitch tiles' off-template look
             drumTemplates: (0..<4).map { laneKitTemplate($0) },   // DRUM KIT TAB: the second drum's pool readers follow the KIT's template
             kitTemplateSets: (0..<4).map { laneKitTemplateSet($0) },
@@ -4096,39 +4103,25 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         // DRUM LANE STRIP review (Paul 2026-12-02 "doesn't react first time"): on a drum lane PLAY SWAP is the RAW `notesOn`
         // flag — a drum lane has no lit-note selection, so reading `euclideousNotesLayerIsOn` (always false there) meant a tap
         // could never turn PLAY SWAP off and the edit below lit a phantom stack note instead. Melodic unchanged.
-        let isDrum = idx < lines.count && lines[idx].laneModeResolved == .drum
         // DRUM POOL ferry (2026-12-05): PLAY SWAP is the drum stack's ENABLER (the ferry's "right-hand PLAY button points to the
         // stack") — it turns the SECOND drum ON (swapOn + notesOn), the way PLAY STACK enables a melodic lane's notes layer. The
         // SWAP/LAYER pills moved to the STACK tab, so this is the obvious on/off. ON ⇒ both flags; OFF ⇒ notesOn off (swapOn/its
         // settings persist, so the STACK tab stays usable). Supersedes DRUM LANE STRIP's `notesOn`-only toggle + inert-until-swapOn.
         // MASTER FOLLOWS LANE (Paul 2026-12-10): a drum lane's parts ride the DRUM / KIT masters, not RIFF / STACK — turning a lane's part ON while
         // ITS master is off turns that master back on (one undo step, `onEnableLanePartSolo`), on every lane type.
-        let masterOn = isDrum ? (isNotes ? swapMaster : drumMaster) : (isNotes ? stackMaster : riffMaster)
-        if isDrum, isNotes {
-            let isOn = idx < lines.count && lines[idx].swapOnResolved && lines[idx].notesOnResolved
-            if !isOn && !masterOn { onEnableLanePartSolo(idx, isNotes); return }
-            edit(idx) { l in if isOn { l.notesOn = false } else { l.swapOn = true; l.notesOn = true; l.enabled = true } }
-            return
-        }
-        let currentlyOn = idx < lines.count && (isNotes ? euclideousNotesLayerIsOn(lines[idx]) : lines[idx].riffOnResolved)
-        if !currentlyOn && !masterOn { onEnableLanePartSolo(idx, isNotes); return }
-        edit(idx) { l in
-            // AUTO-ENABLE (Paul 2026-11-21): turning a part ON also starts the LANE itself (`enabled`). The visible
-            // PLAY RIFF / PLAY STACK switches must make sound on EVERY tab (incl. MIX) — a part played into a
-            // lane whose own PLAY/STOP is off (as every factory preset ships lane 4) was silent, with no visible way
-            // to fix it since the lane PLAY moved to MIX. Turning a part OFF never touches `enabled`. One undo step.
-            if part == .riff {
-                let newOn = !(l.riffOnResolved)
-                l.riffOn = newOn
-                if newOn { l.enabled = true }
-                return
-            }
-            // DRUM POOL: a drum lane's PLAY SWAP returned early above (it enables the second drum directly). This path is melodic only.
-            if euclideousNotesLayerIsOn(l) { l.notesOn = false; return }
-            // turning NOTES on with no note lit would change nothing (the layer reads on only while a note is selected — the factory document starts that way): light the lowest note in the same step
-            l.notesOn = true
-            l.enabled = true
-            if !euclideousNotesHaveSelection(l) { var order = EuclideousLitOrder(); order.append(0); l.setLitOrder(order) }
+        // AUTO-ENABLE (Paul 2026-11-21): turning a part ON also starts the LANE itself (`enabled`). The visible
+        // PLAY RIFF / PLAY STACK switches must make sound on EVERY tab (incl. MIX) — a part played into a
+        // lane whose own PLAY/STOP is off (as every factory preset ships lane 4) was silent, with no visible way
+        // to fix it since the lane PLAY moved to MIX. Turning a part OFF never touches `enabled`. One undo step.
+        // Turning NOTES on with no note lit would change nothing (the layer reads on only while a note is selected — the factory document starts that way): the lowest note is lit in the same step.
+        // OUT GRID amendment 1 (2026-12-29) §3.1: the two roads and the lane's edit are `euclideousPartPlayTapKind` and `euclideousPartPlayToggle` (OutKeys.swift), unchanged, so that OUT's M key on this half IS this tap, and what the
+        // engine plays while a finger holds that key is worked out by the same code.
+        guard idx < lines.count else { return }
+        let drum = lines[idx].laneModeResolved == .drum
+        let masterOn = drum ? (isNotes ? swapMaster : drumMaster) : (isNotes ? stackMaster : riffMaster)
+        switch euclideousPartPlayTapKind(lines[idx], second: isNotes, masterOn: masterOn) {
+        case .enableWithMaster: onEnableLanePartSolo(idx, isNotes)
+        case .lane: edit(idx) { euclideousPartPlayToggle(&$0, second: isNotes) }
         }
     }
 
@@ -4175,11 +4168,17 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     // ferry's own RHYTHM table), making the count box's old secondary content redundant; dropped here rather
     // than kept alongside it. `accent`/`mask` params are gone — this box no longer needs either.
     private var stepCountBadgeTotalWidth: CGFloat { EuclideousLaneCardMetrics.playButtonW }
+    // MARK: OUT GRID amendment 1 — what OUT's M and S keys make of the session
+    /// Everything the keys read, as it is stored; and as the keys under fingers show it (§4.1), which is what the engine is playing.
+    private var outStored: OutKeysDoc { OutKeysDoc(lines: lines, masters: OutGridMasters(riff: riffMaster, stack: stackMaster, drum: drumMaster, kit: swapMaster), mutes: outputMutes, laneSolo: soloMask, partSolo: partSoloMask, outSolo: outSolo) }
+    private var outShown: OutKeysDoc { outStored.showing(outKeys) }
+    /// §3.6, §6.1 — the outputs heard: what every view that shows an output as muted reads (the stored mutes are for what edits them: OUT's own M keys and painted cells, the hidden MUTE tab).
+    private var outputsHeard: EuclideousOutputMutes { outSolo == 0 && outKeys.isEmpty ? outputMutes : outOutputsHeard(outputMutes, solo: outSolo, held: outKeys) }
     // MARK: LANE SOLO (ferry 2026-10-21)
     /// The effective solo mask: latched | held (§4.3).
-    private var soloEffective: UInt8 { euclideousSoloEffective(latched: soloMask, held: soloHeld) }
+    private var soloEffective: UInt8 { euclideousSoloEffective(latched: outKeys.holdsPartSolo ? outShown.laneSolo : soloMask, held: soloHeld) }   // (OUT GRID amendment 1: with OUT's S keys under fingers as they show)
     /// Is lane `lane` solo-silenced — the effective mask isn't 0 and doesn't contain it (§6)? Every dim below asks this (or `euclideousLaneIsDimmed`, which folds in the LANES mute).
-    private var partSoloEffective: UInt8 { euclideousPartSoloEffective(latched: partSoloMask, held: partSoloHeld) }
+    private var partSoloEffective: UInt8 { euclideousPartSoloEffective(latched: outKeys.holdsPartSolo ? outShown.partSolo : partSoloMask, held: partSoloHeld) }
     /// PER-PART SOLO (MIX v2 §7.4): a lane is solo-silenced when NEITHER of its parts may sound (the lane mask and the part mask both asked).
     private func soloSilenced(_ lane: Int) -> Bool { euclideousLaneSilencedBySolo(lane: lane, soloMask: soloEffective, partMask: partSoloEffective) }
     /// …and one part (0 riff, 1 notes) of a lane that may still sound on its sister part: what MIX dims a row by.
@@ -4504,7 +4503,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             label("OUT", L.outLabel[p])
             ZStack(alignment: .topLeading) {
                 ForEach(0..<4, id: \.self) { o in
-                    let r = L.outs[p][o], on = (mask >> UInt8(o)) & 1 != 0, muted = outputMutes[o].isFullyMuted, letter = ["A", "B", "C", "D"][o]
+                    let r = L.outs[p][o], on = (mask >> UInt8(o)) & 1 != 0, muted = outputsHeard[o].isFullyMuted, letter = ["A", "B", "C", "D"][o]
                     Canvas { ctx, size in      // the built token, 31 across (`EuclideousPartOutDiscArt`'s look and routine)
                         let d = min(EuclideousPhoneEuclidLayout.token, size.width, size.height)
                         drawEuclideousEmitterToken(ctx, rect: CGRect(x: (size.width - d) / 2, y: (size.height - d) / 2, width: d, height: d), size: .d28, letter: letter,
@@ -8499,7 +8498,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func partOutputToggles(_ idx: Int, accent: Color, mask: UInt8, label: String, write: @escaping (inout EuclidLine, Int) -> Void) -> some View {
         HStack(spacing: 4) {
             ForEach(0..<4, id: \.self) { o in
-                partOutputDisc(["A", "B", "C", "D"][o], on: (mask >> UInt8(o)) & 1 != 0, accent: accent, label: label, outputMuted: outputMutes[o].isFullyMuted) {
+                partOutputDisc(["A", "B", "C", "D"][o], on: (mask >> UInt8(o)) & 1 != 0, accent: accent, label: label, outputMuted: outputsHeard[o].isFullyMuted) {
                     editStep(idx, true) { write(&$0, o) }
                 }
             }
@@ -10289,7 +10288,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 .frame(width: L.label.width, height: L.label.height, alignment: .leading).accessibilityHidden(true)
             HStack(spacing: L.discGap) {
                 ForEach(0..<4, id: \.self) { o in
-                    partOutputDisc(["A", "B", "C", "D"][o], on: (mask >> UInt8(o)) & 1 != 0, accent: accent, label: "Output", diameter: L.disc, outputMuted: outputMutes[o].isFullyMuted) {
+                    partOutputDisc(["A", "B", "C", "D"][o], on: (mask >> UInt8(o)) & 1 != 0, accent: accent, label: "Output", diameter: L.disc, outputMuted: outputsHeard[o].isFullyMuted) {
                         editStep(idx, true) { euclideousPartOutToggle(&$0, lane: idx, notes: notes, output: o) }
                     }
                 }
@@ -11034,7 +11033,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 Spacer().frame(width: L.outLabelGap)
                 HStack(spacing: L.tokenGap) {
                     ForEach(0..<4, id: \.self) { o in
-                        partOutputDisc(["A", "B", "C", "D"][o], on: (mask >> UInt8(o)) & 1 != 0, accent: accent, label: "Output", diameter: L.token, outputMuted: outputMutes[o].isFullyMuted) {
+                        partOutputDisc(["A", "B", "C", "D"][o], on: (mask >> UInt8(o)) & 1 != 0, accent: accent, label: "Output", diameter: L.token, outputMuted: outputsHeard[o].isFullyMuted) {
                             editStep(idx, true) { write(&$0, o) }
                         }.frame(width: L.token, height: L.token)
                     }
@@ -11510,7 +11509,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 Spacer().frame(width: L.labelGap)
                 HStack(spacing: L.tokenGap) {
                     ForEach(0..<4, id: \.self) { o in
-                        partOutputDisc(["A", "B", "C", "D"][o], on: (mask >> UInt8(o)) & 1 != 0, accent: accent, label: voLabel, diameter: L.disc, outputMuted: outputMutes[o].isFullyMuted) {
+                        partOutputDisc(["A", "B", "C", "D"][o], on: (mask >> UInt8(o)) & 1 != 0, accent: accent, label: voLabel, diameter: L.disc, outputMuted: outputsHeard[o].isFullyMuted) {
                             editStep(idx, true) { write(&$0, o) }
                         }.frame(width: L.token)
                     }
@@ -14425,7 +14424,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             case .mix:
                 mixGrid(width: innerW, height: mixH)
             case .out:   // OUT GRID (2026-12-24): the grid of outputs by lanes took the MUTE roll's place
-                EuclideousStackBreak { outTab(panel: CGSize(width: maxWidth, height: maxHeight), tabRow: showTabRow) }
+                EuclideousStackBreak { outTab(panel: CGSize(width: maxWidth, height: maxHeight), tabRow: showTabRow, keys: showTabRow) }   // OUT GRID amendment 1 §6.2: the FULL page has the panel's own strip and the keys; Compact and the Minis have neither
             case .lanes, .fx:   // MUTE is hidden, not deleted (OUT GRID §6.2: `lanesTab` stays compiled, unmounted), as FX is; `euclideousShownSeqTab` never answers either
                 // GATE TAB §5.1 (2026-12-09): the FX tab's per-step GATE / VEL rows are not drawn — the panel is no longer mounted (the tab was in no visible
                 // tab list already; `fxTab` and its painter stay compiled, unmounted, like the other retired panels). Nothing reads its cells.
@@ -14496,20 +14495,47 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     }
     // MARK: - THE OUT TAB (OUT GRID ferry, 2026-12-24)
     /// Outputs A–D by lanes 1–4: what each part sends where (`Engine/OutGrid.swift`). The three taps write the fields the lane tabs, MIX and the PLAY buttons write, through the same funnels, one undo step each.
-    private func outTab(panel: CGSize, tabRow: Bool) -> AnyView {
-        let masters = OutGridMasters(riff: riffMaster, stack: stackMaster, drum: drumMaster, kit: swapMaster)
-        let state = outGridState(lines: lines, masters: masters, mutes: outputMutes, soloSilenced: { partSoloSilenced($0, part: $1) }, ranks: { outRanks($0, second: $1) })
-        return AnyView(OutGridView(frames: outGridFrames(panel: panel, tabRow: tabRow), state: state, live: outLive, names: outNames, accents: laneAccents.map { lane100($0) }, isLive: pulseLive,
+    /// OUT GRID amendment 1 (2026-12-29): `keys` is the layout with an M and an S for every lane half and every output (the FULL page and the Controller's side); without it this is the first ferry's layout, which Compact and the Minis keep.
+    /// The grid shows the session as the keys under fingers show it (`outShown`), which is what the engine is playing; a tap is written from what is stored.
+    private func outTab(panel: CGSize, tabRow: Bool, keys: Bool) -> AnyView {
+        let masters = OutGridMasters(riff: riffMaster, stack: stackMaster, drum: drumMaster, kit: swapMaster), shown = outKeys.isEmpty ? outStored : outShown
+        let state = outGridState(lines: shown.lines, masters: shown.masters, mutes: shown.mutes, soloSilenced: { partSoloSilenced($0, part: $1) }, ranks: { outRanks($0, second: $1) },
+                                 outSolo: shown.outSolo, soloedParts: shown.soloedParts, layout: keys ? .keys : .headers)
+        return AnyView(OutGridView(frames: keys ? outKeyFrames(panel: panel, tabRow: tabRow) : outGridFrames(panel: panel, tabRow: tabRow), state: state, live: outLive, names: outNames, accents: laneAccents.map { lane100($0) }, isLive: pulseLive,
                                    cellAt: { o, date in clock.playing ? euclideousLaneMuteCell(beat: lanesMusicalBeat(real: walkTagBeat(at: date)), unitBeats: euclideousMuteUnitBeats(outputMutes[o].muteUnit, beatsPerBar: clock.beatsPerBar)) : nil },
-                                   want: { outLive.want($0, lines: lines, mutes: outputMutes, masters: masters) },
+                                   want: { outLive.want($0, lines: lines, mutes: outputMutes, masters: masters, outSolo: outSolo) },
                                    tap: { target, shown in
                                        switch target {
                                        case let .button(p, o): editStep(p / 2, true) { outLive.tapButton(&$0, part: p, output: o, shown: shown) }
-                                       case let .tile(o): onEditOutputMute(true) { outLive.tapTile(&$0[o], output: o, shown: shown) }
+                                       case let .tile(o):
+                                           // amendment 1 §6.2: this layout has no S on an output, so a tap on an output that a solo is silencing clears the output solos instead of muting it (no undo step, as any solo)
+                                           if outSolo != 0, outOutputSoloSilenced(o, mutes: outputMutes, solo: outSolo) { if shown ?? .soloClear == .soloClear { for x in 0..<4 where outSolo & (UInt8(1) << UInt8(x)) != 0 { onOutKeyUp(.outSolo(x), true) } } }
+                                           else if shown != .soloClear { onEditOutputMute(true) { outLive.tapTile(&$0[o], output: o, shown: shown) } }
                                        case let .cells(o): onEditOutputMute(true) { outLive.tapCells(&$0[o]) }
                                        case let .header(lane): editStep(lane, true) { outLive.tapHeader(&$0, lane: lane, shown: shown) }
                                        }
-                                   }))
+                                   },
+                                   keyDown: { k, lit in outKeyDown(k, lit: lit) }, keyUp: { k, keeps in outKeyUp(k, keeps: keeps) }, keyTap: { k in outKeyUp(k, keeps: !outStored.isLit(k)) },
+                                   epoch: outKeysEpoch, covered: settingsOpen || harmonyOpen || helpOpen || kitEditor != nil))
+    }
+    /// §4.1 — a finger has landed on a key, which shows `lit` from now on. An output's M that shows unlit plays the cells its tap would put back (a painted pattern OUT remembers, or all sixteen).
+    private func outKeyDown(_ k: OutKey, lit: Bool) {
+        var held = OutKeyHeld(key: k, lit: lit)
+        if case let .outMute(o) = k, !lit { var m = outputMutes[o]; _ = outTileTap(&m, remembered: outLive.taps.cells[o]); held.mute = m }
+        onOutKeyDown(held)
+    }
+    /// §4.1, §4.2 — …and has lifted. `keeps`: a tap, with what the key showed; it is stored only where the session isn't that already (a scene, an undo or the host may have brought it about under the finger). nil: a hold, or a
+    /// touch that was taken away, and nothing is stored. An S latches in the page's own funnel with no undo step; an M on a half IS its PLAY button's tap (§3.1: the same function, the same undo step); an M on an output is the
+    /// output mute's own write, one undo step (§3.3). The key is let go and the write made in one turn, so one snapshot carries both and nothing changes in the sound.
+    private func outKeyUp(_ k: OutKey, keeps: Bool?) {
+        let writes = keeps.map { $0 != outStored.isLit(k) } ?? false
+        onOutKeyUp(k, writes && k.isSolo)
+        guard writes else { return }
+        switch k {
+        case let .halfMute(p): cardBackToggle(p / 2, p % 2 == 1 ? .notes : .riff)
+        case let .outMute(o): onEditOutputMute(true) { outLive.tapTile(&$0[o], output: o) }
+        case .halfSolo, .outSolo: break
+        }
     }
     /// §2.5 — a part's ranks in play: the riff's are what its walk can read (on a lane that reads another's riff, that lane's walk through this one's INVERT and TRANSPOSE), the stack's and the kit's the lit ones.
     private func outRanks(_ lane: Int, second: Bool) -> UInt8 {
@@ -14770,13 +14796,13 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     if let x = ratchExpanded {
                         // RATCH EXPAND §5: one emitter fills the panel — the A–D column switches which, the config button (and the strip's own) collapses back
                         EmitterRatchetExpandedView(output: x, bodySize: CGSize(width: width, height: height), portrait: portrait,
-                                                   ratchets: emitterRatchets, accents: laneAccents, outputMuted: (0..<4).map { outputMutes[$0].isFullyMuted }, counts: counts, playing: pulseLive, pulseScale: euclideousPulseScale(level: pulseLevel),
+                                                   ratchets: emitterRatchets, accents: laneAccents, outputMuted: (0..<4).map { outputsHeard[$0].isFullyMuted }, counts: counts, playing: pulseLive, pulseScale: euclideousPulseScale(level: pulseLevel),
                                                    strikes: strikesFeed, live: emitterLive, onEdit: onEditEmitterRatchet, onDragEnd: onEmitterRatchetDragEnd,
                                                    onSwitch: { ratchExpanded = $0 }, onCollapse: { withAnimation(.easeInOut(duration: 0.15)) { ratchExpanded = nil } })
                             .transition(.opacity)
                     } else {
                         let layout = emitterRatchetLayout(bodySize: CGSize(width: width, height: height), portrait: portrait, cellCount: emitterRatchetCollapsedFields.count, config: true, stripHeight: 26, chipGroupW: 126)   // RATCH v2 §5.3/§5.4
-                        EuclideousRatchetPanel(layout: layout, ratchets: emitterRatchets, accents: laneAccents, outputMuted: (0..<4).map { outputMutes[$0].isFullyMuted }, counts: counts, playing: pulseLive, pulseScale: euclideousPulseScale(level: pulseLevel),
+                        EuclideousRatchetPanel(layout: layout, ratchets: emitterRatchets, accents: laneAccents, outputMuted: (0..<4).map { outputsHeard[$0].isFullyMuted }, counts: counts, playing: pulseLive, pulseScale: euclideousPulseScale(level: pulseLevel),
                                                strikes: strikesFeed, live: emitterLive, onEdit: onEditEmitterRatchet, onDragEnd: onEmitterRatchetDragEnd,
                                                expandedOutput: nil, onConfig: { out in withAnimation(.easeInOut(duration: 0.15)) { ratchExpanded = out } })
                             .transition(.opacity)
@@ -14914,12 +14940,12 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                         } : []
                         EuclideousCCExpandedView(slot: k, bodySize: CGSize(width: width, height: height), ccs: emitterCCs, trace: traces[k], driverLane: drivers[k], laneColours: laneCols,
                                                  laneLines: (0..<4).map { $0 < lines.count ? lines[$0] : EuclidLine() }, laneBeat: { lanesMusicalBeat(real: walkTagBeat(at: $0)) }, playhead: playhead, playing: pulseLive,
-                                                 outputMuted: outputMutes[(k / EmitterCCSet.slotsPerEmitter) % 4].isFullyMuted,
+                                                 outputMuted: outputsHeard[(k / EmitterCCSet.slotsPerEmitter) % 4].isFullyMuted,
                                                  onEdit: onEditEmitterCC, onCollapse: { withAnimation(.easeInOut(duration: 0.15)) { ccExpanded = nil } },
                                                  drum: drum, second: emitterCCs[k].partResolved == .second, partLanes: partLanes, tileNotes: tileNotes, stopped: !clock.playing, onPreview: onCCPreview, gridColumns: gridColumns)
                             .transition(.opacity)
                     } else {
-                        EuclideousCCRowsPanel(bodySize: CGSize(width: width, height: height), ccs: emitterCCs, traces: traces, drivers: drivers, laneColours: laneCols, outputFullyMuted: (0..<4).map { outputMutes[$0].isFullyMuted }, playhead: playhead, playing: pulseLive,
+                        EuclideousCCRowsPanel(bodySize: CGSize(width: width, height: height), ccs: emitterCCs, traces: traces, drivers: drivers, laneColours: laneCols, outputFullyMuted: (0..<4).map { outputsHeard[$0].isFullyMuted }, playhead: playhead, playing: pulseLive,
                                               onExpand: { k in withAnimation(.easeInOut(duration: 0.15)) { ccExpanded = k } },
                                               onToggle: { k in onEditEmitterCC(true) { $0[k].on.toggle() } },   // CC tab (Paul 2026-11-15): tap toggles on/off, long press opens the edit
                                               drum: drum)

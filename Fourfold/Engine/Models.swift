@@ -5352,6 +5352,11 @@ struct PluginState: Codable, Equatable {
     // tolerant, no undo, a preset load replaces it); nil ⇒ 0 ⇒ every pre-feature document sounds as before. The held part mask is UI state only and is deliberately not a field of anything saved.
     var euclideousPartSoloMask: UInt8? = nil
     var euclideousPartSoloMaskResolved: UInt8 { euclideousPartSoloMask ?? 0 }
+    // OUTPUT SOLO (OUT GRID amendment 1, 2026-12-29, §3.4): the LATCHED solo of the four outputs, bit 0 = A. Stored, saved and handed to the render thread as `euclideousPartSoloMask` is (additive-Optional, no undo, a load
+    // replaces it); nil and 0 ⇒ none ⇒ every document from before it sounds as it did. Not a scene field and no host parameter. Nothing reads it but `outOutputsHeard` (OutKeys.swift): an output that isn't soloed while
+    // another is plays exactly as if its own mute were on. Keys under a finger are view state and never stored here.
+    var euclideousOutputSoloMask: UInt8? = nil
+    var euclideousOutputSoloMaskResolved: UInt8 { (euclideousOutputSoloMask ?? 0) & 0x0F }
     /// ONE SOLO (2026-11-05): the lane SOLO tile now writes both of its lane's part bits, so the lane mask is only what an older document stored. SOUND-PRESERVING (a lane bit is exactly its two part bits in the engine's union): fold it into the part mask
     /// and clear it. Idempotent; run wherever a document is loaded (a session, a user preset) beside `normalizeLocksAtLoad`.
     mutating func normalizeSoloAtLoad() {

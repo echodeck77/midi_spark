@@ -73,7 +73,7 @@ final class FourfoldScenesTests: XCTestCase {
     /// §1.3 / §1.4: the stored document fields a scene does NOT hold. Not scene fields on purpose: the masters, solo, the chord grids, locks, MIDI setup and channels, HOLD / LATCH, ribbons, the pads' LINK / LATCH / LOCK, transport and rig settings, the
     /// reel's keeps, how its page was left, and this ferry's own fields; the canon DELAY unit (the engine ignores it); every retired or 8x8 field.
     static let notSceneFields: Set<String> = ["fourfoldScenes", "fourfoldSceneSwitch", "fourfoldScenePlayheads", "fourfoldSceneRevert", "fourfoldActiveScene", "fourfoldSeqBoxes", "fourfoldSeqOn", "fourfoldSeqJumpWhen", "fourfoldSeqBase", "fourfoldSeqBaseFrom",
-        "riffMaster", "stackMaster", "drumMaster", "swapMaster", "euclideousSoloMask", "euclideousPartSoloMask", "euclideousChords", "activeChordSet", "euclideousLocks",
+        "riffMaster", "stackMaster", "drumMaster", "swapMaster", "euclideousSoloMask", "euclideousPartSoloMask", "euclideousOutputSoloMask", "euclideousChords", "activeChordSet", "euclideousLocks",
         "busChannels", "euclideousMidiInChannelMask", "euclideousHoldLatchMode", "ribbonSettings", "drumPadLink", "drumPadLatch", "drumPadLock", "euclideousHostStopBehavior",
         "euclideousSameNoteGuard", "euclideousClashPolicy", "euclideousCanonUnit", "euclideousCanonEntry", "euclideousFxCounts", "ignoreAllNotesOff", "reelKeeps", "reelView",
         // retired Fourfold fields (decode-only)

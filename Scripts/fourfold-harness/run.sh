@@ -7,6 +7,7 @@
 #   sh Scripts/fourfold-harness/run.sh --seq      # SEQ ferry 1: the scene sequence on the real audio unit with no page (PASS / FAIL lines). SEQ is in no build since 2026-12-24 (OUT GRID §6.4): this run alone compiles it back in
 #   sh Scripts/fourfold-harness/run.sh --restore  # SOUND FOLLOWS THE DOCUMENT: a host session restore, host presets, a reset, host parameter writes, both solo words and a locked lane on the real audio unit with NO page (PASS / FAIL lines)
 #   sh Scripts/fourfold-harness/run.sh --controller 1190x726 [--menu left|right] [--alone]   # the Controller's window on four real Fourfolds: a picture
+#   sh Scripts/fourfold-harness/run.sh --outkeys states1|states2|minis-drums|minis-melodic [--drum] [--light]   # OUT GRID amendment 1: the OUT tab's M and S keys in set states, and their layout at the Minis' sizes: a picture
 #   sh Scripts/fourfold-harness/run.sh --instances # FOURFOLD CONTROLLER: which instances are on the list, their saved IDs, old sessions opened and saved again, and the Controller's silent unit (PASS / FAIL lines)
 #   sh Scripts/fourfold-harness/run.sh --grids    # FOURFOLD CONTROLLER §4: scenes worked from the Controller against the same touches on the instance's own tab: documents and every MIDI byte (PASS / FAIL lines)
 #   sh Scripts/fourfold-harness/run.sh --history  # FOURFOLD CONTROLLER: capture, undo and redo from the Controller against the same on the instance's own page: documents, undo steps and every MIDI byte (PASS / FAIL lines)
@@ -141,6 +142,19 @@ if [ "$1" = "--strips" ]; then
   # `--strips cost --strip-probe` (test 7): the mean time of a strip's draw over 20 s goes to the console
   if [ "$2" = "cost" ]; then for i in $(seq 1 60); do grep -aq "^STRIPS cost" "$OUT/console.log" && break; sleep 1; done; fi
   grep -a "^STRIPS\|Fatal error" "$OUT/console.log"; exit 0
+fi
+if [ "$1" = "--outkeys" ]; then
+  # OUT GRID amendment 1 (2026-12-30): the OUT tab's keys layout in set states (Harness/OutStage.swift): --outkeys states1|states2|minis-drums|minis-melodic [--drum] [--light]. A picture: build/fourfold-harness/outkeys-<page>[-drum][-light].png
+  for i in $(seq 1 60); do grep -aq "^OUTKEYS on stage" "$OUT/console.log" && break; sleep 1; done
+  NAME="outkeys-${2:-states1}"; case " $* " in *" --drum "*) NAME="$NAME-drum";; esac; case " $* " in *" --light "*) NAME="$NAME-light";; esac
+  rm -f "$OUT/$NAME.png"
+  for i in $(seq 1 20); do grep -aq "^OUTKEYS png:" "$OUT/console.log" && break; sleep 1; done
+  PNG=$(grep -a "^OUTKEYS png: /" "$OUT/console.log" | tail -1 | sed 's/^OUTKEYS png: //')
+  [ -n "$PNG" ] && [ -f "$PNG" ] && cp "$PNG" "$OUT/$NAME.png"
+  [ -f "$OUT/$NAME.png" ] || echo "OUTKEYS: the stage wrote no picture"
+  # `--outkeys cost` (test 16): the mean time of the moving layer's draw, in the layout there was and in the keys' layout, over 20 s
+  if [ "$2" = "cost" ]; then for i in $(seq 1 60); do grep -aq "^OUTKEYS cost done" "$OUT/console.log" && break; sleep 1; done; fi
+  grep -a "^OUTKEYS\|Fatal error" "$OUT/console.log"; exit 0
 fi
 if [ "$1" = "--instances" ]; then
   # FOURFOLD CONTROLLER (2026-12-24): the list of live instances, the ID a host saves beside the session, and the Controller's silent unit, on the REAL audio units (Harness/InstanceChecks.swift)

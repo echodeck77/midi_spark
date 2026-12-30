@@ -312,7 +312,7 @@ final class FourfoldControllerUITests: XCTestCase {
         for (t, edge) in [("ratch", CGFloat(1.5)), ("cc", -1.5)] {      // the whole of its 44, from its top edge (over the row) to its foot (under it)
             let f = panelTab(.left, t).frame; app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: (edge > 0 ? f.minY : f.maxY) + edge)).tap(); until("\(t), by its \(edge > 0 ? "top edge" : "foot")") { self.panelTab(.left, t).isSelected }
         }
-        workPanel("out", [("lane 1's riff to output B too", { self.tap(self.at($0, "out.part.1.2")) }), ("output C muted", { self.tap(self.at($0, "out.output.3")) }), ("lane 2 muted", { self.tap(self.at($0, "out.lane.2")) })])
+        workPanel("out", [("lane 1's riff to output B too", { self.tap(self.at($0, "out.part.1.2")) }), ("output C muted", { self.tap(self.at($0, "out.out.m.3")) }), ("lane 2's riff muted", { self.tap(self.at($0, "out.key.m.3")) })])      // OUT GRID amendment 1: the Controller's side has the keys (each of these is one undo step, which the walk back below counts; a solo is none)
         workPanel("ratch", [("output A ratchets", { self.tap(self.cell($0, "Ratchet on emitter A")) }),
                             ("B's strikes swell, on its own page", { p in self.tap(self.cell(p, "Configure emitter B")); self.until("B's own page") { !self.those(p, "label == %@", "Strike velocity SWELL").isEmpty }; self.tap(self.cell(p, "Strike velocity SWELL")); self.tap(self.cell(p, "Configure emitter B")) })])
         workPanel("cc", [("output A's first slot on", { self.tap(self.ccSlot($0, "A", 0)) }),
@@ -340,7 +340,7 @@ final class FourfoldControllerUITests: XCTestCase {
         open("--stopped", "--tall", "--drum"); tab(.left, "Outputs")
         for id in ["panel.tab.ratch", "emitterTab.ratch"] { XCTAssertFalse(app.descendants(matching: .any).matching(identifier: id).firstMatch.exists, id) }
         for t in ["out", "cc"] { let f = panelTab(.left, t).frame; XCTAssertGreaterThanOrEqual(min(f.width, f.height), 43.5, "\(t): \(f)") }
-        workPanel("out", [("lane 3's kit to output A too", { self.tap(self.at($0, "out.part.6.1")) }), ("lane 4 muted", { self.tap(self.at($0, "out.lane.4")) })])
+        workPanel("out", [("lane 3's kit to output A too", { self.tap(self.at($0, "out.part.6.1")) }), ("lane 4's drum muted", { self.tap(self.at($0, "out.key.m.7")) })])
         workPanel("cc", [("output C's first slot on", { self.tap(self.ccSlot($0, "C", 0)) })]); shot("drum-out")
     }
     func testTheVelocityAndGateGridIsThePagesOwn() {
@@ -354,7 +354,7 @@ final class FourfoldControllerUITests: XCTestCase {
     /// (review 2026-12-26). Out of the mode, the same touches are edits.
     func testADimmedSideTakesNoTouch() {
         open("--stopped", "--tall"); let mode = need(app.descendants(matching: .any).matching(identifier: "stage.mode").firstMatch, "the stage's mode")
-        func touches() { tab(.left, "Outputs"); tap(at(.left, "out.part.1.2")); tap(at(.left, "out.lane.3")); tab(.left, "Lanes"); strip(.left, 1).coordinate(withNormalizedOffset: CGVector(dx: 3.5 / 16, dy: 0.5)).tap(); tap(cell(.left, "Play stack, lane 3")); tab(.left, "Scenes"); slot(.left, 3).tap() }
+        func touches() { tab(.left, "Outputs"); tap(at(.left, "out.part.1.2")); tap(at(.left, "out.key.m.5")); tab(.left, "Lanes"); strip(.left, 1).coordinate(withNormalizedOffset: CGVector(dx: 3.5 / 16, dy: 0.5)).tap(); tap(cell(.left, "Play stack, lane 3")); tab(.left, "Scenes"); slot(.left, 3).tap() }
         let was = says(0); mode.tap(); until("in the mode") { mode.label == "mode" }; Thread.sleep(forTimeInterval: 0.4)
         touches(); Thread.sleep(forTimeInterval: 0.8); XCTAssertEqual(says(0), was, "a dimmed side: nothing of it is changed")
         mode.tap(); until("out of it") { mode.label == "free" }; Thread.sleep(forTimeInterval: 0.4)

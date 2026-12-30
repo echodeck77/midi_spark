@@ -240,7 +240,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     private var buildEphemeralMachines: [(id: String, machine: [ProcessorSlot], transpose: Int)] = []
     func setBuildEphemeralMachines(_ cs: [(id: String, machine: [ProcessorSlot], transpose: Int)]) { buildEphemeralMachines = cs; scheduleRebuild() }
 
-    private func renderDoc() -> PluginState { composeRenderDoc(document, machines: buildEphemeralMachines, staging: stagingRenderScene) }
+    private func renderDoc() -> PluginState { composeRenderDoc(outKeysRenderDoc(document, held: outKeysHeld), machines: buildEphemeralMachines, staging: stagingRenderScene) }   // OUT GRID amendment 1 §4: as the keys under fingers show it
     /// The document the snapshot builder reads: `base` with the ephemeral machines and the staging scene laid over it. A prepared SCENES landing goes through here too, with its own document, chain and scene.
     private func composeRenderDoc(_ base: PluginState, machines buildEphemeralMachines: [(id: String, machine: [ProcessorSlot], transpose: Int)], staging stagingRenderScene: SceneState?) -> PluginState {
         if stagingRenderScene == nil, buildEphemeralMachines.isEmpty, stagingAuto == nil { return base }
@@ -337,6 +337,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     func uiSwapMaster() -> Bool { document.swapMasterResolved }
     func uiEuclideousSoloMask() -> UInt8 { document.euclideousSoloMaskResolved }
     func uiEuclideousPartSoloMask() -> UInt8 { document.euclideousPartSoloMaskResolved }   // PER-PART SOLO (MIX v2, 2026-11-05)
+    func uiEuclideousOutputSoloMask() -> UInt8 { document.euclideousOutputSoloMaskResolved }   // OUTPUT SOLO (OUT GRID amendment 1 §3.4)
     /// LANE SOLO: the effective mask (latched | held) straight to the render thread — no snapshot in the way. Main thread.
     func setEuclideousSoloLive(_ mask: UInt8) { kernel.setEuclideousSoloLive(mask) }
     func setEuclideousPartSoloLive(_ mask: UInt8) { kernel.setEuclideousPartSoloLive(mask) }   // PER-PART SOLO (MIX v2): the LATCHED | held part mask   // LANE SOLO (2026-10-21): the LATCHED mask
@@ -380,6 +381,16 @@ public class FourfoldAudioUnit: AUAudioUnit {
         setEuclideousTestLive(h.test); setEuclideousNotesAuditionLive(h.cell.map { ($0.lane, $0.at) }); setEuclideousDrumAuditionLive(h.pool.map { ($0.lane, $0.at) })
         if h.drums.isEmpty { clearEuclideousDrumHolds() } else { for lane in 0..<4 { setEuclideousDrumHold(lane: lane, selector: h.drums[lane]?.selector, note: h.drums[lane]?.note ?? 0) } }
         setEuclideousScrubHolds(riffColumn: h.ribbons[0], riffRank: h.ribbons[1], stackRank: h.ribbons[2])
+        setOutKeysHeld(OutKeysHeld(keys: h.outKeys))
+    }
+    /// OUT GRID amendment 1 §4: the M and S keys under fingers, in every window. Nothing of them is stored (§4.2): every snapshot is built from the document as they show it (`outKeysRenderDoc`): the page's own chain, the one composed
+    /// here with no page, and a scene's prepared landing, so a key held across a scene load or a REVERT stays as it shows (§4.5). The page publishes after telling this; with no page left to do it, `compose` does. Main thread.
+    private(set) var outKeysHeld = OutKeysHeld.none
+    func setOutKeysHeld(_ h: OutKeysHeld, compose: Bool = false) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        guard h != outKeysHeld else { return }
+        outKeysHeld = h
+        if compose { composeOwnChain() }
     }
     /// LOADED LANES PLAY (2026-12-24): a load lets go of everything a finger held in any window, and of the loop span: they were the old document's cell, pad or column. Main thread.
     func letGoOfHeldFingers() {
@@ -596,9 +607,10 @@ public class FourfoldAudioUnit: AUAudioUnit {
         else if s.kind == .revert { fields = slotFields.baseline(was.fourfoldSeqBaseResolved, from: was.fourfoldSeqBaseFromResolved, bank: bank) }
         else if s.kind == .load, let c = previewComposed(s.slot) { fields = c.fields; active = c.active }   // §6.2: a FROM being chosen — the row's scene with that lane laid over, previewed as a scene is
         var doc = was; fields.apply(to: &doc)
-        let chain = FourfoldCompose.chain(FourfoldCompose.Input(lines: doc.euclideousLinesResolved, riff: doc.euclideousRiffResolved, riffs: doc.riffsResolved, activeRiff: doc.activeRiffResolved, soloMask: soloMask,
+        let shown = outKeysRenderDoc(doc, held: outKeysHeld)                                           // OUT GRID amendment 1 §4.5: a key under a finger stays as it shows through the landing; `doc`, what the landing writes, never has it
+        let chain = FourfoldCompose.chain(FourfoldCompose.Input(lines: shown.euclideousLinesResolved, riff: doc.euclideousRiffResolved, riffs: doc.riffsResolved, activeRiff: doc.activeRiffResolved, soloMask: soloMask,
                                                                 locks: doc.euclideousLocksResolved, lockRevs: lockRevs, partSoloMask: partSoloMask))
-        let render = composeRenderDoc(doc, machines: [(id: FourfoldCompose.machineID, machine: chain, transpose: 0)], staging: FourfoldCompose.scene(chain: chain))
+        let render = composeRenderDoc(shown, machines: [(id: FourfoldCompose.machineID, machine: chain, transpose: 0)], staging: FourfoldCompose.scene(chain: chain))
         let bar = s.startBeat ?? fourfoldSceneStartBeat(landing: s.landingBeat, barBeats: restartBarBeats)          // amendments 1 §1.1 and 3: RESTART counts from the host's 4-bar phrase line, wherever it lands
         let prepared = PreparedScene(fields: fields, slot: s.slot, kind: s.kind, landing: s.landingBeat, active: active, from: was, to: doc, fromStart: start, startBeat: restart ? bar : start.beat, chordsTop: (s.kind == .seq || s.rowStart) && restart && fourfoldSeqChordsRestartAtBox)   // v2 D3: a landing made while REC is armed starts as a row does
         let next = landingStart(prepared, token: s.token, at: s.landingBeat)
@@ -1206,7 +1218,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     }
     /// The chain the page composes in `publish()`, from the document as it now is — so a landing sounds right from the next snapshot on, page or no page (it publishes the same one when it catches up).
     private func chainInput() -> FourfoldCompose.Input {
-        FourfoldCompose.Input(lines: document.euclideousLinesResolved, riff: document.euclideousRiffResolved, riffs: document.riffsResolved, activeRiff: document.activeRiffResolved,
+        FourfoldCompose.Input(lines: outKeysRenderDoc(document, held: outKeysHeld).euclideousLinesResolved, riff: document.euclideousRiffResolved, riffs: document.riffsResolved, activeRiff: document.activeRiffResolved,
                               soloMask: sceneChainLive.solo, locks: document.euclideousLocksResolved, lockRevs: sceneChainLive.lockRevs, partSoloMask: sceneChainLive.partSolo)
     }
     private func composeOwnChain() {
