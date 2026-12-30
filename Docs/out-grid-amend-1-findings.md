@@ -262,3 +262,11 @@ The ferry's text was replaced on 30 December (`Docs/ferry-out-grid-amend-1.md`; 
 - **Existing tests changed, and why:** `FourfoldScenesTests` (the three solo masks moved from "not a scene's" to the scene's list; a solo is now an edit of a scene; one picture test clears the fixture's new solos). `OutKeysTests`: "a half's and an output's solo leave only where they cross" became "a document that holds both plays as it was saved"; "scenes don't hold the output solo" became the scene tests; the source pins of the lift follow its new signature. `FourfoldOutGridUITests`: the solo test no longer expects an S on both edges to stay lit, and the picture list has no such state.
 - **Full unit suite:** 4,124 passed, 9 skipped, 0 failed.
 
+---
+
+# PAUL'S TWO CHANGES AFTER TRYING BUILD 21 (30 December, evening)
+
+- **"Right now it defaults to having the mute enabled for stack, which is pretty confusing. I'd prefer unmuted with an empty stack."** Readings 2 and 26 above ("M on a half is its PLAY button") are withdrawn. M on a half is the half's own switch: `riffOn` for RIFF and DRUM, `notesOn` for STACK and KIT. A new session has every switch on, so no M is lit. A tap flips the switch and nothing else. Where a half has something to play, M and the lane's PLAY button still say the same, whichever is used.
+- **"An empty stack currently shows as darkened, but I want it lit, but with no visible ranks."** In the keys' layout a half's routing buttons darken only for a mute: its own M, PLAY RIFF or PLAY STACK off in the header, the lane's old switch. A half with nothing to play is lit in its lane's colour and shows no ranks.
+- **Mine:** a kit whose second drum is off counts as the drum session's empty stack. Compact and the Minis have no M over a half and are unchanged. Nothing saved changes sound: both are what is shown, and what a tap on M writes.
+

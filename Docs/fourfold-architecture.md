@@ -127,6 +127,9 @@ Detail and history: the archive and the status log.
   **Every page funnel that works a change out from the page's copy calls `applyLandedScene()` (lanes: `applyLandedLockSnaps()`) FIRST:** `euclideousRecordUndo` lands a waiting scene too, but by then the change was made from the scene before.
   `UndoAuditTests` reads the source for it.
   Proofs: `OutGridAsSavedTests` (pins from unmodified main in `Scripts/fourfold-harness/as-saved-out/`: never edit one), `OutGridTests`, `FourfoldOutGridUITests`, `run.sh --restore`.
+- **OUT's M on a half is the half's own SWITCH (Paul 2026-12-30, evening):** `outHalfIsMuted` / `outHalfSetMuted` (`Engine/OutKeys.swift`): `riffOn`, or `notesOn`, and nothing else. It is no longer the PLAY button turned round (which shows off for
+  an empty stack): no master, no other lane and no note is touched by M. In the keys' layout a half's buttons darken only for a mute (`outHalfNotMuted`: its M, its header's master, its lane's retired switch); a half with nothing to
+  play is lit and shows no ranks. The headers' layout reads `outPartPlays` as before. Proofs: `OutKeysTests.testMIsTheHalfsOwnSwitch`, `testAnEmptyHalfIsLitWithNoRanks`.
 - **OUT's keys, revised 2026-12-30 (on main the same day; the same ferry file, revised):** (1) ONE EDGE AT A TIME for solos: `OutSolos` (`Engine/OutKeys.swift`) is the three latched masks and the one place a
   solo is lit or put out; lighting an S on one edge clears the other's. The rule is in the WRITES only: a document can hold both (build 1.1.0 (20) let two solos cross and saved them) and then plays and shows both, as it was
   saved, until an S is next lit (THE RULE outranks the ferry's "the lanes' count"). Every write of a solo that is no load goes through `PluginState.writeSolos`, which also writes BEFORE (`euclideousSolosBefore`) once. (2) A SCENE HOLDS EVERY

@@ -528,7 +528,7 @@ final class OutKeysTests: XCTestCase {
         }
     }
     /// Paul 2026-12-30: "an empty stack currently shows as darkened, but I want it lit, but with no visible ranks". In the keys' layout only a mute darkens a half's buttons; a half with nothing to play is lit and shows no
-    /// ranks. The headers' layout (Compact, the Minis) is as it was.
+    /// ranks. The same evening: "I also want these changes on the mini versions", whose OUT is the headers' layout (Compact's too): the same there.
     func testAnEmptyHalfIsLitWithNoRanks() {
         func state(_ lines: [EuclidLine], _ layout: OutGridFrames.Layout, masters: OutGridMasters = OutGridMasters()) -> OutGridState {
             outGridState(lines: lines, masters: masters, mutes: EuclideousOutputMutes(), soloSilenced: { _, _ in false }, ranks: { _, _ in 0b0000_0101 }, layout: layout)
@@ -537,7 +537,11 @@ final class OutKeysTests: XCTestCase {
         var keys = state(fresh, .keys)
         for lane in 0..<4 { let p = 2 * lane + 1, o = Int(fresh[lane].notesOutMaskResolved(lane: lane).trailingZeroBitCount)
             XCTAssertEqual(outButtonKind(keys, part: p, output: o), .routed, "a new session, lane \(lane + 1)'s stack: lit"); XCTAssertEqual(keys.ranks[p], 0, "…with no ranks"); XCTAssertFalse(keys.isLit(.halfMute(p)))
-            XCTAssertEqual(outButtonKind(state(fresh, .headers), part: p, output: o), .cannotSound, "the headers' layout is as it was") }
+            let headers = state(fresh, .headers)
+            XCTAssertEqual(outButtonKind(headers, part: p, output: o), .routed, "…and in the Minis' layout"); XCTAssertEqual(headers.ranks[p], 0); XCTAssertFalse(headers.laneMuted[lane]) }
+        // the Minis' own mute is the lane's header: its tap darkens both halves, the empty one too, and a second tap lights them again
+        let live = OutGridLive()
+        if case let .lane(_, muted, plays)? = live.want(.header(1), lines: fresh, mutes: EuclideousOutputMutes(), masters: OutGridMasters()) { XCTAssertTrue(muted); XCTAssertEqual(plays, [false, false]) } else { XCTFail("the header's tap") }
         // a mute still darkens: the half's own M, its header's master, its lane's retired switch
         var muted = fresh; muted[1].notesOn = false; keys = state(muted, .keys)
         XCTAssertEqual(outButtonKind(keys, part: 3, output: Int(muted[1].notesOutMaskResolved(lane: 1).trailingZeroBitCount)), .cannotSound); XCTAssertTrue(keys.isLit(.halfMute(3)))

@@ -143,17 +143,18 @@ final class FourfoldOutGridUITests: XCTestCase {
 
     // MARK: - amendment 1: the M and S keys of the FULL page
 
-    /// §3.1, §4, tests 5 and 7 — M on a half is its PLAY button: a tap flips both, with the one undo step the button makes, whichever of the two is used; a hold stores nothing. In both modes.
+    /// §3.1 as Paul changed it on 2026-12-30, §4, tests 5 and 7 — M on a half is the half's own switch: a new session has none lit, a tap mutes with one undo step and the half's PLAY button shows off, the PLAY button turns
+    /// it back on and the M goes out; a hold stores nothing. In both modes.
     func testAHalfsMKeyIsItsOwnSwitch() {
         for drum in [false, true] {
             let app = open(drum: drum), names = drum ? ["Play drum", "Play kit"] : ["Play riff", "Play stack"], words = drum ? ["drum", "kit"] : ["riff", "stack"]
             XCTAssertFalse(look(app).contains { $0.id.hasPrefix("out.lane.") }, "no lane headers")
-            XCTAssertEqual((1...8).map { key(app, "out.key.m.\($0)").value }, [String](repeating: "off", count: 8), "Paul 2026-12-30: a new session opens with nothing muted, though its stacks (a drum session's kits) are empty and their PLAY buttons show off")
+            XCTAssertEqual((1...8).map { key(app, "out.key.m.\($0)").value }, [String](repeating: "off", count: 8), "Paul 2026-12-30: a new session opens with nothing muted, though a melodic one's stacks are empty and their PLAY buttons show off")
             for (lane, second) in [(1, false), (2, true), (4, false)] {
                 let p = (lane - 1) * 2 + (second ? 1 : 0) + 1, id = "out.key.m.\(p)", play = "\(names[second ? 1 : 0]), lane \(lane)"
                 let k = key(app, id), steps = undo(app)
                 XCTAssertEqual(k.label, "Mute lane \(lane) \(words[second ? 1 : 0])")
-                XCTAssertEqual(k.value, "off"); XCTAssertEqual(named(app, play).value, second ? "off" : "on", "the half's PLAY button: on for the first half, off for the empty second one")
+                XCTAssertEqual(k.value, "off"); XCTAssertEqual(named(app, play).value, second && !drum ? "off" : "on", "the half's PLAY button: off for a new melodic session's empty stack, on for everything else (a new drum session's kit is on)")
                 tap(app, k); Thread.sleep(forTimeInterval: 0.4)
                 XCTAssertEqual(key(app, id).value, "on", "a tap stays"); XCTAssertEqual(named(app, play).value, "off", "a muted half's PLAY button shows off"); XCTAssertEqual(undo(app), steps + 1, "\(id): one undo step")
                 tap(app, named(app, play)); Thread.sleep(forTimeInterval: 0.4)

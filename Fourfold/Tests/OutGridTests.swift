@@ -938,11 +938,11 @@ final class OutGridTests: XCTestCase {
         XCTAssertEqual(kind(0, 0, OutGridMasters(), mutes), .cannotSound); XCTAssertEqual(kind(0, 1, OutGridMasters(), mutes), .routed, "a painted output still sounds"); XCTAssertEqual(kind(0, 2, OutGridMasters(), mutes), .notRouted, "not routed stays not routed")
         // a part off, its master off, its lane stopped
         lines[1].riffOn = false; lines[2].enabled = false; lines[3].setLitOrder(EuclideousLitOrder())
-        XCTAssertEqual(kind(2, 0), .cannotSound); XCTAssertEqual(kind(3, 0), .routed); XCTAssertEqual(kind(4, 0), .cannotSound); XCTAssertEqual(kind(5, 0), .cannotSound); XCTAssertEqual(kind(7, 0), .cannotSound, "a stack with no note lit reads off, as its PLAY button does")
+        XCTAssertEqual(kind(2, 0), .cannotSound); XCTAssertEqual(kind(3, 0), .routed); XCTAssertEqual(kind(4, 0), .cannotSound); XCTAssertEqual(kind(5, 0), .cannotSound); XCTAssertEqual(kind(7, 0), .routed, "a stack with no note lit is lit, with no ranks: only a mute darkens (Paul 2026-12-30; until then it read off, as its PLAY button does)")
         XCTAssertEqual(kind(0, 0, OutGridMasters(riff: false)), .cannotSound); XCTAssertEqual(kind(1, 0, OutGridMasters(riff: false)), .routed); XCTAssertEqual(kind(1, 0, OutGridMasters(stack: false)), .cannotSound); XCTAssertEqual(kind(0, 0, OutGridMasters(drum: false, kit: false)), .routed, "the drum masters are the drum lanes'")
         lines = (0..<4).map { _ in GateModesAsSavedTests.drum { $0.riffOutMask = 1; $0.notesOutMask = 1 } }
         XCTAssertEqual(kind(0, 0), .routed); XCTAssertEqual(kind(1, 0), .routed); XCTAssertEqual(kind(0, 0, OutGridMasters(drum: false)), .cannotSound); XCTAssertEqual(kind(1, 0, OutGridMasters(kit: false)), .cannotSound); XCTAssertEqual(kind(0, 0, OutGridMasters(riff: false, stack: false)), .routed)
-        lines[0].swapOn = false; XCTAssertEqual(kind(1, 0), .cannotSound, "no second drum")
+        lines[0].swapOn = false; XCTAssertEqual(kind(1, 0), .routed, "no second drum: the drum session's empty half, lit with no ranks (Paul 2026-12-30; my reading of his empty stack for a kit)")
         // the ferry's numbers
         let r = outButtonLook(.routed, soloSilenced: false), n = outButtonLook(.notRouted, soloSilenced: false), g = outButtonLook(.cannotSound, soloSilenced: false)
         XCTAssertEqual([r.fill.dark, n.fill.dark, g.fill.dark], [0x1D1F24, 0x212429, 0x2C2F36]); XCTAssertEqual([r.lane, n.lane, g.lane], [0.27, 0, 0]); XCTAssertEqual([r.border, n.border, g.border], [0, 0.22, 0])
