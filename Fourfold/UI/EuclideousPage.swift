@@ -2348,6 +2348,8 @@ struct EuclideousPage: View {
             .background(FourfoldChangeReporter(value: seqEditor.open) { open in if open, fourfoldSeqEnabled { closeAllOtherOverlays(keepSeqEditor: true); closeGridChanceAll(); sequencerTab = .seq } })
             .background(FourfoldChangeReporter(value: sequencerTab) { t in if t != .seq, seqEditor.open { onSeq(.editorClose) } })
             .frame(width: box.width, height: box.height, alignment: .topLeading)
+            // BIG ROOMS (2026-12-30): a page drawn larger than life (a Mini in a room past the largest iPhone's) paints its canvases at that many more pixels a point, so that they are as sharp as its text. Fourfold's own page is never above 1.
+            .transformEnvironment(\.displayScale) { if fit.scale > 1 { $0 *= fit.scale } }
             .scaleEffect(fit.scale, anchor: .topLeading)   // GRACEFUL SCALE-TO-FIT: interactive (scaleEffect carries hit testing), no overlay message
             .offset(x: fit.origin.x, y: fit.origin.y)
             #if DEBUG

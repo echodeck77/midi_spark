@@ -16526,7 +16526,29 @@ Asked after the open lines were landed: "Want me to build Fourfold and both Mini
 
 **Not proven.** Nothing was opened or heard on either device.
 
-## OUT GRID, AMENDMENT 1 AS REVISED 30 DECEMBER: a solo on one edge replaces the other's, and a scene holds every M and S (2026-12-30; branch `feature/out-mute-solo` from main `26008af6`; pushed, NOT merged, in no build)
+## 2026-12-30, midday — BIG ROOMS: past a phone's size the Minis' page is drawn larger (Paul, on four screenshots of Mini Melodic in AUM on his iPad: "take a look at how these pages on mini melodic scale (I assume it's the same on drum). Can you get them to scale well without breaking any any of the standard views"; branch `fix/mini-big-rooms` from main `26008af6`)
+
+**What his pictures showed.** The Minis ferry's 3.8 had left the iPad as a placeholder ("a full-screen iPad isn't on the boards … give Paul pictures before polishing it"): the page grew to a column 600 wide, strips 96 tall and a box 600 tall, and past that sat centred. So in AUM's largest upright window (834 × 1100) the box was 587 tall and its lane tabs were sparse or scattered (FILL's rows twice their height, GATE's four boxes each a quarter of the box, RIFF's controls in three loose rows); and in the same window with AUM's rows showing (834 × 777, a little wider than tall) the page was SIDE, two columns 493 tall with 284 points of the height empty.
+
+**The rule now** (`Engine/PhoneLayout.swift`; architecture note "Big rooms"). A shape is FULL at the largest iPhone's room (440 × 956 less its safe area: UPRIGHT 612 × 860 with the 600 column, SIDE 1218 × 420). Past that the page is the full room's page, drawn larger: by what makes it fill the room's width or its height, whichever asks for more, and never so much that the room in the page's points would be under the shape's smallest size. Both layout functions lay out in no more than the full height. A room wider than tall is UPRIGHT where that covers more of it than SIDE. The page's canvases are painted at the larger scale's pixels (`displayScale` raised by the same factor; measured on the FILL tab, 18 % more edge contrast than without).
+- 834 × 1100: UPRIGHT, 1.363 times life size, the page 612 × 807 in its own points, edge to edge; the box 342 tall as on every phone, the strips 84.
+- 834 × 777: UPRIGHT now, 1.220 times, filling the height and nine tenths of the width.
+- 1194 × 700 (an iPad on its side): SIDE, 1.756 times, two columns at their narrowest, filling the window.
+- Every iPhone room in the tests' list (seven phones, both ways up, app and plug-in, both Minis): scale 1 at most, the same code path as before, no frame changed.
+
+**My choices** (pending list): enlarging and not re-laying-out; the largest iPhone's room as the limit; the 600 column kept (so 1.36 and not 1.7 in the largest upright window); UPRIGHT for a near-square window. Left alone: the RIFF lane tab's small grid, which leaves a third of a 588-wide view empty beside it, as before.
+
+**Proven.**
+- `PhoneLayoutTests` (new `testBigRooms`: his two windows, the iPad on its side, the seam at the full size, every iPhone room), `MiniMelodic2LayoutTests`, `MiniGridOverLanesTests`: 47 passed. The two sweeps (`testNoSizeBreaksAnything`) check the scale and the shape rule at every size from 200 × 160 to 1400 × 1400.
+- The full unit suite: 4,110 passed, 8 skipped, 0 failed.
+- Pictures on the iPad Pro 11-inch (M5) simulator, iPadOS 26.5, looked at: Mini Melodic as a plug-in at 834 × 1100 and 834 × 777 (25 each: every grid, every lane tab, the key and chords, LOAD, settings), its grids over the lanes at 834 × 1100 (11), at 1194 × 700 on its side (23), and as the app upright (38); Mini Drums at 834 × 1100 and 834 × 777 (17 each) and as the app (28). Two sheets of Paul's four screenshots beside the new pictures went to him.
+- On the iPhone 17 simulator: Mini Melodic's UI tests 22 run, 3 skipped, 0 failed; Mini Drums' 22 run, 6 skipped, 0 failed (`mini-tests.sh`).
+- Fourfold itself (its page gained one modifier, which does nothing at a scale of 1 or less): `FourfoldStackBudgetTests` passed, deepest 269 KB of 600; `run.sh --pagechecks` PASS, 228.
+
+**Seen and not a fault of this.** In the test seam's 1194 × 700 window on its side, LOAD's cross was out of reach once the keyboard was up: the seam's fixed frame is centred in what the keyboard leaves, so the page's top goes off the screen (upright too, by 130 points). A host's window is not moved so. LOAD with a keyboard in AUM is in the device list.
+
+**Not proven.** Nothing on an iPad: the size, the sharpness, touch at the larger scale, the app's PLAY button against iPadOS's window controls now that the page reaches the screen's edge. Not run: the golden harness and the allocation audit (no render or sound code changed), Apple's audits, the Minis' UI tests on the iPad or on their side, light mode pictures, Mini Drums on its side.
+## OUT GRID, AMENDMENT 1 AS REVISED 30 DECEMBER: a solo on one edge replaces the other's, and a scene holds every M and S (2026-12-30; branch `feature/out-mute-solo` from main `26008af6`; LANDED ON MAIN the same day on Paul's word, see the end of this entry)
 
 **Asked.** Paul pasted Claude's (chat's) revised ferry, with no words of his own: the same OUT GRID amendment 1, changed in §3 from 3.4 on, §4, 6.2, finding (f), the build order and ten tests. It replaces the text of 29 December (kept as `Docs/ferry-out-grid-amend-1-of-29-dec.md`). Two new rules: (1) for solos only, one edge at a time: lighting an S over a lane puts out every S beside an output, and the other way round; (2) a scene holds every M and S, and a scene captured before this gets its solos from one value the session keeps, BEFORE.
 
