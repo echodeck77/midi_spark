@@ -4096,7 +4096,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         }
         euclidFlipSpin[idx] += 1   // spin the button to show the flip happening
     }
-    private func cardBackToggle(_ idx: Int, _ part: EuclideousCardPart) {
+    /// `want`: OUT's M key, lifted as a tap (OUT GRID amendment 1 §4.2): the half is left on or off as the key showed it, so where a scene, an undo or the host has brought that about in the turn before the write, nothing is written. nil: the PLAY button itself, a plain tap.
+    private func cardBackToggle(_ idx: Int, _ part: EuclideousCardPart, want: Bool? = nil) {
         let isNotes = part == .notes
         // RE-ENABLE ON ENABLE (Paul 2026-11-20): turning a lane's part ON while its master (PLAY RIFF / PLAY STACK) is OFF
         // re-enables the master with ONLY this lane playing (every other lane's same part turned off) — one undo step.
@@ -4121,7 +4122,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let masterOn = drum ? (isNotes ? swapMaster : drumMaster) : (isNotes ? stackMaster : riffMaster)
         switch euclideousPartPlayTapKind(lines[idx], second: isNotes, masterOn: masterOn) {
         case .enableWithMaster: onEnableLanePartSolo(idx, isNotes)
-        case .lane: edit(idx) { euclideousPartPlayToggle(&$0, second: isNotes) }
+        case .lane: edit(idx) { if euclideousPartPlayIsOn($0, second: isNotes) != want { euclideousPartPlayToggle(&$0, second: isNotes) } }
         }
     }
 
@@ -14532,8 +14533,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         onOutKeyUp(k, writes && k.isSolo)
         guard writes else { return }
         switch k {
-        case let .halfMute(p): cardBackToggle(p / 2, p % 2 == 1 ? .notes : .riff)
-        case let .outMute(o): onEditOutputMute(true) { outLive.tapTile(&$0[o], output: o) }
+        case let .halfMute(p): cardBackToggle(p / 2, p % 2 == 1 ? .notes : .riff, want: keeps.map { !$0 })
+        case let .outMute(o): onEditOutputMute(true) { outLive.tapTile(&$0[o], output: o, shown: keeps.map { .mute(output: o, EuclideousOutputMute(cells16: $0 ? 0 : 0xFFFF)) }) }
         case .halfSolo, .outSolo: break
         }
     }

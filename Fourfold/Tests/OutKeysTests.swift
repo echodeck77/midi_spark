@@ -329,12 +329,12 @@ final class OutKeysTests: XCTestCase {
         let page = try String(contentsOf: root.appendingPathComponent("UI/EuclideousPage.swift"), encoding: .utf8), rootView = try String(contentsOf: root.appendingPathComponent("Shared/FourfoldRootView.swift"), encoding: .utf8)
         func body(_ src: String, from: String, to: String) throws -> String { let a = try XCTUnwrap(src.range(of: from)), b = try XCTUnwrap(src.range(of: to, range: a.upperBound..<src.endIndex)); return String(src[a.upperBound..<b.lowerBound]) }
         let up = try body(page, from: "private func outKeyUp(_ k: OutKey, keeps: Bool?) {", to: "\n    }\n")
-        XCTAssertTrue(up.contains("case let .halfMute(p): cardBackToggle(p / 2, p % 2 == 1 ? .notes : .riff)"))
-        XCTAssertTrue(up.contains("case let .outMute(o): onEditOutputMute(true) { outLive.tapTile(&$0[o], output: o) }"))
+        XCTAssertTrue(up.contains("case let .halfMute(p): cardBackToggle(p / 2, p % 2 == 1 ? .notes : .riff, want: keeps.map { !$0 })"))
+        XCTAssertTrue(up.contains("case let .outMute(o): onEditOutputMute(true) { outLive.tapTile(&$0[o], output: o, shown:"))
         XCTAssertTrue(up.contains("onOutKeyUp(k, writes && k.isSolo)"))
-        let toggle = try body(page, from: "private func cardBackToggle(_ idx: Int, _ part: EuclideousCardPart) {", to: "\n    }\n")
+        let toggle = try body(page, from: "private func cardBackToggle(_ idx: Int, _ part: EuclideousCardPart, want: Bool? = nil) {", to: "\n    }\n")
         XCTAssertTrue(toggle.contains("switch euclideousPartPlayTapKind(lines[idx], second: isNotes, masterOn: masterOn) {"))
-        XCTAssertTrue(toggle.contains("case .enableWithMaster: onEnableLanePartSolo(idx, isNotes)")); XCTAssertTrue(toggle.contains("case .lane: edit(idx) { euclideousPartPlayToggle(&$0, second: isNotes) }"))
+        XCTAssertTrue(toggle.contains("case .enableWithMaster: onEnableLanePartSolo(idx, isNotes)")); XCTAssertTrue(toggle.contains("case .lane: edit(idx) { if euclideousPartPlayIsOn($0, second: isNotes) != want { euclideousPartPlayToggle(&$0, second: isNotes) } }"), "a plain tap (want nil) always toggles; OUT's M writes only what the key showed")
         let down = try body(rootView, from: "func outKeyDown(_ k: OutKeyHeld) {", to: "\n    }\n"), lift = try body(rootView, from: "func outKeyUp(_ k: OutKey, latch: Bool) {", to: "\n    }\n")
         for src in [down, lift] { XCTAssertFalse(src.contains("euclideousRecordUndo"), "neither a finger down nor an S's tap is an undo step"); XCTAssertFalse(src.contains("checkpoint")) }
         XCTAssertFalse(down.contains("editDocument"), "a finger down writes nothing")
