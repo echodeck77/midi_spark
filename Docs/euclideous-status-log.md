@@ -16507,6 +16507,7 @@ Which part of iPadOS 18 does it is not found. The Controller test's tap a fifth 
 - Pictures (`PRODUCT=drums PART=over`, ten upright and ten on its side): KIT, VELOCITY and GATE upright and GATE on its side looked at; a sheet of four went to Paul.
 - Fourfold itself on the iPad Air 11-inch (M4) simulator: `FourfoldGateModesUITests` `testANewSessionsGateTab`, `testVelocityOff`, `testAKitCellTurnedOffWhilePlayingGoesDark` and `FourfoldHeldCellUITests.testAKitStepperStopsWhenItsHoldIsReset`: 4 of 4. Its KIT card's layout is unchanged by the unit tests (`KitCardRowsTests`, and the new test's last lines).
 - iOS type-check of all three products: clean.
+- Main moved while this was tested (OUT GRID amendment 1 and the failures job's follow-up landed). Rebased onto `1babc77c`; the release record, the pending list and this log keep both sides. On the merged code: type-check of all three products clean; the full unit suite 4,108 passed, 8 skipped, 0 failed; the whole of `FourfoldMiniUITests` for Mini Drums again 22 run, 6 skipped, 0 failed; Mini Melodic's `testTheGridOverTheLanes` and `testOneThingIsLit` pass. Fourfold's four UI tests above were run before the rebase and not again.
 
 **Not proven.** Nothing seen on the phone or the iPad. STRIP has a unit test and no picture. VoiceOver was not listened to. Fourfold's other UI tests, its audits and its reference pictures were not run again. Golden and the allocation audit were not run: no engine or render code changed.
 
