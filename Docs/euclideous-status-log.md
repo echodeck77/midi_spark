@@ -16512,3 +16512,16 @@ Which part of iPadOS 18 does it is not found. The Controller test's tap a fifth 
 **Not proven.** Nothing seen on the phone or the iPad. STRIP has a unit test and no picture. VoiceOver was not listened to. Fourfold's other UI tests, its audits and its reference pictures were not run again. Golden and the allocation audit were not run: no engine or render code changed.
 
 **My picks, for Paul:** in `Docs/pending-tasks.md` under ★ GRIDS OVER THE LANES (the button's place and width, its picture, PLAY DRUM staying in a TALL strip, the lit number closing both).
+
+## 2026-12-30, 10:36 — Build 1.1.0 (20): Release builds of main on EchoPad and the iPhone (Paul: "Yes please")
+
+Asked after the open lines were landed: "Want me to build Fourfold and both Minis from main and install them on the iPad and the iPhone?" The build number went from 19 to 20 (`sh Scripts/bump-build.sh`, my choice as on 29 December, so that the number tells this build from the last; the version is Paul's to decide) and landed as `343516de` with the deploy record's section for it.
+
+- Built from `343516de`, Xcode 27.3, Release configuration with development signing, Link OFF: `Fourfold`, `FourfoldMini`, `FourfoldMiniDrums`, each BUILD SUCCEEDED, 0 errors. The built apps say 1.1.0 (20), 1.0.0 (1) and 1.0.0 (1); `outOutputsHeard` (OUT's M and S keys, the newest engine code on main) is in Fourfold's app and its extension.
+- Installed with `devicectl` at 10:36: Fourfold and both Minis on EchoPad, both Minis on the iPhone; five of five "App installed". The devices report Fourfold 1.1.0 (20) and the Minis 1.0.0 (1).
+- AUM was running on EchoPad with a Fourfold and a Mini Melodic loaded; after the installs AUM runs and neither plug-in does.
+- No suite, golden or audit was run for this: the build commit changes a number, and main under it is `1babc77c` (tests and records on top of `2be932ad`, whose own entry gives its checks).
+- Not in these builds: Mini Drums' grids over the lanes (`3dba58c4`), landed after the build was cut.
+- Symbols: `midi_spark-ship/build/device-release`.
+
+**Not proven.** Nothing was opened or heard on either device.
