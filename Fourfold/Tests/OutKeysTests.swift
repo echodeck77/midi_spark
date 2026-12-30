@@ -808,6 +808,36 @@ final class OutKeysTests: XCTestCase {
         }
     }
 
+    /// §3.5, "in the same write and the same buffer": an output's S lights and puts a half's out. The outputs' solo is in the next snapshot; the word that lets the halves go waits for that snapshot, so that between the
+    /// two both hold and nothing else is heard. (Set at once instead, the word is first and everything sounds until the snapshot comes: the second pass shows that the test can tell.)
+    func testTheWordThatLetsTheHalvesGoWaitsForTheSnapshotThatSolosTheOutput() throws {
+        var s = O.doc(drum: true); s.writeSolos(OutSolos(part: 0b0000_0001))                            // lane 1's DRUM soloed, on A
+        for waits in [true, false] {
+            let host = SessionHost(); host.load(s); SessionHost.turn(); host.hold([48, 52, 55, 59, 60, 64, 67, 71])
+            host.au.setEuclideousPartSoloLive(1); host.au.setEuclideousSoloLive(0); host.au.setSceneChainLive(soloMask: 0, partSoloMask: 1, lockRevs: 0)
+            _ = host.run(to: 2, frames: 256)
+            XCTAssertEqual(Set(Self.ons(host, from: 0, to: 2).map { $0.cable }), [0, 1])
+            host.au.editDocument { $0.writeSolos(OutSolos(out: 0b0100)) }                               // the page's lift of a tap on output C's S: one write, then the word
+            if waits { host.au.setSoloLiveWithNextSnapshot(lane: 0, part: 0) } else { host.au.setEuclideousPartSoloLive(0); host.au.setEuclideousSoloLive(0) }
+            host.play(to: 4, frames: 256)                                                              // two beats with no turn of the main thread: the snapshot has not been built
+            let between = Set(Self.ons(host, from: 2, to: 4).map { $0.cable })
+            if waits { XCTAssertEqual(between, [0, 1], "the halves' solo holds until the outputs' is there") } else { XCTAssertGreaterThan(between.count, 3, "set at once, the word is first: everything sounds") }
+            SessionHost.turn(); host.play(to: 6, frames: 256)
+            XCTAssertEqual(Set(Self.ons(host, from: 4, to: 6).map { $0.cable }), [0, 3], "then only output C")
+            host.stop(256)
+            XCTAssertEqual(SessionCompare.hanging(host.events), [])
+        }
+    }
+    /// §3.11 — capture takes what is stored, never a key that is being held.
+    func testCaptureTakesWhatIsStoredNotAHeldKey() {
+        let host = SessionHost(); host.load(O.doc(drum: false)); SessionHost.turn()
+        host.au.setOutKeysHeld(OutKeysHeld(keys: [OutKeyHeld(key: .halfSolo(2), lit: true), OutKeyHeld(key: .outMute(1), lit: true), OutKeyHeld(key: .halfMute(0), lit: true)]), compose: true)
+        host.au.editDocument { fourfoldCaptureScene(4, in: &$0) }
+        let slot = host.au.uiScene(4)
+        XCTAssertEqual(slot?.solos?.solos, OutSolos()); XCTAssertNil(slot?.outputMutes); XCTAssertEqual(slot?.lines[0].riffOnResolved, true)
+        XCTAssertFalse(host.au.uiSceneEdited(), "…and the held keys are no edit of what was captured")
+    }
+
     // MARK: test 10 — ten thousand presses
 
     /// Long gates, ties, ratchets, fills, ALT and scene loads under 10,000 random presses, taps and holds on all 24 keys: every note-on has its note-off, and nothing is left sounding.

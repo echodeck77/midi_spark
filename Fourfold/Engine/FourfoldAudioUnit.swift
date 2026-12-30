@@ -339,8 +339,8 @@ public class FourfoldAudioUnit: AUAudioUnit {
     func uiEuclideousPartSoloMask() -> UInt8 { document.euclideousPartSoloMaskResolved }   // PER-PART SOLO (MIX v2, 2026-11-05)
     func uiEuclideousOutputSoloMask() -> UInt8 { document.euclideousOutputSoloMaskResolved }   // OUTPUT SOLO (OUT GRID amendment 1 §3.4)
     /// LANE SOLO: the effective mask (latched | held) straight to the render thread — no snapshot in the way. Main thread.
-    func setEuclideousSoloLive(_ mask: UInt8) { kernel.setEuclideousSoloLive(mask) }
-    func setEuclideousPartSoloLive(_ mask: UInt8) { kernel.setEuclideousPartSoloLive(mask) }   // PER-PART SOLO (MIX v2): the LATCHED | held part mask   // LANE SOLO (2026-10-21): the LATCHED mask
+    func setEuclideousSoloLive(_ mask: UInt8) { soloWordsWithSnapshot = nil; kernel.setEuclideousSoloLive(mask) }
+    func setEuclideousPartSoloLive(_ mask: UInt8) { soloWordsWithSnapshot = nil; kernel.setEuclideousPartSoloLive(mask) }   // PER-PART SOLO (MIX v2): the LATCHED | held part mask   // LANE SOLO (2026-10-21): the LATCHED mask
     func setEuclideousTestLive(_ lane: Int?) { kernel.setEuclideousTestLive(lane) }   // INPUTS TEST (2026-11-08): the lane auditioning its pool (nil = off)
     /// The app's: a preview has been asked for (main thread). A plug-in's host renders on while it is stopped, the app does not (`FourfoldEngine.preview`).
     var onKitPreview: (() -> Void)? = nil
@@ -602,7 +602,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     private func soloFollowsDocument() {
         let m = soloMasks(of: document)
         sceneChainLive.solo = m.lane; sceneChainLive.partSolo = m.part
-        kernel.setEuclideousPartSoloLive(m.part); kernel.setEuclideousSoloLive(m.lane)
+        soloWordsWithSnapshot = nil; kernel.setEuclideousPartSoloLive(m.part); kernel.setEuclideousSoloLive(m.lane)
     }
 
     /// Prepare a landing (nil = withdraw the one standing). Everything the render thread needs is built here, off its thread; it only swaps to it.
@@ -1297,11 +1297,21 @@ public class FourfoldAudioUnit: AUAudioUnit {
             self.publishNow()
         }
     }
+    /// OUT GRID amendment 1 (revised 2026-12-30) §3.5, "in the same write and the same buffer". A solo of the OUTPUTS reaches the engine in a snapshot; a solo of the HALVES in a live word, which is heard a buffer or two
+    /// sooner. When an output's S lights and puts the halves' out, the word that lets the halves go must not get there before the snapshot that solos the output, or for those buffers nothing is soloed and everything sounds.
+    /// So that word waits here and is set as the snapshot is published: in between, both solos hold (only where they cross is heard), never neither. The other way round (a half's S lights, the outputs' go out) the word
+    /// is first by itself, which is the right order. A word set directly in the meantime is newer and drops this one. Main thread.
+    private var soloWordsWithSnapshot: (lane: UInt8, part: UInt8)? = nil
+    func setSoloLiveWithNextSnapshot(lane: UInt8, part: UInt8) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        soloWordsWithSnapshot = (lane, part); scheduleRebuild()
+    }
     private func publishNow() {
         snapshotGeneration &+= 1
         let doc = renderDoc()
         store.publish(SnapshotBuilder.build(from: doc, generation: snapshotGeneration, hues: snapHues(doc), restartBarBeats: restartBarBeats,
                                             sceneToken: sceneCommitted, sceneStartBeat: sceneStart.beat, sceneStartToken: sceneStart.token, sceneChords: sceneStart.chords, documentLoad: documentsReplaced))
+        if let w = soloWordsWithSnapshot { soloWordsWithSnapshot = nil; kernel.setEuclideousPartSoloLive(w.part); kernel.setEuclideousSoloLive(w.lane) }
         #if DEBUG
         kernel.renderTimes.ready(snapshotGeneration); timeHeard?()
         #endif

@@ -953,15 +953,17 @@ struct FourfoldRootView: View {
     }
     /// §4.1 — a finger has landed on a key: from now on the engine plays the session as the key shows it. Nothing is stored (§4.2).
     func outKeyDown(_ k: OutKeyHeld) {
+        let was = outKeysDoc.showing(m.outKeysHeld)
         m.outKeysHeld = OutKeysHeld(keys: hold { h in h.outKeys.removeAll { $0.key == k.key }; h.outKeys.append(k) }.outKeys)
-        tellOutKeys()
+        tellOutKeys(after: was)
     }
     /// …and has lifted. `latch`: a tap on an S, with what the key showed: that is latched in this same update, so that nothing changes in sound (§4.3); no undo step, as MIX's S. It is the key's own change as if no other key
     /// were down, and one that lights puts out every S on the other edge (§3.5). nil: a hold, a touch the system took, and an M's lift only let the key go.
     func outKeyUp(_ k: OutKey, latch: Bool?) {
+        if latch != nil { applyLandedScene() }                       // what a scene has just brought is what the tap is laid over
+        let was = outKeysDoc.showing(m.outKeysHeld)
         m.outKeysHeld = OutKeysHeld(keys: hold { h in h.outKeys.removeAll { $0.key == k } }.outKeys)
         if let lit = latch {
-            applyLandedScene()                                       // what a scene has just brought is what the tap is laid over
             var s = solosLatched
             switch k {
             case let .halfSolo(p): s.set(part: p, lit: lit)
@@ -970,7 +972,7 @@ struct FourfoldRootView: View {
             }
             solosLatched = s; saveSoloMasks()
         }
-        tellOutKeys()
+        tellOutKeys(after: was)
     }
     /// The three latched solo masks as the page mirrors them (the outputs' as it counts, §3.5).
     var solosLatched: OutSolos {
@@ -983,16 +985,23 @@ struct FourfoldRootView: View {
         solosLatched = OutSolos(); saveSoloMasks()
         publishSoloLive(); publish()
     }
-    private func tellOutKeys() { applyLandedScene(); au?.setOutKeysHeld(m.outKeysHeld); publishSoloLive(); publish() }
+    private func tellOutKeys(after was: OutKeysDoc) { applyLandedScene(); au?.setOutKeysHeld(m.outKeysHeld); publishSoloLive(after: was); publish() }
     /// §4.5 — another session or preset has been loaded: every press ends, in every window, and nothing is stored. (The audio unit let go of them as it took the document up.)
     func outKeysLetGo() {
         m.holds.letGoOutKeys(); m.outKeysEpoch &+= 1
         guard !m.outKeysHeld.isEmpty else { return }
-        m.outKeysHeld = .none; au?.setOutKeysHeld(.none); publishSoloLive()
+        let was = outKeysDoc.showing(m.outKeysHeld)
+        m.outKeysHeld = .none; au?.setOutKeysHeld(.none); publishSoloLive(after: was)
     }
     /// §4.5 — a page of the root's opens over the panel (the presets, the reel): the same, and the session is published as it is stored.
     func outKeysEnd() { let had = !m.outKeysHeld.isEmpty; outKeysLetGo(); if had { publish() } }
-    func publishSoloLive() {
+    /// `was`: the session as it sounded before this change, when the change may move a solo from the halves to the outputs (§3.5: an output's S lit, or a held half's S lifted off a latched output's). The outputs' solo is in
+    /// the snapshot the publish that follows builds; the word that lets the halves go waits for it (`setSoloLiveWithNextSnapshot`), so that there is never a buffer with nothing soloed.
+    func publishSoloLive(after was: OutKeysDoc? = nil) {
+        if let was, was.soloedParts != 0 {
+            let now = outKeysDoc.showing(m.outKeysHeld)
+            if now.soloedParts == 0, now.soloedOutputs != 0 { au?.setSoloLiveWithNextSnapshot(lane: soloWords.lane, part: soloWords.part); return }
+        }
         au?.setEuclideousPartSoloLive(soloWords.part)
         au?.setEuclideousSoloLive(soloWords.lane)
     }
@@ -1651,8 +1660,9 @@ struct FourfoldRootView: View {
     /// The three latched solo masks are the document's (a scene has landed, or a scene load has been undone), and the two live words follow them.
     private func solosFollowDocument() {
         guard let au else { return }
+        let was = outKeysDoc.showing(m.outKeysHeld)
         euclideousSoloMask = au.uiEuclideousSoloMask(); euclideousPartSoloMask = au.uiEuclideousPartSoloMask(); euclideousOutputSoloMask = au.uiEuclideousOutputSoloMask()
-        publishSoloLive()
+        publishSoloLive(after: was)
     }
     private func refreshSceneTab() {
         guard let au else { return }
