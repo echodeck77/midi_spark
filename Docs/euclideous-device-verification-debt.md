@@ -1657,6 +1657,16 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - AUM, a saved session with two or more Fourfolds, playing. Open the first Fourfold's window: its lights move at once. A minute later open the second one's: its lights move at once too, at the right place in the bar, with no finger on it. Close and open each again: the same.
 - The same with a Fourfold added to a session that is already playing: its window opens with its lights moving.
 
+### BIG ROOMS: the Minis in a window bigger than a phone (2026-12-30; needs a build newer than 1.1.0 (20))
+- Mini Melodic in AUM on the iPad, upright, the window at its largest (your second screenshot): the page fills the window's width, the lanes and the box are the phone's page, larger. Is it the size you want, or too large? (It is 1.36 times life size there.)
+- The same window with AUM's own rows showing, a little wider than tall (your first screenshot): one column now, filling the height. Better than the two short columns?
+- The iPad on its side in AUM: two columns, about 1.76 times life size, filling the window. Right, or should it be laid out wider and less enlarged?
+- Is everything sharp at the larger size (the lanes' steps, the grids, small captions)? The simulator's pictures are; an iPad's screen is the judge.
+- Touch at the larger size: a drag on a lane's steps, a grid cell, a slider on GATE. Each should follow the finger exactly (the page is scaled, as it always was when smaller).
+- LOAD with the keyboard up in AUM, at the larger size: the list ends above the keyboard and its cross is in reach.
+- Mini Drums in the same windows.
+- A Mini's own app on the iPad, full screen and as a window: the page reaches the screen's edges now (it was a 600-wide column in the middle). Is the PLAY button at the top left clear of iPadOS's window controls? (The Minis ferry's 3.8 asks for that; the simulator's pictures show no controls to judge by.)
+
 ### A pop-up's cross on a small page (2026-12-30)
 - Only if an iPad on iPadOS 18 or older is at hand: Fourfold in AUM with its window made as small as it goes, a MELODIC lane's STACK tab, tap RANKS, then tap the cross of the pop-up at its right edge, and in its middle. Does each close it? (On the iPadOS 18.6 simulator at that size, 0.64, the last twentieth of the cross takes no touch; on a page at 0.44, smaller than AUM goes, its middle and right take none. iPadOS 26.5 is right.)
 - With VoiceOver on the POOL tab: is anything missing without a spoken "sources" over the chips, does "Add, lane 1" tell enough that it is the MIDI mode, and does the audition button say only "Audition pool, lane 1" (a UI test's tree shows an image "Audiobook" inside it)?
