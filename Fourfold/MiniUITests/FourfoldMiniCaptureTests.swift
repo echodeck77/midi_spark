@@ -23,7 +23,8 @@ final class FourfoldMiniCaptureTests: XCTestCase {
     /// `fresh: false`: on the session the app wrote last.
     private func launch(_ extra: [String] = [], fresh: Bool = true) {
         app = XCUIApplication()
-        app.launchArguments = (fresh ? ["--fresh"] : []) + ["-fourfold.appearance", ProcessInfo.processInfo.environment["FOURFOLD_MINI_CAPTURE_APPEARANCE"] ?? "0"] + extra
+        // (`FOURFOLD_MINI_ARGS`, e.g. "--as-plug-in --window-size=834x1100": any part's pictures in a host's window of that size, as `shape()` always could. BIG ROOMS, 2026-12-30.)
+        app.launchArguments = (fresh ? ["--fresh"] : []) + ["-fourfold.appearance", ProcessInfo.processInfo.environment["FOURFOLD_MINI_CAPTURE_APPEARANCE"] ?? "0"] + extra + (ProcessInfo.processInfo.environment["FOURFOLD_MINI_ARGS"] ?? "").split(separator: " ").map(String.init)
         app.launch(); if fresh { _ = app.buttons["Presets"].waitForExistence(timeout: 20) }; Thread.sleep(forTimeInterval: 1)
     }
     private func post(_ what: String) { CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("com.paulbarrett.fourfold.undoprobe.\(what)" as CFString), nil, nil, true) }
@@ -136,7 +137,7 @@ final class FourfoldMiniCaptureTests: XCTestCase {
         let env = ProcessInfo.processInfo.environment, side = env["FOURFOLD_MINI_SHAPE"] == "side"
         XCUIDevice.shared.orientation = side ? .landscapeLeft : .portrait
         if env["FOURFOLD_MINI_PRODUCT"] == "drums" {
-            app = XCUIApplication(bundleIdentifier: "com.paulbarrett.FourfoldMiniDrums"); app.launchArguments = ["--fresh", "-fourfold.appearance", env["FOURFOLD_MINI_CAPTURE_APPEARANCE"] ?? "0"]
+            app = XCUIApplication(bundleIdentifier: "com.paulbarrett.FourfoldMiniDrums"); app.launchArguments = ["--fresh", "-fourfold.appearance", env["FOURFOLD_MINI_CAPTURE_APPEARANCE"] ?? "0"] + (env["FOURFOLD_MINI_ARGS"] ?? "").split(separator: " ").map(String.init)
             app.launch(); _ = app.buttons["Presets"].waitForExistence(timeout: 20); XCUIDevice.shared.orientation = side ? .landscapeLeft : .portrait; Thread.sleep(forTimeInterval: 1.5)
             // Mini Drums: KIT (a lane opens on it), VELOCITY and GATE
             guard tap("Edit lane 2") else { return }
