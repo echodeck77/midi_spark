@@ -25,11 +25,13 @@ final class LaneRatchetLive: ObservableObject {
     private(set) var lastIndices = [Int](repeating: -1, count: 8)
     /// Not published: the page reads it when it builds a lane's strip for the pass.
     private(set) var state = SIMD4<UInt64>(repeating: ~0)
-    func update(packed: UInt64, state s: SIMD4<UInt64>, running: Bool) {
+    /// True: the counts have moved.
+    func update(packed: UInt64, state s: SIMD4<UInt64>, running: Bool) -> Bool {
         var next = [Int](repeating: -1, count: 8)
         for i in 0..<8 { let b = (packed >> UInt64(8 * i)) & 0xFF; if b != 0xFF { lastIndices[i] = Int(b); if running { next[i] = Int(b) } } }
-        state = running ? s : SIMD4<UInt64>(repeating: ~0)
+        let was = state; state = running ? s : SIMD4<UInt64>(repeating: ~0)
         if next != indices { indices = next }
+        return state != was
     }
     func flareIndex(_ i: Int) -> Int? { i >= 0 && i < lastIndices.count && lastIndices[i] >= 0 ? lastIndices[i] : nil }
     func index(_ i: Int) -> Int? { i >= 0 && i < indices.count && indices[i] >= 0 ? indices[i] : nil }

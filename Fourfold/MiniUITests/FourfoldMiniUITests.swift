@@ -318,6 +318,50 @@ final class FourfoldMiniUITests: XCTestCase {
         }
     }
 
+    /// OUT's M and S keys are in the Minis too (Paul 2026-12-31: "Why aren't the out grid changes on the mini versions?"): an M and an S over each half of a lane and beside each output, the outputs on the right, no lane headers.
+    /// A new session has nothing muted. An M on a half is the half's own switch, one undo step, and its PLAY button follows; an M on an output is one step; an S is none, and one on an edge puts out the other edge's; a hold
+    /// stores nothing. (The rules themselves: `OutKeysTests`; the sizes in every shape: `PhoneLayoutTests`.)
+    func testOutsMuteAndSoloKeys() {
+        let app = open(); boxTab(app, "Out")
+        func key(_ id: String) -> Node { node(app, id) { $0.id == id } }
+        func v(_ ids: String...) -> [String] { let all = look(app); return ids.map { id in all.first { $0.id == id }?.value ?? "missing" } }
+        let all = look(app)
+        XCTAssertFalse(all.contains { $0.id.hasPrefix("out.lane.") }, "no lane headers")
+        let halves = (1...8).flatMap { ["out.key.m.\($0)", "out.key.s.\($0)"] }, outs = (1...4).flatMap { ["out.out.m.\($0)", "out.out.s.\($0)"] }
+        for id in halves + outs {
+            guard let k = all.first(where: { $0.id == id }) else { XCTFail("\(id) is missing"); continue }
+            XCTAssertEqual(k.value, "off", "\(id): a new session has nothing muted and nothing soloed")
+            XCTAssertGreaterThanOrEqual(k.frame.width, id.contains(".key.") ? 32 : 28, id); XCTAssertGreaterThanOrEqual(k.frame.height, 20, id)
+            XCTAssertTrue(app.frame.contains(k.frame), "\(id) is on the screen")
+        }
+        XCTAssertEqual((1...4).map { o in all.first { $0.id == "out.output.\(o)" }?.label ?? "missing" }, ["A", "B", "C", "D"].map { "Output \($0)" })
+        shot("out-new-session")
+        // an M on a half
+        var n = steps(app); let play = "Play \(Self.first), lane 1"
+        XCTAssertEqual(named(app, play).value, "on")
+        tap(app, key("out.key.m.1")); n += 1
+        XCTAssertEqual(v("out.key.m.1", "out.key.m.2"), ["on", "off"]); XCTAssertEqual(steps(app), n, "one undo step"); XCTAssertEqual(named(app, play).value, "off", "its PLAY button follows")
+        shot("out-m-on-a-half")
+        tap(app, play); n += 1; XCTAssertEqual(v("out.key.m.1"), ["off"], "…and turns it back on"); XCTAssertEqual(steps(app), n)
+        let m = key("out.key.m.3").frame; point(app, m.midX, m.midY).press(forDuration: 1.2); Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertEqual(v("out.key.m.3"), ["off"], "a hold stores nothing"); XCTAssertEqual(steps(app), n)
+        // the Ss, one edge at a time
+        tap(app, key("out.key.s.2")); XCTAssertEqual(v("out.key.s.2"), ["on"])
+        shot("out-s-on-a-half")
+        tap(app, key("out.out.s.3")); XCTAssertEqual(v("out.key.s.2", "out.out.s.3"), ["off", "on"], "an S on one edge puts out the other's")
+        shot("out-s-on-an-output")
+        tap(app, key("out.out.s.3")); XCTAssertEqual(v("out.out.s.3"), ["off"]); XCTAssertEqual(steps(app), n, "a solo is no undo step")
+        // an M on an output
+        tap(app, key("out.out.m.4")); n += 1; XCTAssertEqual(v("out.out.m.4"), ["on"]); XCTAssertEqual(steps(app), n)
+        tap(app, "Undo"); XCTAssertEqual(v("out.out.m.4"), ["off"]); XCTAssertEqual(steps(app), n - 1)
+        app.terminate()
+    }
+    /// A picture of the screen, when a folder is given (`TEST_RUNNER_FF_MINI_SHOTS`).
+    private func shot(_ name: String) {
+        guard let dir = ProcessInfo.processInfo.environment["FF_MINI_SHOTS"], !dir.isEmpty else { return }
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/\(drums ? "drums" : "melodic")-\(Self.side ? "side" : "upright")-\(name).png"))
+    }
+
     /// Test 13: OUT and a lane's own outputs (the RIFF and STACK tabs'; in Mini Drums, POOL's) write one field, each with one undo step, and agree.
     func testOutAndTheLanesOutputs() {
         let app = open()
@@ -546,55 +590,68 @@ final class FourfoldMiniUITests: XCTestCase {
         tap(app, node(app, "the key button") { $0.label == "Key" && $0.button }); all = said(); order(page + ["Key"] + Self.lanes + ["C…", "MAJOR"])
     }
 
-    /// MINI MELODIC 2 §10: the order is transport, header, the lanes, the box (its tabs first), the grid bar; with the key and chords open, the key block and the chord grid stand where the lanes and the box were. The grid bar is
-    /// a tab bar of four buttons and nothing else; the edit button says its lane's rate; rows C and D of EUCLID are four groups. (What the page announces: `MiniMelodic2LayoutTests.testOnlyOneThingIsLit`, `spoken(showing:)`.)
+    /// MINI SPLIT §9, with the tabs where Paul put them (2026-12-31): transport, header, then the tabs, the lanes and the box with the phone upright, or the lanes, the tabs and the box on its side. With a lane open the four numbers and
+    /// its settings are read in the lanes' place; with the key and the chords open, those two. The tabs are a tab bar with the selected trait on the lit one; a number says its rate, and expanded or collapsed on the four grid tabs.
     private func melodicVoiceOver(_ app: XCUIApplication, said: () -> [(words: String, group: Bool, inside: [String], traits: UInt64)], order: ([String], UInt) -> Void) {
         func has(_ t: UInt64, _ trait: UIAccessibilityTraits) -> Bool { t & trait.rawValue != 0 }
-        let head = ["Play", "Return to start", "Tempo, …", "bar …", "Settings", "Play riff, all lanes", "Undo", "Redo", "Key and chords", "Presets", "Play stack, all lanes"]      // 2.5: the header's one order, in every shape
-        let tall = named(app, "Lanes").frame.height > 280
-        let strips = ["Lanes"] + (1...4).flatMap { n in ["Edit lane \(n)", "Play riff, lane \(n)", "Lane \(n) step strip"] + (tall ? ["… hits"] : []) + ["Play stack, lane \(n)"] }
-        let bar = ["Grids"] + Self.grids
+        let head = ["Play", "Return to start", "Tempo, …", "bar …", "Settings", "Play riff, all lanes", "Undo", "Redo", "Key and chords", "Presets", "Play stack, all lanes"]      // MM2 2.5: the header's one order, in every shape
+        let tabs = ["Tabs", "Euclid", "Riff", "Stack", "Velocity", "Gate", "Outputs"], numbers = (1...4).map { "Lane \($0)" }
+        let strips = ["Lanes"] + (1...4).flatMap { n in ["Lane \(n)", "Play riff, lane \(n)", "Lane \(n) step strip", "Play stack, lane \(n)"] }
+        func page(_ lanes: [String], _ box: [String]) -> [String] { head + (Self.side ? lanes + tabs : tabs + lanes) + box }
         var all = said()
-        func gridBar(lit: String?, line: UInt = #line) {      // 10.3
-            XCTAssertTrue(all.contains { $0.group && $0.words == "Grids" && has($0.traits, .tabBar) }, "10.3: the grid bar is a tab bar", line: line)
-            let inside = all.filter { $0.inside.last == "Grids" }
-            XCTAssertEqual(inside.map(\.words), Self.grids, "10.3: the four buttons and nothing else: the pictures aren't read", line: line)
+        func bar(lit: String?, line: UInt = #line) {      // 9.3
+            XCTAssertTrue(all.contains { $0.group && $0.words == "Tabs" && has($0.traits, .tabBar) }, "9.3: the tabs are a tab bar", line: line)
+            let inside = all.filter { $0.inside.last == "Tabs" }
+            XCTAssertEqual(inside.map(\.words), Array(tabs.dropFirst()), "9.3: the six tabs and nothing else", line: line)
             XCTAssertTrue(inside.allSatisfy { !$0.group && has($0.traits, .button) }, line: line)
-            XCTAssertEqual(inside.filter { has($0.traits, .selected) }.map(\.words), lit.map { [$0] } ?? [], "10.3: the selected trait is on the lit one", line: line)
+            XCTAssertEqual(inside.filter { has($0.traits, .selected) }.map(\.words), lit.map { [$0] } ?? [], "9.3: the selected trait is on the lit one", line: line)
         }
-        func editOn() -> [String] { all.filter { $0.words.hasPrefix("Edit lane ") && has($0.traits, .selected) }.map(\.words) }
+        func values(_ want: (Int) -> String, chosen: Int? = nil, line: UInt = #line) {      // 9.2
+            let seen = look(app).filter { $0.id.hasPrefix("number-") }.sorted { $0.id < $1.id }
+            XCTAssertEqual(seen.map(\.label), numbers, line: line); XCTAssertTrue(seen.allSatisfy { $0.button && $0.value.hasPrefix("1/") }, "9.2: the rate as spoken: \(seen.map(\.value))", line: line)
+            for (i, n) in seen.enumerated() { XCTAssertEqual(n.value.components(separatedBy: ", ").dropFirst().joined(), want(i + 1), "9.2: lane \(i + 1)", line: line); XCTAssertEqual(n.selected, chosen == i + 1, "9.2: lane \(i + 1)", line: line) }
+        }
+        func strip() -> Bool { all.contains { $0.words.hasSuffix(" step strip") } }
         func keyButton() -> Node { node(app, "the key button") { $0.label == "Key and chords" && $0.button } }
 
-        // 10.1, a grid showing
-        order(head + strips + ["Riff grid"] + bar, #line); gridBar(lit: "Riff"); XCTAssertEqual(editOn(), [])
-        XCTAssertEqual(all.filter { $0.inside.contains("Lanes") }.first?.words, "Edit lane 1"); XCTAssertEqual(all.filter { $0.inside.contains("Lanes") }.last?.words, "Play stack, lane 4")
-        XCTAssertTrue(keyButton().value.hasSuffix(", collapsed") && keyButton().value.count > 12, "10.4: the key and the chord playing, collapsed: “\(keyButton().value)”")
-        gridButton(app, "Out"); all = said(); order(head + strips + ["Out grid"] + bar, #line); gridBar(lit: "Out")
-
-        // 10.1 and 10.2, a lane showing: its tabs first, as a tab bar; the edit button selected, and its value the lane's rate
-        tap(app, "Edit lane 2"); all = said(); order(head + strips + ["Lane 2"] + Self.lanes + bar, #line); gridBar(lit: nil); XCTAssertEqual(editOn(), ["Edit lane 2"], "10.2")
-        let tabs = all.filter { $0.inside.contains("Lane 2") && !$0.group && !$0.words.hasPrefix("Close ") }.prefix(Self.lanes.count)
-        XCTAssertEqual(tabs.map { Self.word($0.words) }, Self.lanes, "10.1: the tabs come first"); XCTAssertEqual(tabs.filter { has($0.traits, .selected) }.map { Self.word($0.words) }, ["Euclid"])
-        XCTAssertTrue(all.contains { $0.group && has($0.traits, .tabBar) && $0.inside.last == "Lane 2" }, "a tab bar")
-        var edit = named(app, "Edit lane 2"); XCTAssertTrue(edit.selected && edit.button); XCTAssertTrue(edit.value.hasPrefix("1/") && !edit.value.contains("T") && !edit.value.hasSuffix("."), "10.2: the rate as spoken: “\(edit.value)”")
-        let was = edit.value, plain = was.components(separatedBy: " ")[0]
-        tap(app, node(app, "TRIP") { $0.label == "Triplet" && $0.button }); edit = named(app, "Edit lane 2"); XCTAssertEqual(edit.value, plain + " triplet", "10.2")
-        tap(app, "Undo"); XCTAssertEqual(named(app, "Edit lane 2").value, was)
-
-        // 10.5: rows C and D are four groups, and what is in them reads as on Fourfold's RIFF and STACK tabs
-        all = said()
-        for (group, inside) in [("Riff octave", "Riff octave "), ("Stack octave", "Notes octave "), ("Riff outputs", "Riff output A"), ("Stack outputs", "Notes output A")] {
-            XCTAssertTrue(all.contains { $0.group && $0.words == group && $0.inside.contains("Lane 2") }, "10.5: a group “\(group)”")
-            XCTAssertTrue(all.contains { $0.inside.contains(group) && $0.words.hasPrefix(inside) }, "10.5: “\(inside)…” in “\(group)”")
+        // the first launch: RIFF, lane 1 open: the numbers, then its settings, then the grid
+        order(page(["Lanes"] + numbers + ["Lane 1, riff", "Play riff, lane 1", "Backward"], ["Riff grid"]), #line); bar(lit: "Riff"); values { $0 == 1 ? "expanded" : "collapsed" }
+        XCTAssertFalse(strip(), "9.1: the strips under an open lane aren't read"); XCTAssertTrue(all.contains { $0.inside.contains("Lane 1, riff") && $0.words == "Play riff, lane 1" }, "its settings are in it")
+        XCTAssertTrue(keyButton().value.hasSuffix(", collapsed") && keyButton().value.count > 12, "MM2 10.4: the key and the chord playing, collapsed: “\(keyButton().value)”")
+        // the lit tab: the four lanes
+        splitTab(app, "riff"); all = said(); order(page(strips, ["Riff grid"]), #line); bar(lit: "Riff"); values { _ in "collapsed" }
+        for (t, word) in [("stack", "Stack"), ("vel", "Velocity"), ("gate", "Gate")] {
+            splitTab(app, t); if split(app).open != 2 { number(app, 2) }
+            all = said(); order(page(["Lanes"] + numbers + ["Lane 2, \(word.lowercased())"], ["\(word) grid"]), #line); bar(lit: word); values { $0 == 2 ? "expanded" : "collapsed" }; XCTAssertFalse(strip(), t)
         }
-        order(["Lane 2", "Riff octave", "Stack octave", "Riff outputs", "Stack outputs", "Grids"], #line)      // row C, then row D
-        XCTAssertFalse(all.contains { $0.inside.contains("Lane 2") && ["RIFF", "STACK", "OCT", "OUT", ""].contains($0.words) }, "10.5: the rows' captions aren't read beside their groups, and nothing there is nameless")
+        // EUCLID: the four lanes, the chosen one selected; its rows C and D are four groups (MM2 10.5)
+        splitTab(app, "euclid"); all = said(); order(page(strips, ["Lane 2, Euclid", "Riff octave", "Stack octave", "Riff outputs", "Stack outputs"]), #line); bar(lit: "Euclid"); values({ _ in "" }, chosen: 2)
+        for (group, inside) in [("Riff octave", "Riff octave "), ("Stack octave", "Notes octave "), ("Riff outputs", "Riff output A"), ("Stack outputs", "Notes output A")] {
+            XCTAssertTrue(all.contains { $0.group && $0.words == group && $0.inside.contains("Lane 2, Euclid") }, "MM2 10.5: a group “\(group)”")
+            XCTAssertTrue(all.contains { $0.inside.contains(group) && $0.words.hasPrefix(inside) }, "MM2 10.5: “\(inside)…” in “\(group)”")
+        }
+        XCTAssertFalse(all.contains { $0.inside.contains("Lane 2, Euclid") && ["RIFF", "STACK", "OCT", "OUT", ""].contains($0.words) }, "MM2 10.5: the rows' captions aren't read beside their groups, and nothing there is nameless")
+        let was = named(app, "Edit lane 2").value, plain = was.components(separatedBy: " ")[0]
+        tap(app, node(app, "TRIP") { $0.label == "Triplet" && $0.button }); XCTAssertEqual(named(app, "Edit lane 2").value, plain + " triplet", "9.2"); tap(app, "Undo"); XCTAssertEqual(named(app, "Edit lane 2").value, was)
+        // OUT: the numbers do nothing there, and say so
+        splitTab(app, "out"); all = said(); order(page(strips, ["Outputs"]), #line); bar(lit: "Outputs")
+        XCTAssertTrue(all.filter { $0.inside.contains("Lanes") && numbers.contains($0.words) && !$0.group }.allSatisfy { has($0.traits, .notEnabled) }, "OUT: the numbers are read as dimmed")
+        // the key and the chords stand where the lanes and the box were, and neither of those is read
+        splitTab(app, "stack"); tap(app, keyButton()); all = said(); order(head + (Self.side ? [] : tabs) + ["Key", "MAJOR", "Chords", "Column 1, …"] + (Self.side ? tabs : []), #line); bar(lit: nil)
+        XCTAssertFalse(strip() || all.contains { $0.words == "Lanes" || $0.words.hasPrefix("Lane ") }, "7.1: the lanes underneath aren't read")
+        XCTAssertTrue(keyButton().value.hasSuffix(", expanded"), "MM2 10.4: “\(keyButton().value)”")
+        tap(app, keyButton()); all = said(); order(page(["Lanes"] + numbers + ["Lane 2, stack"], ["Stack grid"]), #line); bar(lit: "Stack")
+    }
 
-        // 10.1 and 10.4, the key and the chords: where the lanes and the box were, and neither of those is read
-        tap(app, keyButton()); all = said(); order(head + ["Key", "MAJOR", "Chords", "Column 1, …"] + bar, #line); gridBar(lit: nil)
-        XCTAssertFalse(all.contains { $0.words == "Lanes" || $0.words.hasPrefix("Edit lane ") || $0.words == "Lane 2" || $0.words.hasSuffix(" step strip") }, "6.2: the lanes underneath aren't read")
-        XCTAssertTrue(keyButton().value.hasSuffix(", expanded"), "10.4: “\(keyButton().value)”")
-        tap(app, keyButton()); all = said(); order(head + strips + ["Lane 2"] + Self.lanes + bar, #line); XCTAssertEqual(editOn(), ["Edit lane 2"]); XCTAssertTrue(keyButton().value.hasSuffix(", collapsed"))
+    /// PAGE BUILDS (main, 2026-12-31): a hit doesn't build the page any more, so what follows the music must follow it by itself. `--live-check` compares what each such part shows with what it should, 30 times a second
+    /// (`FourfoldLiveCheckTests`): here on the Minis' own pages, with a lane open and with the four strips.
+    func testNothingThatFollowsTheMusicIsLeftBehind() {
+        let app = open(["--autoplay", "--live-check"])
+        if drums { tap(app, "Edit lane 2"); for t in ["Kit", "Velocity", "Euclid"] { boxTab(app, t); Thread.sleep(forTimeInterval: 4) } }
+        else { for t in ["riff", "riff", "stack", "stack", "vel", "euclid"] { Thread.sleep(forTimeInterval: 3); splitTab(app, t) }; Thread.sleep(forTimeInterval: 3) }
+        let says = node(app, "the live check") { $0.label == "Live check" }.value; print("LIVE CHECK, a Mini: \(says)")
+        func count(_ k: String) -> Int { says.components(separatedBy: " ").first { $0.hasPrefix(k + "=") }.flatMap { Int($0.dropFirst(k.count + 1)) } ?? -1 }
+        XCTAssertGreaterThan(count("looks"), 500, "the check looked"); XCTAssertEqual(count("stale"), 0, says)
     }
 
     // MARK: §10 LOAD and settings

@@ -304,3 +304,9 @@ None on the render thread (two more integers a window; with a scene landed and n
 - The four output letters drawn as text each frame; a torn read of snapshot and words inside one render callback (older than this work).
 - An M tap composes the chain twice (the key's own publish, then the edit's): one snapshot results, and separating them would move the order the tap's sound depends on.
 
+---
+
+# THE MINIS TAKE THE KEYS (31 December)
+
+Paul: "Why aren't the out grid changes on the mini versions?" Because the ferry kept the Minis on the old grid until he decided (6.2, 6.3), and because I read his "I also want these changes on the mini versions" of the evening before as the empty stack alone. Both Minis have the keys' layout now, by the one switch in `outTab`; Compact alone keeps the headers. The sizes are the ones in "The layout at the Minis' view sizes" above; `PhoneLayoutTests` now holds the keys to every floor of 1.10 at every room it tests.
+

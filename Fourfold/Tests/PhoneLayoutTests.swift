@@ -90,8 +90,8 @@ final class PhoneLayoutTests: XCTestCase {
                 let l = euclideousPhoneVelGatePanel(box: p.size)
                 if l.cellH < 24 - eps || !inside(drawn(l.cellFrame(.vel, column: 0, row: 4)), area) || drawn(CGRect(x: 0, y: 0, width: 1, height: l.contentBottom)).maxY > v.height + eps { out.append("VEL/GATE") }
             case .out:
-                let l = outGridFrames(panel: p.size, tabRow: false)
-                if l.buttonW < OutGridFrames.minButton.width || l.rowH < OutGridFrames.minButton.height || abs(l.size.width - v.width) > eps || abs(l.size.height - v.height) > eps { out.append("OUT") }
+                let l = outKeyFrames(panel: p.size, tabRow: false)      // the M and S keys (Paul 2026-12-31), with every floor of OUT GRID amendment 1 §1.10
+                if l.underFloor || abs(l.size.width - v.width) > eps || abs(l.size.height - v.height) > eps { out.append("OUT") }
             }
         }
         return out

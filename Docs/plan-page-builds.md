@@ -1,6 +1,6 @@
 # PLAN: build the page when it changes, not on every hit
 
-Asked by Paul, 2026-12-31: "tell me if the page redraw is likely to be expensive, especially for low spec iPads? If so then please plan the fix". Nothing here is built. The numbers are the simulator's on the iMac (M4), Release, from the log of that day; line numbers are of main `0a50cb40`.
+Asked by Paul, 2026-12-31: "tell me if the page redraw is likely to be expensive, especially for low spec iPads? If so then please plan the fix". **Built the same day, on his word ("Let the page slow itself down"; "Yes, start, please"): the status log's entry PAGE BUILDS says what was done, what was left out and what it came to. What follows is the plan as it was written.** The numbers are the simulator's on the iMac (M4), Release, from the log of that day; line numbers are of main `0a50cb40`.
 
 ## What it costs
 

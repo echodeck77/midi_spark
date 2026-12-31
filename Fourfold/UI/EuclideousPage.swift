@@ -835,16 +835,14 @@ struct EuclideousPage: View {
     let drumPadLink: Bool
     let drumPadLatch: Bool
     let drumPadLock: Bool
-    let riffPositions: [Int]
+    /// PAGE BUILDS (2026-12-31): read where they are drawn, at each frame or in an `EuclideousLiveLeaf`; a hit doesn't build the page. What reads them, or the time, WHILE the page is built shows what was so then: it belongs in a leaf.
+    let walkLive: EuclideousWalkLive
+    let ticks: EuclideousPageTicks
+    var riffPositions: [Int] { walkLive.positions }
     // RIFF POSITION MARKERS + LANE FOOTERS (Paul 2026-10-12 ferry): each lane's live hit-ordinal + DRUNK walk
     // state — the main-thread cycle prediction's own `startOrd`/`drunkLive` baseline, same live-poll class as
     // `riffPositions` above.
-    let riffWalkState: [Int64]
-    // EUCLID MASK — LIVE POSITION (Paul 2026-10-11 bugfix): each lane's own mask position, hit-driven
-    // exactly like `riffPositions` above — NOT a self-clock. See `maskCometRow`'s own doc comment for the
-    // bug this replaced (the mask's step-bar used to sweep at a hardcoded rate against the page clock,
-    // completely unrelated to when the lane actually sounded a hit).
-    let maskPositions: [Int]
+    var riffWalkState: [Int64] { walkLive.state }
     // RIFF PANEL — LIVE NOTES (Paul 2026-10-08): kept as a page property (the engine/poll plumbing stays — it's
     // genuinely useful state), but NO LONGER DISPLAYED (ferry ruling 2: "remove the note labels... do not move
     // them anywhere else"). Retained here rather than torn out end-to-end so a future ask to show it again
@@ -878,15 +876,6 @@ struct EuclideousPage: View {
     var laneRatchLive = LaneRatchetLive()   // DRUM RATCH ON THE LANES §3.10: the lanes' own ratchets — observed only by the RATCH lane tab's leaf views
     let emitterLive: EmitterRatchetLive  // RATCH tab §3.10: each output's current pattern index — observed ONLY by the RATCH tab's own leaf views
     let ccLive: EmitterRatchetLive  // CC tab (Nov 2026): each output's current CC value — observed ONLY by the CC tab's leaf views
-    let lanesSeqStep: Int
-    let riffsSeqStep: Int
-    // RIFF-CELL WIPES (Paul 2026-10-10 ferry) — each lane's latest wipe-eligible event (column/rank >= 0).
-    // The SIBLING NOTE VIEW panel state this queue used to ALSO feed (noteViewLastEvent/RestFlash) was
-    // removed along with that panel (2026-10-14 sequencer-panel ferry) — this one survives, feeding the
-    // riff grid's own walk-arrow markers, a genuinely separate feature.
-    let wipeEvents: [Router.EuclideousNoteViewEventSnapshot?]
-    // FOURFOLD HEADER (§4.8): each lane's latest real strike of any kind — read by the NOTES key flash (the header's output rings that first used it are gone).
-    let strikeEvents: [Router.EuclideousNoteViewEventSnapshot?]
     // PULSE ferry (2026-10-20): the retained strike feed (velocities, display-clock onsets) every strike effect reads, and the PULSE level (0 OFF · 1 SUBTLE · 2 FULL).
     let pulseFeed: EuclideousPulseFeed
     let pulseLevel: Int
@@ -1180,10 +1169,9 @@ struct EuclideousPage: View {
     @State private var ccExpanded: Int? = nil   // CC tab (Nov 2026): which emitter's full page is open (nil = the four collapsed rows)
     // RIFF v3 ferry (2026-11-14) §3.7: the per-lane walk trail (played/skipped/current), its last-seen walk step, and the reset-tick stamp. Display-only view state, driven from the 30 Hz walk poll; never saved, never undone.
     @State private var euclidFlipSpin = [0, 0, 0, 0]   // FLIP HITS: a per-lane counter bumped on each one-off flip, to spin the button
-    @State private var walkTrails = [EuclideousRiffWalkTrail](repeating: EuclideousRiffWalkTrail(), count: 4)
-    @State private var walkPrevStep = [Int](repeating: -1, count: 4)
-    @State private var walkTickAt = [Date?](repeating: nil, count: 4)
-    @State private var walkPrevBeat: Double = -1
+    // PAGE BUILDS (2026-12-31): in an object of its own, which the strip reads at each frame. As page state it built the page again at every hit.
+    @State private var walk = EuclideousWalkTrails()
+    @State private var passSeen = EuclideousPassSeen()
     // LANES GRID (2026-10-18): the per-lane cache of the roll feed (recomputed only when its inputs or its
     // window change, never per frame). RESTART CHAINS ferry §8: the panel's own MUTE/RESTART sub-tab state
     // (`lanesSubTab`) is retired along with the RESTART view itself — the panel is mute-only now.
@@ -2040,9 +2028,10 @@ struct EuclideousPage: View {
     // tab layout, so it's treated as retired, not relocated (a disclosed interpretation, not a silent drop).
 
     var body: some View {
+        let _ = FourfoldBuildMeter.built()
         switch alone?.part {
-        case nil: wholePage
-        case .grid?, .lanes?, .panel?: partAlone
+        case nil: wholePage.onReceive(ticks.polled) { lookForPasses() }
+        case .grid?, .lanes?, .panel?: partAlone.onReceive(ticks.polled) { lookForPasses() }
         }
     }
 
@@ -2367,7 +2356,7 @@ struct EuclideousPage: View {
             .onPreferenceChange(EuclideousResetChipFramePreferenceKey.self) { resetChipFrames = $0 }
         }
         #if DEBUG
-        .onChange(of: wipeEvents) { evs in logWalkTagHits(evs) }
+        .onReceive(ticks.polled) { logWalkTagHits(walkLive.latest) }
         #endif
     }
     // (riffMarkerPointsRight / updateRiffMarkers REMOVED — superseded by the stateless walk-tag plan; see the
@@ -2482,7 +2471,7 @@ struct EuclideousPage: View {
             // MIX ROWS (2026-11-03): while the page tab is MIX the lane area (the cards' 2 × 2 box) holds the MIX panel instead of the four cards; random mode and lock mode show the cards with their own faces (as for any tab) and finishing
             // either returns to the panel at once.
             if mixPanelShows {
-                EuclideousStackBreak { AnyView(mixPanel(size: page.lanes[0].union(page.lanes[3]).size)) }.offset(x: page.lanes[0].minX, y: page.lanes[0].minY)
+                EuclideousLiveLeaf(ticks.hits) { AnyView(mixPanel(size: page.lanes[0].union(page.lanes[3]).size)) }.offset(x: page.lanes[0].minX, y: page.lanes[0].minY)
             } else {
                 EuclideousStackBreak { AnyView(laneCardSided(0, width: laneBox.width, height: laneBox.height)) }.offset(x: page.lanes[0].minX, y: page.lanes[0].minY)
                 EuclideousStackBreak { AnyView(laneCardSided(1, width: laneBox.width, height: laneBox.height)) }.offset(x: page.lanes[1].minX, y: page.lanes[1].minY)
@@ -2637,7 +2626,7 @@ struct EuclideousPage: View {
         let line = idx < lines.count ? lines[idx] : EuclidLine(noteSel: .all)
         let accent = laneAccents[idx % laneAccents.count]
         let planLane = tradedWithLane(idx)
-        let stripPlan = laneStripPlan(planLane, euclideousDisplayLine(planLane, planLane < lines.count ? phaseLines[planLane] : line))
+        let stripPlan = { laneStripPlan(planLane, euclideousDisplayLine(planLane, planLane < lines.count ? phaseLines[planLane] : line)) }
         let soloDimContent = soloSilenced(idx)
         let cometLine = euclideousEuclidRoot(lines, idx).root != idx ? euclideousEffectiveLine(lines, idx) : line
         return laneCometRow(idx, line: cometLine, accent: accent, innerWidth: innerWidth, stripPlan: stripPlan, soloDimContent: soloDimContent, tall: tall, tileH: tileH, ground: LaneStripTidy.compactGround)   // LANE STRIP TIDY: a strip of these three (Compact, the phone, the Controller's LANES) sits on #1D1E22
@@ -2646,8 +2635,10 @@ struct EuclideousPage: View {
     /// GRIDS OVER THE LANES: a TALL strip's leading column alone (PLAY RIFF or PLAY DRUM over the edit button), as the row draws it, for a Mini whose lanes are under a grid.
     private func compactStripLead(_ idx: Int, height: CGFloat) -> AnyView {
         let line = idx < lines.count ? lines[idx] : EuclidLine(noteSel: .all), planLane = tradedWithLane(idx)
-        let plan = laneStripPlan(planLane, euclideousDisplayLine(planLane, planLane < lines.count ? phaseLines[planLane] : line))
-        return phoneStripColumn(idx, isNotes: false, height: height, feed: clock.playing ? mixStripFeed(idx, plan: plan) : nil)   // the PLAY button never dims (§4.2)
+        return AnyView(EuclideousLiveLeaf(ticks.passes) {
+            let plan = laneStripPlan(planLane, euclideousDisplayLine(planLane, planLane < lines.count ? phaseLines[planLane] : line))
+            return phoneStripColumn(idx, isNotes: false, height: height, feed: clock.playing ? mixStripFeed(idx, plan: plan) : nil)
+        })   // the PLAY button never dims (§4.2)
     }
 
     /// §2.4/§2.5: the selected lane's card — the same per-tab `tabContent` as the full card, WITHOUT the comet row header
@@ -2733,7 +2724,7 @@ struct EuclideousPage: View {
         let ox = region.minX + (region.width - block.width * scale) / 2
         let oy = region.minY + (region.height - block.height * scale) / 2
         if mixPanelShows {
-            EuclideousStackBreak { AnyView(mixPanel(size: block)) }
+            EuclideousLiveLeaf(ticks.hits) { AnyView(mixPanel(size: block)) }
                 .frame(width: block.width, height: block.height, alignment: .topLeading)
                 .scaleEffect(scale, anchor: .topLeading).offset(x: ox, y: oy)
         }
@@ -3427,6 +3418,9 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         return p
     }
     private func laneStripPlan(_ idx: Int, _ line: EuclidLine, lightweight: Bool = false) -> EuclideousStripPlan {
+        FourfoldBuildMeter.time(lightweight ? .stripLight : .strip) { laneStripPlanBuilt(idx, line, lightweight: lightweight) }
+    }
+    private func laneStripPlanBuilt(_ idx: Int, _ line: EuclidLine, lightweight: Bool) -> EuclideousStripPlan {
         // LISTEN REBUILT (2026-10-23): SHADOW and ECHO both pause RIFF+NOTES whole (§7, §9.9's `borrowedTabs`) —
         // so the strip's own riff/notes track is ignored under either, not SHADOW alone.
         let shadowed = phaseLines[idx].listenPitchResolved == .shadow
@@ -3669,9 +3663,47 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
 
     /// The card's TOP ROW — the play tile, the comet strip and the SOLO tile — shared by the front (PATTERN) and the back (MIX): the same view in the same place, so a flip never moves it.
     /// `tall` (FOURFOLD MINI §5.2, 2026-12-25): the phone's 74 pt strip, whose PLAY buttons have the edit button and the count above them.
-    private func laneCometRow(_ idx: Int, line: EuclidLine, accent: Color, innerWidth: CGFloat, stripPlan: EuclideousStripPlan, soloDimContent: Bool, flipping: Bool = false, tall: Bool = false, tileH: CGFloat? = nil,
+    private func laneCometRow(_ idx: Int, line: EuclidLine, accent: Color, innerWidth: CGFloat, stripPlan: @escaping () -> EuclideousStripPlan, soloDimContent: Bool, flipping: Bool = false, tall: Bool = false, tileH: CGFloat? = nil,
                               ground: EuclideousRGB = LaneStripTidy.cardGround) -> AnyView {
-        AnyView(laneCometRowBody(idx, line: line, accent: accent, innerWidth: innerWidth, stripPlan: FourfoldFeatures.current.ratch ? ratchTicked(idx, line, stripPlan) : stripPlan, soloDimContent: soloDimContent, flipping: flipping, tall: tall, tileH: tileH, ground: ground))
+        // PAGE BUILDS (2026-12-31): the row is drawn again by itself as a lane begins another pass, whose notes it shows; on DRUM's RATCH tab at every hit, for its ticks count them.
+        AnyView(EuclideousLiveLeaf(stripTick(line)) {
+            let made = stripPlan(), plan = FourfoldFeatures.current.ratch ? ratchTicked(idx, line, made) : made
+            FourfoldLiveCheck.shown("strip \(idx + 1)", stripShown(idx, plan))
+            return AnyView(laneCometRowBody(idx, line: line, accent: accent, innerWidth: innerWidth, stripPlan: plan, soloDimContent: soloDimContent, flipping: flipping, tall: tall, tileH: tileH, ground: ground))
+        })
+    }
+    private func stripTick(_ line: EuclidLine) -> EuclideousLiveTick { pageTab == .ratch && line.laneModeResolved == .drum ? ticks.hits : ticks.passes }
+    /// Has a lane begun another pass since the last look (30 times a second while it plays)? By the reading the strips themselves take: where the lap at this beat began and the count of its first hit. Under a speed override the count is of the step.
+    private func lookForPasses() {
+        let beat = lanesMusicalBeat(real: walkTagBeat(at: Date()))
+        let now = (0..<4).map { i -> EuclideousPassSeen.Pass in
+            guard let cfg = riffWalkConfig(i) else { return .init() }
+            let rate = euclideousDisplayRateMap(i, cfg: cfg, beat: beat), lap = euclideousLapStart(cfg: cfg, beat: beat, rate: rate)
+            return .init(start: lap?.lapStartTick ?? -1, ordinal: lap?.ordinal ?? -1, step: rate == nil ? 0 : euclideousDisplayLaneTick(rate, beat: beat, sub: cfg.sub))
+        }
+        if passSeen.changed(to: now) {
+            ticks.passes.tick()
+            if pageTab == .ratch { ticks.hits.tick() }      // its strips follow the hits, and a pass's first hit can be told before this clock is in that pass
+        }
+        if FourfoldLiveCheck.on { checkLiveParts() }
+    }
+    /// `--live-check` (Debug): what a strip shows, in words, and what each part that follows the music should show now (`FourfoldLiveCheck`).
+    private func stripShown(_ idx: Int, _ plan: EuclideousStripPlan) -> String {
+        "\(plan.legs) lap \(plan.lapStartTick ?? -1) alt \(plan.altHitSteps.sorted()) rungs \(plan.drumRiffRungs ?? []) ratch \(plan.ratchDrumTicks) \(plan.ratchKitTicks) cc \((0..<4).contains { emitterCCs[output: $0, slot: 0].on } ? (0..<4).map { ccLaneHits($0, barBeats: max(1, clock.beatsPerBar)) } : [])"
+    }
+    private func checkLiveParts() {
+        guard !euclideousRandomMode, !euclideousLockMode, cardFlipStart.map({ Date().timeIntervalSince($0) > 1 }) ?? true else { return }
+        for i in 0..<min(4, lines.count) {
+            let line = euclideousEuclidRoot(lines, i).root != i ? euclideousEffectiveLine(lines, i) : lines[i], from = tradedWithLane(i)
+            let made = laneStripPlan(from, euclideousDisplayLine(from, from < lines.count ? phaseLines[from] : lines[i]))
+            if !(phoneSplitOn && (phoneSplit.openLane != nil || phoneSplit.key)) {      // MINI SPLIT: with a lane open, or the key and the chords, no strip is on the page
+                FourfoldLiveCheck.compare("strip \(i + 1)", stripShown(i, FourfoldFeatures.current.ratch ? ratchTicked(i, line, made) : made))
+            }
+            if phoneSplitOn && phoneSplit.openLane != i { continue }                     // …and only the open lane's tab is
+            if pageTab == .riff { FourfoldLiveCheck.compare("riff tile \(i + 1)", "\(riffGlyph(i, lines[i]).current)") }
+            if pageTab == .notes, sessionDrum { FourfoldLiveCheck.compare("kit order \(i + 1)", "\(activeChainChip(i, lines[i], .order))") }
+            if pageTab == .notes, !sessionDrum { for k in [EuclideousChainKind.order, .voices, .spread] { FourfoldLiveCheck.compare("chain \(k) \(i + 1)", "\(activeChainChip(i, lines[i], k))") } }
+        }
     }
     @ViewBuilder private func laneCometRowBody(_ idx: Int, line: EuclidLine, accent: Color, innerWidth: CGFloat, stripPlan: EuclideousStripPlan, soloDimContent: Bool, flipping: Bool = false, tall: Bool = false, tileH: CGFloat? = nil,
                                                ground: EuclideousRGB = LaneStripTidy.cardGround) -> some View {
@@ -3755,7 +3787,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                       // chip is the current one (the arrow's hit).
                       strip: stripPlan, stripCurrent: { beat, _ in stripCurrentStep(tradedWithLane(idx), plan: stripPlan, beat: beat) },
                       // LANE STRIP BANDS ferry (2026-11-12): the plan lane's two parts' held notes — the strip's header/footer rings and cell rank outlines read them (note-on to note-off), mapping each onset to its step.
-                      riffHeld: laneHeldNotes(tradedWithLane(idx), notes: false), stackHeld: laneHeldNotes(tradedWithLane(idx), notes: true), ccInput: ccInput,
+                      riffHeld: { laneHeldNotes(tradedWithLane(idx), notes: false) }, stackHeld: { laneHeldNotes(tradedWithLane(idx), notes: true) }, ccInput: ccInput,
                       pulseFeed: pulseFeed, pulseLane: idx, hitColourLane: euclideousEuclidRoot(lines, idx).root,   // EUCLID FROM (Paul 2026-11-23): a following lane's HIT boxes take the inherited (root) lane's colour; the running indicator / playhead keep this lane's own `accent`. Non-following ⇒ root == idx ⇒ unchanged.
                       pulseScale: euclideousPulseScale(level: pulseLevel), pulseLive: pulseLive, flipping: flipping,
                       // LANE SOLO (2026-10-21, §1): the step-count box's slot — same 44 × 44 frame, so the strip doesn't move — now holds the SOLO button. `stepCountBadge` (and its parameter) stay, unused here (§1.3): the
@@ -3797,7 +3829,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
 
     // MARK: - RIFF GRID STACK DOTS (ferry 2026-11-16): a grey dot per sounding stack note on the riff grid, in the cell of (the lane's riff column at the START hit, the rank it played). Display-only.
 
-    /// One lane's dot inputs, snapshotted at body evaluation (they change on edits, not per frame): the MIX strip feed (the SAME sweep the lane strip + MIX comet use — `legs`/`n`/`dir`/`sub`/`chains`/`fill`), the lane's
+    /// One lane's dot inputs, at one frame: the MIX strip feed (the SAME sweep the lane strip + MIX comet use — `legs`/`n`/`dir`/`sub`/`chains`/`fill`), the lane's
     /// STACK held notes, and whether its STACK part is on (`stackOn`, §5). The per-frame bits — the live beat and the lane's muted/solo dim — are applied in `riffStackDotsCanvas`.
     private struct StackDotLaneInput { let lane: Int; let feed: EuclideousMixStripFeed; let stackHeld: [NoteRollNote]; let stackOn: Bool }
     private func stackDotInput(_ idx: Int) -> StackDotLaneInput {
@@ -3853,7 +3885,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let accent = laneAccents[idx % laneAccents.count]
         let tab = tabOverride ?? frontLaneTab   // TAB STRIP: the page's one tab (the flip overrides it to draw the tab being left / entered, flip-on-every-tab-change 2026-10-30)
         let planLane = tradedWithLane(idx)   // ANSWER 6.6: during a traded phase the strip shows what the lane EMITS — the WITH lane's own strikes
-        let stripPlan = laneStripPlan(planLane, euclideousDisplayLine(planLane, planLane < lines.count ? phaseLines[planLane] : line))   // LANE STRIP ferry: the riff track and the key row, from the footers' own per-hit functions (EUCLID FROM §8.1: effective while following)
+        let stripPlan = { laneStripPlan(planLane, euclideousDisplayLine(planLane, planLane < lines.count ? phaseLines[planLane] : line)) }   // LANE STRIP ferry: the riff track and the key row, from the footers' own per-hit functions (EUCLID FROM §8.1: effective while following)
         // ONE INNER WIDTH FOR EVERY ROW — every row below is built from THIS one width, never the raw card
         // `width` (W = 326 at the ferry's own reference 346pt card). "Wider cards: flexible items share the
         // extra width" — `innerWidth` scales directly with `width`, so every formula below that derives from
@@ -4091,7 +4123,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 }
             })
         EuclideousCardBackView(lane: idx, size: CGSize(width: width, height: height), accent: accent,
-                               topRow: laneCometRow(idx, line: line, accent: accent, innerWidth: innerWidth, stripPlan: laneStripPlan(tradedWithLane(idx), euclideousDisplayLine(tradedWithLane(idx), tradedWithLane(idx) < lines.count ? phaseLines[tradedWithLane(idx)] : line)), soloDimContent: soloDim),
+                               topRow: laneCometRow(idx, line: line, accent: accent, innerWidth: innerWidth, stripPlan: { laneStripPlan(tradedWithLane(idx), euclideousDisplayLine(tradedWithLane(idx), tradedWithLane(idx) < lines.count ? phaseLines[tradedWithLane(idx)] : line)) }, soloDimContent: soloDim),
                                riff: riff, notes: notes, laneHasHits: line.pulses > 0 || line.patternMissResolved,     // ADD HITS is about the RHYTHM having hits — a PLAY-off lane still has them
                                laneAudibleAt: { date in
                                    runs && !soloDim && (muteCells == 0xFFFF || euclideousLaneAudible(beat: lanesMusicalBeat(real: walkTagBeat(at: date)), cells16: muteCells, unitBeats: muteUnit))
@@ -6943,6 +6975,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// RIFF v2 §2.2/§2.3: the toggle's 8×8 mini-grid — `gap` apart, MONO cells `monoRadius` rounded. `size` (the square side) comes from the layout (53 at the reference, shrunk when Row A is short); the cells fill it. Reads the shared `riffGlyph` (MIX v2's part toggle reads it too).
     private func riffMiniGrid(_ idx: Int, _ line: EuclidLine, _ accent: Color, size: CGFloat, gap: CGFloat = 1.4, monoRadius: CGFloat = 1) -> some View {
         let glyph = riffGlyph(idx, line)
+        let _ = FourfoldLiveCheck.shown("riff tile \(idx + 1)", "\(glyph.current)")
         let poly = riffPoly
         let n = glyph.columns
         let isRiff = line.riffOnResolved
@@ -7131,10 +7164,9 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let P = reader ? max(1, readerCols.count) : min(16, max(1, euclideousFXWalkPeriod(dir: line.euclideousRiffDirResolved, length: len, stride: line.riffStrideResolved)))   // reader: one entry per played hit (≤16); MONO own: ≤ 16
         let isRiff = line.riffOnResolved
         let ringEligible = clock.playing && line.enabledResolved && isRiff
-        let trail = idx < walkTrails.count ? walkTrails[idx] : EuclideousRiffWalkTrail()
         return TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 15, reduceMotion: reduceMotion), paused: !ringEligible || !viewAppeared)) { tl in
             let liveCur = (ringEligible ? cfg : nil).flatMap { riffWalkCurrentStep($0, beat: walkTagBeat(at: tl.date), P: P) } ?? -1
-            let tick = ringEligible && riffWalkTickActive(idx, cfg: cfg, now: tl.date)
+            let tick = ringEligible && riffWalkTickActive(idx, cfg: cfg, now: tl.date), trail = idx < walk.trails.count ? walk.trails[idx] : EuclideousRiffWalkTrail()
             Canvas { ctx, size in
                 riffDrawWalk(&ctx, size: size, layout: layout, n: P, cfg: cfg, len: len, stepRanks: stepRanks, accent: accent,
                              isRiff: isRiff, playing: ringEligible, trail: trail, liveCurrent: liveCur,
@@ -7157,12 +7189,12 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .euclideousHelp("The columns this lane's walk reads, in order.")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Walk")
-        .accessibilityValue(euclideousRiffWalkVoiceOver(n: P, playing: ringEligible, current: trail.current))
+        .accessibilityValue(euclideousRiffWalkVoiceOver(n: P, playing: ringEligible, current: (ringEligible ? cfg : nil).flatMap { riffWalkCurrentStep($0, beat: walkTagBeat(at: Date()), P: P) } ?? walk.trails[idx].current))
         .onChange(of: riffWalkState) { _ in updateWalkTrails() }
     }
     /// §3.8: is the reset tick still showing for lane `idx`? (max(one hit at the lane's rate, 150 ms) since the reset.)
     private func riffWalkTickActive(_ idx: Int, cfg: EuclideousWalkLaneConfig?, now: Date) -> Bool {
-        guard idx < walkTickAt.count, let at = walkTickAt[idx] else { return false }
+        guard idx < walk.tickAt.count, let at = walk.tickAt[idx] else { return false }
         let hit = (cfg?.sub ?? 0.5) * 60.0 / max(1, clock.tempo)
         return now.timeIntervalSince(at) < max(0.15, hit)
     }
@@ -7244,21 +7276,21 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// (a fill running the index backward, §3.9) just follows the index. Display-only; no engine change (reads the published walk words).
     private func updateWalkTrails() {
         let beat = walkTagBeat(at: Date())
-        let looped = walkPrevBeat >= 0 && beat < walkPrevBeat - 0.5
-        walkPrevBeat = beat
+        let looped = walk.prevBeat >= 0 && beat < walk.prevBeat - 0.5
+        walk.prevBeat = beat
         for idx in 0..<min(4, lines.count) {
             let line = lines[idx]
             // RIFF SOURCE (Paul 2026-11-22): a reader's walk strip is a STATIC played-sequence picture (no live trail), so the trail is only driven for own lanes — the reader branch of the strip ignores it.
-            guard clock.playing, line.enabledResolved, line.riffOnResolved, line.riffSourceLaneResolved(ownLane: idx) == nil, let cfg = riffWalkConfig(idx) else { walkPrevStep[idx] = -1; continue }
+            guard clock.playing, line.enabledResolved, line.riffOnResolved, line.riffSourceLaneResolved(ownLane: idx) == nil, let cfg = riffWalkConfig(idx) else { walk.prevStep[idx] = -1; continue }
             let len = riffPoly ? line.riffLengthResolved(columns: EuclideousPolyMetrics.columns) : line.riffLengthResolved
             let P = min(16, max(1, euclideousFXWalkPeriod(dir: line.euclideousRiffDirResolved, length: len, stride: line.riffStrideResolved)))
             guard let cur = riffWalkCurrentStep(cfg, beat: beat, P: P) else { continue }
-            let prev = walkPrevStep[idx]
+            let prev = walk.prevStep[idx]
             // RIFF v4 §6: the decision is the pure `euclideousRiffWalkStepTrail` (extracted so it is unit-testable — §3.6/§3.7/§3.9).
-            let (newTrail, tick) = euclideousRiffWalkStepTrail(walkTrails[idx], prev: prev, cur: cur, P: P, looped: looped)
-            walkTrails[idx] = newTrail
-            if tick { walkTickAt[idx] = Date() }
-            walkPrevStep[idx] = cur
+            let (newTrail, tick) = euclideousRiffWalkStepTrail(walk.trails[idx], prev: prev, cur: cur, P: P, looped: looped)
+            walk.trails[idx] = newTrail
+            if tick { walk.tickAt[idx] = Date() }
+            walk.prevStep[idx] = cur
         }
     }
     /// §3.4: the current walk step = floor(o ÷ EVERY) mod P — ADV HIT reads the latest hit at or before
@@ -7551,7 +7583,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             // STACK GROWTH fix (2026-12-14): each row builds in its own `EuclideousStackBreak` — eagerly, the MOVE band's ADVANCE EVERY → HIT|STEP chain sat
             // on top of the whole tab (≈ 190 KB of Debug frames above `tabContent`, the page's deepest reading).
             VStack(spacing: layout.rowGap) {   // §1.1: the four rows, 6 apart
-                EuclideousStackBreak { AnyView(riffRowA(idx, line, accent, layout: layout)) }
+                EuclideousLiveLeaf(ticks.hits) { AnyView(riffRowA(idx, line, accent, layout: layout)) }
                 EuclideousStackBreak { AnyView(riffMoveBand(idx, line, accent, layout: layout, borrowedRoot: readingRoot)) }.frame(height: layout.bandHeight)
                 EuclideousStackBreak { AnyView(riffNotesBand(idx, line, accent, layout: layout, borrowedRoot: readingRoot)) }.frame(height: layout.bandHeight)
                 if layout.outputRowHeight > 0 {      // MINI MELODIC 2 §8.1: not in Mini Melodic, whose EUCLID tab has both
@@ -8577,28 +8609,6 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         }
         return NotesTabData(specs: specs, list: list, spoken: spokenNames)
     }
-    /// 10.1 / 10.2: which keys are sounding and where the riff dot sits, for lane `idx` at `beat` — from the lane's latest strike event (the engine's own NOTE VIEW event, the same feed the
-    /// comet bar flashes from) and `euclideousNotesKeyFlash`; nothing is kept per frame. ROLL's spacing needs the gap to the lane's next hit, so that is worked out
-    /// from the lane's own walk config exactly as the engine does (`euclideousNextChainHitGapBeats`).
-    private func notesKeyFlash(_ idx: Int, _ line: EuclidLine, list: EuclideousNotesList, now: Double) -> EuclideousNotesKeyFlash {
-        // the strike's pitches come from the latest NOTE VIEW event; its velocities and display-clock onset from the feed's matching strike (PULSE §8.1: the glow takes §1's f for the notes layer's played velocity)
-        guard idx < strikeEvents.count, let ev = strikeEvents[idx], let cfg = riffWalkConfig(idx),
-              let s = pulseFeed.strikes(lane: idx).last(where: { $0.onsetBeat == ev.onsetBeat && $0.onsetAt <= now }) else { return EuclideousNotesKeyFlash() }
-        let way = line.notesPlayAsResolved
-        let step = max(1e-6, cfg.sub)
-        let tempo = max(1.0, clock.tempo)
-        var gap = step
-        if way == .roll {
-            let tick = Int64((lanesMusicalBeat(real: ev.onsetBeat) / step).rounded())
-            gap = euclideousNextChainHitGapBeats(buf: cfg.buf, n: cfg.n, dir: cfg.dir, cycleLen: euclidCycleLen(cfg.dir, n: cfg.n), sub: step, tick: tick,
-                                                 cap: euclidCycleLen(cfg.dir, n: cfg.n) * 4, chains: cfg.chains, legacySpanBeats: cfg.spanBeats)
-        }
-        let g = line.notesGateResolved
-        let len = euclideousPitchGateBeats(gate: g, nextHitGapBeats: gap, tieExt: 0, minGateBeats: 0.005 * tempo / 60.0)
-        return euclideousNotesKeyFlash(eventPitches: ev.notes, hasRiffNote: ev.hasRiffNote, riffNotes: ev.riffNotes, riffRank: Int(ev.rank), seconds: now - s.onsetAt, riffVel: Int(s.riffVel), notesVel: Int(s.notesVel), list: list,
-                                       pitchShift: 12 * max(-2, min(2, line.octaveResolved)), way: way, stepBeats: step, gapBeats: gap, lenBeats: len, legato: g >= 1.0,
-                                       tempo: tempo, scale: euclideousPulseScale(level: pulseLevel))
-    }
     @ViewBuilder private func notesToggle(_ label: String, on: Bool, accent: Color, accessibility: String, hint: String, help: String, lane: Int? = nil, outline: Bool = false, action: @escaping () -> Void) -> some View {
         melodyButton(label, on: on, accent: accent, height: EuclideousNotesTabLayout.rowH, fontSize: 12, cornerRadius: 8, help: help, lane: lane, outline: outline, action: action)
             .accessibilityElement(children: .ignore)
@@ -8688,11 +8698,11 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             ZStack(alignment: .topLeading) {
                 ranksTilesRow(idx, line, accent, lay: lay)                                   // §A2: the eight tiles + the REPEAT button
                 notesRowAt(lay.whenRow, fullWidth) { whenRiffRow(idx, line, accent, width: fullWidth, rowH: lay.rowHeight) }
-                notesRowAt(lay.orderRow, fullWidth) { notesChainRow(idx, line, kind: .order, accent: accent, width: fullWidth, rowH: lay.rowHeight) }
+                notesRowAt(lay.orderRow, fullWidth) { EuclideousLiveLeaf(ticks.hits) { AnyView(notesChainRow(idx, line, kind: .order, accent: accent, width: fullWidth, rowH: lay.rowHeight)) } }
                 // INPUTS MODE §5.4: on a DRUM lane VOICES / SPREAD / BASS dim + inert (every rank is the one drum note — voicing / spread / bass can't apply). KIT lanes keep them.
                 let drumDim = line.laneModeResolved == .drum
-                notesRowAt(lay.voicesRow, lay.voicesRow.width) { notesChainRow(idx, line, kind: .voices, accent: accent, width: lay.voicesRow.width, rowH: lay.rowHeight).opacity(drumDim ? EuclideousLaneDimStyle.opacity : 1).allowsHitTesting(!drumDim) }
-                notesRowAt(lay.spreadRow, lay.spreadRow.width) { notesChainRow(idx, line, kind: .spread, accent: accent, width: lay.spreadRow.width, rowH: lay.rowHeight).opacity(drumDim ? EuclideousLaneDimStyle.opacity : 1).allowsHitTesting(!drumDim) }
+                notesRowAt(lay.voicesRow, lay.voicesRow.width) { EuclideousLiveLeaf(ticks.hits) { AnyView(notesChainRow(idx, line, kind: .voices, accent: accent, width: lay.voicesRow.width, rowH: lay.rowHeight)) }.opacity(drumDim ? EuclideousLaneDimStyle.opacity : 1).allowsHitTesting(!drumDim) }
+                notesRowAt(lay.spreadRow, lay.spreadRow.width) { EuclideousLiveLeaf(ticks.hits) { AnyView(notesChainRow(idx, line, kind: .spread, accent: accent, width: lay.spreadRow.width, rowH: lay.rowHeight)) }.opacity(drumDim ? EuclideousLaneDimStyle.opacity : 1).allowsHitTesting(!drumDim) }
                 notesRowAt(lay.bassRow, lay.bassRow.width) { bassRow(idx, line, accent, width: lay.bassRow.width, rowH: lay.rowHeight).opacity(drumDim ? EuclideousLaneDimStyle.opacity : 1).allowsHitTesting(!drumDim) }
                 if lay.emitRow != .zero { notesRowAt(lay.emitRow, fullWidth) { emitOctRow(idx, line, accent, width: fullWidth, rowH: lay.rowHeight) } }      // MINI MELODIC 2 §8.1
             }
@@ -8865,7 +8875,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             Rectangle().fill(Color(hex: 0x24262C)).frame(width: lay.divider.width, height: 1).offset(x: lay.divider.minX, y: lay.divider.minY)
             Text("PASS").font(.system(size: 9, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key))
                 .frame(width: lay.passLabel.width, height: lay.passLabel.height, alignment: .leading).offset(x: lay.passLabel.minX, y: lay.passLabel.minY).accessibilityHidden(true)
-            notesRepeatPassRow(lane, line, drumLit: drumLit, drumPool: drumPool).frame(width: lay.passArea.width, height: lay.passArea.height, alignment: .leading).offset(x: lay.passArea.minX, y: lay.passArea.minY)
+            EuclideousLiveLeaf(ticks.hits) { AnyView(notesRepeatPassRow(lane, line, drumLit: drumLit, drumPool: drumPool)) }.frame(width: lay.passArea.width, height: lay.passArea.height, alignment: .leading).offset(x: lay.passArea.minX, y: lay.passArea.minY)
         }
         .padding(pad)
         .frame(width: bodyW, height: bodyH, alignment: .topLeading)
@@ -9246,6 +9256,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let n = chips.count, multi = n >= 2
         let showPlus = n < 4                                   // §A4.4 / §A4.5: the add limit is 4
         let active = activeChainChip(idx, line, kind)
+        let _ = FourfoldLiveCheck.shown("chain \(kind) \(idx + 1)", "\(active)")
         let shiftShown = kind == .order && euclideousShiftBadgeShown(start: line.notesShiftStartResolved, driftOn: line.notesDriftOnResolved)
         let shiftW: CGFloat = 70
         // the width the chips + separators share, after the label, the + and the badge (§A4.2 never overspill).
@@ -11703,7 +11714,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             pos(L.rows[2], kitBoxesRow(idx, line, L)).opacity(dim)
             pos(L.rows[3], kitPatternRow(idx, line, fullWidth: fullWidth, height: L.rows[3].height))   // §7.3: the 42 % is baked into the Canvas colours
             pos(L.rows[4], kitRanksRow(idx, line, accent, L)).opacity(dim)
-            pos(L.rows[5], kitOrderRow(idx, line, L)).opacity((swapOn && litCount > 1) ? 1 : EuclideousKitCardLook.dim)   // §9.4 one lit rank / §4.2 off ⇒ 42 %, live
+            pos(L.rows[5], AnyView(EuclideousLiveLeaf(ticks.hits) { kitOrderRow(idx, line, L) })).opacity((swapOn && litCount > 1) ? 1 : EuclideousKitCardLook.dim)   // §9.4 one lit rank / §4.2 off ⇒ 42 %, live
             pos(L.rows[5], kitMaxControl(idx, line, L)).opacity(dim)   // KIT GRID PLAY §4.3: MAX ignores the one-lit-rank dim; 42 % (live) only with the second drum off
         }
         .frame(width: fullWidth, height: contentAreaH, alignment: .topLeading)
@@ -12016,6 +12027,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func kitOrderRow(_ idx: Int, _ line: EuclidLine, _ L: EuclideousKitCardLayout) -> AnyView {
         let row = L.rows[5], chain = line.notesOrderChainResolved
         let active = activeChainChip(idx, line, .order), cur = active >= 0 ? min(active, chain.count - 1) : 0
+        FourfoldLiveCheck.shown("kit order \(idx + 1)", "\(active)")
         let mode = chain[cur].value, ax = euclideousKitOrderSpoken(mode)
         let shiftShown = euclideousShiftBadgeShown(start: line.notesShiftStartResolved, driftOn: line.notesDriftOnResolved)
         let ink = Color(hex: EuclideousKitCardLook.orderInk)
@@ -14052,12 +14064,12 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             .onDisappear { if !ribbonSettings.latch, stackRankHold != 0 { stackRankHold = 0; pushScrubHolds() } }   // §2.3: a latched stack rank survives a tab change
     }
     private func riffPanelOverlay(layout: EuclideousRiffPanelLayout, ranks: [Int], suppressArrows: Bool, played: [Set<Int>]) -> some View {
-        // RIFF GRID STACK DOTS: the per-lane inputs are built once per body eval (they change on edits, not per frame); the Canvas re-evaluates the fade + sweep at the live beat inside the TimelineView.
-        let stackDotInputs: [StackDotLaneInput] = suppressArrows ? [] : (0..<4).map { stackDotInput($0) }
+        // RIFF GRID STACK DOTS: the lanes' inputs are made at each frame (PAGE BUILDS, 2026-12-31): the notes and the pass they are of move with the music, and four of them take a twentieth of a millisecond.
         return TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 60.0, reduceMotion: reduceMotion), paused: !pulseLive)) { tl in
             let beat = walkTagBeat(at: tl.date)
             let frames = riffLaneFrames(ranks: ranks, beat: beat, now: tl.date.timeIntervalSinceReferenceDate)
             let cells = suppressArrows ? [] : riffArrowCells(frames, ranks: ranks)
+            let stackDotInputs: [StackDotLaneInput] = suppressArrows ? [] : (0..<4).map { stackDotInput($0) }
             ZStack(alignment: .topLeading) {
                 ForEach(cells.indices, id: \.self) { k in
                     let cell = cells[k]
@@ -14405,7 +14417,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     }
     /// RIFF WALK ferry §3/§7: one lane's walk config, unconditionally (the WALK strip and the mini-grid's
     /// dim rule need it regardless of `walkTagShows` — they're drawn even while the riff is off, at 42%).
-    private func riffWalkConfig(_ idx: Int) -> EuclideousWalkLaneConfig? {
+    private func riffWalkConfig(_ idx: Int) -> EuclideousWalkLaneConfig? { FourfoldBuildMeter.time(.walkConfig) { riffWalkConfigFound(idx) } }
+    private func riffWalkConfigFound(_ idx: Int) -> EuclideousWalkLaneConfig? {
         guard idx >= 0, idx < lines.count else { return nil }
         let cyc = clock.stepBeats * Double(max(1, clock.cols))
         // EUCLID FROM §8.1: a following lane's riff-panel arrow must walk on its INHERITED hit schedule, so substitute its
@@ -14593,7 +14606,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             case .mix:
                 mixGrid(width: innerW, height: mixH)
             case .out:   // OUT GRID (2026-12-24): the grid of outputs by lanes took the MUTE roll's place
-                EuclideousStackBreak { outTab(panel: CGSize(width: maxWidth, height: maxHeight), tabRow: showTabRow, keys: showTabRow) }   // OUT GRID amendment 1 §6.2: the FULL page has the panel's own strip and the keys; Compact and the Minis have neither
+                EuclideousStackBreak { outTab(panel: CGSize(width: maxWidth, height: maxHeight), tabRow: showTabRow, keys: showTabRow || onPhone) }   // OUT GRID amendment 1: the M and S keys on the FULL page and, since 2026-12-31 (Paul: "Why aren't the out grid changes on the mini versions?"), in both Minis. Compact, a dev build's layout, alone keeps the headers (§6.2)
             case .lanes, .fx:   // MUTE is hidden, not deleted (OUT GRID §6.2: `lanesTab` stays compiled, unmounted), as FX is; `euclideousShownSeqTab` never answers either
                 // GATE TAB §5.1 (2026-12-09): the FX tab's per-step GATE / VEL rows are not drawn — the panel is no longer mounted (the tab was in no visible
                 // tab list already; `fxTab` and its painter stay compiled, unmounted, like the other retired panels). Nothing reads its cells.
@@ -14664,7 +14677,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     }
     // MARK: - THE OUT TAB (OUT GRID ferry, 2026-12-24)
     /// Outputs A–D by lanes 1–4: what each part sends where (`Engine/OutGrid.swift`). The three taps write the fields the lane tabs, MIX and the PLAY buttons write, through the same funnels, one undo step each.
-    /// OUT GRID amendment 1 (2026-12-29): `keys` is the layout with an M and an S for every lane half and every output (the FULL page and the Controller's side); without it this is the first ferry's layout, which Compact and the Minis keep.
+    /// OUT GRID amendment 1 (2026-12-29): `keys` is the layout with an M and an S for every lane half and every output (the FULL page, the Controller's side and, since 2026-12-31, both Minis); without it this is the first ferry's layout, which Compact alone keeps.
     /// The grid shows the session as the keys under fingers show it (`outShown`), which is what the engine is playing; a tap is written from what is stored.
     private func outTab(panel: CGSize, tabRow: Bool, keys: Bool) -> AnyView {
         let masters = OutGridMasters(riff: riffMaster, stack: stackMaster, drum: drumMaster, kit: swapMaster), shown = outKeys.isEmpty ? outStored : outShown
@@ -14991,7 +15004,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// row's TRACE is one bar of what the emitter sends — the curve the engine's STEP / GLIDE / FALL segments make from the merged hits of every lane routed to it — with a playhead while the transport runs.
     /// The hits lane `idx` makes in one bar (`barBeats`), each with the riff grid's WRITTEN rank at the riff playhead (0 = a column with no note): the lap's hits in time order (`euclideousLapHitSteps`, the same list the strip draws), the riff
     /// columns they read this pass (`euclideousFooterPass` — computed whatever PLAY RIFF is, because the CC reads the rank either way), repeated lap after lap across the bar. A projection from the current pass: a later lap repeats it.
-    private func ccLaneHits(_ idx: Int, barBeats: Double) -> [EmitterCCTraceHit] {
+    private func ccLaneHits(_ idx: Int, barBeats: Double) -> [EmitterCCTraceHit] { FourfoldBuildMeter.time(.ccTrace) { ccLaneHitsBuilt(idx, barBeats: barBeats) } }
+    private func ccLaneHitsBuilt(_ idx: Int, barBeats: Double) -> [EmitterCCTraceHit] {
         guard idx < lines.count, idx < phaseLines.count else { return [] }
         let line = lines[idx]
         let follow = euclideousEffectivePattern(lane: idx, lines: phaseLines).flatMap { $0.followsPartner ? $0 : nil }
@@ -15074,7 +15088,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         // moved on (`EuclideousCCBarClock`). Stopped: the first bar, built once per change.
         let moving = clock.playing && viewAppeared
         let barBeats = max(1, clock.beatsPerBar)
-        return EuclideousCCBarClock(moving: moving, barAt: { Int((lanesMusicalBeat(real: walkTagBeat(at: $0)) / barBeats + 1e-9).rounded(.down)) }) { bar in ccTabBody(width: width, height: height, bar: bar, gridColumns: gridColumns) }
+        return EuclideousLiveLeaf(ticks.passes) { AnyView(EuclideousCCBarClock(moving: moving, barAt: { Int((lanesMusicalBeat(real: walkTagBeat(at: $0)) / barBeats + 1e-9).rounded(.down)) }) { bar in ccTabBody(width: width, height: height, bar: bar, gridColumns: gridColumns) }) }
     }
     private func ccTabBody(width: CGFloat, height: CGFloat, bar: Int, gridColumns: EuclideousCCGridColumns? = nil) -> AnyView {
         let barBeats = max(1, clock.beatsPerBar)
@@ -15337,7 +15351,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let gridW = max(1, width - riffLabelColW - sp4)
         let cellW = max(1, (gridW - sp4 * CGFloat(n - 1)) / CGFloat(n))
         let cells = riffsSeq.cells
-        let curStep = max(0, min(n - 1, riffsSeqStep))
+        let curStep = 0   // (the step was published to the page at every step of a sequencer nobody can see: PAGE BUILDS, 2026-12-31. To bring this tab back, read it from `EuclideousWalkLive` in a leaf.)
         let seqOn = riffsSeq.on
 
         return ZStack(alignment: .topLeading) {

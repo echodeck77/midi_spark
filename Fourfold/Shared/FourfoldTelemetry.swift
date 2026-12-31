@@ -28,6 +28,8 @@ final class FourfoldTelemetry {
     var beatAnchorAt: Date { clock.at }
     var tempo: Double { clock.tempo }
     private(set) var beat = 0.0
+    /// PAGE BUILDS (2026-12-31): each lane's riff step and hit count. The page reads it where it draws; nothing is built for it.
+    let walk = EuclideousWalkLive()
     var beatsPerBar = 4.0         // the host's real bar length (quarter notes), re-read every 4 Hz poll — see `Router.beatsPerBar`
 
     private var stopped = FourfoldStoppedBeat()

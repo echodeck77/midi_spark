@@ -11198,9 +11198,42 @@ enum FourfoldPowerSaver {
     static func wanted(lowPower: Bool, thermal: ProcessInfo.ThermalState) -> Bool { lowPower || thermal == .serious || thermal == .critical }
     /// Test seam: the launch argument `--power-saver` holds it on (the simulator has no Low Power Mode to switch).
     static let forced = ProcessInfo.processInfo.arguments.contains("--power-saver")
+    /// FRAME PACE: the pace the page can keep up with (`FourfoldFramePacer`): 0 full, 1 at most 30 frames a second, 2 at most 20.
+    static var pace = 0
+    /// The two together, 0…2: what the page's animations run at now.
+    static var level: Int { on ? 2 : pace }
+}
+/// FRAME PACE (Paul 2026-12-31: "Let the page slow itself down"): from how busy the interface thread was in each second that the music played, whether the page's animations run at their full rate, at 30 or at 20 a second. An iPad that
+/// keeps up never leaves the full rate. Pure; `FourfoldFramePace` measures.
+struct FourfoldFramePacer {
+    /// Two seconds running with this much work for the thread's processor, or with hardly a moment's sleep: it can't keep up, a step down.
+    /// The work is what counts: being awake takes in waiting (for the graphics driver and the compositor: a third of the time in the simulator, with the processor at 40 %), so only a thread that is awake all but always is judged by that.
+    static let tooBusy = 0.75, neverSleeps = 0.95, looksDown = 2
+    /// Up again after `patience` seconds running with no more work than this. How much the next rate adds isn't known beforehand (measured: 39 % for 35 %, far from twice), so a step up is a trial.
+    static let roomy = 0.60, firstPatience = 8, mostPatience = 128, trial = 20
+    private(set) var level = 0, patience = firstPatience
+    private var over = 0, under = 0, sinceUp = Int.max
+    /// One second's reading, each 0…1: the thread's processor time, and how long it was awake. Returns the level to run at.
+    mutating func look(busy: Double, awake: Double = 0) -> Int {
+        if sinceUp < Int.max { sinceUp += 1 }
+        let tooMuch = busy >= Self.tooBusy || awake >= Self.neverSleeps
+        over = tooMuch ? over + 1 : 0
+        if over >= Self.looksDown {
+            over = 0; under = 0
+            // A step up that didn't last: wait twice as long before the next, so that the page doesn't go to and fro.
+            if sinceUp <= Self.trial { patience = min(Self.mostPatience, patience * 2) }
+            sinceUp = Int.max; level = min(2, level + 1); return level
+        }
+        if sinceUp != Int.max, sinceUp > Self.trial { patience = Self.firstPatience; sinceUp = Int.max }
+        guard level > 0 else { return 0 }
+        under = !tooMuch && busy <= Self.roomy ? under + 1 : 0
+        if under >= patience { under = 0; sinceUp = 0; level -= 1 }
+        return level
+    }
 }
 @inline(__always) func euclideousAnimInterval(_ base: Double, reduceMotion: Bool) -> Double {
-    (reduceMotion || FourfoldPowerSaver.on ? max(base, 1.0 / euclideousReduceMotionFPS) : base) * euclideousAnimFrameSlack
+    let level = reduceMotion ? 2 : FourfoldPowerSaver.level
+    return (level == 0 ? base : max(base, level == 1 ? 1.0 / 30.0 : 1.0 / euclideousReduceMotionFPS)) * euclideousAnimFrameSlack
 }
 let euclideousPulseMaxAge: Double = 1.5
 
@@ -16719,7 +16752,7 @@ func outGateLineLength(ms: Double, width: CGFloat) -> CGFloat {
 
 /// §1 / §7.3 — every frame of the OUT grid. Rows are outputs A–D (0…3), columns lanes 1–4 (0…3); a cell is two buttons, the riff or drum (`second` false) and the stack or kit. Frames are in the grid's own points, `origin` is the
 /// grid's place in its panel. Plain numbers: nothing here allocates.
-/// Two layouts since OUT GRID amendment 1 (Docs/ferry-out-grid-amend-1.md §1): `.headers`, the first ferry's (a lane header over each column, the outputs' tiles down the leading edge), which Compact and the Minis keep (§6.2, §1.11);
+/// Two layouts since OUT GRID amendment 1 (Docs/ferry-out-grid-amend-1.md §1): `.headers`, the first ferry's (a lane header over each column, the outputs' tiles down the leading edge), which Compact alone keeps (§6.2, §1.11; the Minis took the keys on 2026-12-31);
 /// and `.keys` (an M and an S over each half, the outputs at the trailing edge with an M, an S and a plain letter each), from `outKeyFrames`.
 struct OutGridFrames: Equatable {
     enum Layout: Equatable { case headers, keys }

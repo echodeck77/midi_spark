@@ -154,7 +154,7 @@ extension Host {
         // ── the grid moves, though the only window that shows its page is the Controller's; it goes with the tabs, and with its instance when the sides swap
         do {
             let m = a.page as! FourfoldModel, wait = { (t: Double) in RunLoop.main.run(until: Date().addingTimeInterval(t)) }
-            func places(_ of: FourfoldModel? = nil) -> Int { fresh(); band.playing = true; var seen = Set<[Int]>(); for _ in 0..<60 { band.step(4); wait(0.02); seen.insert((of ?? m).euclideousRiffPositions) }; band.playing = false; band.step(6); return seen.count }
+            func places(_ of: FourfoldModel? = nil) -> Int { fresh(); band.playing = true; var seen = Set<[Int]>(); for _ in 0..<60 { band.step(4); wait(0.02); seen.insert((of ?? m).meters.walk.positions) }; band.playing = false; band.step(6); return seen.count }
             var n = places(); check(n > 4, "the grid follows the walk (\(n) places seen)"); state.show(.scenes, .left); wait(0.3); n = places(); check(!m.windows.any && n == 1, "back on SCENES no window shows its page, and nothing looks for it (\(n))"); state.show(.stack, .left); wait(0.3); check(m.windows.any, "STACK: one does")
             state.show(.riff, .left); state.show(.scenes, .right); wait(0.4); state.choose(other.instanceID!, .left); wait(0.4); n = places(); check(state.tab(.right) == .riff && state.tab(.left) == .scenes && right.unit === a && m.windows.any && n > 4, "the sides swap: the grid goes over with its instance, and moves on (\(n))")
             state.choose(a.instanceID!, .left); wait(0.4); n = places(); check(left.unit === a && state.tab(.left) == .riff && n > 4, "…and back (\(n))")

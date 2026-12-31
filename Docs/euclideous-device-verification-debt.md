@@ -1666,6 +1666,13 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - AUM, a saved session with two or more Fourfolds, playing. Open the first Fourfold's window: its lights move at once. A minute later open the second one's: its lights move at once too, at the right place in the bar, with no finger on it. Close and open each again: the same.
 - The same with a Fourfold added to a session that is already playing: its window opens with its lights moving.
 
+### PAGE BUILDS and FRAME PACE (2026-12-31; in no build)
+- Fourfold playing in AUM, four busy lanes: the lane strips' playheads, note rings and predicted notes, the RIFF grid's arrows and dots, the RIFF tab's small grids and walks, STACK's ORDER / VOICES / SPREAD chips, and in DRUM the KIT's order and RATCH's ticks all move with the sound, for some minutes, with no finger on the page.
+- The same while AUM loops a few bars, and after a jump of the song: the lights are at the right place at once.
+- The CC tab with a CC following a lane: its traces keep up.
+- A Controller showing a Fourfold's page: its lights move too.
+- The busiest session you have, or an older iPad: do the animations become coarser after two or three seconds, and does the page answer a finger better for it? Do they stay put, or go to and fro?
+
 ### CHEAP READS: the audio thread's cost (2026-12-31; in build 1.1.0 (24) and the Minis of that afternoon)
 - The same AUM session on build 23 and on the newer one, several Fourfolds or Minis playing, their windows CLOSED, AUM's buffer small (128 or 64): is the DSP meter lower, and is the crackle gone? (Measured on the iMac only: 36 µs a buffer became 15, whatever the buffer's size.)
 
@@ -1713,6 +1720,7 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - (OUT keys, mine) A held M or S is heard at once. A part solo has a live word; a PLAY flag, an output's mute and an output's solo wait for the next snapshot, as a mute tap does today.
 - (OUT keys, mine) The routing buttons at their new height (52 where they were 59, on the smallest panels): still easy to hit, and their names and gate lines still read.
 - (OUT keys, Paul's red and yellow) A red M beside the red lane, and a yellow S beside the yellow lane, are still told from the lane's own colour: the lane is the band over its two Ms.
+- (OUT keys in the Minis, 2026-12-31; in no build) On the iPhone the M and S keys, about 33 × 31 over the lanes and 34 × 31 beside the outputs, are easy to hit with a thumb, on its side too (31 tall) and in AUM's short window (23 tall); and an M is not caught where the lane numbers used to be.
 - (OUT keys, the review of 2026-12-31; in no build) CHORD ARP's stopped lane 4 on OUT: both Ms lit, one tap on its RIFF's M starts the riff alone. And a scene change on the bar line with a finger lifting off PLAY RIFF just before it: the new scene's downbeat is whole.
 - (OUT keys, Paul's two changes of the evening of 2026-12-30; in no build) A new session reads as "nothing muted, stacks empty": no M lit, the stack columns lit in their lane's colour with no ranks. And a half switched off by M reads differently enough from an empty one. The same on the Minis' OUT grid, where a lane's header is the mute.
 - (OUT keys, revised 2026-12-30) Going from a lane's solo to an output's feels like one move: one tap on the other edge's S, and the first one is out.

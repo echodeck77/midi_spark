@@ -16697,6 +16697,46 @@ Asked after POWER SAVER landed: "Want me to build Fourfold and both Minis from m
 
 **Not proven.** Nothing was opened or heard on either device.
 
+## The Minis' OUT grid takes the M and S keys (2026-12-31)
+
+**Asked (Paul).** "Why aren't the out grid changes on the mini versions?" They weren't because the ferry left the Minis for him to decide (6.3) and I had read "I also want these changes on the mini versions" (30 December) as the lit empty stack alone. Read now as both messages say: the whole layout, in both Minis.
+
+**Built.** One switch: the page's OUT asks for the keys' layout on a Mini too (`keys: showTabRow || onPhone`). The 24 keys, their rules, VoiceOver and the end of a press are the ones Fourfold has. Compact, a dev build's layout, alone keeps the lane headers and the A to D buttons.
+
+**Proven.** `PhoneLayoutTests`: at every room and shape it tests, no key, button or letter is under a floor of the ferry's 1.10. A new UI test in the Minis' suite, `testOutsMuteAndSoloKeys`: all 24 keys on the screen and big enough, nothing lit in a new session, an M is one undo step and its PLAY button follows, a hold stores nothing, an S on one edge puts out the other's and is no undo step; it passes in Mini Melodic and Mini Drums, upright and on its side. The rest of the Minis' own UI suites, upright: Mini Melodic and Mini Drums, every test passing (the stack budget, VoiceOver and "nothing left out can be reached" among them; each skips the tests that are the other's). Pictures looked at and sent to Paul. **The full unit suite, once, before landing:** 4,130 passed, 9 skipped, 0 failed (940 s). (Two simulators of mine beside two of another session's, with a compile on top, filled the memory and took the disk to 288 MB at about 16:40; I stopped mine, freed my own leftovers and ran the rest one at a time.)
+
+**Not proven.** Nothing on a device. No picture of the strip shape was taken from the running app (its frames are tested, and the stage's sheet of 30 December shows it). Fourfold's own UI tests were not run again: its page asks for the same layout as before.
+
+**My choice, unconfirmed.** The one tap that muted a whole lane went with the lane headers, as on Fourfold's page.
+
+## PAGE BUILDS and FRAME PACE: a hit no longer builds the page, and a page that can't keep up slows its animations down (2026-12-31)
+
+**Asked (Paul).** On `Docs/plan-page-builds.md`: "1. Let the page slow itself down. 2. Yes, start, please."
+
+**Built, steps 1 to 4.** The lanes' riff steps and hit counts, the sequencers' steps, the mask positions and the wipe and strike events are published no more; the last four had no reader left that needed a build. What follows the music reads the walk at each frame, or is a leaf that is drawn again by itself: at a hit (riff tiles, ORDER / VOICES / SPREAD, KIT's order, RATCH's ticks, the CC traces) or at a lane's new pass (the strips). The page is still built for an edit, the transport, a pool, a jump or a new bar length while playing, and at every hit while VoiceOver or Switch Control runs, whose words are worked out in the build.
+**Step 5, FRAME PACE.** After two seconds with the interface thread working 75 % of the time or more (or awake 95 %), the page's animations go from 60 to 30 a second, then to 20; back up after eight seconds at 60 % or less, and a step up that doesn't last 20 seconds doubles that wait.
+
+**Measured** (Release, iPad Pro 11-inch (M5) simulator, old and new in turn). Builds a second: a busy session 8.2, now 0.3; a new one 3.8, now 0.4. The interface thread: a busy melodic session 48 % of a core, now 39; DRUM 56.5, now 50. Late frames: no clear change. FRAME PACE: a new, a busy melodic and a busy DRUM session all stay at the full rate; with 65 % more load for 15 seconds the page went to 20 a second, and came back by way of 30 once the load was gone.
+
+**Left out of the plan.** Keeping the strips' plans between builds: they cost under 1 %.
+
+**Found by the checks and put right before landing.** (1) RATCH's strips stood a hit behind in 3 runs of 8: they followed the hits only, and a pass's first hit can be told before the page's clock is in that pass. They follow both now: 10 runs of 10 clean, each with twice as long on RATCH. (2) FRAME PACE first went by how long the thread was awake. In the simulator a third of the time is waiting for the graphics driver and the compositor, so busy sessions dropped to 30 with the processor at 35 to 40 %. It goes by the processor's time now. (3) It came back only if twice the frames would fit; measured, the full rate costs 39 % for 35, so a step up is now a trial.
+
+**Proven.** `FourfoldLiveCheckTests`: what each part shows is compared with what it should, 30 times a second, melodic, DRUM and on a slowed page: nothing out of date; with the ticks left out it finds 12. Stack budget 304 of 600 KB. The page's UI tests, on the code before the last fixes: every one passed at least once but those skipped (hidden tabs, special set-up); `testTheAppsTempoSlider` failed once with three builds running beside it (then 3 of 3), and the reel's force-quit test once (then 5 of 5; the same failure is in a run of 27 December: pending list). **On the final code:** the light checks and the pace readings above; `--grids` 76 checks, PASS; `--golden` (Release) = `golden.txt`; `--alloc` 116 documents, 0 allocations, PASS; Mini Drums' UI tests 17 passed, Mini Melodic's 20, 0 failed; the full unit suite, once, 4,136 passed, 9 skipped, 0 failed.
+
+**Not proven.** Nothing on an iPad: how much lighter it is there, and whether FRAME PACE's limits suit a slow one. The simulator's waits are not an iPad's.
+
+**My choices, unconfirmed.** FRAME PACE's numbers; one pace for all of a host's instances; the page built at every hit, as before, for VoiceOver and Switch Control.
+
+## 2026-12-31, 21:28 — Build 1.1.0 (25): Release builds of main on EchoPad, Mini Drums on the iPhone (Paul: "Yes")
+
+- Built from `9ccd553d`, Release, development signing, Link OFF: `Fourfold`, `FourfoldMini`, `FourfoldMiniDrums`, each BUILD SUCCEEDED; 1.1.0 (25), 1.0.0 (1), 1.0.0 (1).
+- Installed with `devicectl` at 21:28: all three on EchoPad, Mini Drums on the iPhone, each on the first try; the devices report those versions. AUM was not running on either.
+- Not installed: Mini Melodic on the iPhone. It has the six-tab build of `feature/mini-split`, which Paul is trying and which is not on main; my question to him had not said so.
+- No suite was run for this: the build commit changes a number, and `fff1a922` under it has its own entry. Symbols: `midi_spark-ship/build/device-release` (build 24's: `build/symbols-24`).
+
+**Not proven.** Nothing was opened or heard on either device.
+
 ## 2026-12-31 — MINI SPLIT, steps 1 to 6 (branch `feature/mini-split` from main `4370b532`; pushed, NOT merged; ferry `Docs/ferry-mini-split.md`, findings `Docs/mini-split-findings.md`)
 
 **Asked (Paul):** the ferry, then "Yes to all" to the findings' eleven decisions. The ferry stops the work here for Paul to see the pictures; VoiceOver and light mode (step 7) wait for that word.
