@@ -24,6 +24,8 @@ struct EuclideousPhoneRoom: Equatable {
     var key = true
     /// MINI MELODIC 2 §2: the page with the grids' buttons in a bar of their own (`euclideousPhoneBarLayout`). Mini Melodic's; Mini Drums keeps the page above until it takes this one.
     var bar = false
+    /// MINI SPLIT §2: the page with one row of eight tabs (`euclideousPhoneSplitLayout`). Mini Melodic's since 2026-12-31; it has `bar` too, for the looks the two pages share (the numbers, the header).
+    var split = false
 }
 
 enum EuclideousPhoneMetrics {
@@ -81,9 +83,10 @@ func euclideousPhoneShape(_ r: EuclideousPhoneRoom) -> EuclideousPhoneShape {
 // MARK: - BIG ROOMS (Paul 2026-12-30): past a phone's size the page is drawn larger
 
 /// The room a shape is FULL at, its padding included: past it nothing on the page grows. STRIP has none (it is chosen for a room too short for SIDE).
-func euclideousPhoneFullSize(_ s: EuclideousPhoneShape) -> CGSize {
+func euclideousPhoneFullSize(_ s: EuclideousPhoneShape, split: Bool = false) -> CGSize {
     typealias M = EuclideousPhoneMetrics
     let pad = M.pad(s)
+    if split, s != .strip { return CGSize(width: (s == .side ? 2 * M.columnMaxW + M.columnGap2 : M.columnMaxW) + 2 * pad, height: s == .side ? EuclideousPhoneSplitMetrics.fullSideH : EuclideousPhoneSplitMetrics.fullUprightH) }
     switch s {
     case .upright: return CGSize(width: M.columnMaxW + 2 * pad, height: M.fullUprightH)      // 612 × 860
     case .side: return CGSize(width: 2 * M.columnMaxW + M.columnGap2 + 2 * pad, height: M.fullSideH)      // 1218 × 420
@@ -94,12 +97,12 @@ func euclideousPhoneFullSize(_ s: EuclideousPhoneShape) -> CGSize {
 /// the room, in the page's own points, would be under the shape's smallest size (there the page keeps its full size in the other direction and sits centred, as it always did).
 func euclideousPhoneZoom(_ s: EuclideousPhoneShape, _ r: EuclideousPhoneRoom) -> CGFloat {
     guard s != .strip else { return 1 }
-    let need = euclideousPhoneNeed(s, r), full = euclideousPhoneFullSize(s), most = min(r.size.width / need.width, r.size.height / need.height)
+    let need = euclideousPhoneNeed(s, r), full = euclideousPhoneFullSize(s, split: r.split), most = min(r.size.width / need.width, r.size.height / need.height)
     return most > 1 ? max(1, min(most, max(r.size.width / full.width, r.size.height / full.height))) : 1
 }
 /// How much of a room a shape's page covers, 0 to 1: the page fills its room up to the shape's full size, at the scale it is drawn at.
 func euclideousPhoneCover(_ s: EuclideousPhoneShape, _ r: EuclideousPhoneRoom) -> CGFloat {
-    let need = euclideousPhoneNeed(s, r), full = euclideousPhoneFullSize(s), most = min(r.size.width / need.width, r.size.height / need.height)
+    let need = euclideousPhoneNeed(s, r), full = euclideousPhoneFullSize(s, split: r.split), most = min(r.size.width / need.width, r.size.height / need.height)
     let scale = most < 1 ? max(0.05, most) : euclideousPhoneZoom(s, r), w = max(need.width, r.size.width / scale), h = max(need.height, r.size.height / scale)
     return min(w, full.width) * min(h, full.height) / (w * h)
 }
@@ -113,7 +116,7 @@ func euclideousPhoneScale(_ s: EuclideousPhoneShape, _ r: EuclideousPhoneRoom) -
 /// The shape's smallest size in this room: no padding on a side that has a safe-area inset (UPRIGHT keeps its own).
 private func euclideousPhoneNeed(_ s: EuclideousPhoneShape, _ r: EuclideousPhoneRoom) -> CGSize {
     typealias M = EuclideousPhoneMetrics
-    var z = euclideousPhoneMinSize(s, app: r.app, bar: r.bar)
+    var z = euclideousPhoneMinSize(s, app: r.app, bar: r.bar, split: r.split)
     if s != .upright { z.width -= (r.insetLeading ? M.pad(s) : 0) + (r.insetTrailing ? M.pad(s) : 0) }
     return z
 }
@@ -137,8 +140,17 @@ struct EuclideousPhoneLayout: Equatable {
     var box: CGRect, tabs: CGRect, view: CGRect
     /// §10.2: LOAD and settings: everything below the header in UPRIGHT, the box in SIDE and STRIP.
     var page: CGRect
-    /// MINI MELODIC 2 §2, §4: the grid bar; `.zero` on a page without one.
+    /// MINI MELODIC 2 §2, §4: the grid bar; `.zero` on a page without one. MINI SPLIT §2: the tab bar.
     var bar: CGRect = .zero
+    /// MINI SPLIT: the page with one row of eight tabs. `tabs` is then `.zero` and `view` the whole inside of the box.
+    var split = false
+    /// MINI SPLIT §4.1: an open lane, in the lanes panel: from 5 after the numbers to the panel's padding on the other three sides; its view is 6 in. `.zero` on another page.
+    var openLane: CGRect {
+        guard split, let first = strips.first, let last = strips.last else { return .zero }
+        let x = euclideousPhoneStripParts(first, variant: .short, bar: true).edit.maxX + EuclideousPhoneSplitMetrics.openGap
+        return CGRect(x: x, y: first.minY, width: max(1, first.maxX - x), height: max(1, last.maxY - first.minY))
+    }
+    var openView: CGRect { openLane == .zero ? .zero : openLane.insetBy(dx: EuclideousPhoneSplitMetrics.openPad, dy: EuclideousPhoneSplitMetrics.openPad) }
     /// What a grid has of the box. With the grid bar a grid has no tabs over it and takes the whole inside (§5.2); `view` is then a lane tab's alone.
     var gridView: CGRect { bar == .zero ? view : box.insetBy(dx: EuclideousPhoneMetrics.boxPad, dy: EuclideousPhoneMetrics.boxPad) }
     /// MINI MELODIC 2 §6.1, §6.5: the key block has the lanes' place, drawn as the box is.
@@ -165,6 +177,7 @@ func euclideousPhoneSettingsLeads(_ s: EuclideousPhoneShape, _ v: EuclideousPhon
 /// §3.1: the one function. Laid out in `room` at a scale that makes the shape's smallest size fit (3.7), grown to 3.8's limits and no further, centred in what is left.
 func euclideousPhoneLayout(_ r: EuclideousPhoneRoom) -> EuclideousPhoneLayout {
     typealias M = EuclideousPhoneMetrics
+    if r.split { return euclideousPhoneSplitLayout(r) }      // MINI SPLIT §2
     if r.bar { return euclideousPhoneBarLayout(r) }      // MINI MELODIC 2 §2
     let shape = euclideousPhoneShape(r), fit = euclideousPhoneScale(shape, r), scale = fit.scale, w = fit.size.width, h = fit.size.height
     let pad = M.pad(shape), top = M.topH(app: r.app, shape), hh = min(h, euclideousPhoneFullSize(shape).height)      // BIG ROOMS: laid out in no more than the full height, centred in the rest
@@ -381,7 +394,9 @@ struct EuclideousPhoneBox: Equatable {
     /// GRIDS OVER THE LANES (Paul 2026-12-30): the grid a lane's tab has put over the lanes; nil is none. Only a Mini has one (`overs`), and only while a lane is in the box.
     private(set) var over: EuclideousPhoneOver? = nil
     private(set) var overs = false
-    init(product: FourfoldProduct = .current) { bar = product.features.gridBar; overs = product.features.gridsOverLanes; grid = product == .miniDrums ? .stack : product.features.chordsTab ? .chords : .riff }      // 6.5; MINI MELODIC 2 §5.3: RIFF
+    init(product: FourfoldProduct = .current) { self.init(features: product.features, drums: product == .miniDrums) }
+    /// A page by its features (a test's way to the grid bar's page with its grids over the lanes, which Mini Melodic had until MINI SPLIT).
+    init(features: FourfoldFeatures, drums: Bool) { bar = features.gridBar; overs = features.gridsOverLanes; grid = drums ? .stack : features.chordsTab ? .chords : .riff }      // 6.5; MINI MELODIC 2 §5.3: RIFF
     /// The lane whose strip and edit button are lit (5.5, 5.6): none while the key panel is open.
     var edited: Int? { key ? nil : lane }
     /// GRIDS OVER THE LANES: another lane's button leaves the grid over the lanes where it is.
@@ -614,7 +629,7 @@ enum EuclideousPhoneBarMetrics {
     }
 }
 /// The smallest size of a shape on either page.
-func euclideousPhoneMinSize(_ s: EuclideousPhoneShape, app: Bool, bar: Bool) -> CGSize { bar ? EuclideousPhoneBarMetrics.minSize(s, app: app) : EuclideousPhoneMetrics.minSize(s, app: app) }
+func euclideousPhoneMinSize(_ s: EuclideousPhoneShape, app: Bool, bar: Bool, split: Bool = false) -> CGSize { split ? EuclideousPhoneSplitMetrics.minSize(s, app: app) : bar ? EuclideousPhoneBarMetrics.minSize(s, app: app) : EuclideousPhoneMetrics.minSize(s, app: app) }
 
 /// §2.2–§2.5: the page with the grid bar, at every size. UPRIGHT: one column, the bar at its foot. SIDE: the bar under the lanes, the box beside them at full height. STRIP: the box, then the bar as a column at the far edge.
 /// The strips are the SHORT ones at every height (§3.1) and the header has one arrangement, settings over the edit buttons (§2.5).
@@ -680,6 +695,170 @@ private func euclideousPhoneBarLayout(_ r: EuclideousPhoneRoom) -> EuclideousPho
                                  // §4.5: LOAD and settings end above the bar in UPRIGHT, and fill the box beside it otherwise
                                  page: shape == .upright ? CGRect(x: panel.minX, y: panel.minY, width: panel.width, height: box.maxY - panel.minY) : box,
                                  bar: bar)
+}
+
+// MARK: - MINI SPLIT (ferry 2026-12-31, `Docs/ferry-mini-split.md`) §2 the page with one row of eight tabs
+
+enum EuclideousPhoneSplitMetrics {
+    /// §2.2 the tab bar in a row; §2.5 as a column in STRIP.
+    static let barH: CGFloat = 38, columnW: CGFloat = 66
+    /// §2.3 UPRIGHT: the lanes panel and the box share the height that is left 3 to 4; the panel is never over 401 (four strips of 96) and the box never over 600.
+    static let panelShare: CGFloat = 3.0 / 7.0, panelMaxH: CGFloat = 401, boxMaxH: CGFloat = 600
+    /// §2.6 the least a strip is: 50 in UPRIGHT, 44 in SIDE and STRIP; the least the box's view is, 250 tall in SIDE (under it a plug-in window is STRIP) and 346 wide in STRIP; UPRIGHT's column 343 and SIDE's columns 324.
+    static let uprightStripMin: CGFloat = 50, stripMin: CGFloat = 44, sideViewMinH: CGFloat = 250, stripViewMinW: CGFloat = 346, stripLeadMin: CGFloat = 346, uprightMinW: CGFloat = 343, sideColumnMinW: CGFloat = 324
+    /// §4.1 an open lane: 5 after the numbers, radius 10, padding 6; its number runs 5.5 wider.
+    static let openGap: CGFloat = 5, openRadius: CGFloat = 10, openPad: CGFloat = 6, numberRuns: CGFloat = 5.5
+    /// §2.7 the tabs: a tile 1.5 in from its cell's sides and 2.5 from its top and bottom, radius 7 in a container of radius 9; labels 9 heavy, 10 in a cell over 56 wide.
+    static let tileSide: CGFloat = 1.5, tileEnd: CGFloat = 2.5, radius: CGFloat = 9, tileRadius: CGFloat = 7, font: CGFloat = 9, wideFont: CGFloat = 10, wideCell: CGFloat = 56
+    static func panelH(strip h: CGFloat) -> CGFloat { EuclideousPhoneBarMetrics.panelH(strip: h) }
+    /// BIG ROOMS: the room each shape is full at. UPRIGHT: the panel at 401 and the box at 600. SIDE: the panel at 401.
+    static var fullUprightH: CGFloat { typealias M = EuclideousPhoneMetrics; let pad = M.pad(.upright); return 2 * pad + M.topH(app: false, .upright) + panelMaxH + pad + boxMaxH + pad + barH }      // 1113
+    static var fullSideH: CGFloat { typealias M = EuclideousPhoneMetrics; return 2 * M.pad(.side) + M.topH(app: false, .side) + panelMaxH }      // 463
+    /// §2.6 the smallest size each shape is whole at, its padding included.
+    static func minSize(_ s: EuclideousPhoneShape, app: Bool) -> CGSize {
+        typealias M = EuclideousPhoneMetrics
+        let pad = M.pad(s), top = M.topH(app: app, s)
+        switch s {
+        case .upright:      // a column 343 wide in a room 618 tall, 668 in the app: the panel at four strips of 50 is three sevenths of what the two share
+            let panel = panelH(strip: uprightStripMin)
+            return CGSize(width: uprightMinW, height: 2 * pad + top + (panel / panelShare).rounded(.down) + 2 * pad + barH)
+        case .side:         // columns 324 wide in a room 318 tall: the box's view 250, or four strips of 44 under the app's transport
+            return CGSize(width: 2 * sideColumnMinW + M.columnGap2 + 2 * pad, height: 2 * pad + max(sideViewMinH + 2 * M.boxPad + pad + barH, top + panelH(strip: stripMin)))
+        case .strip:        // 786 × 249
+            return CGSize(width: stripLeadMin + M.stripColumnGap + stripViewMinW + 2 * M.boxPad + M.stripColumnGap + columnW + 2 * pad, height: 2 * pad + top + panelH(strip: stripMin))
+        }
+    }
+}
+
+/// §2.1–§2.6: Mini Melodic's page since MINI SPLIT. Five blocks: the transport row (the app's), the header, the lanes panel, the box and the tab bar. UPRIGHT: one column, the panel and the box sharing the height 3 to 4,
+/// the tab bar at the foot. SIDE: two equal columns, the lanes panel taking the rest of the leading one, the box over the tab bar in the trailing one. STRIP: the box, then the tab bar as a column at the far edge.
+/// The header, the panel's padding and the strips are MM2's (the SHORT strips, the 34-wide numbers); `view` is the box's view, 6 in.
+private func euclideousPhoneSplitLayout(_ r: EuclideousPhoneRoom) -> EuclideousPhoneLayout {
+    typealias M = EuclideousPhoneMetrics; typealias B = EuclideousPhoneBarMetrics; typealias S = EuclideousPhoneSplitMetrics
+    let shape = euclideousPhoneShape(r), fit = euclideousPhoneScale(shape, r), scale = fit.scale, w = fit.size.width, h = fit.size.height
+    let pad = M.pad(shape), top = M.topH(app: r.app, shape), rows = 2 * B.panelPad + 3 * M.stripGap
+
+    var lead: CGRect, box: CGRect, bar: CGRect      // `lead`: the transport row, the header and the lanes
+    if shape == .upright {
+        let cw = min(M.columnMaxW, w - 2 * pad), room = h - 2 * pad - top - 2 * pad - S.barH             // what the lanes and the box share (§2.3)
+        let ph = min(S.panelMaxH, (room * S.panelShare).rounded()), bh = min(S.boxMaxH, room - ph), y = max(pad, (h - (top + ph + pad + bh + pad + S.barH)) / 2)
+        lead = CGRect(x: (w - cw) / 2, y: y, width: cw, height: top + ph)
+        box = CGRect(x: lead.minX, y: lead.maxY + pad, width: cw, height: bh)
+        bar = CGRect(x: lead.minX, y: box.maxY + pad, width: cw, height: S.barH)
+    } else {
+        let l = r.insetLeading ? 0 : pad, t = r.insetTrailing ? 0 : pad, both = w - l - t
+        if shape == .side {
+            let cw = min(M.columnMaxW, (both - M.columnGap2) / 2), lh = min(h - 2 * pad, top + S.panelMaxH), x = l + (both - 2 * cw - M.columnGap2) / 2, y = (h - lh) / 2
+            lead = CGRect(x: x, y: y, width: cw, height: lh)
+            box = CGRect(x: lead.maxX + M.columnGap2, y: y, width: cw, height: max(1, lh - pad - S.barH))
+            bar = CGRect(x: box.minX, y: box.maxY + pad, width: cw, height: S.barH)
+        } else {
+            let gap = M.stripColumnGap, trailMin = S.stripViewMinW + 2 * M.boxPad + gap + S.columnW
+            var tw = (both - gap - M.stripLead) / 2, lw = tw + M.stripLead                             // the trailing column: the box, 4, the tab bar
+            if tw < trailMin { tw = trailMin; lw = both - gap - tw }                                   // §2.5: the leading column gives up width, down to 346
+            lw = min(M.columnMaxW, lw)
+            let bw = min(M.columnMaxW, tw - gap - S.columnW), lh = min(h - 2 * pad, top + S.panelMaxH), x = l + (both - lw - gap - bw - gap - S.columnW) / 2, y = (h - lh) / 2
+            lead = CGRect(x: x, y: y, width: lw, height: lh)
+            box = CGRect(x: lead.maxX + gap, y: y, width: bw, height: lh)
+            bar = CGRect(x: box.maxX + gap, y: y, width: S.columnW, height: lh)
+        }
+    }
+
+    let panel = CGRect(x: lead.minX, y: lead.minY + top, width: lead.width, height: lead.height - top), stripH = max(1, (panel.height - rows) / 4)
+    let strips = (0..<4).map { CGRect(x: panel.minX + B.panelPad, y: panel.minY + B.panelPad + CGFloat($0) * (stripH + M.stripGap), width: max(1, panel.width - 2 * B.panelPad), height: stripH) }
+
+    // MM2 §2.5 the header: settings over the numbers, the masters over the PLAY buttons, in every shape
+    let y = lead.minY + top - pad - M.headerH, parts = euclideousPhoneStripParts(strips[0], variant: .short, bar: true), g = M.headerGap
+    func item(_ x0: CGFloat, _ x1: CGFloat) -> CGRect { CGRect(x: x0, y: y, width: max(1, x1 - x0), height: M.headerH) }
+    let settings = item(panel.minX, parts.edit.maxX), riff = item(parts.playRiff.minX, parts.playRiff.minX + M.masterW), stack = item(parts.playStack.minX, panel.maxX)
+    let free = stack.minX - riff.maxX, icons: CGFloat = 3
+    let iw = r.key ? min(M.iconW(shape), (free - (icons + 2) * g - M.keyMinW) / icons) : min(M.drumIconMax, (free - (icons + 1) * g) / icons)
+    let undo = item(riff.maxX + g, riff.maxX + g + iw), redo = item(undo.maxX + g, undo.maxX + g + iw), load = item(stack.minX - g - iw, stack.minX - g), key = r.key ? item(redo.maxX + g, load.minX - g) : .zero
+
+    var L = EuclideousPhoneLayout(shape: shape, variant: .short, size: CGSize(width: w, height: h), scale: scale,
+                                  transport: r.app ? CGRect(x: lead.minX, y: lead.minY, width: lead.width, height: M.transportH) : .zero,
+                                  riffMaster: riff, undo: undo, redo: redo, key: key, load: load, settings: settings, stackMaster: stack,
+                                  lanesPanel: panel, strips: strips, box: box, tabs: .zero, view: box.insetBy(dx: M.boxPad, dy: M.boxPad),
+                                  // §2.11: LOAD and settings end above the tab bar in UPRIGHT, and fill the box otherwise, the four lanes beside them
+                                  page: shape == .upright ? CGRect(x: panel.minX, y: panel.minY, width: panel.width, height: box.maxY - panel.minY) : box,
+                                  bar: bar)
+    L.split = true
+    return L
+}
+
+/// §2.7 the tab bar's eight equal cells, from the leading end, or from the top in STRIP. `fill` is the lit tile (1.5 in from the cell's sides, 2.5 from its top and bottom); `hit` the whole cell. Local to the bar.
+func euclideousPhoneSplitTabs(size: CGSize, count: Int = EuclideousPhoneTab.allCases.count, shape: EuclideousPhoneShape) -> [EuclideousPhoneTabCell] {
+    typealias S = EuclideousPhoneSplitMetrics
+    let n = max(1, count), down = shape == .strip, each = (down ? size.height : size.width) / CGFloat(n)
+    return (0..<n).map { i in
+        let cell = down ? CGRect(x: 0, y: CGFloat(i) * each, width: size.width, height: each) : CGRect(x: CGFloat(i) * each, y: 0, width: each, height: size.height)
+        return EuclideousPhoneTabCell(fill: cell.insetBy(dx: S.tileSide, dy: S.tileEnd), hit: cell)
+    }
+}
+/// §2.7: 9 heavy, or 10 in a cell over 56 wide.
+func euclideousPhoneSplitTabFont(cellWidth w: CGFloat) -> CGFloat { w > EuclideousPhoneSplitMetrics.wideCell ? EuclideousPhoneSplitMetrics.wideFont : EuclideousPhoneSplitMetrics.font }
+
+/// §2.7, §2.8 the eight tabs, in the bar's order.
+enum EuclideousPhoneTab: String, CaseIterable, Equatable {
+    case euclid, riff, stack, vel, gate, resets, fill, out
+    var label: String { switch self { case .euclid: return "EUCLID"; case .riff: return "RIFF"; case .stack: return "STACK"; case .vel: return "VEL"; case .gate: return "GATE"; case .resets: return "RESETS"; case .fill: return "FILL"; case .out: return "OUT" } }
+    /// §9.3
+    var spoken: String { switch self { case .euclid: return "Euclid"; case .riff: return "Riff"; case .stack: return "Stack"; case .vel: return "Velocity"; case .gate: return "Gate"; case .resets: return "Resets"; case .fill: return "Fill"; case .out: return "Outputs" } }
+    /// §2.8: on RIFF, STACK, VEL and GATE the box is that grid, and a lane's number opens the lane in the lanes panel.
+    var grid: Bool { self == .riff || self == .stack || self == .vel || self == .gate }
+    /// The lane tab whose body this tab shows: in the box (EUCLID, RESETS, FILL) or in an open lane (the four grid tabs). OUT has none.
+    var laneTab: EuclideousPageTab? { switch self { case .euclid: return .rhythm; case .riff: return .riff; case .stack: return .notes; case .vel: return .velocity; case .gate: return .gate; case .resets: return .resets; case .fill: return .fill; case .out: return nil } }
+    /// The grid in the box on a grid tab, and on OUT.
+    var phoneGrid: EuclideousPhoneGrid? { switch self { case .riff: return .riff; case .stack: return .stack; case .vel, .gate: return .velocityGate; case .out: return .out; default: return nil } }
+    /// §2.9: VEL and GATE are the two halves of the velocity and gate grid, one on each tab.
+    var half: EuclideousVelGateHalf? { self == .vel ? .vel : self == .gate ? .gate : nil }
+}
+
+/// §2.10–§2.12, §3, §7.2: what Mini Melodic's page shows. The tab, the chosen lane and whether it is open: VIEW STATE, never in the document, never in undo. LOAD and settings are the page's own (`covered`).
+struct EuclideousPhoneSplit: Equatable {
+    /// §2.12: first launch opens on RIFF with the four lanes, lane 1 chosen.
+    private(set) var tab = EuclideousPhoneTab.riff
+    /// §3.1: one lane is the chosen one, and every tab uses it.
+    private(set) var lane = 0
+    /// §3.3: one value for RIFF, STACK, VEL and GATE; the other four tabs don't show it and don't change it.
+    private(set) var open = false
+    /// §7: the key and the chords are over the lanes panel and the box.
+    private(set) var key = false
+    /// §2.10: a tap on a tab shows it; on the lit tab it closes an open lane, and does nothing if none is open. §7.2: with the key and the chords open no tab is lit, and a tap on any closes them and shows that tab.
+    /// `covered` (§2.11): LOAD or settings is open (the page closes it first): then the tap does what it would have done without it.
+    mutating func tapTab(_ t: EuclideousPhoneTab) {
+        if key { key = false; tab = t; return }
+        if t == tab { if tab.grid { open = false } } else { tab = t }
+    }
+    /// §3.2: on EUCLID, RESETS or FILL a number chooses that lane; on RIFF, STACK, VEL or GATE it opens that lane, which becomes the chosen one, and on the open lane's own number closes it; on OUT it goes to EUCLID with
+    /// that lane chosen. With the key and the chords open (the numbers are under them) nothing can be tapped.
+    mutating func tapNumber(_ n: Int) {
+        guard (0..<4).contains(n), !key else { return }
+        switch tab {
+        case .out: tab = .euclid; lane = n
+        case .euclid, .resets, .fill: lane = n
+        default: if open && lane == n { open = false } else { lane = n; open = true }
+        }
+    }
+    mutating func tapKey() { key.toggle() }
+    mutating func closeKey() { key = false }
+    /// The lane open in the lanes panel now: on the four grid tabs alone, and not under the key and the chords.
+    var openLane: Int? { tab.grid && open && !key ? lane : nil }
+    /// §3.4, §5.4: the lane picked out on EUCLID, RESETS and FILL (its strip's look, the 2 pt line along the box's top edge).
+    var chosenLane: Int? { !tab.grid && tab != .out && !key ? lane : nil }
+    /// §3.4 the number that is lit: the open lane's, or the chosen lane's on EUCLID, RESETS and FILL. None while LOAD or settings is open (§2.11).
+    func litNumber(covered: Bool) -> Int? { covered ? nil : openLane ?? chosenLane }
+    /// §2.11, §7.2 the tab that is lit: none while LOAD, settings or the key and the chords is open.
+    func litTab(covered: Bool) -> EuclideousPhoneTab? { covered || key ? nil : tab }
+    /// The lane whose tab body is drawn, and where: in the box on EUCLID, RESETS and FILL, in the open lane on the grid tabs.
+    var bodyLane: Int? { openLane ?? chosenLane }
+    /// §9.4 what the page changed to: "Riff grid", "Lane 2, riff", "Lane 2, Euclid", "Outputs", "Key and chords".
+    var spoken: String {
+        if key { return "Key and chords" }
+        if tab == .out { return "Outputs" }
+        if tab.grid { return open ? "Lane \(lane + 1), \(tab.spoken.lowercased())" : "\(tab.spoken) grid" }
+        return "Lane \(lane + 1), \(tab.spoken)"
+    }
 }
 
 // MARK: - §3.2, §3.3 the rate on the edit button

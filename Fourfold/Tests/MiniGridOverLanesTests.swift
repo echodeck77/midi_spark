@@ -10,6 +10,9 @@ final class MiniGridOverLanesTests: XCTestCase {
     private typealias M = EuclideousPhoneMetrics
     private typealias R = EuclideousRiffPanelMetrics
     private let eps: CGFloat = 0.001
+    /// Mini Melodic's page as it was on 30 December: the grid bar, and the grids over the lanes. Since MINI SPLIT (2026-12-31) Mini Melodic has the split instead, which puts a lane beside its grid; the grid bar's page is
+    /// hidden, not deleted, and these tests keep its rules. Mini Drums has its grids over the lanes still.
+    private static let barPage: FourfoldFeatures = { var f = FourfoldFeatures.miniMelodic; f.split = false; f.gridsOverLanes = true; return f }()
     private func f(_ v: CGFloat) -> String { let r = (v * 10).rounded() / 10; return r == r.rounded() ? "\(Int(r))" : "\(r)" }
     private func room(_ w: CGFloat, _ h: CGFloat, top: CGFloat = 0, bottom: CGFloat = 0, side: CGFloat = 0, app: Bool, bar: Bool = true) -> EuclideousPhoneRoom {
         EuclideousPhoneRoom(size: CGSize(width: w - 2 * side, height: h - top - bottom), insetLeading: side > 0, insetTrailing: side > 0, app: app, key: true, bar: bar)
@@ -38,7 +41,7 @@ final class MiniGridOverLanesTests: XCTestCase {
     }
 
     func testTheGridStaysOverALaneChangeAndGoesWithATabAGridButtonOrTheKey() {
-        var b = EuclideousPhoneBox(product: .miniMelodic)
+        var b = EuclideousPhoneBox(features: Self.barPage, drums: false)
         // no lane in the box: nothing to show it from
         b.tapOver(.riff); XCTAssertNil(b.over, "the box shows a grid: there is no lane tab")
         b.tapEdit(1); XCTAssertNil(b.over)
@@ -69,7 +72,7 @@ final class MiniGridOverLanesTests: XCTestCase {
     func testFromEveryStateTheGridIsOnlyEverOverALanesOwnTab() {
         let moves: [(inout EuclideousPhoneBox) -> Void] = [{ $0.tapKey() }, { $0.closeKey() }, { $0.setOver(nil) }] + (0..<4).map { n in { $0.tapEdit(n) } }
             + EuclideousPhoneGrid.list(drum: false, chords: false).map { g in { $0.tapGrid(g) } } + EuclideousPhoneOver.allCases.flatMap { o in [{ $0.tapOver(o) }, { $0.setOver(o) }] as [(inout EuclideousPhoneBox) -> Void] }
-        var states = [EuclideousPhoneBox(product: .miniMelodic)], seen = states
+        var states = [EuclideousPhoneBox(features: Self.barPage, drums: false)], seen = states
         while let s = states.popLast() { for move in moves { var t = s; move(&t); if !seen.contains(t) { seen.append(t); states.append(t) } } }
         XCTAssertEqual(seen.count, 4 * (1 + 4) * 2 + 4 * 4 * 4, "as before (four grids, a lane or none, the key open or not), and with a lane and no key one of four grids over the lanes")
         for s in seen {
@@ -80,8 +83,8 @@ final class MiniGridOverLanesTests: XCTestCase {
         // Fourfold has none
         var d = EuclideousPhoneBox(product: .fourfold); d.tapEdit(0)
         for o in EuclideousPhoneOver.allCases { d.tapOver(o); XCTAssertNil(d.over); d.setOver(o); XCTAssertNil(d.over); XCTAssertNil(d.overShown(tab: o.tab)) }
-        XCTAssertTrue(FourfoldProduct.miniMelodic.features.gridsOverLanes); XCTAssertTrue(FourfoldProduct.miniDrums.features.gridsOverLanes); XCTAssertFalse(FourfoldProduct.fourfold.features.gridsOverLanes)
-        XCTAssertFalse(d.overs); XCTAssertTrue(EuclideousPhoneBox(product: .miniDrums).overs); XCTAssertTrue(EuclideousPhoneBox(product: .miniMelodic).overs)
+        XCTAssertFalse(FourfoldProduct.miniMelodic.features.gridsOverLanes, "MINI SPLIT: the split has taken their place"); XCTAssertTrue(FourfoldProduct.miniDrums.features.gridsOverLanes); XCTAssertFalse(FourfoldProduct.fourfold.features.gridsOverLanes)
+        XCTAssertFalse(d.overs); XCTAssertTrue(EuclideousPhoneBox(product: .miniDrums).overs); XCTAssertTrue(EuclideousPhoneBox(features: Self.barPage, drums: false).overs)
     }
 
     // MARK: Mini Drums ("Same in mini drums, please")
