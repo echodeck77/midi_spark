@@ -378,9 +378,8 @@ final class Router {
         answerFreshRun = false
         var engaged = false
         for i in 0..<n {
-            let l = lines[i]
-            guard l.answerTradeOnResolved, l.enabledResolved else { continue }
-            let w = l.answerTradeWithResolved(ownLane: i)
+            guard lines[i].answerTradeOnResolved, lines[i].enabledResolved else { continue }
+            let w = lines[i].answerTradeWithResolved(ownLane: i)
             guard w < n else { continue }
             answerTradeBits |= UInt8(1) << UInt8(i); answerTraderOf[w] |= UInt8(1) << UInt8(i); engaged = true
         }
@@ -389,10 +388,10 @@ final class Router {
         let startBeat = euclideousListenTransportStartBeat
         for pl in 0..<n {
             guard euclideousAnswerPhaseLane(lane: pl, lines: lines) == pl else { continue }
-            let L = lines[pl]
-            let live = euclideousAnswerHasCycle(L)
+            let live = euclideousAnswerHasCycle(lines[pl])
             var latch = answerLatch[pl]
             if !live && !latch.known { continue }
+            let L = lines[pl]
             let liveEach = L.answerCycleEachResolved, liveUnit = L.answerCycleUnitResolved
             // PASSES count the restarts of the rhythm the lane plays in PHASE A: the borrowed pattern's lap and restart chain under COPY / FILL, else its own.
             var lap = 0.0
@@ -529,7 +528,7 @@ final class Router {
     /// §3.10: low nibble = the outputs that RATCHETED this hit, high nibble = the outputs where P(index) was a hit but CHANCE failed; one byte per NOTE VIEW event, parallel to the other `nv…` arrays.
     private let nvEmitMasks = EuclideousLiveBuffer<UInt8>(repeating: 0, count: 4 * Router.noteViewRing)
     // KIT SOURCE (2026-11-23): the Euclideous row's render-ready drum kit — the one the render thread reads (the pool build in `runEuclidLine` and the per-rank velocity scale in `emitOneOutput`). Set per window from `p.kitSnap`; `anyOn` false (the default) ⇒ every KIT branch is skipped.
-    private var euclideousKit = EuclideousKitSnap()
+    private var euclideousKit = EuclideousKitSnap.none
     private var euclideousMelVel = EuclideousMelVelSnap()   // VELOCITY GRID §2.3: the MELODIC lanes' RIFF/STACK walks (inactive ⇒ untouched)
     private var euclideousGate = EuclideousGateSnap()       // GATE TAB §2.3: every part's gate walk + SHORT/LONG (set per window from `p.gateSnap`)
     /// GATE TAB §2.4: whether the strike in flight is a PLAIN note (its part's next note-on ends it). Set by the hit's `gateBeatsOf` and the strike sites that
@@ -1497,14 +1496,14 @@ final class Router {
     // PER-PART CLOCK (Paul 2026-08-19): the multi-clock render path. Each ROW runs its own step rate, so its
     // column-transition edge is tracked SEPARATELY (prevEffColumnRow) and its per-window clock is derived into the
     // scratch buffers below (fixed-size, no render-path alloc). Uniform scenes never touch any of this (fast path).
-    private var prevEffColumnRow = [Int](repeating: -1, count: Snap.rows)
-    private var rowEffColBuf = [Int](repeating: 0, count: Snap.rows)     // per-row effective column this window
-    private var rowSBuf = [Double](repeating: 0, count: Snap.rows)       // per-row step beats
-    private var rowCycBuf = [Double](repeating: 0, count: Snap.rows)     // per-row cycle beats (Lr · Sr)
-    private var rowMNowBuf = [Double](repeating: 0, count: Snap.rows)    // per-row musical position
-    private var rowPassBuf = [Int](repeating: 0, count: Snap.rows)       // per-row pass index
-    private var rowLaunchArmed = [Bool](repeating: false, count: Snap.rows)   // PLAY-FERRY LAUNCH: this row is armed (quantized start not yet reached) → emit nothing this window
-    private var rowHeld = [UInt16](repeating: 0, count: Snap.rows)        // PER-ROW LAP: each row's effective loop mask (box.rowLaneMask[r], or the global ephemeral lap when the scene set none)
+    @exclusivity(unchecked) private var prevEffColumnRow = [Int](repeating: -1, count: Snap.rows)
+    @exclusivity(unchecked) private var rowEffColBuf = [Int](repeating: 0, count: Snap.rows)     // per-row effective column this window
+    @exclusivity(unchecked) private var rowSBuf = [Double](repeating: 0, count: Snap.rows)       // per-row step beats
+    @exclusivity(unchecked) private var rowCycBuf = [Double](repeating: 0, count: Snap.rows)     // per-row cycle beats (Lr · Sr)
+    @exclusivity(unchecked) private var rowMNowBuf = [Double](repeating: 0, count: Snap.rows)    // per-row musical position
+    @exclusivity(unchecked) private var rowPassBuf = [Int](repeating: 0, count: Snap.rows)       // per-row pass index
+    @exclusivity(unchecked) private var rowLaunchArmed = [Bool](repeating: false, count: Snap.rows)   // PLAY-FERRY LAUNCH: this row is armed (quantized start not yet reached) → emit nothing this window
+    @exclusivity(unchecked) private var rowHeld = [UInt16](repeating: 0, count: Snap.rows)        // PER-ROW LAP: each row's effective loop mask (box.rowLaneMask[r], or the global ephemeral lap when the scene set none)
 
     // AUDITION (§6.4 / delta §5): the held cell's target (col*rows+row, −1 = none), the sample the hold
     // began (its free phase clock's origin), and a dedicated tick-dedup slot. All ephemeral — audition
@@ -1960,12 +1959,12 @@ final class Router {
     /// MIDI IN ROOT (§2.5): the latched transpose is maintained in STOPPED windows too — it is a property of what the player holds, not of the transport (a key pressed and released before PLAY still sets it; INPUTS + HARMONY: tracked whatever any lane's mode, never cleared here; only a load clears it).
     /// The playing path (`process()`'s window-top clear and the per-window update after `fillMidiLayer`) does the same job with the HOLD / LATCH pool; here those modes keep what they hold (they capture only in playing windows).
     private func updateRootWhileStopped(box: SnapshotBox, pool: NotePool) {
-        let proc = box.cells[Snap.euclideousRow].procs.first
-        guard let proc = proc, proc.euclideousHoldLatchMode == nil else { return }
-        let c = pool.srcCount(chanMask: proc.globalSrcChanMask, cableMask: 0b1111)
+        guard let proc = box.euclideousParams, proc.value.euclideousHoldLatchMode == nil else { return }
+        let mask = proc.value.globalSrcChanMask
+        let c = pool.srcCount(chanMask: mask, cableMask: 0b1111)
         guard c > 0 else { return }
         var lowest = Int.max
-        for k in 0..<c { lowest = min(lowest, Int(pool.srcAscending(k, chanMask: proc.globalSrcChanMask, cableMask: 0b1111))) }
+        for k in 0..<c { lowest = min(lowest, Int(pool.srcAscending(k, chanMask: mask, cableMask: 0b1111))) }
         euclideousRootNote = lowest
         euclideousRootT = euclideousRootTranspose(lowestHeld: lowest, baseC: euclideousKeyBaseC)
     }
@@ -2067,13 +2066,13 @@ final class Router {
     /// The per-cell base transpose: the TRANSPOSE param (override slot 2+ci), rounded to a semitone.
     /// Callers ADD the receiver/hold octave addends themselves — those differ per site (the preview/
     /// audition sites deliberately omit the receiver octave), so they must NOT be folded in here.
-    private func machineTranspose(_ ci: Int, _ machine: SnapMachine) -> Int {
+    private func machineTranspose(_ ci: Int, _ own: Int8) -> Int {
         // Only machines 0..15 have a TRANSPOSE param address (slot 2+ci ∈ 2..17). For an EPHEMERAL machine (ci ≥ 16)
         // slot 2+ci ∈ 18..33 = the MORPH override slots — host automation of a (render-dead) morph param would then
         // silently rewrite this machine's transpose EVERY render. An ephemeral machine has no param address, so it uses
         // its own value (as the `over` comment above already intends but did not enforce). (Paul 2026-08-27)
-        guard ci < 16 else { return Int(machine.transpose) }
-        return Int(over(2 + ci, Double(machine.transpose)).rounded())
+        guard ci < 16 else { return Int(own) }
+        return Int(over(2 + ci, Double(own)).rounded())
     }
 
     /// A real document edit publishes a fresh snapshot generation → it is the new truth, so drop
@@ -2842,14 +2841,14 @@ final class Router {
         currentMachineIndex = cell.machineIndex       // item 4 marks: this cell's Machine, for the source tint
         currentCellIndex = effColumn * Snap.rows + r  // SEAL comet: this cell's grid index (the sounding column)
         let ci = Int(cell.machineIndex)
-        let machine = box.machines[ci]
-        if !onSceneAudible(machine.on, pass: diag.pass) { return }   // §9 item 1 ON SCENE: not entered / exited
-        let transpose = machineTranspose(ci, machine)
-        var treat = machine; treat.a = cell.proc
-        let mode = cellMode(type: effectiveType(treat), bypassed: cell.bypassed)
+        let on = box.machines[ci].on
+        if !onSceneAudible(on, pass: diag.pass) { return }   // §9 item 1 ON SCENE: not entered / exited
+        let transpose = machineTranspose(ci, box.machines[ci].transpose)
+        guard let head = box.heads[effColumn * Snap.rows + r] else { return }      // CHEAP READS: the cell's own treatment, shared (there is one: the machine index above is not negative)
+        let mode = cellMode(type: head.value.type, bypassed: cell.bypassed)
         guard mode == .euclid else { return }
         let emits = cell.busMask != 0   // fan-out across every lit bus happens inside emitArtic
-        emitGeneratorRow(mode: mode, cell: cell, row: r, machine: treat, transpose: transpose, emits: emits,
+        emitGeneratorRow(mode: mode, cell: cell, row: r, on: on, params: head.value, transpose: transpose, emits: emits,
                                  pool: pool, effColumn: effColumn, beatPos: beatPos, windowBeats: windowBeats,
                                  windowStart: windowStart, windowEnd: windowEnd, beatsPerSample: beatsPerSample,
                                  S: S, a: a, cycleBeats: cycleBeats, tempo: tempo, euclideousPendingRolls: euclideousPendingRolls, euclideousHoldOverrides: euclideousHoldOverrides, out: out, diag: &diag)
@@ -3206,7 +3205,7 @@ final class Router {
                  diag: inout KernelDiag) {
         // CC PARTS §4.1: while a new-order slot is on (or one of its hits waits for a later window), this window's messages pass through the stage, which puts such a slot's hit value ahead of the notes of its sample.
         // Declared first, so that it is handed on last: after every other `defer` of this function has sent what it sends. No such slot ⇒ `out` is the host's own emitter, as it always was.
-        let ccStaged = hostOut != nil && (ccPendingAny || (box.cells[Snap.euclideousRow].procs.first?.emitterCCs.anyNewOrder ?? false))
+        let ccStaged = hostOut != nil && (ccPendingAny || (box.euclideousParams?.value.emitterCCs.anyNewOrder ?? false))
         if ccStaged { ccStage.target = hostOut }
         let out: MIDIEmitter? = ccStaged ? ccStage : hostOut
         defer { if ccStaged { ccStage.flush(); ccStage.target = nil } }
@@ -3232,7 +3231,7 @@ final class Router {
         // CARD BACKS: part → outputs, this window — read from the very lines the row renders (`euclideousLines` carries `riffOutMask` / `notesOutMask`; a lane without them routes both parts to its own output). Fixed-size, no allocation.
         do {
             var pm = SIMD8<UInt8>(1, 1, 2, 2, 4, 4, 8, 8)
-            if let lines = box.cells[Snap.euclideousRow].procs.first?.euclidLines {
+            if let lines = box.euclideousParams?.value.euclidLines {
                 for lane in 0..<min(4, lines.count) { pm[2 * lane] = lines[lane].riffOutMaskResolved(lane: lane); pm[2 * lane + 1] = lines[lane].notesOutMaskResolved(lane: lane) }
             }
             partOut = pm
@@ -3241,8 +3240,7 @@ final class Router {
         // so every output at a given unit sweeps at the SAME speed — unlike the old `passes × homePass / 16`, which was each output's HOME lane's pass and made faster lanes' rows race. Read once per window;
         // `anyMuted` false (the default) ⇒ `euclideousOutputMuteAny` stays false and `emitOneOutput` never runs the gate or the §2.3 off-clamp (byte-identical). Element-mutated, so no render-path allocation.
         do {
-            let eu = box.cells[Snap.euclideousRow].procs.first
-            if let om = eu?.outputMutes, om.anyMuted {
+            if let om = box.euclideousParams?.value.outputMutes, om.anyMuted {
                 euclideousOutputMuteAny = true
                 for o in 0..<FourfoldPorts.outputCount {
                     euclideousOutputMuteCells[o] = om[o].cells16
@@ -3275,7 +3273,7 @@ final class Router {
         let beatsPerSample = tempo / 60.0 / sampleRate
         fBeatPos = beatPos; fBeatsPerSample = beatsPerSample; fWindowStart = windowStart; fSampleRate = sampleRate   // this render's beat conversion (the LANES mute sweep, the RIFFS sequencer step, NOTE VIEW's host time)
         // KIT SOURCE §4.8: the one-shot kit-editor audition — fire once per seq change (a key/rank tap). Placed BEFORE the `!playing` early-out and the source early-out, and independent of the transport, so a tap ALWAYS previews — even while the host is stopped and with no source / nothing held.
-        if let euLines = box.cells[Snap.euclideousRow].procs.first?.euclidLines, euclideousKitAudWord != 0 {
+        if let euLines = box.euclideousParams?.value.euclidLines, euclideousKitAudWord != 0 {
             let seq = Int((euclideousKitAudWord >> 16) & 0xFFFF)
             if seq != euclideousKitAudLastSeq {
                 euclideousKitAudLastSeq = seq
@@ -3288,7 +3286,7 @@ final class Router {
             if playing { ccPreviewWaiting = 0 }                                       // §5.2: nothing changes while the transport runs
             else if ccPreviewLastSample == Int64.min || windowStart < ccPreviewLastSample || windowStart - ccPreviewLastSample >= Int64(0.010 * sampleRate) {
                 let k = Int((ccPreviewWaiting >> 8) & 0x0F), v = Int(ccPreviewWaiting & 0x7F), o = k / Self.ccSlotsPer
-                if let cfg = box.cells[Snap.euclideousRow].procs.first?.emitterCCs[k], cfg.on, !ccOutputFullyMuted(o), let out {
+                if let cfg = box.euclideousParams?.value.emitterCCs[k], cfg.on, !ccOutputFullyMuted(o), let out {
                     let ch = (busChannels[o] &- 1) & 15
                     emitModCCWire(cable: UInt8(o + 1), ch: ch, cc: cfg.ccNumber, value: v, atSample: windowStart, out: out, force: true)
                     emitModCCWire(cable: 0, ch: ch, cc: cfg.ccNumber, value: v, atSample: windowStart, out: out, force: true)
@@ -3566,17 +3564,17 @@ final class Router {
         // every pre-ferry document: the harness feeds no MIDI, and a KEY/CHORDS doc derives a plan whose condition
         // is met exactly when the old exclusive source made this true. `euclideousStackMidiPlaying` is read again
         // by the stacked-pool build in `emitGeneratorRow`.
-        let euProc = box.cells[Snap.euclideousRow].procs.first
+        let euProc = box.euclideousParams      // (read its fields through `value`, in place)
         // HOLD/LATCH (Paul 2026-10-20): a HOLD-sustained or LATCH-accumulated pool keeps driving the row once every
         // physical key is released — a non-empty MIDI contribution even with nothing held.
         // A chord let go while HOLD is off is not HOLD's to keep; one pressed and let go inside ONE buffer has never been captured, and HOLD takes it from its release (`fillMidiLayer`), so the row must run for that too.
-        if euProc?.euclideousHoldLatchMode != .hold { pool.forgetRelease() }
-        let euclideousHoldLatchActive = euProc?.euclideousHoldLatchMode != nil && (euclideousHoldLatchPool.count > 0 || (euProc?.euclideousHoldLatchMode == .hold && pool.lastUp >= 0))
-        let euMidiNonEmpty = (euProc.map { pool.srcCount(chanMask: $0.globalSrcChanMask, cableMask: 0b1111) > 0 } ?? false) || euclideousHoldLatchActive
+        if euProc?.value.euclideousHoldLatchMode != .hold { pool.forgetRelease() }
+        let euclideousHoldLatchActive = euProc?.value.euclideousHoldLatchMode != nil && (euclideousHoldLatchPool.count > 0 || (euProc?.value.euclideousHoldLatchMode == .hold && pool.lastUp >= 0))
+        let euMidiNonEmpty = (euProc.map { pool.srcCount(chanMask: $0.value.globalSrcChanMask, cableMask: 0b1111) > 0 } ?? false) || euclideousHoldLatchActive
         if euMidiNonEmpty { euclideousMidiLastNonEmptySample = windowStart }
         else if windowStart < euclideousMidiLastNonEmptySample { euclideousMidiLastNonEmptySample = .min / 2 }   // LOADED LANES PLAY (2026-12-24): a time still to come is from before the host's sample clock started over; kept, the player would count as playing, and every REPLACE lane be silent, until the new clock got there
         euclideousStackMidiPlaying = euclideousMidiPlaying(nonEmpty: euMidiNonEmpty, windowStart: windowStart, lastNonEmptySample: euclideousMidiLastNonEmptySample, sampleRate: sampleRate)
-        let euPlan = euProc?.euclideousSourcePlan ?? SourcePlan()
+        let euPlan = euProc?.value.euclideousSourcePlan ?? SourcePlan()
         // Sources panel v2 §2.2/§2.3: a lower layer could contribute when its switch is on AND it is "allowed" (ADD,
         // or MIDI not playing). This generalises SOURCES STACK's with/no-MIDI gate; the early-out guard below
         // processes the row whenever anything could sound (incl. a PICK-only document with nothing held).
@@ -3584,10 +3582,10 @@ final class Router {
         // in REPLACE with its MIDI IN on while the player plays (REPLACE steps those layers aside, RELEASE GRACE included). The row stays processed whenever any lane could contribute; for a migrated document this is exactly what the page-level flags said
         // when the page plan carried the same sources. The latched ROOT transpose is NOT cleared here any more (§2.5: there is no global MIDI IN switch; leaving ROOT is per lane) — only a load clears it (`sceneFlush`).
         var euclideousGeneratedSourceActive = false
-        if let ls = euProc?.euclidLines {
+        if let ls = euProc?.value.euclidLines {
             let hasPick = !(euPlan.pickNotes?.isEmpty ?? true)
-            for L in ls {
-                let lp = euclideousLaneSourcePlan(euPlan, mask: L.poolSrcMaskResolved, mode: euclideousLaneMidiMode(L.midiMode, planMode: euPlan.midiModeR))
+            for i in ls.indices {
+                let lp = euclideousLaneSourcePlan(euPlan, mask: ls[i].poolSrcMaskResolved, mode: euclideousLaneMidiMode(ls[i].midiMode, planMode: euPlan.midiModeR))
                 let allowed = lp.midiModeR != .replace || !(euclideousStackMidiPlaying && lp.midiOnR)
                 if allowed && (lp.chordsOnR || lp.keyOnR || (lp.pickOnR && hasPick)) { euclideousGeneratedSourceActive = true; break }
             }
@@ -3597,10 +3595,10 @@ final class Router {
         canonWinElapsed = canonElapsedAccum
         if playing { canonElapsedAccum += Double(frameCount) * beatsPerSample }
         var canonAnyLane = false
-        if let ls = euProc?.euclidLines { for L in ls where L.chordDelayResolved > 0 { canonAnyLane = true; break } }   // INPUTS + HARMONY: SLIP is gone — only a DELAY keeps the row running with nothing held
+        if let ls = euProc?.value.euclidLines { for i in ls.indices where ls[i].chordDelayResolved > 0 { canonAnyLane = true; break } }   // INPUTS + HARMONY: SLIP is gone — only a DELAY keeps the row running with nothing held
         // KIT SOURCE §2.1: a KIT lane IS a source (its 8 fixed notes) — the row must run even with no source chips on and nothing held, else a kit-only lane is silent.
         // Read `kitSnap` (built from `euclidLinesForEditing()`), NOT `euProc.euclidLines` — the latter is the memberwise-rebuilt snapshot copy that deliberately drops the kit fields (SnapshotBuilder §1.6).
-        let euclideousKitLaneActive = euProc?.kitSnap.anyOn ?? false
+        let euclideousKitLaneActive = euProc?.value.kitSnap.anyOn ?? false
         let euclideousAnySource = pool.count > 0 || euclideousGeneratedSourceActive || euclideousHoldLatchActive || canonAnyLane || euclideousKitLaneActive
         euclideousSourcePresent = euclideousAnySource   // §a8b: tell the Kernel's silence-leak net the row is a live source (generative sources drive voices with an empty live pool)
         guard euclideousAnySource else {   // latch: a frozen pool drives the TICK (arp) cells with no keys down
@@ -3706,15 +3704,14 @@ final class Router {
 
 
 
-    private func emitGeneratorRow(mode: CellMode, cell: SnapCell, row r: Int, machine: SnapMachine, transpose: Int,
+    private func emitGeneratorRow(mode: CellMode, cell: SnapCell, row r: Int, on: OnConfig, params p: SnapParams, transpose: Int,
                                   emits: Bool, pool livePool: NotePool, effColumn: Int, beatPos: Double, windowBeats: Double,
                                   windowStart: Int64, windowEnd: Int64, beatsPerSample: Double, S: Double, a: Double,
                                   cycleBeats: Double = 0, tempo: Double = 120,
                                   euclideousPendingRolls: EuclideousPendingRollSlots = EuclideousPendingRollSlots(), euclideousHoldOverrides: EuclideousPendingRollSlots = EuclideousPendingRollSlots(),
                                   out: MIDIEmitter?, diag: inout KernelDiag) {
         let pool = effectivePool(for: cell, live: livePool)   // receiver LATCH: the frozen chord if armed
-        let bm = arriveBusMask(base: cell.busMask, on: machine.on, arrivals: diag.pass)
-        let p = machine.a
+        let bm = arriveBusMask(base: cell.busMask, on: on, arrivals: diag.pass)
         let cyc = cycleBeats > 0 ? cycleBeats : Double(Snap.cols) * S
         let mWinStart = musicalOf(beatPos, stepBeats: S, a: a)
         let mWinEnd = musicalOf(beatPos + windowBeats, stepBeats: S, a: a)
@@ -4176,7 +4173,7 @@ final class Router {
                 fillKeyLayer()
                 mergeStack(atBeat: mWinStart)
                 // CHORD CANON, all sources: while any lane is delayed, remember the live layers (an unchanged window records nothing) so a delayed lane can read them back.
-                if p.euclidLines.contains(where: { $0.chordDelayResolved > 0 }) {
+                if p.euclidLines.indices.contains(where: { p.euclidLines[$0].chordDelayResolved > 0 }) {
                     canonHistory.record(at: canonWinElapsed, midi: midiLayerBuf[0..<midiLayerCount], midiPlaying: euclideousStackMidiPlaying, pick: pickLayerBuf[0..<pickLayerCount],
                                         keyRoot: p.euclideousChordKeyRoot, keyMask: euclideousCanonKeyMask(tones: p.euclideousChordKeyTones), rootT: euclideousRootT)   // ROOT: a change of t is a change of the pool, like a chord change (spec 2.9)
                 }
@@ -4443,10 +4440,9 @@ final class Router {
                 var laneMask = euclideousPoolSrcAll   // POOL ferry SOURCES: which of the four sources feed THIS lane (all four ⇒ the default path, untouched)
                 var laneMode = euPlan.midiModeR       // INPUTS + HARMONY §1.1: this lane's MIDI IN mode (its own field, else the plan's)
                 if isEuclideousRow, lineIndex < linesView.count {
-                    let cl = linesView[lineIndex]
-                    laneMask = cl.poolSrcMaskResolved
-                    laneMode = euclideousLaneMidiMode(cl.midiMode, planMode: euPlan.midiModeR)
-                    let dl = cl.chordDelayResolved
+                    laneMask = linesView[lineIndex].poolSrcMaskResolved      // (CHEAP READS: a lane's fields are read in place; a `let` of the lane would copy all of it, every window)
+                    laneMode = euclideousLaneMidiMode(linesView[lineIndex].midiMode, planMode: euPlan.midiModeR)
+                    let dl = linesView[lineIndex].chordDelayResolved
                     if dl > 0 {
                         canonLane = true
                         canonDelayBeats = euclideousCanonDelayBeats(delay: dl, unit: p.canonUnit, stepBeats: sub, lapBeats: Double(cycleLen) * sub, barBeats: beatsPerBar)
@@ -4502,8 +4498,7 @@ final class Router {
                 // regressed when this first tried plain `.off` — a COPY+SHADOW lane needs the source's real,
                 // chain-cut-short timing to sample the source's strikes at the right moments.)
                 if lineIndex < linesView.count {
-                    let line = copyOrFillValid ? linesView[listenSource] : linesView[lineIndex]
-                    chains = euclideousLaneRestartChains(line: line, lane: copyOrFillValid ? listenSource : lineIndex, barBeats: beatsPerBar, lapBeats: Double(cycleLen) * sub)   // RESTART UNITS: the one resolver (`.off` until pinned)
+                    chains = euclideousLaneRestartChains(line: linesView[copyOrFillValid ? listenSource : lineIndex], lane: copyOrFillValid ? listenSource : lineIndex, barBeats: beatsPerBar, lapBeats: Double(cycleLen) * sub)   // RESTART UNITS: the one resolver (`.off` until pinned)
                     // RESTART UNITS: the lane's simulated schedule — only for a lane the closed forms cannot express (see `euclideousAttachedSchedule`: also not an ANSWER-engaged lane, whose effective line flips at runtime, and only when the schedule was
                     // simulated with the host's bar), and not for a lane whose component holds a lane a lock snap has substituted the line of (`lockPerturbedMask`). Otherwise the closed forms (above) answer, as they always did.
                     if isEuclideousRow {
@@ -4528,9 +4523,8 @@ final class Router {
                     altRiffPart = al.altPart(notes: false); altNotesPart = al.altPart(notes: true)
                 } else { altUnitRes = .hit; altMainRes = 3; altAltRes = 1; altRiffPart = EuclideousAltPart(); altNotesPart = EuclideousAltPart() }
                 if isEuclideousRow, lineIndex < linesView.count {
-                    let line = linesView[lineIndex]
                     let passBeats = Double(cycleLen) * sub
-                    let g = euclideousLaneGridResolved(line: line, lane: lineIndex, legacyOn: p.euclideousLanesSeqOn,
+                    let g = euclideousLaneGridResolved(line: linesView[lineIndex], lane: lineIndex, legacyOn: p.euclideousLanesSeqOn,
                                                        legacyRate: p.euclideousLanesSeqRate, legacyLen: p.euclideousLanesSeqLen,
                                                        legacyCells: p.euclideousLanesSeqCells, stepBeats: sub, passBeats: passBeats,
                                                        beatsPerBar: beatsPerBar)
@@ -7770,7 +7764,7 @@ final class Router {
                 for slot in 0..<8 where laneRatchets[slot].on && !p.laneRatchets[slot].on { dropLaneRatchetTails(slot: slot) }
                 laneRatchets = p.laneRatchets
             }
-            euclideousKit = isEuclideousRow ? p.kitSnap : EuclideousKitSnap()   // KIT SOURCE: the render-ready kit for this row (empty elsewhere)
+            euclideousKit = isEuclideousRow ? p.kitSnap : .none   // KIT SOURCE: the render-ready kit for this row (empty elsewhere)
             euclideousMelVel = isEuclideousRow ? p.melVelSnap : EuclideousMelVelSnap()   // VELOCITY GRID §2.3 MELODIC
             euclideousGate = isEuclideousRow ? p.gateSnap : EuclideousGateSnap()   // GATE TAB §2.3
             if isEuclideousRow, fBeatsPerSample > 0 { modeMinSamples = Int64(euclideousMinNoteBeats(ms: p.euclideousMinNoteMs, tempo: tempo) / fBeatsPerSample) }   // GATE ABS | REL AND OFF: MIN NOTE for a repeat's gap
