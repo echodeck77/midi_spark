@@ -7035,8 +7035,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     }
                 }
             }
-            .frame(width: width - 2 * EuclideousRiffSourceUI.pickerInsetX, height: height)
-            .padding(.horizontal, EuclideousRiffSourceUI.pickerInsetX)
+            .frame(width: width - 2 * (phoneSplitOn ? 0 : EuclideousRiffSourceUI.pickerInsetX), height: height)
+            .padding(.horizontal, (phoneSplitOn ? 0 : EuclideousRiffSourceUI.pickerInsetX))
         )
     }
     private func riffSourcePickerRow(idx: Int, lane: Int, rect: CGRect, isCurrent: Bool, canPick: Bool) -> some View {
@@ -15812,7 +15812,8 @@ private extension EuclideousPage {
             if !tall { phoneEditLook(idx, size: p.edit.size).offset(x: p.edit.minX, y: p.edit.minY) }   // TALL draws it in the row's column, so that it grows with the row under a finger
             Color.clear.contentShape(Rectangle()).frame(width: p.editHit.width, height: p.editHit.height)
                 .onTapGesture { phoneTapEdit(idx) }
-                .accessibilityElement(children: .ignore).accessibilityLabel("Edit lane \(idx + 1)").accessibilityValue(phoneBar ? rate.spoken : "").accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton).accessibilitySortPriority(1)   // MINI MELODIC 2 §10.2
+                .accessibilityElement(children: .ignore).accessibilityLabel(phoneSplitOn ? "Lane \(idx + 1)" : "Edit lane \(idx + 1)").accessibilityValue(phoneSplitOn && phoneSplit.tab.grid ? rate.spoken + ", collapsed" : phoneBar ? rate.spoken : "").accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton).accessibilityIdentifier(phoneSplitOn ? "number-\(idx + 1)" : "")      // MINI SPLIT §9.2
+                .accessibilitySortPriority(1)   // MINI MELODIC 2 §10.2
                 .offset(x: p.editHit.minX, y: p.editHit.minY)
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)

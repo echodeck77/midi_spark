@@ -38,7 +38,7 @@ final class FourfoldMiniUITests: XCTestCase {
 
     private func open(_ extra: [String] = []) -> XCUIApplication {
         let app = Self.newApp(); app.launchArguments = ["--fresh", "--undo-probe"] + extra; app.launch()
-        XCUIDevice.shared.orientation = Self.side ? .landscapeLeft : .portrait; _ = named(app, "Edit lane 1"); Thread.sleep(forTimeInterval: 0.6); return app
+        XCUIDevice.shared.orientation = Self.side ? .landscapeLeft : .portrait; _ = node(app, "lane 1's number") { $0.id == "number-1" || $0.label == "Edit lane 1" }; Thread.sleep(forTimeInterval: 0.6); return app
     }
     /// What the page says of its undo stack and its document (`FourfoldUndoProbe`).
     private func probe(_ app: XCUIApplication) -> [String: String] {
@@ -112,6 +112,47 @@ final class FourfoldMiniUITests: XCTestCase {
         }
         let after = probe(app)
         XCTAssertEqual(after["undo"], before["undo"], "nothing in undo"); XCTAssertEqual(after["snap"], before["snap"], "…nor in the document"); XCTAssertEqual(after["doc"], before["doc"])
+    }
+
+    // MARK: MINI SPLIT (ferry 2026-12-31, `Docs/ferry-mini-split.md`)
+
+    private func splitTab(_ app: XCUIApplication, _ id: String) { tap(app, node(app, "the \(id) tab") { $0.id == "tab-\(id)" }) }
+    private func number(_ app: XCUIApplication, _ n: Int) { tap(app, node(app, "number \(n)") { $0.id == "number-\(n)" }) }
+    /// What the page shows: the lit tab, the open lane (its block is on the page), the number with the selected trait.
+    private struct Split: Equatable { var tab: String, open: Int?, chosen: Int? }
+    private func split(_ app: XCUIApplication) -> Split {
+        let all = look(app), numbers = all.filter { $0.id.hasPrefix("number-") }
+        return Split(tab: all.filter { $0.id.hasPrefix("tab-") && $0.selected }.map { String($0.id.dropFirst(4)) }.joined(separator: "+"),
+                     open: all.contains { $0.id == "open-lane" } ? numbers.first { $0.value.hasSuffix("expanded") }.flatMap { Int($0.id.dropFirst(7)) } : nil, chosen: numbers.first { $0.selected }.flatMap { Int($0.id.dropFirst(7)) })
+    }
+    /// Tests 8 to 11 on the running page: eight tabs always there; a number opens its lane beside the grid and closes it; nothing else moves; the open lane's controls write; the grid still takes edits; none of the opening and
+    /// closing is in the document or in undo.
+    func testTheSplit() throws {
+        try melodicOnly(); let app = open(), before = probe(app), ids = ["euclid", "riff", "stack", "vel", "gate", "resets", "fill", "out"], grids = ["riff", "stack", "vel", "gate"]
+        func strips() -> Int { look(app).filter { $0.label.hasSuffix(" step strip") }.count }
+        func still() -> [CGRect] { let all = look(app); return (ids.map { "tab-" + $0 } + (1...4).map { "number-\($0)" }).map { id in all.first { $0.id == id }?.frame ?? .zero } }
+        XCTAssertEqual(split(app), Split(tab: "riff", open: nil, chosen: nil), "2.12: the first launch"); XCTAssertEqual(strips(), 4)
+        let frames = still(); XCTAssertFalse(frames.contains(.zero), "eight tabs and four numbers")
+        for t in grids {
+            splitTab(app, t); XCTAssertEqual(split(app), Split(tab: t, open: nil, chosen: nil), t); XCTAssertEqual(strips(), 4)
+            number(app, 2); XCTAssertEqual(split(app), Split(tab: t, open: 2, chosen: nil), "\(t): a number opens that lane"); XCTAssertEqual(strips(), 0, "\(t): no strip is under it"); XCTAssertEqual(still(), frames, "\(t): the tabs and the numbers stand still")
+            number(app, 4); XCTAssertEqual(split(app).open, 4); number(app, 4); XCTAssertEqual(split(app).open, nil, "\(t): its own number closes it"); XCTAssertEqual(strips(), 4)
+            number(app, 3); splitTab(app, t); XCTAssertEqual(split(app), Split(tab: t, open: nil, chosen: nil), "\(t): so does the lit tab")
+        }
+        // "With lane 2 open on RIFF, a tap on STACK shows lane 2's stack settings with the stack grid."
+        splitTab(app, "riff"); number(app, 2); for t in ["stack", "gate", "vel", "riff"] { splitTab(app, t); XCTAssertEqual(split(app), Split(tab: t, open: 2, chosen: nil)) }
+        for t in ["euclid", "resets", "fill"] { splitTab(app, t); XCTAssertEqual(split(app), Split(tab: t, open: nil, chosen: 2), t); XCTAssertEqual(strips(), 4, "\(t): the four lanes stay in view"); number(app, 3); XCTAssertEqual(split(app).chosen, 3); number(app, 2) }
+        splitTab(app, "out"); XCTAssertEqual(split(app), Split(tab: "out", open: nil, chosen: nil)); splitTab(app, "riff"); XCTAssertEqual(split(app).open, 2, "back on a grid the lane is open again")
+        splitTab(app, "out"); number(app, 1); XCTAssertEqual(split(app), Split(tab: "euclid", open: nil, chosen: 1), "3.2: on OUT a number goes to EUCLID")
+        // 7.2, 2.11
+        splitTab(app, "gate"); XCTAssertEqual(split(app).open, 1); keyButton(app); XCTAssertEqual(split(app).tab, ""); keyButton(app); XCTAssertEqual(split(app), Split(tab: "gate", open: 1, chosen: nil)); keyButton(app); splitTab(app, "stack"); XCTAssertEqual(split(app), Split(tab: "stack", open: 1, chosen: nil))
+        for page in ["Settings", "Presets"] { tap(app, node(app, page) { $0.label == page && $0.frame.height < 60 }); XCTAssertEqual(split(app).tab, "", page); splitTab(app, "riff"); XCTAssertEqual(split(app).tab, "riff", "\(page): one tap reaches a tab"); if split(app).open == nil { number(app, 1) }; splitTab(app, "stack") }
+        let quiet = probe(app); XCTAssertEqual(quiet["undo"], before["undo"], "none of it is in undo"); XCTAssertEqual(quiet["doc"], before["doc"], "…nor in the document")
+        // the open lane's controls write, the strip's PLAY among them, and the grid still takes an edit
+        splitTab(app, "riff"); if split(app).open == nil { number(app, 1) }; var undo = steps(app)
+        let play = node(app, "PLAY RIFF") { $0.label == "Play riff, lane 1" }; tap(app, play); XCTAssertEqual(steps(app), undo + 1); XCTAssertNotEqual(named(app, "Play riff, lane 1").value + "\(named(app, "Play riff, lane 1").selected)", play.value + "\(play.selected)"); tap(app, "Undo"); undo = steps(app)
+        tap(app, "Backward"); XCTAssertEqual(steps(app), undo + 1, "a direction key"); splitTab(app, "vel"); let column = named(app, "Velocity column 3"); point(app, column.frame.midX, column.frame.minY + column.frame.height * 0.63).tap(); Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertEqual(named(app, "Velocity column 3").value, "level 2", "the grid takes edits with a lane open"); XCTAssertEqual(steps(app), undo + 2); XCTAssertEqual(split(app).open, 1)
     }
 
     /// GRIDS OVER THE LANES (Paul 2026-12-30): on RIFF, STACK, VELOCITY and GATE a lane's tab shows its grid over the lanes. "When switching lane level tabs the new overlays should close. When switching between lanes with
