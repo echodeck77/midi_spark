@@ -24,7 +24,9 @@ tests, docs or refactors.
 - The notes for App Review describe the version's new features (Apple's guideline 2.3.1(a)); a new version starts with a copy
   of the last one's. Edit `Design/AppStore/review-notes.txt`, show Paul, then `ruby Scripts/appstore/listing.rb notes <version> --yes`.
 
-## Not yet in a build (on main after 1.1.0 (22))
+## Not yet in a build (on main after 1.1.0 (23))
+
+## 1.1.0 (23) — 2026-12-31, cut from `main`; a Release build for Paul's iPad Pro 11 (EchoPad) the same day, installed from the iMac (Paul: "Yes" to my question whether to build and install). Not uploaded. Both Minis were built from the same main.
 - (Fourfold and both Minis; POWER SAVER, Paul 2026-12-31.) New: while the iPad or iPhone is in Low Power Mode (the yellow battery), or is running hot, the page draws its moving parts 20 times a second instead of 60. The playheads and lights step a little more coarsely; what is played does not change. It roughly halves the work the page asks of the device, which matters most exactly then: Low Power Mode keeps everything on the slower cores, and a busy page made the whole session sluggish. It ends by itself when Low Power Mode does. (device check owed)
 - (OUT's keys; the review of 2026-12-31.) Fixed: a lane that is stopped as a whole (lane 4 in 41 of the factory presets, CHORD ARP among them) showed dark on the OUT tab with no M lit, and it took two taps on an M to start it. Both its Ms are lit now, and one tap on one starts that half alone; undoing the tap mutes it again. Fixed: a held solo (a finger on PLAY RIFF or PLAY STACK in the header) that was pressed or lifted in the last tenth of a second or so before a scene landed was heard wrongly for a moment after the line: the new scene's first hits could be missing on the other lanes, or sound when they should not. Fixed (the Minis and Compact): with a lane's PLAY RIFF off its header read muted beside a lit empty stack; a muted lane is dark throughout again. (device check owed)
 
