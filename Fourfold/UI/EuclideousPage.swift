@@ -958,6 +958,8 @@ struct EuclideousPage: View {
     let outSolo: UInt8
     let outKeys: OutKeysHeld
     let outKeysEpoch: Int
+    /// The outputs heard and the halves' solos as the keys under fingers show them, worked out once by whoever makes the page (review of 2026-12-31). nil: worked out here, once a read.
+    var outSeen: OutKeysSeen? = nil
     // INPUTS TEST (2026-11-08; MOMENTARY 2026-11-11): which lane is auditioning its pool (nil = none — the headphones button's running state), down/up for the press. Ephemeral UI only (a live word to the kernel); never saved, never undone.
     var testLane: Int? = nil
     var onTestDown: (Int) -> Void = { _ in }
@@ -4185,12 +4187,13 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private var outStored: OutKeysDoc { OutKeysDoc(lines: lines, masters: OutGridMasters(riff: riffMaster, stack: stackMaster, drum: drumMaster, kit: swapMaster), mutes: outputMutes, laneSolo: soloMask, partSolo: partSoloMask, outSolo: outSolo) }
     private var outShown: OutKeysDoc { outStored.showing(outKeys) }
     /// §3.6, §6.1 — the outputs heard: what every view that shows an output as muted reads (the stored mutes are for what edits them: OUT's own M keys and painted cells, the hidden MUTE tab).
-    private var outputsHeard: EuclideousOutputMutes { outKeys.isEmpty ? (outSolo == 0 ? outputMutes : outOutputsHeard(outputMutes, solo: outSolo)) : outStored.heard(outKeys).mutes }   // (held keys laid over what is stored, oldest first: §4.4)
+    private var outputsHeard: EuclideousOutputMutes { outSeenNow.heard }   // (held keys laid over what is stored, oldest first: §4.4)
+    private var outSeenNow: OutKeysSeen { outSeen ?? OutKeysSeen(mutes: outputMutes, laneSolo: soloMask, partSolo: partSoloMask, outSolo: outSolo, held: outKeys) }
     // MARK: LANE SOLO (ferry 2026-10-21)
     /// The effective solo mask: latched | held (§4.3).
-    private var soloEffective: UInt8 { euclideousSoloEffective(latched: outKeys.holdsSolo ? outShown.laneSolo : soloMask, held: soloHeld) }   // (OUT GRID amendment 1: with OUT's S keys under fingers as they show)
+    private var soloEffective: UInt8 { euclideousSoloEffective(latched: outKeys.holdsSolo ? outSeenNow.laneSolo : soloMask, held: soloHeld) }   // (OUT GRID amendment 1: with OUT's S keys under fingers as they show)
     /// Is lane `lane` solo-silenced — the effective mask isn't 0 and doesn't contain it (§6)? Every dim below asks this (or `euclideousLaneIsDimmed`, which folds in the LANES mute).
-    private var partSoloEffective: UInt8 { euclideousPartSoloEffective(latched: outKeys.holdsSolo ? outShown.partSolo : partSoloMask, held: partSoloHeld) }
+    private var partSoloEffective: UInt8 { euclideousPartSoloEffective(latched: outKeys.holdsSolo ? outSeenNow.partSolo : partSoloMask, held: partSoloHeld) }
     /// PER-PART SOLO (MIX v2 §7.4): a lane is solo-silenced when NEITHER of its parts may sound (the lane mask and the part mask both asked).
     private func soloSilenced(_ lane: Int) -> Bool { euclideousLaneSilencedBySolo(lane: lane, soloMask: soloEffective, partMask: partSoloEffective) }
     /// …and one part (0 riff, 1 notes) of a lane that may still sound on its sister part: what MIX dims a row by.
@@ -14587,7 +14590,11 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         onOutKeyUp(k, writes && k.isSolo ? keeps : nil)
         guard writes else { return }
         switch k {
-        case let .halfMute(p): if let muted = keeps { editStep(p / 2, true) { outHalfSetMuted(&$0, second: p % 2 == 1, muted: muted) } }
+        case let .halfMute(p):
+            guard let muted = keeps else { break }
+            // a lane whose retired switch is off: first it becomes a started lane with both halves off (no sound changes, no undo step), so that undoing the tap goes back to that and not to both halves playing
+            if p / 2 < lines.count, !lines[p / 2].enabledResolved { onEditUnrecorded { ls in if p / 2 < ls.count { outLaneStartMuted(&ls[p / 2]) } } }
+            editStep(p / 2, true) { outHalfSetMuted(&$0, second: p % 2 == 1, muted: muted) }
         case let .outMute(o): onEditOutputMute(true) { outLive.tapTile(&$0[o], output: o, shown: keeps.map { .mute(output: o, EuclideousOutputMute(cells16: $0 ? 0 : 0xFFFF)) }) }
         case .halfSolo, .outSolo: break
         }

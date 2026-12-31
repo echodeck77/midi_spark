@@ -44,12 +44,19 @@ func euclideousPartPlayToggle(_ l: inout EuclidLine, second: Bool) {
 
 // MARK: - §3.1: M on a half is the half's own switch (Paul 2026-12-30)
 
-/// Is a half muted: its own switch is off (RIFF or DRUM: `riffOn`; STACK or KIT: `notesOn`). Nothing else lights the M: not an empty stack, not a kit whose second drum is off, not a header master, not the lane's retired switch.
-func outHalfIsMuted(_ l: EuclidLine, second: Bool) -> Bool { second ? !l.notesOnResolved : !l.riffOnResolved }
-/// A tap's write: the switch, and no other lane, no master and no note. Unmuting also starts a lane whose own retired switch is off, as PLAY does, or the half would stay silent with nothing on the page to say why.
+/// Is a half muted: its own switch is off (RIFF or DRUM: `riffOn`; STACK or KIT: `notesOn`), or its lane's retired switch is (review of 2026-12-31: every factory preset ships lane 4 stopped; its halves were dark on
+/// OUT with no M lit to say why, and it took two taps on an M to start it). Nothing else lights the M: not an empty stack, not a kit whose second drum is off, not a header master.
+func outHalfIsMuted(_ l: EuclidLine, second: Bool) -> Bool { !l.enabledResolved || (second ? !l.notesOnResolved : !l.riffOnResolved) }
+/// A lane whose retired switch is off, turned into a started lane with both halves' switches off: it sounds the same (nothing) and reads the same (both Ms lit), and from here each M is its half's own switch.
+/// The page makes this write with NO undo step before a tap's own (undo leaves the retired switch as it finds it, so the step that follows must go back to both halves off, not to both on).
+func outLaneStartMuted(_ l: inout EuclidLine) {
+    guard !l.enabledResolved else { return }
+    l.enabled = true; l.riffOn = false; l.notesOn = false
+}
+/// A tap's write: the half's switch, and no other lane, no master and no note. On a lane whose retired switch is off, unmuting one half starts the lane with the other half still muted: one tap, one half.
 func outHalfSetMuted(_ l: inout EuclidLine, second: Bool, muted: Bool) {
+    outLaneStartMuted(&l)
     if second { l.notesOn = !muted } else { l.riffOn = !muted }
-    if !muted, !l.enabledResolved { l.enabled = true }
 }
 
 // MARK: - the keys
@@ -169,6 +176,11 @@ struct OutKeysDoc: Equatable {
         self.init(lines: s.euclideousLinesResolved, masters: OutGridMasters(riff: s.riffMasterResolved, stack: s.stackMasterResolved, drum: s.drumMasterResolved, kit: s.swapMasterResolved),
                   mutes: s.euclideousOutputMutesResolved, laneSolo: s.euclideousSoloMaskResolved, partSolo: s.euclideousPartSoloMaskResolved, outSolo: s.euclideousOutputSoloMask ?? 0)
     }
+    /// The same with no lanes in it, for a reader that wants the masks and the mutes alone (review of 2026-12-31: `showing` copies the doc, and a held M on a half then copied all four lanes, dozens of times in one
+    /// pass of the page). An M on a half does nothing to such a doc, and no mask or mute depends on a lane, so every solo and every output's mute reads the same as from the whole one.
+    init(masks s: PluginState) {
+        self.init(lines: [], mutes: s.euclideousOutputMutesResolved, laneSolo: s.euclideousSoloMaskResolved, partSolo: s.euclideousPartSoloMaskResolved, outSolo: s.euclideousOutputSoloMask ?? 0)
+    }
     /// The three solo masks as one value (§3.5's rules are `OutSolos`').
     var solos: OutSolos {
         get { OutSolos(lane: laneSolo, part: partSolo, out: outSolo) }
@@ -176,7 +188,7 @@ struct OutKeysDoc: Equatable {
     }
     /// Written back as each field's own writer stores it: a value at its default is stored as nil where it was nil, so a document nothing has changed in stays byte for byte what it was.
     func apply(to s: inout PluginState) {
-        if lines != s.euclideousLinesResolved { s.euclideousLines = lines }
+        if !lines.isEmpty, lines != s.euclideousLinesResolved { s.euclideousLines = lines }                     // (a doc of masks alone has no lanes to write)
         if masters.riff != s.riffMasterResolved { s.riffMaster = masters.riff }
         if masters.stack != s.stackMasterResolved { s.stackMaster = masters.stack }
         if masters.drum != s.drumMasterResolved { s.drumMaster = masters.drum }
@@ -236,11 +248,25 @@ struct OutKeysDoc: Equatable {
     }
 }
 
+/// What the rest of the page reads of the keys, worked out ONCE a pass (review of 2026-12-31: the page asked for each of these dozens of times a pass, and each asking laid the held keys over the session again):
+/// the outputs heard (§3.6), and the halves' latched solos as the keys under fingers show them (§4.4).
+struct OutKeysSeen: Equatable {
+    var heard = EuclideousOutputMutes()
+    var laneSolo: UInt8 = 0, partSolo: UInt8 = 0
+    init() {}
+    init(mutes: EuclideousOutputMutes, laneSolo: UInt8, partSolo: UInt8, outSolo: UInt8, held: OutKeysHeld) {
+        var d = OutKeysDoc(lines: [], mutes: mutes, laneSolo: laneSolo, partSolo: partSolo, outSolo: outSolo)       // no lanes: nothing here depends on one
+        if !held.isEmpty { d = d.showing(held) }
+        heard = d.soloedOutputs == 0 ? d.mutes : outOutputsHeard(d.mutes, solo: d.soloedOutputs); self.laneSolo = d.laneSolo; self.partSolo = d.partSolo
+    }
+}
+
 /// The document the snapshot is built from while keys are held: `s` with the keys' fields as the fingers show them. The output solo stays a field of it (the builder applies it, §3.6). With no finger down it is `s` itself.
 func outKeysRenderDoc(_ s: PluginState, held: OutKeysHeld) -> PluginState {
     guard !held.isEmpty else { return s }
     var out = s
-    OutKeysDoc(s).showing(held).apply(to: &out)
+    let lanes = held.keys.contains { if case .halfMute = $0.key { return true }; return false }               // the lanes are read, compared and written only for a held M on a half
+    (lanes ? OutKeysDoc(s) : OutKeysDoc(masks: s)).showing(held).apply(to: &out)
     return out
 }
 

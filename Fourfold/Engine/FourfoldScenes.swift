@@ -265,7 +265,7 @@ func fourfoldSceneSilencedParts(_ s: FourfoldSceneFields, before: FourfoldSceneS
     let heard = outOutputsHeard(s.outputMutes ?? EuclideousOutputMutes(), solo: solos.outputs)
     var bits: UInt8 = 0
     for p in 0..<8 where p / 2 < s.lines.count {
-        let l = s.lines[p / 2], mask = p % 2 == 1 ? l.notesOutMaskResolved(lane: p / 2) : l.riffOutMaskResolved(lane: p / 2)
+        let mask = p % 2 == 1 ? s.lines[p / 2].notesOutMaskResolved(lane: p / 2) : s.lines[p / 2].riffOutMaskResolved(lane: p / 2)   // read in place: a lane is a large value, and this runs for sixteen slots at every edit
         let muted = mask != 0 && (0..<4).allSatisfy { mask & (UInt8(1) << UInt8($0)) == 0 || heard[$0].isFullyMuted }
         if muted || (solos.parts != 0 && solos.parts & (UInt8(1) << UInt8(p)) == 0) { bits |= UInt8(1) << UInt8(p) }
     }
@@ -348,13 +348,16 @@ struct FourfoldSceneStep: Equatable {
     /// OUT GRID amendment 1 (revised 2026-12-30) §3.12 — set on a scene LOAD's step only (`forLoad`): the solos as they were before it, which undoing the load puts back. nil on every other step: undoing anything else leaves the
     /// solos as they are, as it always did. (The output mutes are in the page's own snapshot.)
     var solos: FourfoldSceneSolos? = nil
+    /// …and on a PRESET's step (`settings` set), which replaces the sixteen slots: the session's BEFORE as it was (§3.13), which belongs with them. (Review of 2026-12-31: undoing a preset load brought the old
+    /// scenes back without it, so they stopped loading with the solos they had loaded with, and the next tap on an S wrote a different BEFORE.) No other step touches BEFORE: it is written once.
+    var solosBefore: FourfoldSceneSolos? = nil
     var settings: Settings? = nil
     struct Settings: Equatable { var sw: FourfoldSceneSwitch?; var playheads: FourfoldScenePlayheads?; var revert: Int?; var seqOn: Bool? = nil; var jumpWhen: FourfoldSeqJumpWhen? = nil }
 
     init(document d: PluginState, preset: Bool) {
         bank = d.fourfoldScenesResolved; active = d.fourfoldActiveScene; seqBoxes = d.fourfoldSeqBoxes; base = d.fourfoldSeqBaseResolved; baseFrom = d.fourfoldSeqBaseFromResolved
         defaultKitNotes = d.defaultKitNotes; defaultKitVel = d.defaultKitVel; defaultKitIsCustom = d.defaultKitIsCustom
-        if preset { settings = Settings(sw: d.fourfoldSceneSwitch, playheads: d.fourfoldScenePlayheads, revert: d.fourfoldSceneRevert, seqOn: d.fourfoldSeqOn, jumpWhen: d.fourfoldSeqJumpWhen) }
+        if preset { settings = Settings(sw: d.fourfoldSceneSwitch, playheads: d.fourfoldScenePlayheads, revert: d.fourfoldSceneRevert, seqOn: d.fourfoldSeqOn, jumpWhen: d.fourfoldSeqJumpWhen); solosBefore = d.euclideousSolosBefore }
     }
     /// §3.12 — the step of a scene load made from `d`: undoing it puts `d`'s solos back too.
     static func forLoad(document d: PluginState) -> FourfoldSceneStep { var s = FourfoldSceneStep(document: d, preset: false); s.solos = FourfoldSceneSolos(document: d); return s }
@@ -365,6 +368,7 @@ struct FourfoldSceneStep: Equatable {
         d.fourfoldScenes = bank.isEmpty ? nil : bank; d.fourfoldActiveScene = active; d.fourfoldSeqBoxes = seqBoxes
         d.defaultKitNotes = defaultKitNotes; d.defaultKitVel = defaultKitVel; d.defaultKitIsCustom = defaultKitIsCustom
         solos?.apply(to: &d)
+        if settings != nil { d.euclideousSolosBefore = solosBefore }
         if let s = settings { d.fourfoldSceneSwitch = s.sw; d.fourfoldScenePlayheads = s.playheads; d.fourfoldSceneRevert = s.revert; d.fourfoldSeqOn = s.seqOn; d.fourfoldSeqJumpWhen = s.jumpWhen }
     }
 }

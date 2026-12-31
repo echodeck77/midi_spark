@@ -418,6 +418,7 @@ struct FourfoldRootView: View {
                                                soloMask: euclideousSoloMask, soloHeld: euclideousSoloHeld,
                                                partSoloMask: euclideousPartSoloMask, partSoloHeld: euclideousPartSoloHeld,
                                                outSolo: euclideousOutputSoloMask, outKeys: m.outKeysHeld, outKeysEpoch: m.outKeysEpoch,   // OUT GRID amendment 1
+                                               outSeen: OutKeysSeen(mutes: euclideousOutputMutes, laneSolo: euclideousSoloMask, partSolo: euclideousPartSoloMask, outSolo: euclideousOutputSoloMask, held: m.outKeysHeld),
                                                testLane: euclideousTestLane,
                                                onTestDown: { lane in   // INPUTS TEST: MOMENTARY (2026-11-11) — the pool auditions only while the headphones button is held. Ephemeral (no undo, no document) — just the kernel's live word.
                                                    euclideousTestLane = hold { h in h.test = lane }.test
@@ -948,20 +949,23 @@ struct FourfoldRootView: View {
     }
     /// The two solo words: what is latched, as OUT's S keys under fingers show it (a held S flips its part, whichever way it was), with what fingers hold elsewhere on top.
     var soloWords: (lane: UInt8, part: UInt8) {
-        let shown = m.outKeysHeld.holdsSolo ? outKeysDoc.showing(m.outKeysHeld) : nil
+        let shown = m.outKeysHeld.holdsSolo ? outKeysMasks.showing(m.outKeysHeld) : nil
         return (euclideousSoloEffective(latched: shown?.laneSolo ?? euclideousSoloMask, held: euclideousSoloHeld), euclideousPartSoloEffective(latched: shown?.partSolo ?? euclideousPartSoloMask, held: euclideousPartSoloHeld))
     }
+    /// The same with no lanes in it, for what reads the solos alone (`OutKeysDoc.init(masks:)`'s reason).
+    var outKeysMasks: OutKeysDoc { OutKeysDoc(lines: [], mutes: euclideousOutputMutes, laneSolo: euclideousSoloMask, partSolo: euclideousPartSoloMask, outSolo: euclideousOutputSoloMask) }
     /// §4.1 — a finger has landed on a key: from now on the engine plays the session as the key shows it. Nothing is stored (§4.2).
     func outKeyDown(_ k: OutKeyHeld) {
-        let was = outKeysDoc.showing(m.outKeysHeld)
+        applyLandedScene()                                           // first: `was` is the session as it SOUNDS, a scene that has just landed included
+        let was = outKeysMasks.showing(m.outKeysHeld)
         m.outKeysHeld = OutKeysHeld(keys: hold { h in h.outKeys.removeAll { $0.key == k.key }; h.outKeys.append(k) }.outKeys)
         tellOutKeys(after: was)
     }
     /// …and has lifted. `latch`: a tap on an S, with what the key showed: that is latched in this same update, so that nothing changes in sound (§4.3); no undo step, as MIX's S. It is the key's own change as if no other key
     /// were down, and one that lights puts out every S on the other edge (§3.5). nil: a hold, a touch the system took, and an M's lift only let the key go.
     func outKeyUp(_ k: OutKey, latch: Bool?) {
-        if latch != nil { applyLandedScene() }                       // what a scene has just brought is what the tap is laid over
-        let was = outKeysDoc.showing(m.outKeysHeld)
+        applyLandedScene()                                           // what a scene has just brought is what the tap is laid over, and what `was` must be
+        let was = outKeysMasks.showing(m.outKeysHeld)
         m.outKeysHeld = OutKeysHeld(keys: hold { h in h.outKeys.removeAll { $0.key == k } }.outKeys)
         if let lit = latch {
             var s = solosLatched
@@ -988,9 +992,9 @@ struct FourfoldRootView: View {
     private func tellOutKeys(after was: OutKeysDoc) { applyLandedScene(); au?.setOutKeysHeld(m.outKeysHeld); publishSoloLive(after: was); publish() }
     /// §4.5 — another session or preset has been loaded: every press ends, in every window, and nothing is stored. (The audio unit let go of them as it took the document up.)
     func outKeysLetGo() {
+        guard !m.outKeysHeld.isEmpty else { return }                  // (review of 2026-12-31: with nothing held the epoch still moved, and the whole page was worked out again at every opening of the presets or the reel)
         m.holds.letGoOutKeys(); m.outKeysEpoch &+= 1
-        guard !m.outKeysHeld.isEmpty else { return }
-        let was = outKeysDoc.showing(m.outKeysHeld)
+        let was = outKeysMasks.showing(m.outKeysHeld)
         m.outKeysHeld = .none; au?.setOutKeysHeld(.none); publishSoloLive(after: was)
     }
     /// §4.5 — a page of the root's opens over the panel (the presets, the reel): the same, and the session is published as it is stored.
@@ -998,12 +1002,13 @@ struct FourfoldRootView: View {
     /// `was`: the session as it sounded before this change, when the change may move a solo from the halves to the outputs (§3.5: an output's S lit, or a held half's S lifted off a latched output's). The outputs' solo is in
     /// the snapshot the publish that follows builds; the word that lets the halves go waits for it (`setSoloLiveWithNextSnapshot`), so that there is never a buffer with nothing soloed.
     func publishSoloLive(after was: OutKeysDoc? = nil) {
+        let w = soloWords
         if let was, was.soloedParts != 0 {
-            let now = outKeysDoc.showing(m.outKeysHeld)
-            if now.soloedParts == 0, now.soloedOutputs != 0 { au?.setSoloLiveWithNextSnapshot(lane: soloWords.lane, part: soloWords.part); return }
+            let now = outKeysMasks.showing(m.outKeysHeld)
+            if now.soloedParts == 0, now.soloedOutputs != 0 { au?.setSoloLiveWithNextSnapshot(lane: w.lane, part: w.part); return }
         }
-        au?.setEuclideousPartSoloLive(soloWords.part)
-        au?.setEuclideousSoloLive(soloWords.lane)
+        au?.setEuclideousPartSoloLive(w.part)
+        au?.setEuclideousSoloLive(w.lane)
     }
     /// The latched masks into the document (no undo, as ever): the lane mask is 0 after any solo edit (folded into the part bits), so a saved document carries the one eight-bit mask. OUT GRID amendment 1 (revised
     /// 2026-12-30): the outputs' solo goes with them, through the one write that is no load (`writeSolos`, which also keeps §3.13's BEFORE).
@@ -1017,10 +1022,11 @@ struct FourfoldRootView: View {
     func publish() {
         applyLandedScene()   // SEQ ferry 1 §4.1: never compose the chain from mirrors a landing has already left behind
         let keys = m.outKeysHeld                                                                     // OUT GRID amendment 1 §4: the lanes as OUT's keys under fingers show them (a held M); the masters and the output mutes follow in the audio unit (`setOutKeysHeld`)
+        let words = soloWords                                                                        // (once: each reading lays the held keys over the session again)
         let input = FourfoldCompose.Input(lines: keys.isEmpty ? euclideousLines : outKeysDoc.showing(keys).lines, riff: euclideousRiff, riffs: euclideousRiffs, activeRiff: euclideousActiveRiff,
-                                          soloMask: soloWords.lane,   // LANE SOLO: latched | held — the render thread sees only the union
+                                          soloMask: words.lane,   // LANE SOLO: latched | held — the render thread sees only the union
                                           locks: euclideousLocks, lockRevs: euclideousLockRevs,
-                                          partSoloMask: soloWords.part)   // PER-PART SOLO (MIX v2): latched | held
+                                          partSoloMask: words.part)   // PER-PART SOLO (MIX v2): latched | held
         let chain = FourfoldCompose.chain(input)
         au?.setSceneChainLive(soloMask: input.soloMask, partSoloMask: input.partSoloMask, lockRevs: input.lockRevs, soloHeld: euclideousSoloHeld, partSoloHeld: euclideousPartSoloHeld)   // SEQ ferry 1 §4.1: the audio unit prepares and writes its landings with the same
         // The cell's machine id must resolve against the document's machines + the ephemeral registry (SnapshotBuilder skips a cell whose machine doesn't); re-registered only when the chain changes.
@@ -1660,7 +1666,7 @@ struct FourfoldRootView: View {
     /// The three latched solo masks are the document's (a scene has landed, or a scene load has been undone), and the two live words follow them.
     private func solosFollowDocument() {
         guard let au else { return }
-        let was = outKeysDoc.showing(m.outKeysHeld)
+        let was = outKeysMasks.showing(m.outKeysHeld)
         euclideousSoloMask = au.uiEuclideousSoloMask(); euclideousPartSoloMask = au.uiEuclideousPartSoloMask(); euclideousOutputSoloMask = au.uiEuclideousOutputSoloMask()
         publishSoloLive(after: was)
     }

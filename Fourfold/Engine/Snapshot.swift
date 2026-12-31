@@ -797,8 +797,9 @@ final class FourfoldStagedScene {
     let run: UInt32?
     /// SEQ review 2026-12-18: a box start follows the HOST's bars, so it never lands in KEEP PLAYING's free run (whose beat starts at 0 and would take a box kept ready for play at once).
     let hostOnly: Bool
-    /// OUT GRID amendment 1 (revised 2026-12-30) §3.10 — the scene's own solos as the two live words (0x100 | the mask the scene plays with; 0 = none given, the kernel's words stand). The page's live words outrank a
-    /// snapshot's masks, and they are the OLD scene's until the page has followed the landing: from the landing on the render thread plays these, until the main thread next speaks (`Router.processScenes`).
+    /// OUT GRID amendment 1 (revised 2026-12-30) §3.10 — the scene's own LATCHED solos as the two live words (0x100 | the mask; 0 = none given, the kernel's words stand), as OUT's keys under fingers showed
+    /// them when it was prepared; what fingers hold elsewhere is NOT in them (review of 2026-12-31: the render thread lays the kernel's held word over these at the line). The page's live words outrank a
+    /// snapshot's masks, and they are the OLD scene's until the page has followed the landing: the render thread plays these from the line until the live box holds the landing (`Router.processScenes`).
     let soloWord: UInt16, partSoloWord: UInt16
     init(token: UInt64, box: SnapshotBox, landingBeat: Double, lateOK: Bool, conditional: Bool, rev: UInt32, freshLanes: UInt8, countsFrom: Double? = nil, run: UInt32? = nil, hostOnly: Bool = false,
          soloWord: UInt16 = 0, partSoloWord: UInt16 = 0) {

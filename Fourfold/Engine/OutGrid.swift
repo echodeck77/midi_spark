@@ -39,9 +39,12 @@ struct OutGridState: Equatable {
     func painted(output o: Int) -> Bool { outIsPainted(mutes[o]) }
     /// §3.6 — the outputs heard: the stored mutes with every output a solo silences muted.
     var heard: EuclideousOutputMutes { outSolo == 0 ? mutes : outOutputsHeard(mutes, solo: outSolo) }
-    /// An output a solo silences, and its own mute doesn't.
-    func outSoloSilenced(_ o: Int) -> Bool { outSolo != 0 && outOutputSoloSilenced(o, mutes: mutes, solo: outSolo) }
-    /// §3.1–§3.4 — is a key lit. An M on a half is lit when its own switch is off (Paul 2026-12-30): not for an empty stack, a master or its lane's retired switch.
+    /// An output a solo silences, and its own mute doesn't. (Review of 2026-12-31: asked for every button of every frame; it is the same answer as `outOutputSoloSilenced`, which works out all four outputs twice,
+    /// `OutKeysTests.testTheStatesOwnShortAnswersAreTheOneFunctions`.)
+    func outSoloSilenced(_ o: Int) -> Bool { outSolo != 0 && outSolo & (UInt8(1) << UInt8(o)) == 0 && !mutes[o].isFullyMuted }
+    /// Is an output not heard: its own mute, or another output's solo. `heard[o].isFullyMuted`, without building the four.
+    func notHeard(_ o: Int) -> Bool { mutes[o].isFullyMuted || outSolo != 0 && outSolo & (UInt8(1) << UInt8(o)) == 0 }
+    /// §3.1–§3.4 — is a key lit. An M on a half is lit when its own switch is off or its lane's retired one is (`outHalfIsMuted`): not for an empty stack or a master.
     func isLit(_ k: OutKey) -> Bool {
         switch k {
         case let .halfMute(p): return !playOn[p]
@@ -90,6 +93,8 @@ func outGridState(lines: [EuclidLine], masters: OutGridMasters, mutes: Euclideou
             s.soloSilenced[p] = soloSilenced(lane, second ? 1 : 0)
             s.ranks[p] = s.drum[lane] && !second || second && !euclideousLaneSecondPartHasSomething(l) ? 0 : ranks(lane, second)
             if layout == .keys { s.playOn[p] = !outHalfIsMuted(l, second: second) }      // the headers' layout has no M on a half: its state is what it was
+            // …and there a lane's header is its mute: a lane that reads muted is dark throughout, its empty half too (review of 2026-12-31: with PLAY RIFF off the header said muted beside a lit empty stack)
+            else if s.laneMuted[lane] { s.plays[p] = false }
         }
     }
     return s
@@ -355,7 +360,8 @@ final class OutGridLive {
             guard lane < lines.count else { return nil }
             if outLaneSoloSilenced(lane, soloedParts: soloedParts) { return .soloClear }                              // amendment 1 §6.2 as revised
             var l = lines[lane]; _ = outHeaderTap(&l, remembered: taps.lanes[lane])
-            return .lane(lane, muted: outLaneIsMuted(l), plays: [outHalfNotMuted(l, second: false, masters: masters), outHalfNotMuted(l, second: true, masters: masters)])
+            let muted = outLaneIsMuted(l)
+            return .lane(lane, muted: muted, plays: muted ? [false, false] : [outHalfNotMuted(l, second: false, masters: masters), outHalfNotMuted(l, second: true, masters: masters)])
         }
     }
     // The taps, on the document as it is when the finger lifts. `shown`: what the grid has shown since it landed (nil: VoiceOver, where nothing is shown first). The lift leaves the button on or off, the output or the lane muted or not, as
@@ -459,7 +465,7 @@ enum OutButtonKind: Equatable { case notRouted, routed, cannotSound }
 func outButtonKind(_ s: OutGridState, part: Int, output: Int) -> OutButtonKind {
     guard s.routed[part] & (UInt8(1) << UInt8(output)) != 0 else { return .notRouted }
     // amendment 1 §2.9: in the keys' layout a mute makes a button grey (its output's own M) and a solo dims it (`dims`); in the headers' layout, which has no other look for it, an output a solo silences looks muted (§6.1)
-    return s.plays[part] && !(s.layout == .keys ? s.mutes : s.heard)[output].isFullyMuted ? .routed : .cannotSound
+    return s.plays[part] && !(s.layout == .keys ? s.mutes[output].isFullyMuted : s.notHeard(output)) ? .routed : .cannotSound
 }
 
 /// §4.6 — is a note's bar drawn on its button. One the output held back shows where the part is routed. It never left, so nothing says when it ends: a NEXT part's stays open until the part strikes again, and no longer shows once the part has

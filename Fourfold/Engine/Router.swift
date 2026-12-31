@@ -213,9 +213,6 @@ final class Router {
     private var sceneFreshLanes: UInt8 = 0
     private var sceneStepFrom = -Double.infinity                   // …and those lanes' count starts here (the line itself, or with RESTART mid-bar the bar line before it)
     private var sceneCarryFrom: Double? = nil                      // the line fell on the window's very end: the next window starts the scene there
-    // OUT GRID amendment 1 (revised 2026-12-30) §3.10: a scene's solos land with it. The kernel's two live solo words as they were in the window the newest landing was made in: while they are still that, nobody has spoken
-    // since, and the landed scene's own words are played (`FourfoldStagedScene.soloWord`); the first new word from the main thread is the truth again.
-    private var sceneSoloSeen: UInt16 = 0, scenePartSoloSeen: UInt16 = 0
     // LOADED LANES PLAY (ferry 2026-12-24): which whole document the newest snapshot belongs to, and — in the one window that first reads a new one while running — the musical beat it joined at (−∞ otherwise).
     private var documentLoadNow = 0
     private var loadJoinBeat = -Double.infinity
@@ -233,7 +230,7 @@ final class Router {
     /// `process` with a prepared scene beside the live box. `staged` nil and nothing landed ⇒ exactly one plain `process` call (§0.2).
     func processScenes(staged: Unmanaged<FourfoldStagedScene>?, sceneLive: UInt64, box liveBox: SnapshotBox, pool: NotePool, playing: Bool, beatPos: Double, tempo: Double, beatsPerBar: Double, sampleRate: Double,
                        timestampSample: Double, frameCount: UInt32, laneMask: UInt16 = 0, panic: Bool = false, euclideousAllNotesOff: Bool = false, euclideousSoloLive: UInt16 = 0, euclideousPartSoloLive: UInt16 = 0,
-                       euclideousPendingRolls: EuclideousPendingRollSlots = EuclideousPendingRollSlots(), euclideousHoldOverrides: EuclideousPendingRollSlots = EuclideousPendingRollSlots(),
+                       euclideousSoloHeld: UInt16 = 0, euclideousPendingRolls: EuclideousPendingRollSlots = EuclideousPendingRollSlots(), euclideousHoldOverrides: EuclideousPendingRollSlots = EuclideousPendingRollSlots(),
                        euclideousLockLive: UInt64 = 0, euclideousTestLive: UInt16 = 0, euclideousKitAudWord: UInt32 = 0, euclideousCCPreviewWord: UInt32 = 0, euclideousNotesAuditionLive: UInt16 = 0, euclideousDrumHoldLive: UInt64 = 0,
                        euclideousDrumAuditionLive: UInt16 = 0, euclideousRiffColumnHold: UInt8 = 0, euclideousRiffRankHold: UInt8 = 0, euclideousStackRankHold: UInt8 = 0, euclideousLoopLo: UInt8 = 0, euclideousLoopHi: UInt8 = 0,
                        sceneFlush: Bool = false, hostPlaying: Bool = true, out: MIDIEmitter?, diag: inout KernelDiag) {
@@ -247,11 +244,14 @@ final class Router {
         }
         if let l = sceneLanded, liveBox.sceneToken >= l._withUnsafeGuaranteedRef({ $0.token }) { sceneLanded = nil }   // the page has written it down: the live box is the truth again
         let box = sceneLanded?._withUnsafeGuaranteedRef { $0.box } ?? liveBox
-        // §3.10: the solo words this window's box plays with. A landed scene the page has not written down yet: its own, while the main thread has said nothing since it landed; anything else: the kernel's.
+        // OUT GRID amendment 1 §3.10 (revised 2026-12-30; review of 2026-12-31): the solo words this window's box plays with. The kernel's two words are latched | held as the PAGE last worked them out, and
+        // they outrank a snapshot's masks. A scene that has landed and is not yet in the live box brings its own latched solos (`FourfoldStagedScene.soloWord`), which the page has not followed: from its line on
+        // those are played, with what fingers hold NOW laid over them (`euclideousSoloHeld`: a hold pressed or lifted just before the line is right at the line). Once the main thread has written the landing
+        // down it sets the kernel's words to the same, and when the live box has it they are the truth again.
         var solo = euclideousSoloLive, part = euclideousPartSoloLive
-        if let l = sceneLanded, solo == sceneSoloSeen, part == scenePartSoloSeen {
+        if let l = sceneLanded {
             let (s, p) = l._withUnsafeGuaranteedRef { ($0.soloWord, $0.partSoloWord) }
-            if s != 0 { solo = s }; if p != 0 { part = p }
+            if s != 0 { solo = s | (euclideousSoloHeld & 0x0F) }; if p != 0 { part = p | ((euclideousSoloHeld >> 4) & 0xFF) }
         }
         let bps = sampleRate > 0 ? tempo / 60.0 / sampleRate : 0
         if let g = sceneCarryFrom {                                  // last window ended exactly on the line
@@ -276,13 +276,13 @@ final class Router {
             run(box, from: 0, frames: n, first: true, solo: solo, part: part, &diag)
             sceneTickBefore = .infinity
         }
-        sceneSoloSeen = euclideousSoloLive; scenePartSoloSeen = euclideousPartSoloLive               // §3.10: from here the scene's own solos, until the main thread next speaks
         sceneLandedBeat = late ? musicalOf(beatPos, stepBeats: S, a: a) : line
         sceneLanded = staged; sceneLandedToken = token; sceneFreshLanes = fresh; sceneStepFrom = stepFrom
         for i in 0..<4 where fresh & (UInt8(1) << UInt8(i)) != 0 { lastTick[Snap.euclideousRow * Router.tickDedupSlotsPerRow + i] = Int64.min }
         guard n < frameCount else { sceneCarryFrom = line; return }
         sceneTickFrom = line
-        staged._withUnsafeGuaranteedRef { run($0.box, from: n, frames: frameCount - n, first: n == 0, solo: $0.soloWord != 0 ? $0.soloWord : euclideousSoloLive, part: $0.partSoloWord != 0 ? $0.partSoloWord : euclideousPartSoloLive, &diag) }
+        staged._withUnsafeGuaranteedRef { run($0.box, from: n, frames: frameCount - n, first: n == 0, solo: $0.soloWord != 0 ? $0.soloWord | (euclideousSoloHeld & 0x0F) : euclideousSoloLive,
+                                              part: $0.partSoloWord != 0 ? $0.partSoloWord | ((euclideousSoloHeld >> 4) & 0xFF) : euclideousPartSoloLive, &diag) }
         sceneTickFrom = -.infinity; sceneFreshLanes = 0
     }
 

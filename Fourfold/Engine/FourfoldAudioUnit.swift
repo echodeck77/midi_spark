@@ -240,7 +240,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     private var buildEphemeralMachines: [(id: String, machine: [ProcessorSlot], transpose: Int)] = []
     func setBuildEphemeralMachines(_ cs: [(id: String, machine: [ProcessorSlot], transpose: Int)]) { buildEphemeralMachines = cs; scheduleRebuild() }
 
-    private func renderDoc() -> PluginState { composeRenderDoc(outKeysRenderDoc(document, held: outKeysHeld), machines: buildEphemeralMachines, staging: stagingRenderScene) }   // OUT GRID amendment 1 §4: as the keys under fingers show it
+    private func renderDoc() -> PluginState { composeRenderDoc(outKeysHeld.isEmpty ? document : outKeysRenderDoc(document, held: outKeysHeld), machines: buildEphemeralMachines, staging: stagingRenderScene) }   // OUT GRID amendment 1 §4: as the keys under fingers show it
     /// The document the snapshot builder reads: `base` with the ephemeral machines and the staging scene laid over it. A prepared SCENES landing goes through here too, with its own document, chain and scene.
     private func composeRenderDoc(_ base: PluginState, machines buildEphemeralMachines: [(id: String, machine: [ProcessorSlot], transpose: Int)], staging stagingRenderScene: SceneState?) -> PluginState {
         if stagingRenderScene == nil, buildEphemeralMachines.isEmpty, stagingAuto == nil { return base }
@@ -339,8 +339,10 @@ public class FourfoldAudioUnit: AUAudioUnit {
     func uiEuclideousPartSoloMask() -> UInt8 { document.euclideousPartSoloMaskResolved }   // PER-PART SOLO (MIX v2, 2026-11-05)
     func uiEuclideousOutputSoloMask() -> UInt8 { document.euclideousOutputSoloMaskResolved }   // OUTPUT SOLO (OUT GRID amendment 1 §3.4)
     /// LANE SOLO: the effective mask (latched | held) straight to the render thread — no snapshot in the way. Main thread.
-    func setEuclideousSoloLive(_ mask: UInt8) { soloWordsWithSnapshot = nil; kernel.setEuclideousSoloLive(mask) }
-    func setEuclideousPartSoloLive(_ mask: UInt8) { soloWordsWithSnapshot = nil; kernel.setEuclideousPartSoloLive(mask) }   // PER-PART SOLO (MIX v2): the LATCHED | held part mask   // LANE SOLO (2026-10-21): the LATCHED mask
+    // (Review of 2026-12-31: while a pair of words waits for its snapshot, `setSoloLiveWithNextSnapshot`, a word set here joins the pair and waits with it. Dropping the pair lost its other word, and writing both at
+    // once would bring back the buffer with nothing soloed that the wait is there to prevent.)
+    func setEuclideousSoloLive(_ mask: UInt8) { if soloWordsWithSnapshot != nil { soloWordsWithSnapshot?.lane = mask } else { kernel.setEuclideousSoloLive(mask) } }
+    func setEuclideousPartSoloLive(_ mask: UInt8) { if soloWordsWithSnapshot != nil { soloWordsWithSnapshot?.part = mask } else { kernel.setEuclideousPartSoloLive(mask) } }   // PER-PART SOLO (MIX v2): the LATCHED | held part mask   // LANE SOLO (2026-10-21): the LATCHED mask
     func setEuclideousTestLive(_ lane: Int?) { kernel.setEuclideousTestLive(lane) }   // INPUTS TEST (2026-11-08): the lane auditioning its pool (nil = off)
     /// The app's: a preview has been asked for (main thread). A plug-in's host renders on while it is stopped, the app does not (`FourfoldEngine.preview`).
     var onKitPreview: (() -> Void)? = nil
@@ -592,10 +594,16 @@ public class FourfoldAudioUnit: AUAudioUnit {
     func sceneStep(preset: Bool) -> FourfoldSceneStep? { fourfoldScenesEnabled || document.fourfoldScenes != nil ? FourfoldSceneStep(document: document, preset: preset) : nil }
     /// OUT GRID amendment 1 (revised 2026-12-30) §3.12 — the marker of a scene LOAD made from `d` (nil: the document as it is): undoing it puts the solos back as they were before it, with everything else.
     private func sceneLoadStep(from d: PluginState? = nil) -> FourfoldSceneStep? { fourfoldScenesEnabled || document.fourfoldScenes != nil ? FourfoldSceneStep.forLoad(document: d ?? document) : nil }
-    /// §3.10 — the two solo masks `d` plays with: its latched solos as OUT's keys under fingers show them (§4.4), with what fingers hold elsewhere on the page.
+    /// §3.10 — `d`'s LATCHED solos of the halves as OUT's keys under fingers show them (§4.4); what fingers hold elsewhere on the page is not in them. (No lane is read for this: `OutKeysDoc.masks`.)
+    private func soloLatched(of d: PluginState) -> (lane: UInt8, part: UInt8) {
+        guard outKeysHeld.holdsSolo else { return (d.euclideousSoloMaskResolved, d.euclideousPartSoloMaskResolved) }
+        let k = OutKeysDoc(masks: d).showing(outKeysHeld)
+        return (k.laneSolo, k.partSolo)
+    }
+    /// …and the two masks `d` plays with: those, with what fingers hold elsewhere on top.
     private func soloMasks(of d: PluginState) -> (lane: UInt8, part: UInt8) {
-        let k = outKeysHeld.holdsSolo ? OutKeysDoc(d).showing(outKeysHeld) : OutKeysDoc(d)
-        return (euclideousSoloEffective(latched: k.laneSolo, held: soloHeldLive.lane), euclideousPartSoloEffective(latched: k.partSolo, held: soloHeldLive.part))
+        let l = soloLatched(of: d)
+        return (euclideousSoloEffective(latched: l.lane, held: soloHeldLive.lane), euclideousPartSoloEffective(latched: l.part, held: soloHeldLive.part))
     }
     /// §3.10 — a landing has been written into the document, and its solos with it: the chain's masks and the two live words are the document's from now on, page or no page (the page says the same when it follows). The
     /// PART word first, as in `publishSoloLive`.
@@ -622,7 +630,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         else if s.kind == .load, let c = previewComposed(s.slot) { fields = c.fields; active = c.active }   // §6.2: a FROM being chosen — the row's scene with that lane laid over, previewed as a scene is
         var doc = was; fields.apply(to: &doc)
         let shown = outKeysRenderDoc(doc, held: outKeysHeld)                                           // OUT GRID amendment 1 §4.5: a key under a finger stays as it shows through the landing; `doc`, what the landing writes, never has it
-        let solo = soloMasks(of: doc)                                                                  // §3.10 (revised 2026-12-30): the scene's own solos land with it, in the chain and as the two words the render thread plays from the line on
+        let solo = soloMasks(of: doc), latched = soloLatched(of: doc)                                  // §3.10 (revised 2026-12-30): the scene's own solos land with it, in the chain and as the two words the render thread plays from the line on (the words are the LATCHED ones: what is held is laid over them at the line)
         let chain = FourfoldCompose.chain(FourfoldCompose.Input(lines: shown.euclideousLinesResolved, riff: doc.euclideousRiffResolved, riffs: doc.riffsResolved, activeRiff: doc.activeRiffResolved, soloMask: solo.lane,
                                                                 locks: doc.euclideousLocksResolved, lockRevs: lockRevs, partSoloMask: solo.part))
         let render = composeRenderDoc(shown, machines: [(id: FourfoldCompose.machineID, machine: chain, transpose: 0)], staging: FourfoldCompose.scene(chain: chain))
@@ -635,7 +643,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         scenePrepared = scenePrepared.filter { $0.key >= landed }
         scenePrepared[s.token] = prepared
         store.stage(FourfoldStagedScene(token: s.token, box: box, landingBeat: s.landingBeat, lateOK: s.lateOK, conditional: s.kind == .revert, rev: s.rev, freshLanes: fresh, countsFrom: restart ? bar : nil, run: s.run, hostOnly: s.kind == .seq,
-                                        soloWord: 0x100 | UInt16(solo.lane), partSoloWord: 0x100 | UInt16(solo.part)), keep: landed)
+                                        soloWord: 0x100 | UInt16(latched.lane), partSoloWord: 0x100 | UInt16(latched.part)), keep: landed)
     }
     /// Amendment 2: the lanes count from `startBeat` (RESTART: the landing's bar line; CARRY: as before), and both chord grids go on from where they are — never from the top.
     private func landingStart(_ p: PreparedScene, token: UInt64, at beat: Double) -> FourfoldSceneStart {
@@ -870,6 +878,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
             fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: seqHandStart ? .load : .seq, before: seqHandStart ? seqHandStep() : nil, fields: fields))   // v2 §1.6
             seqHandStart = false; seqHistoryStart = false
             editDocument { fields.apply(to: &$0); $0.fourfoldActiveScene = q.slot }
+            soloFollowsDocument()                                                                  // (review of 2026-12-31: this write of a scene's fields had no such call, and with no page alive the old solos played on)
             seqLiveBox = nil                                                                       // stopped: no row is playing
             composeOwnChain()
             return nil                                                                             // the document moved: prepared for play at the next tick
@@ -946,7 +955,8 @@ public class FourfoldAudioUnit: AUAudioUnit {
     /// What fingers hold of the solos elsewhere on the page (the lane's SOLO tile, a header master, MIX's S): a landing's own solos are its scene's latched ones with these on top (§3.10).
     private var soloHeldLive: (lane: UInt8, part: UInt8) = (0, 0)
     func setSceneChainLive(soloMask: UInt8, partSoloMask: UInt8, lockRevs: UInt32, soloHeld: UInt8 = 0, partSoloHeld: UInt8 = 0) {
-        sceneChainLive = (soloMask, partSoloMask, lockRevs); soloHeldLive = (soloHeld, partSoloHeld); lockRevsMovedOffPage = false
+        sceneChainLive = (soloMask, partSoloMask, lockRevs); lockRevsMovedOffPage = false
+        if soloHeldLive != (soloHeld, partSoloHeld) { soloHeldLive = (soloHeld, partSoloHeld); kernel.setEuclideousSoloHeldLive(lane: soloHeld, part: partSoloHeld) }
     }
     /// LANE LOCK 6.4 off the page (review 2026-12-19): the audio unit moved a lane's revision since the page last composed (`composeOffPage`, a host parameter on a locked lane). The page takes it up before its own
     /// resync bumps, so the two never count to the same number from different starts — a landed snap is released by a revision that DIFFERS, and two equal ones would leave L playing under a page that shows the edit.
@@ -1084,6 +1094,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
             stageScene(nil, enabled: enabled)
             fourfoldSceneLog(&sceneLog, add: FourfoldSceneLanding(kind: .restore, before: nil, fields: pv.fields))
             editDocument { $0 = pv.restored($0) }
+            soloFollowsDocument()
             composeOwnChain()
         }
         previewEnded()
@@ -1241,7 +1252,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
     }
     /// The chain the page composes in `publish()`, from the document as it now is — so a landing sounds right from the next snapshot on, page or no page (it publishes the same one when it catches up).
     private func chainInput() -> FourfoldCompose.Input {
-        FourfoldCompose.Input(lines: outKeysRenderDoc(document, held: outKeysHeld).euclideousLinesResolved, riff: document.euclideousRiffResolved, riffs: document.riffsResolved, activeRiff: document.activeRiffResolved,
+        FourfoldCompose.Input(lines: outKeysHeld.isEmpty ? document.euclideousLinesResolved : outKeysRenderDoc(document, held: outKeysHeld).euclideousLinesResolved, riff: document.euclideousRiffResolved, riffs: document.riffsResolved, activeRiff: document.activeRiffResolved,
                               soloMask: sceneChainLive.solo, locks: document.euclideousLocksResolved, lockRevs: sceneChainLive.lockRevs, partSoloMask: sceneChainLive.partSolo)
     }
     private func composeOwnChain() {
@@ -1262,6 +1273,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
             documentsReplaced &+= 1
             let solo = euclideousSoloEffective(latched: document.euclideousSoloMaskResolved, held: 0), part = euclideousPartSoloEffective(latched: document.euclideousPartSoloMaskResolved, held: 0)
             sceneChainLive.solo = solo; sceneChainLive.partSolo = part
+            soloWordsWithSnapshot = nil; soloHeldLive = (0, 0); kernel.setEuclideousSoloHeldLive(lane: 0, part: 0)   // (review of 2026-12-31: a pair of words still waiting for the OLD document's snapshot must not be written over these; and no finger holds a solo in a document the page has not shown)
             kernel.setEuclideousPartSoloLive(part); kernel.setEuclideousSoloLive(solo)
             for lane in 0..<4 { sceneChainLive.lockRevs = EuclideousLockLive.bumped(sceneChainLive.lockRevs, lane: lane) }
             lockRevsMovedOffPage = true

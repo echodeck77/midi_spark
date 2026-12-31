@@ -69,6 +69,11 @@ final class Kernel {
     /// PER-PART SOLO (MIX v2, 2026-11-05): the same hand-off for the part mask — 0x100 | the effective part mask (8 bits) once the page has spoken, 0 before (the snapshot's `partSoloMask` is the fallback).
     private var euclideousPartSoloLive: UInt16 = 0
     func setEuclideousPartSoloLive(_ mask: UInt8) { euclideousPartSoloLive = 0x100 | UInt16(mask) }
+    /// OUT GRID amendment 1, review of 2026-12-31: the solos a finger HOLDS elsewhere on the page (the lane's SOLO tile, a header's PLAY, MIX's S), apart from what is latched: the lane mask in bits 0…3, the part
+    /// mask in bits 4…11. The two words above are latched | held as the page last worked it out; a scene that has just landed brings its own latched solos, which the page has not followed yet, and the render
+    /// thread lays THIS over them (`Router.processScenes`), so that a hold pressed or lifted just before the line is right from the line on. 0 = nothing held. The same plain hand-off.
+    private var euclideousSoloHeldLive: UInt16 = 0
+    func setEuclideousSoloHeldLive(lane: UInt8, part: UInt8) { euclideousSoloHeldLive = UInt16(lane & 0x0F) | UInt16(part) << 4 }
     /// INPUTS TEST (2026-11-08): which lane is auditioning its pool (0 = none; 0x100 | lane, 0-3), the same plain main-writes/render-reads hand-off. While set, the Router suppresses that lane's normal output and walks its pool across its emitters on a free-running SAMPLE clock. It sounds while the host is stopped in the default KEEP PLAYING mode (the free-run clock keeps `playing` true); with "STOP when host stops" set it waits for the transport, like every other voice. The PLAYING heal-net below is exempted for it (an audition over an empty live pool is legitimate); the stopped net is not (see there).
     private var euclideousTestLive: UInt16 = 0
     func setEuclideousTestLive(_ lane: Int?) { euclideousTestLive = lane.map { 0x100 | UInt16($0 & 3) } ?? 0 }
@@ -628,7 +633,7 @@ final class Kernel {
                         panic: panicRequested,
                         euclideousAllNotesOff: euclideousAllNotesOffRequested,
                         euclideousSoloLive: euclideousSoloLive,
-                        euclideousPartSoloLive: euclideousPartSoloLive,
+                        euclideousPartSoloLive: euclideousPartSoloLive, euclideousSoloHeld: euclideousSoloHeldLive,
                         euclideousPendingRolls: euclideousPendingRolls,
                         euclideousHoldOverrides: euclideousHoldOverrides,
                         euclideousLockLive: euclideousLockLive,
