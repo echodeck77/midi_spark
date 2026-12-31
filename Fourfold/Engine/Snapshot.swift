@@ -349,26 +349,37 @@ struct EuclideousGateSnap: Equatable {
     }
 }
 
-struct EuclideousKitSnap: Equatable {
-    var on: [Bool] = [false, false, false, false]
-    var notes: [UInt8] = []   // lane*8 + rank; empty ⇒ no KIT lane
-    var vel: [UInt8] = []
+/// CHEAP READS (2026-12-31): a value the render thread only reads, kept once behind a reference that never changes. A copy of a big struct counts a reference for every array in it, and the render thread made such copies
+/// several times a window, whatever the music did: that was two thirds of what a playing window cost. Read a FIELD of `value` (in place, no copy); don't put the whole of it in a `let` on the render path.
+final class SnapShared<T> {
+    let value: T
+    init(_ value: T) { self.value = value }
+}
+
+/// A class since 2026-12-31 (CHEAP READS), because it has about sixty arrays and was copied whole a dozen times a window, KIT lane or not. `SnapshotBuilder` makes one, fills it and puts it in the snapshot; from then on NOBODY
+/// WRITES TO IT (the render thread reads it with no lock), and `none` is everybody's. `@exclusivity(unchecked)`: a read of a class's field is otherwise checked at run time, each time.
+final class EuclideousKitSnap {
+    /// The kit of a row that has none. Made once, on the main thread, by the first `SnapParams` there is; never written to.
+    static let none = EuclideousKitSnap()
+    @exclusivity(unchecked) var on: [Bool] = [false, false, false, false]
+    @exclusivity(unchecked) var notes: [UInt8] = []   // lane*8 + rank; empty ⇒ no KIT lane
+    @exclusivity(unchecked) var vel: [UInt8] = []
     // DRUM SWAP (ferry 2026-11-29, §1.7): the per-lane second drum — all off ⇒ the Router skips every swap branch, byte-identical.
-    var swapOn: [Bool] = [false, false, false, false]
-    var swapNote: [UInt8] = [0, 0, 0, 0]
-    var swapOf: [Int] = [1, 1, 1, 1]        // the modulus the hit count is taken mod (1…32)
-    var swapMask: [UInt32] = [0, 0, 0, 0]   // the final rotated / custom pattern (bit j = cell j lit)
-    var swapLayer: [Bool] = [false, false, false, false]   // AMENDMENT 1: this lane's second drum is LAYER (sound both) rather than SWAP (replace)
+    @exclusivity(unchecked) var swapOn: [Bool] = [false, false, false, false]
+    @exclusivity(unchecked) var swapNote: [UInt8] = [0, 0, 0, 0]
+    @exclusivity(unchecked) var swapOf: [Int] = [1, 1, 1, 1]        // the modulus the hit count is taken mod (1…32)
+    @exclusivity(unchecked) var swapMask: [UInt32] = [0, 0, 0, 0]   // the final rotated / custom pattern (bit j = cell j lit)
+    @exclusivity(unchecked) var swapLayer: [Bool] = [false, false, false, false]   // AMENDMENT 1: this lane's second drum is LAYER (sound both) rather than SWAP (replace)
     // DRUM COUNT (ferry 2026-12-02): the second drum's COUNT (what its pattern counts), FIRST/LAST (PASSES), and DELAY (lane steps). All defaults (HITS/FIRST/0) ⇒ today's second drum ⇒ byte-identical.
-    var swapCountRaw: [UInt8] = [0, 0, 0, 0]               // 0 HITS · 1 MISSES · 2 PASSES
+    @exclusivity(unchecked) var swapCountRaw: [UInt8] = [0, 0, 0, 0]               // 0 HITS · 1 MISSES · 2 PASSES
     // DRUM COUNT AMENDMENT 1 (§1.1): the combinable PASSES picks — FIRST · MID · LAST. Default (first only) ⇒ today's second drum.
-    var swapPassFirst: [Bool] = [true, true, true, true]
-    var swapPassMid: [Bool] = [false, false, false, false]
-    var swapPassLast: [Bool] = [false, false, false, false]
+    @exclusivity(unchecked) var swapPassFirst: [Bool] = [true, true, true, true]
+    @exclusivity(unchecked) var swapPassMid: [Bool] = [false, false, false, false]
+    @exclusivity(unchecked) var swapPassLast: [Bool] = [false, false, false, false]
     // DRUM COUNT AMENDMENT 2 (2026-12-06): the combinable MISSES region picks — INNER (gaps between first and last hit) · OUTER (lead-in + tail). Default (both on) ⇒ every rest ⇒ today's MISSES.
-    var swapMissInner: [Bool] = [true, true, true, true]
-    var swapMissOuter: [Bool] = [true, true, true, true]
-    var swapDelaySteps: [Int] = [0, 0, 0, 0]              // 0…15 of the lane's steps
+    @exclusivity(unchecked) var swapMissInner: [Bool] = [true, true, true, true]
+    @exclusivity(unchecked) var swapMissOuter: [Bool] = [true, true, true, true]
+    @exclusivity(unchecked) var swapDelaySteps: [Int] = [0, 0, 0, 0]              // 0…15 of the lane's steps
     @inline(__always) func swapCountOf(_ lane: Int) -> EuclideousSwapCount {
         switch (lane >= 0 && lane < 4) ? swapCountRaw[lane] : 0 { case 1: return .misses; case 2: return .passes; default: return .hits }
     }
@@ -379,86 +390,86 @@ struct EuclideousKitSnap: Equatable {
         (lane >= 0 && lane < 4) ? (swapMissInner[lane], swapMissOuter[lane]) : (true, true)
     }
     @inline(__always) func swapDelay(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(0, min(15, swapDelaySteps[lane])) : 0 }
-    var roles: [UInt8] = []   // DRUM LADDER: lane*8 + rank → EuclideousDrumRole.rawValue index; empty ⇒ no DRUM lane (GHOST default via the accessor)
+    @exclusivity(unchecked) var roles: [UInt8] = []   // DRUM LADDER: lane*8 + rank → EuclideousDrumRole.rawValue index; empty ⇒ no DRUM lane (GHOST default via the accessor)
     @inline(__always) func role(lane: Int, rank: Int) -> UInt8 { let i = lane * 8 + rank; return i >= 0 && i < roles.count ? roles[i] : 0 }
     // DRUM LANE STRIP (ferry 2026-12-01, §1.3): the Y-axis INTENSITY ladder shift (−3…+3) baked per lane in SnapshotBuilder — the ONE drum-grid value the render thread reads. A drum hit plays rank clamp(4 + this). 0 (the default, and any non-INTENSITY Y axis) ⇒ rank 4 ⇒ byte-identical. (VARIATION is deferred to the DRUM GRID engine slice.)
-    var intensityShift: [Int] = [0, 0, 0, 0]
+    @exclusivity(unchecked) var intensityShift: [Int] = [0, 0, 0, 0]
     @inline(__always) func intensityShift(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? intensityShift[lane] : 0 }
     // MIX DRUMS (ferry 2026-12-03, §1.1): the per-part NUDGE in ms (−20…+20) — the DRUM (riff) and SECOND DRUM (stack)
     // timing offset. Baked per lane in SnapshotBuilder's DRUM case. Both 0 (the default) ⇒ no shift ⇒ byte-identical.
-    var riffNudgeMs:  [Int] = [0, 0, 0, 0]
-    var stackNudgeMs: [Int] = [0, 0, 0, 0]
+    @exclusivity(unchecked) var riffNudgeMs:  [Int] = [0, 0, 0, 0]
+    @exclusivity(unchecked) var stackNudgeMs: [Int] = [0, 0, 0, 0]
     @inline(__always) func riffNudge(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(-20, min(20, riffNudgeMs[lane])) : 0 }
     @inline(__always) func stackNudge(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(-20, min(20, stackNudgeMs[lane])) : 0 }
     // DRUM GRID (ferry 2026-12-01, §3): the per-lane RESOLVED pad effects for the OTHER params (INTENSITY is `intensityShift` above), baked axis-aware in SnapshotBuilder. All-neutral ⇒ the Router adds nothing ⇒ byte-identical.
-    var padRateMult:       [Double] = [1, 1, 1, 1]       // §3.3 the lane's step-rate multiplier (×¼ … ×4; 1 = ×1)
+    @exclusivity(unchecked) var padRateMult:       [Double] = [1, 1, 1, 1]       // §3.3 the lane's step-rate multiplier (×¼ … ×4; 1 = ×1)
     @inline(__always) func padRate(_ lane: Int) -> Double { lane >= 0 && lane < 4 ? padRateMult[lane] : 1 }
-    var padRepeatDivBeats: [Double] = [0, 0, 0, 0]       // §3.4 0 = OFF; else the REPEAT host-grid division in beats (1/8 = 0.5, 1/16 = 0.25, 1/32 = 0.125)
+    @exclusivity(unchecked) var padRepeatDivBeats: [Double] = [0, 0, 0, 0]       // §3.4 0 = OFF; else the REPEAT host-grid division in beats (1/8 = 0.5, 1/16 = 0.25, 1/32 = 0.125)
     @inline(__always) func padRepeat(_ lane: Int) -> Double { lane >= 0 && lane < 4 ? padRepeatDivBeats[lane] : 0 }
-    var padVariationLevel: [Int]    = [0, 0, 0, 0]       // §3.2 0 … 6 (0 = off)
-    var padFeelBeats:      [Double] = [0, 0, 0, 0]       // §3.5 signed onset offset in beats (step × 1/96 note)
+    @exclusivity(unchecked) var padVariationLevel: [Int]    = [0, 0, 0, 0]       // §3.2 0 … 6 (0 = off)
+    @exclusivity(unchecked) var padFeelBeats:      [Double] = [0, 0, 0, 0]       // §3.5 signed onset offset in beats (step × 1/96 note)
     // DRUM GRID AMD 2 (ferry 2026-12-02, §7): the per-lane main/second drum CHANCE (0…100). 100 (the default) ⇒ the Router rolls nothing (euclideousGridChanceAllows short-circuits with no RNG) ⇒ byte-identical. (TONE was removed this ferry — the padTone* fields are gone.)
-    var drumChance:        [Int]    = [100, 100, 100, 100]   // §7.1 the main drum's probability
-    var secondChance:      [Int]    = [100, 100, 100, 100]   // §7.1 the SWAP/LAYER second drum's probability
-    var dyn:               [Int]    = [100, 100, 100, 100]   // §3.2 the lane's resolved DYN — the VARIATION ghost velocity reads it
+    @exclusivity(unchecked) var drumChance:        [Int]    = [100, 100, 100, 100]   // §7.1 the main drum's probability
+    @exclusivity(unchecked) var secondChance:      [Int]    = [100, 100, 100, 100]   // §7.1 the SWAP/LAYER second drum's probability
+    @exclusivity(unchecked) var dyn:               [Int]    = [100, 100, 100, 100]   // §3.2 the lane's resolved DYN — the VARIATION ghost velocity reads it
     @inline(__always) func padVariation(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? padVariationLevel[lane] : 0 }
     @inline(__always) func padFeel(_ lane: Int) -> Double { lane >= 0 && lane < 4 ? padFeelBeats[lane] : 0 }
     @inline(__always) func drumChanceOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(0, min(100, drumChance[lane])) : 100 }
     @inline(__always) func secondChanceOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(0, min(100, secondChance[lane])) : 100 }
     @inline(__always) func dynOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? dyn[lane] : 100 }
     // FILL · DRUMS (ferry 2026-12-04, §1.1): the per-lane fill-only THIRD drum note, baked in SnapshotBuilder's DRUM case. The fill reads it at emit when the third drum is picked, and on LAND's downbeat. Default 49 ⇒ unused unless 3RD is lit / LAND is on.
-    var fillThirdNote: [UInt8] = [49, 49, 49, 49]
+    @exclusivity(unchecked) var fillThirdNote: [UInt8] = [49, 49, 49, 49]
     @inline(__always) func fillThird(_ lane: Int) -> UInt8 { lane >= 0 && lane < 4 ? fillThirdNote[lane] : 49 }
     // FILL POOL (ferry 2026-12-12, §1.1/§1.8): each DRUM lane's four fill-pool notes (lane·4 + slot), which of them play through the KIT side
     // (bit s of the lane's byte; clear ⇒ the DRUM side), and its LAND note + side. Baked in SnapshotBuilder's DRUM case; fixed-size, read at emit.
     // (Which slots are LIT rides the lane itself — `EuclideousFillPlan.poolLit`.) `fillThirdNote` above is no longer read.
-    var fillPoolNotes: [UInt8] = [50, 48, 45, 41, 50, 48, 45, 41, 50, 48, 45, 41, 50, 48, 45, 41]
-    var fillPoolKitBits: [UInt8] = [0x0F, 0x0F, 0x0F, 0x0F]
-    var fillLandNotes: [UInt8] = [49, 49, 49, 49]
-    var fillLandKit: [Bool] = [true, true, true, true]
+    @exclusivity(unchecked) var fillPoolNotes: [UInt8] = [50, 48, 45, 41, 50, 48, 45, 41, 50, 48, 45, 41, 50, 48, 45, 41]
+    @exclusivity(unchecked) var fillPoolKitBits: [UInt8] = [0x0F, 0x0F, 0x0F, 0x0F]
+    @exclusivity(unchecked) var fillLandNotes: [UInt8] = [49, 49, 49, 49]
+    @exclusivity(unchecked) var fillLandKit: [Bool] = [true, true, true, true]
     @inline(__always) func fillPoolNote(_ lane: Int, slot: Int) -> UInt8 { let i = lane * 4 + slot; return lane >= 0 && lane < 4 && slot >= 0 && slot < 4 && i < fillPoolNotes.count ? fillPoolNotes[i] : 50 }
     @inline(__always) func fillPoolSlotIsKit(_ lane: Int, slot: Int) -> Bool { lane >= 0 && lane < 4 && slot >= 0 && slot < 4 ? fillPoolKitBits[lane] & (UInt8(1) << UInt8(slot)) != 0 : true }
     @inline(__always) func fillLandNote(_ lane: Int) -> UInt8 { lane >= 0 && lane < 4 ? fillLandNotes[lane] : 49 }
     @inline(__always) func fillLandIsKit(_ lane: Int) -> Bool { lane >= 0 && lane < 4 ? fillLandKit[lane] : true }
     // DRUM POOL (ferry 2026-12-05 §1.1): each DRUM lane's 8-drum pool + which are lit; the second drum's note is ORDER's pick
     // over the lit ranks (replaces swapNote). Baked in SnapshotBuilder's DRUM case. Read at emit via `euclideousDrumStackNote`.
-    var drumPool:    [[UInt8]] = [[], [], [], []]
-    var drumPoolLit: [[Bool]]  = [[], [], [], []]
+    @exclusivity(unchecked) var drumPool:    [[UInt8]] = [[], [], [], []]
+    @exclusivity(unchecked) var drumPoolLit: [[Bool]]  = [[], [], [], []]
     @inline(__always) func drumPoolOf(_ lane: Int) -> [UInt8] { lane >= 0 && lane < 4 ? drumPool[lane] : [] }
     @inline(__always) func drumPoolLitOf(_ lane: Int) -> [Bool] { lane >= 0 && lane < 4 ? drumPoolLit[lane] : [] }
     // DRUM HOLD AND KIT TRIM (2026-12-10) §1.7/§2.1: each DRUM lane's EFFECTIVE eight kit trims (lane*8 + slot, −40…+40), baked with the
     // effective kit in SnapshotBuilder's DRUM case. Empty ⇒ every trim 0 (byte-identical).
-    var kitTrim: [Int8] = []
+    @exclusivity(unchecked) var kitTrim: [Int8] = []
     @inline(__always) func kitTrimOf(_ lane: Int, slot: Int) -> Int {
         let i = lane * 8 + slot
         return (lane >= 0 && lane < 4 && slot >= 0 && slot < 8 && i < kitTrim.count) ? Int(kitTrim[i]) : 0
     }
     // DRUM RIFF (ferry 2026-12-05): per DRUM lane the riff is a host-clock dynamics track. Baked in SnapshotBuilder's DRUM case.
     // `drumRiffIn` default true ⇒ the lane reads the riff; OUT (false) ⇒ the INTENSITY/VARIATION path exactly as before.
-    var drumRiffIn:    [Bool] = [true, true, true, true]
-    var drumRiffEvery: [EuclideousDrumRiffEvery] = [EuclideousDrumRiffEvery](repeating: euclideousWalkEveryDefault, count: 4)   // §2.1 the EVERY division; the BAR unit needs the render thread's beatsPerBar, so the unit is derived there, not baked
-    var drumRungLo:    [Int]  = [1, 1, 1, 1]         // §1.2 the DRUM range (rung for riff rank 1 / rank 8)
-    var drumRungHi:    [Int]  = [8, 8, 8, 8]
-    var swapRungLo:    [Int]  = [1, 1, 1, 1]         // §1.2 the SECOND drum's range
-    var swapRungHi:    [Int]  = [8, 8, 8, 8]
+    @exclusivity(unchecked) var drumRiffIn:    [Bool] = [true, true, true, true]
+    @exclusivity(unchecked) var drumRiffEvery: [EuclideousDrumRiffEvery] = [EuclideousDrumRiffEvery](repeating: euclideousWalkEveryDefault, count: 4)   // §2.1 the EVERY division; the BAR unit needs the render thread's beatsPerBar, so the unit is derived there, not baked
+    @exclusivity(unchecked) var drumRungLo:    [Int]  = [1, 1, 1, 1]         // §1.2 the DRUM range (rung for riff rank 1 / rank 8)
+    @exclusivity(unchecked) var drumRungHi:    [Int]  = [8, 8, 8, 8]
+    @exclusivity(unchecked) var swapRungLo:    [Int]  = [1, 1, 1, 1]         // §1.2 the SECOND drum's range
+    @exclusivity(unchecked) var swapRungHi:    [Int]  = [8, 8, 8, 8]
     // AMD 1 §1.1/§2: the riff's own SHIFT (`riffRotate`) + FLIP NOTES (`riffInvert`) read on a DRUM lane — baked here (not a new lane field).
-    var drumRiffShift: [Int]  = [0, 0, 0, 0]
-    var drumRiffFlip:  [Bool] = [false, false, false, false]
+    @exclusivity(unchecked) var drumRiffShift: [Int]  = [0, 0, 0, 0]
+    @exclusivity(unchecked) var drumRiffFlip:  [Bool] = [false, false, false, false]
     // DRUM VELOCITY TAB (ferry 2026-12-08) §1.6: LEVEL/ACCENT per drum, the DRUM walk's STRIDE, and the KIT walk — fixed 4-entry arrays (main thread builds, render reads).
-    var drumRiffStride: [Int] = [1, 1, 1, 1]
-    var drumVelLevel:  [Int]  = [70, 70, 70, 70]
-    var drumVelAccent: [Int]  = [100, 100, 100, 100]
-    var kitVelLevel:   [Int]  = [60, 60, 60, 60]
-    var kitVelAccent:  [Int]  = [90, 90, 90, 90]
-    var kitDir:        [RiffDir] = [.forward, .forward, .forward, .forward]
-    var kitEvery:      [EuclideousDrumRiffEvery] = [EuclideousDrumRiffEvery](repeating: euclideousWalkEveryDefault, count: 4)
-    var kitLen:        [Int]  = [8, 8, 8, 8]
-    var kitShift:      [Int]  = [0, 0, 0, 0]
-    var kitStride:     [Int]  = [1, 1, 1, 1]
-    var kitFlip:       [Bool] = [false, false, false, false]
+    @exclusivity(unchecked) var drumRiffStride: [Int] = [1, 1, 1, 1]
+    @exclusivity(unchecked) var drumVelLevel:  [Int]  = [70, 70, 70, 70]
+    @exclusivity(unchecked) var drumVelAccent: [Int]  = [100, 100, 100, 100]
+    @exclusivity(unchecked) var kitVelLevel:   [Int]  = [60, 60, 60, 60]
+    @exclusivity(unchecked) var kitVelAccent:  [Int]  = [90, 90, 90, 90]
+    @exclusivity(unchecked) var kitDir:        [RiffDir] = [.forward, .forward, .forward, .forward]
+    @exclusivity(unchecked) var kitEvery:      [EuclideousDrumRiffEvery] = [EuclideousDrumRiffEvery](repeating: euclideousWalkEveryDefault, count: 4)
+    @exclusivity(unchecked) var kitLen:        [Int]  = [8, 8, 8, 8]
+    @exclusivity(unchecked) var kitShift:      [Int]  = [0, 0, 0, 0]
+    @exclusivity(unchecked) var kitStride:     [Int]  = [1, 1, 1, 1]
+    @exclusivity(unchecked) var kitFlip:       [Bool] = [false, false, false, false]
     // VELOCITY GRID ferry (2026-12-08) §1.2: the DRUM walk's OWN direction and LEN (SHIFT/FLIP/STRIDE ride drumRiffShift/Flip/Stride, now baked from the walk's own fields).
-    var drumDir:       [RiffDir] = [.forward, .forward, .forward, .forward]
-    var drumLen:       [Int]  = [8, 8, 8, 8]
+    @exclusivity(unchecked) var drumDir:       [RiffDir] = [.forward, .forward, .forward, .forward]
+    @exclusivity(unchecked) var drumLen:       [Int]  = [8, 8, 8, 8]
     @inline(__always) func drumDirOf(_ lane: Int) -> RiffDir { lane >= 0 && lane < 4 ? drumDir[lane] : .forward }
     @inline(__always) func drumLenOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(1, min(8, drumLen[lane])) : 8 }
     @inline(__always) func drumRiffStrideOf(_ lane: Int) -> Int { lane >= 0 && lane < 4 ? max(1, drumRiffStride[lane]) : 1 }
@@ -599,7 +610,7 @@ struct SnapParams {
     // GRID CHANCE (ferry 2026-11-22): the page-level per-grid chance, gated to `Snap.euclideousRow`. Plain value struct (four small `[Int]`); all 100 (the default) ⇒ every hit path returns exactly today's result, bit for bit.
     var gridChance: EuclideousGridChance = EuclideousGridChance()
     // KIT SOURCE (ferry 2026-11-23): the render-ready per-lane drum kit, gated to `Snap.euclideousRow`. `anyOn` false (no KIT lane — the default) ⇒ the Router skips every KIT branch, bit for bit. kitNames are UI-only and NOT here.
-    var kitSnap: EuclideousKitSnap = EuclideousKitSnap()
+    var kitSnap: EuclideousKitSnap = .none
     var gateSnap: EuclideousGateSnap = EuclideousGateSnap()   // GATE TAB §2.3: every part's gate walk
     var laneRatchets: LaneRatchetSnap = LaneRatchetSnap()   // DRUM RATCH ON THE LANES §1.7: every DRUM lane's two ratchets; all off (the default) ⇒ the Router's output is unchanged, bit for bit
     var euclideousGateGrid: SIMD8<UInt8> = euclideousVelocityGridSnap(euclideousGateGridDefault)   // GATE TAB §1.1: the session gate grid
@@ -736,6 +747,9 @@ final class SnapshotBox {
     let documentLoad: Int
     /// …and what it says of each lane's PLAY (`fourfoldLanePlay`), for the log.
     let lanePlay: UInt16
+    /// CHEAP READS (2026-12-31): the lanes' row's own parameters (`cells[Snap.euclideousRow].procs.first`), and each cell's head treatment (`cell.proc`; nil: no machine). For the render thread, which reads their fields in place.
+    let euclideousParams: SnapShared<SnapParams>?
+    let heads: [SnapShared<SnapParams>?]
     let rowLaneMask: [UInt16]         // PER-ROW LAP (Paul 2026-08-19): per-row column-loop mask; empty ⇒ use the EPHEMERAL global lap (laneMask) for every row. Non-empty (count Snap.rows) ⇒ each row reads its own.
 
     init(generation: UInt64, stepBeats: Double, swing: Double,
@@ -747,6 +761,8 @@ final class SnapshotBox {
         self.documentLoad = documentLoad
         let lanes = Snap.euclideousRow < cells.count ? cells[Snap.euclideousRow].procs.first : nil
         self.lanePlay = lanes.map { fourfoldLanePlay($0.euclidLines, kit: $0.kitSnap) } ?? 0
+        self.euclideousParams = lanes.map { SnapShared($0) }
+        self.heads = cells.map { $0.machineIndex >= 0 ? SnapShared($0.proc) : nil }
         self.sceneToken = sceneToken; self.sceneStartBeat = sceneStartBeat; self.sceneStartToken = sceneStartToken
         self.rowLaneMask = rowLaneMask
         self.generation = generation

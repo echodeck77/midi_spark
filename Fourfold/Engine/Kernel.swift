@@ -278,7 +278,7 @@ final class Kernel {
     private let liveEmitter = LiveMIDIEmitter()   // the AUMIDIOutputEventBlock adapter (emission seam)
     // THE REEL-TO-REEL (Paul 2026-08-18): the deck (record/replay), the recording tap wrapping liveEmitter, and the
     // one-shot toggle from the UI (consumed on the render thread — same cross-thread pattern as panicRequested).
-    let reel = ReelDeck()
+    let reel = ReelDeck(keepsHistory: false)      // (no ring of old passes: nobody reads it; 8 MB an instance)
     private let reelTap = ReelTap()
     // THE SESSION TAPE (reel phase 1b, 2026-10-25): everything the output sends since the first play, alongside the deck's 64-pass ring. The render thread writes through `tapeRecorder`; the main thread drains and reads `tape`.
     let tape = SessionTape()

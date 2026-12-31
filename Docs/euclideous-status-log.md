@@ -16648,6 +16648,55 @@ Looked into, not solved. Nothing changed in the code.
 
 **Later, 31 December (Paul: "this crackles even when running in the background").** So it is not the page's drawing alone. Read again across all eleven CPU reports the iPad holds from the last month, for the kind of core the busy thread ran on: performance cores on 3, 16 and 21 December and at 13:25 on the 30th (Fourfold's page in front twice, OneShot, Scaler's control), efficiency cores in every report from 15:23 on the 30th: fileindexerd, RISK in front at 20:38 and 21:06, Fourfold in front at 21:12 and 00:31, Mini Melodic in front at 23:05, a web page in front at 23:47. All of the later ones on battery. A program in front whose interface thread is kept to the efficiency cores is what Low Power Mode looks like (heat would not hold for nine hours), and the iPad wrote a low-battery log at 11:22 that day. It would make every program slower at once, the audio threads too, in front or behind, which is what Paul describes with synths he had used before. Inferred from the reports: `devicectl` gives no power state, so the setting itself was not read. AUM was not running when looked for, so no profile was taken.
 
+## 2026-12-31 — POWER SAVER: in Low Power Mode, or with the device hot, the page's animations run at 20 a second (Paul: "Yes please. I can't recreate the issue now. Making it lighter to run either way sounds great"; branch `fix/ui-cpu`)
+
+**Where the page's cost is** (Release app on the iPad Air 11-inch (M4) simulator, iPadOS 26.5, `--fresh --autoplay`; the process's share of a core with `ps` over 20 s, and how much of 6 s the main thread is not idle, from `sample`). As it was: 36 % and 73 %. Of the main thread's time about a half is Core Animation's commit (RenderBox drawing SwiftUI's layers, a third of that waiting for a free surface), a quarter SwiftUI's own update from the display link, and about a tenth our own code (the lane strips' draw 6 %, OUT's lights 3 %). So the drawing we wrote is not what costs; the number of frames is.
+
+**Tried, with what each gave:** every 60-a-second animation at 30: 30 % of a core. Only OUT's lights at 30: 35 % and 66 %. The lane strips' and OUT's lights' canvases painted off the main thread (`rendersAsynchronously`): 37 % and 61 %, the same work moved, and the main thread then waits on the painters' lock; not taken. Everything at 20: 24 % and 37 %.
+
+**Built.** `FourfoldPowerSaver` (`Engine/Derivations.swift`): while iPadOS is in Low Power Mode, or its thermal state is serious or critical, `euclideousAnimInterval` gives every animation of the page Reduce Motion's rate, 20 a second; nothing else of Reduce Motion is taken, and what is played is untouched. The root view's slow poll asks four times a second and publishes a change, so the page lays its animations out again within a quarter of a second, both ways. Fourfold and both Minis (one root view). In any other state the page is as it was.
+
+**Proven.** In the running app with the test switch `--power-saver`: 22.8 % of a core and the main thread busy 36 %, against 33.9 % and 71 % for the same build without it. `PerfTests` (the rate with the saver on, off again after, which states ask for it). The full unit suite: 4,130 passed, 9 skipped, 0 failed; the run before it had one failure, `SessionTapeTests.testAnyRunOfStopsJumpsAndSignaturesKeepsBarLinesInStep` ("17 is not equal to 0 … is one on the tape"), which passed alone twice (60 of 60) and in the second full run: taken for a chance failure of the tape's test under load, not looked into.
+
+**Not proven.** Nothing on a device: that Low Power Mode is what Paul's iPad was in (inferred from its reports), that the saver engages there (the simulator has no Low Power Mode; the switch stands in for it), how 20 a second looks, whether AUM's DSP meter and the crackle are cured by it. No UI test was run (no view gained a modifier; the root model gained one published word). The Minis were not measured.
+
+## 2026-12-31, 11:07 — Build 1.1.0 (23): Release builds of main on EchoPad and the iPhone (Paul: "Yes")
+
+Asked after POWER SAVER landed: "Want me to build Fourfold and both Minis from main and install them on the iPad and the iPhone?" The build number went from 22 to 23 (`sh Scripts/bump-build.sh`; the version is Paul's to decide) and landed as `b7c39934`.
+
+- Built from `b7c39934`, Release configuration with development signing, Link OFF: `Fourfold`, `FourfoldMini`, `FourfoldMiniDrums`, each BUILD SUCCEEDED, 0 errors; 1.1.0 (23), 1.0.0 (1), 1.0.0 (1); `FourfoldPowerSaver` is in all three extensions.
+- Installed with `devicectl` at 11:07: Fourfold and both Minis on EchoPad, both Minis on the iPhone (Mini Melodic there on the second try). The devices report those versions. AUM was not running on either.
+- No suite was run for this: the build commit changes a number, and `48c807f3` under it has its own entry.
+- Symbols: `midi_spark-ship/build/device-release`.
+
+**Not proven.** Nothing was opened or heard on either device.
+
+## 2026-12-31 — CHEAP READS: a playing window costs the audio thread less than half; and what else was looked at (Paul: "Can you try another search for inefficiencies that may slow down the app or spike the cpu, consume memory, etc?"; branch `fix/efficiency` from main `62232daf`)
+
+**Found: the render thread's fixed cost.** The real audio unit with no window (`SessionHost`), every window timed by the thread's own CPU time, all 22 factory presets and 60 random sessions: a playing window cost 33 to 67 µs on the iMac at 64, 128, 256, 512 and 1024 frames alike, notes or none; a stopped one 3.5. A profile: 78 % of it was copying, `SnapParams` (about eight times a window), the kit (about sixty arrays, a dozen times, KIT lane or not) and whole `EuclidLine`s, to read a field or two. The morning's reports of the iPad did not show it: they sample the busiest thread.
+
+**Changed** (architecture note "The render thread reads big values in place"): `EuclideousKitSnap` is a class, made by the builder and never written to after; `SnapshotBox.euclideousParams` and `.heads` share the row's parameters; `emitGeneratorRow` takes the parameters and not a machine; lanes' fields are read in place where a window asks for them; the per-row clock buffers are read without Swift's run-time access checks (`@exclusivity(unchecked)`, on those eight private arrays and the kit's fields only). And the engine's own `ReelDeck` files no old passes (64 × 8192 × 16 bytes = 8 MB an instance; nothing in the app or its pages reads them since the tape).
+
+**Before and after, built and run one after the other** (µs a window at 128 frames, playing): presets 0, 5, 13, 21: 36.0, 38.5, 34.8, 34.5 → 15.2, 14.5, 15.5, 15.8; random sessions 7 and 4: 44.6, 48.1 → 21.7, 26.6. Stopped: 3.4 → 1.3.
+
+**Proven the same.** Every message of 262 sessions (22 presets, 240 random ones; played, held keys, stopped, located, played again, at 128, 333 and 512 frames) hashed on the old and the new engine: 268,795 messages, no difference (before the deck's change). On the final code: `--golden` (Release) 139 lines = `golden.txt`; `--alloc` 116 documents, 0 allocations, PASS; the full unit suite 4,131 passed, 9 skipped, 0 failed. New: `PerfTests.testWhatTheRenderThreadSharesIsNeverWrittenTo`.
+
+**Looked at and in order.** Memory with no window, two hours of music rendered: 35.0 MB at the start, 32.8 at the end. The audio unit's two timers, which run with the window closed: the scene clock 5 µs a tick, the tape's drain 1 µs in the mean, 136 at most. An edit and its publish 0.9 ms, `fullState` 2.1 to 2.9 ms (main thread).
+
+**Found and not changed: the page is built again on every hit.** With a temporary probe (each animation switched off by its line; the main thread's own CPU time; Release app, iPad Pro 11-inch (M5) simulator): a new session playing 43 %, 14 with all animations off, the page built 4.4 times a second; four lanes of sixteenths 52 to 54 %, 20 with all animations off, built 9.2 times a second. One at a time, the default session: without the eight PLAY buttons' animation 41, the header chord's 38, the riff grid's 36, the four lane strips' 36, OUT's lights 35 (one run each, so a point or two means nothing). Why the page needs those builds and what the cure would be: pending list.
+
+**Not proven.** Nothing on an iPad: how much AUM's DSP meter falls, and whether the crackle goes. The Minis were not built or measured by themselves (the engine is the same files). No UI test was run (no view changed).
+
+## 2026-12-31, 13:56 — Build 1.1.0 (24): Release builds of main on EchoPad and the iPhone; the page's builds planned (Paul: "Yes please, but first tell me if the page redraw is likely to be expensive, especially for low spec iPads? If so then please plan the fix once you've pushed to iPad and iPhone.")
+
+- Told him: yes. About 14 ms of the iMac's interface thread a build (worked out from two loads with every animation off: 13.7 % of a core at 4.4 builds a second, 20.5 at 9.1), nearly a 60 Hz frame; an older iPad is slower. Not measured on an iPad.
+- Built from `0a50cb40`, Release, development signing, Link OFF: `Fourfold`, `FourfoldMini`, `FourfoldMiniDrums`, each BUILD SUCCEEDED, 0 errors; 1.1.0 (24), 1.0.0 (1), 1.0.0 (1); `SnapShared` is in all three extensions.
+- Installed with `devicectl` at 13:56: Fourfold and both Minis on EchoPad, both Minis on the iPhone (Mini Melodic there on the second try). The devices report those versions. AUM was not running on either.
+- The plan: `Docs/plan-page-builds.md`. Found while writing it: the held-note rings on the strips are read as the page is built too, so they are right today only because it is built on every hit. Nothing of it is built.
+- No suite was run for this: the build commit changes a number, and `ca54b403` under it has its own entry. Symbols: `midi_spark-ship/build/device-release`.
+
+**Not proven.** Nothing was opened or heard on either device.
+
 ## 2026-12-31 — MINI SPLIT, steps 1 to 6 (branch `feature/mini-split` from main `4370b532`; pushed, NOT merged; ferry `Docs/ferry-mini-split.md`, findings `Docs/mini-split-findings.md`)
 
 **Asked (Paul):** the ferry, then "Yes to all" to the findings' eleven decisions. The ferry stops the work here for Paul to see the pictures; VoiceOver and light mode (step 7) wait for that word.
@@ -16659,3 +16708,9 @@ Looked into, not solved. Nothing changed in the code.
 **Not proven.** Nothing on a device. Light mode and VoiceOver. The allocation audit was not run (no render code changed). A fill on the strip under swing, or with ON REST on TIE or REPEAT.
 
 **After the pictures (Paul, the same day):** "The tabs look a little too small… Maybe we could lose fill and resets from mini?" A mock-up of six tabs 50 tall was sent; his answer is awaited.
+
+## 2026-12-31 — MINI SPLIT: six bigger tabs, RESETS and FILL gone from Mini Melodic (branch `feature/mini-split`, main `origin/main` merged in; NOT merged to main)
+
+**Asked (Paul):** "The tabs look a little too small at the bottom of the page. Is it possible to make them bigger? Maybe we could lose fill and resets from mini?" A mock-up and two questions went back; Paul's answer to the build question, "After the tabs change.", was read as a yes to mock-up B. The two readings (Mini Melodic only; saved resets and fills keep playing) are mine and in the pending list.
+
+**Built.** `FourfoldFeatures.resetsAndFill`, off in Mini Melodic alone: `EuclideousPhoneTab` has six cases, the bar is 50 tall, words 13 (12 on a page under about 354). A tab is 59.7 × 50 in AUM on a 370-wide page (was 44.75 × 38). The height came from the lanes panel and the box, 6 each there; on its side all 12 from the box. A session's resets and fills play as saved. Eight presets that use them left Mini Melodic's list (21 left): the five named for it, and RIFF BLOCK CHORDS, RIFF STEP DRIFT and RIFF WINDOWS, whose resets the product test found.
