@@ -16659,3 +16659,14 @@ Looked into, not solved. Nothing changed in the code.
 **Proven.** In the running app with the test switch `--power-saver`: 22.8 % of a core and the main thread busy 36 %, against 33.9 % and 71 % for the same build without it. `PerfTests` (the rate with the saver on, off again after, which states ask for it). The full unit suite: 4,130 passed, 9 skipped, 0 failed; the run before it had one failure, `SessionTapeTests.testAnyRunOfStopsJumpsAndSignaturesKeepsBarLinesInStep` ("17 is not equal to 0 … is one on the tape"), which passed alone twice (60 of 60) and in the second full run: taken for a chance failure of the tape's test under load, not looked into.
 
 **Not proven.** Nothing on a device: that Low Power Mode is what Paul's iPad was in (inferred from its reports), that the saver engages there (the simulator has no Low Power Mode; the switch stands in for it), how 20 a second looks, whether AUM's DSP meter and the crackle are cured by it. No UI test was run (no view gained a modifier; the root model gained one published word). The Minis were not measured.
+
+## 2026-12-31, 11:07 — Build 1.1.0 (23): Release builds of main on EchoPad and the iPhone (Paul: "Yes")
+
+Asked after POWER SAVER landed: "Want me to build Fourfold and both Minis from main and install them on the iPad and the iPhone?" The build number went from 22 to 23 (`sh Scripts/bump-build.sh`; the version is Paul's to decide) and landed as `b7c39934`.
+
+- Built from `b7c39934`, Release configuration with development signing, Link OFF: `Fourfold`, `FourfoldMini`, `FourfoldMiniDrums`, each BUILD SUCCEEDED, 0 errors; 1.1.0 (23), 1.0.0 (1), 1.0.0 (1); `FourfoldPowerSaver` is in all three extensions.
+- Installed with `devicectl` at 11:07: Fourfold and both Minis on EchoPad, both Minis on the iPhone (Mini Melodic there on the second try). The devices report those versions. AUM was not running on either.
+- No suite was run for this: the build commit changes a number, and `48c807f3` under it has its own entry.
+- Symbols: `midi_spark-ship/build/device-release`.
+
+**Not proven.** Nothing was opened or heard on either device.
