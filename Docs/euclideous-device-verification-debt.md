@@ -1657,6 +1657,11 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - AUM, a saved session with two or more Fourfolds, playing. Open the first Fourfold's window: its lights move at once. A minute later open the second one's: its lights move at once too, at the right place in the bar, with no finger on it. Close and open each again: the same.
 - The same with a Fourfold added to a session that is already playing: its window opens with its lights moving.
 
+### POWER SAVER (2026-12-31; needs a build newer than 1.1.0 (22))
+- Low Power Mode on (Settings > Battery), Fourfold playing in AUM: the lane strips' playheads and the lights move in coarser steps (20 a second). Acceptable to look at? And is AUM's DSP meter, and the feel of the interface, better than the same session was in Low Power Mode before?
+- Low Power Mode off again, the page still open: within a second the motion is smooth again, with nothing touched.
+- The same in a Mini.
+
 ### BIG ROOMS: the Minis in a window bigger than a phone (2026-12-30; needs a build newer than 1.1.0 (20))
 - Mini Melodic in AUM on the iPad, upright, the window at its largest (your second screenshot): the page fills the window's width, the lanes and the box are the phone's page, larger. Is it the size you want, or too large? (It is 1.36 times life size there.)
 - The same window with AUM's own rows showing, a little wider than tall (your first screenshot): one column now, filling the height. Better than the two short columns?
