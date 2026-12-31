@@ -13613,12 +13613,20 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let grid = h == .gate ? gateGrid : velocityGrid, isGate = h == .gate
         let lf = L.labelFrame(h), gf = L.gridFrame(h)
         return AnyView(ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: M.labelRadius).fill(Color(hex: M.labelFill))
-                .frame(width: lf.width, height: lf.height)
-                .overlay(Text(isGate ? "GATE" : "VEL").font(.system(size: M.labelSize, weight: .heavy)).tracking(M.labelSize * M.labelTracking)
-                    .foregroundColor(Color(hex: M.labelInk)).lineLimit(1).minimumScaleFactor(0.7))
-                .offset(x: lf.minX, y: lf.minY)
-                .accessibilityHidden(true)
+            if phoneSplitOn {      // MINI SPLIT §2.9: each row's level beside it, 4 to 1, in the rank boxes' look, and the grid's name beside the footer
+                ForEach(1..<5, id: \.self) { level in
+                    stackAxisChip(euclideousStackGridRows[8 - level], size: CGSize(width: lf.width, height: L.cellH)).offset(x: lf.minX, y: L.cellFrame(h, column: 0, row: level).minY)
+                }
+                Text(isGate ? "GATE" : "VEL").font(.system(size: 9, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key)).lineLimit(1).fixedSize()
+                    .frame(width: lf.width, height: L.footerH).offset(x: lf.minX, y: L.footerTop(h)).accessibilityHidden(true)
+            } else {
+                RoundedRectangle(cornerRadius: M.labelRadius).fill(Color(hex: M.labelFill))
+                    .frame(width: lf.width, height: lf.height)
+                    .overlay(Text(isGate ? "GATE" : "VEL").font(.system(size: M.labelSize, weight: .heavy)).tracking(M.labelSize * M.labelTracking)
+                        .foregroundColor(Color(hex: M.labelInk)).lineLimit(1).minimumScaleFactor(0.7))
+                    .offset(x: lf.minX, y: lf.minY)
+                    .accessibilityHidden(true)
+            }
             Canvas { ctx, _ in
                 for c in 0..<8 { for row in 1...M.rows {
                     let f = L.cellFrame(h, column: c, row: row).offsetBy(dx: -gf.minX, dy: -gf.minY)
@@ -13669,6 +13677,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func velGateFooters(layout L: EuclideousVelGatePanelLayout) -> some View {
         typealias M = EuclideousVelGatePanelMetrics
         let colours = laneAccents.map { lane100($0) }
+        let open = gridOpenLane      // MINI SPLIT §4.8
         return ZStack(alignment: .topLeading) {
             TimelineView(drumVelSchedule) { tl in
                 Canvas { ctx, _ in
@@ -13676,11 +13685,11 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                         for i in 0..<min(4, lines.count) {
                             let line = lines[i], w = velGateWalks(line, h)
                             let a = drumWalkLiveColumn(i, line, w.first, second: false, at: tl.date), b = drumWalkLiveColumn(i, line, w.second, second: true, at: tl.date)
-                            let colour = colours[i % colours.count]
+                            let colour = colours[i % colours.count], strength = EuclideousOpenLaneMarks.strength(i, open: open, EuclideousOpenLaneMarks.footer)
                             for c in 0..<8 {
                                 let r = L.footerSegment(h, lane: i, column: c), look = euclideousVelGateFooterLook(column: c, first: a, second: b)
-                                ctx.fill(Path(roundedRect: r, cornerRadius: M.footerBarRadius), with: .color(colour.opacity(look.opacity)))
-                                if look.border { ctx.stroke(Path(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), cornerRadius: M.footerBarRadius - 0.5), with: .color(Color(hex: M.white)), lineWidth: 1) }
+                                ctx.fill(Path(roundedRect: r, cornerRadius: M.footerBarRadius), with: .color(colour.opacity(look.opacity * strength)))
+                                if look.border { ctx.stroke(Path(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), cornerRadius: M.footerBarRadius - 0.5), with: .color(Color(hex: M.white).opacity(strength)), lineWidth: 1) }
                             }
                         }
                     }
@@ -14039,7 +14048,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                         let f = frames.first(where: { $0.lane == m.lane })
                         return EuclideousArrowLane(lane: m.lane, heading: m.heading, muted: f?.dimmed ?? false, flare: f?.flare ?? 0)
                     }
-                    if let spec = euclideousArrowSpec(cellW: layout.cellW, cellH: layout.cellH, members: members, hollow: cell.hollow) {
+                    if let spec = euclideousArrowSpec(cellW: layout.cellW, cellH: layout.cellH, members: members, hollow: cell.hollow).map({ EuclideousOpenLaneMarks.arrow($0, open: gridOpenLane) }) {      // MINI SPLIT §4.8
                         let cf = layout.cellFrame(column: cell.column, rank: cell.rank)
                         // PULSE §4.2: the light note cell under a flaring arrow takes a lane100 overlay at 80% × f (the strongest flaring lane in it), drawn under the arrow; the cell's own colour
                         // returns as f falls. A hollow (rest-cell) arrow has no light cell to tint.
@@ -14056,7 +14065,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     let w = f.map(riffRailInputs) ?? (nil, [], EuclideousArrowHeading.still)
                     return euclideousRailSpec(lane: i, riffOn: f?.riffOn ?? false, running: f?.running ?? false, muted: f?.dimmed ?? false,
                                               played: i < played.count ? played[i] : [], current: w.0, trail: w.1, heading: w.2, flare: f?.flare ?? 0, columns: layout.columns)
-                }, tuttiSteps: euclideousHeldRibbonMask(riffColumnHold), numbers: !onPhone)   // HELD RIBBON HIGHLIGHT (2026-11-17): while the column ribbon is held, every other column's rail fades — the ex-tutti plumbing fed from the hold
+                }, tuttiSteps: euclideousHeldRibbonMask(riffColumnHold), numbers: !onPhone, strength: (0..<4).map { EuclideousOpenLaneMarks.strength($0, open: gridOpenLane, EuclideousOpenLaneMarks.rail) })   // HELD RIBBON HIGHLIGHT (2026-11-17): while the column ribbon is held, every other column's rail fades — the ex-tutti plumbing fed from the hold
                 riffStackDotsCanvas(layout: layout, inputs: stackDotInputs, frames: frames, beat: beat)   // RIFF GRID STACK DOTS: on top of the arrows, in each cell's top-right corner
                 scrubRiffMarks(layout: layout)   // Scrub §5.1/§5.3: the held-column rect (over the rails) + the held-rank axis mark
             }
@@ -14249,7 +14258,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             HStack(spacing: L.colGap) {
                 Color.clear.frame(width: L.labelW, height: L.headerH).padding(.trailing, EuclideousRiffPanelMetrics.labelGap - L.colGap)
                 ForEach(0..<4, id: \.self) { lane in
-                    EuclideousStackHeaderView(lane: lane, accent: lane100(laneAccents[lane % laneAccents.count]), size: CGSize(width: L.colW, height: L.headerH), fontSize: onPhone ? OutGridStyle.headerSize : L.headerFontSize)
+                    EuclideousStackHeaderView(lane: lane, accent: lane100(laneAccents[lane % laneAccents.count]), size: CGSize(width: L.colW, height: L.headerH), fontSize: onPhone ? OutGridStyle.headerSize : L.headerFontSize, faint: gridOpenLane.map { $0 != lane } ?? false)
                         .accessibilityElement(children: .ignore).accessibilityLabel("Lane \(lane + 1)").accessibilityAddTraits(.isHeader)
                 }
             }
@@ -15573,6 +15582,8 @@ private extension EuclideousPage {
 
     // MARK: MINI SPLIT (ferry 2026-12-31, `Docs/ferry-mini-split.md`) §2 to §4: one row of eight tabs; a lane's number puts its settings next to the grid they belong to
 
+    /// §4.8: the lane the grid in the box picks out; nil draws every grid as built (no lane open; Fourfold and Mini Drums always).
+    var gridOpenLane: Int? { phoneSplitOn && !(settingsOpen || presetsOpen) ? phoneSplit.openLane : nil }
     /// This Mini's page is the split (`FourfoldFeatures.split`: Mini Melodic's).
     var phoneSplitOn: Bool { onPhone && FourfoldFeatures.current.split }
     /// §2.1, §2.8: the header, the lanes panel (the four lanes, or the open lane's settings beside the four numbers), the box (a grid, or the chosen lane's EUCLID, RESETS or FILL) and the tab bar; the key and the chords

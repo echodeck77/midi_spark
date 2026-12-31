@@ -82,10 +82,11 @@ struct EuclideousStackHeaderView: View {
     let size: CGSize
     let fontSize: CGFloat
     var muted = false
+    var faint = false      // MINI SPLIT §4.8: another lane's header while a lane is open: the lane's colour at 20 %, the number in it
     var body: some View {
-        RoundedRectangle(cornerRadius: 5).fill(muted ? Color(tone: OutGridStyle.notRouted) : accent)
+        RoundedRectangle(cornerRadius: 5).fill(faint ? accent.lane(.wash, dark: EuclideousOpenLaneMarks.header) : muted ? Color(tone: OutGridStyle.notRouted) : accent)
             .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(accent.opacity(muted ? OutGridStyle.mutedHeaderBorder : 0), lineWidth: 1))
-            .overlay(Text("\(lane + 1)").font(stackHeavyMono(fontSize)).foregroundColor(muted ? Color(tone: OutGridStyle.mutedNumber) : Color(hex: 0x0D0F14)))
+            .overlay(Text("\(lane + 1)").font(stackHeavyMono(fontSize)).foregroundColor(faint ? accent : muted ? Color(tone: OutGridStyle.mutedNumber) : Color(hex: 0x0D0F14)))
             .frame(width: size.width, height: size.height)
     }
 }

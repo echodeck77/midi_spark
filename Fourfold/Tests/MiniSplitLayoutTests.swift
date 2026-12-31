@@ -143,4 +143,84 @@ final class MiniSplitLayoutTests: XCTestCase {
             var k = s; k.tapKey(); k.tapKey(); XCTAssertEqual(k, s, "the key button twice: as it was")
         }
     }
+
+    // MARK: 4.3 to 4.5, 4.9 an open lane
+
+    /// 4.9's table at the ferry's own views. (On a phone Mini Melodic's are 12 narrower, the numbers being 34 wide: `testTheDrawnSizes` prints them.)
+    func testAnOpenLanesFrames() {
+        // W, H · PLAY RIFF with its source label · a walk cell · a direction key · ADVANCE EVERY · STRIDE · LEN to FLIP NOTES · a STACK row · a rank · VOICES, SPREAD · a VEL or GATE column
+        let table: [(CGFloat, CGFloat, CGFloat, CGSize, CGSize, CGFloat, CGFloat, CGSize, CGFloat, CGFloat, CGFloat, CGFloat)] = [
+            (308, 220, 106.6, CGSize(width: 29.8, height: 9.9), CGSize(width: 28, height: 45.7), 149.1, 57, CGSize(width: 74, height: 51.7), 32.5, 28.9, 202, 151),
+            (448, 267, 137, CGSize(width: 40, height: 13.7), CGSize(width: 36, height: 54), 239.1, 82.9, CGSize(width: 109, height: 60), 40.3, 46.4, 342, 221),
+            (340, 244, 119.3, CGSize(width: 33.8, height: 11.5), CGSize(width: 31.2, height: 51.3), 165.4, 62.9, CGSize(width: 82, height: 57.3), 36.5, 32.9, 234, 167),
+            (322, 230, 111.9, CGSize(width: 31.6, height: 10.6), CGSize(width: 29.4, height: 48.1), 156.2, 59.6, CGSize(width: 77.5, height: 54.1), 34.2, 30.6, 216, 158),
+            (538, 194, 92.8, CGSize(width: 40, height: 8.2), CGSize(width: 36, height: 39.6), 312.5, 99.5, CGSize(width: 131.5, height: 45.6), 28.2, 57.6, 432, 266)]
+        let near: CGFloat = 0.06
+        for (W, H, play, walk, key, every, stride, stepper, row, rank, voices, column) in table {
+            let n = "\(Int(W)) × \(Int(H))", R = euclideousSplitRiffLayout(width: W, height: H), whole = CGRect(x: 0, y: 0, width: W, height: H).insetBy(dx: -eps, dy: -eps)
+            XCTAssertEqual(R.play.width, 44, n); XCTAssertEqual(R.source.maxY, play, accuracy: near, "\(n): PLAY RIFF and the source label under it have the first row's height"); XCTAssertEqual(R.source.minY, R.play.maxY, accuracy: eps, n)
+            XCTAssertEqual(R.walk.minX, 52, n); XCTAssertEqual(R.walk.maxX, W, accuracy: eps, n); XCTAssertEqual(R.walkCell, walk.height, accuracy: near, n)
+            XCTAssertEqual(min(40, (R.walk.width - 7 * 2.5) / 8), walk.width, accuracy: near, n)
+            let d = EuclideousSplitRiffLayout.directionKey(R.directions); XCTAssertEqual(d.width, key.width, accuracy: near, n); XCTAssertEqual(d.height, key.height, accuracy: near, n)
+            XCTAssertEqual(R.every.width, every, accuracy: near, n); XCTAssertEqual(R.stride.width, stride, accuracy: near, n); XCTAssertEqual(R.stride.maxX, W, accuracy: eps, n)
+            for c in R.steppers { XCTAssertEqual(c.width, stepper.width, accuracy: near, n); XCTAssertEqual(c.height, stepper.height, accuracy: near, n) }
+            XCTAssertEqual(R.steppers[3].maxY, H, accuracy: eps, "\(n): the three rows fill the view"); XCTAssertEqual(R.directions.minY - R.walk.maxY, 5, accuracy: eps, n); XCTAssertEqual(R.steppers[0].minY - R.directions.maxY, 5, accuracy: eps, n)
+            let parts = [R.play, R.source, R.walk, R.directions, R.every, R.stride] + R.steppers
+            for (i, a) in parts.enumerated() { XCTAssertTrue(whole.contains(a), n); for b in parts[(i + 1)...] { let x = a.intersection(b); XCTAssertTrue(x.isNull || x.width < eps || x.height < eps, "\(n): \(a) and \(b)") } }
+            // STACK
+            let (K, P) = euclideousPlayAsRowsSplitLayout(contentAreaH: H, fullWidth: W), rows = [K.ranks, K.whenRow, K.orderRow, K.voicesRow, K.spreadRow, K.bassRow]
+            for (i, r) in rows.enumerated() { XCTAssertEqual(r.height, row, accuracy: near, n); if i > 0 { XCTAssertEqual(r.minY - rows[i - 1].maxY, 5, accuracy: eps, n) } }
+            XCTAssertEqual(K.bassRow.maxY, H, accuracy: eps, n); XCTAssertEqual(K.rankTiles[0].width, rank, accuracy: near, n); XCTAssertEqual(K.rankTiles[7].maxX, W, accuracy: eps, n); XCTAssertEqual(K.voicesRow.width - 56, voices, accuracy: near, n)
+            XCTAssertEqual(P, CGRect(x: W - 44, y: K.voicesRow.minY, width: 44, height: K.bassRow.maxY - K.voicesRow.minY), "\(n): PLAY STACK as tall as the last three rows"); XCTAssertEqual(P.minX - K.bassRow.maxX, 6, accuracy: eps, n); XCTAssertEqual(K.orderRow.width, W, n)
+            XCTAssertTrue(K.fits, "\(n): no row under 28")
+            // VEL and GATE
+            let V = euclideousVelTabV2Layout(width: W, height: H, split: true), G = euclideousGateModeLayout(V, split: true)
+            XCTAssertEqual(V.columns[0].width, column, accuracy: near, n); XCTAssertEqual(V.columns[1].minX - V.columns[0].maxX, 6, accuracy: eps, n); XCTAssertEqual(V.buttons[0].height, 44, n); XCTAssertEqual(V.buttons[0].minY - V.blocks[0].maxY, 6, accuracy: eps, n); XCTAssertEqual(V.buttons[1].maxY, H, accuracy: eps, n)
+            XCTAssertGreaterThanOrEqual(G.touch.minY, 26, "\(n): ABS | REL's touch ends where PLAY's does"); XCTAssertEqual(G.touch.maxY, G.modeSwitch.maxY, accuracy: eps, n)
+            print("SPLIT open \(n): FLOORS " + [d.width < 32 ? "a direction key \(f(d.width)) (32)" : "", R.every.width < 160 ? "ADVANCE EVERY \(f(R.every.width)) (160)" : "", R.stride.width < 56 ? "STRIDE \(f(R.stride.width)) (56)" : "", "LEN, STRIDE, SHIFT, FLIP behind a grid \(f(V.gridCells[0].height)) tall"].filter { !$0.isEmpty }.joined(separator: ", "))
+        }
+        // Fourfold's tab is as it was
+        let was = euclideousVelTabV2Layout(width: 360, height: 233); XCTAssertEqual(was.buttons[0].height, 40); XCTAssertEqual(was.buttons[0].minY - was.blocks[0].maxY, 5, accuracy: eps); XCTAssertLessThan(euclideousGateModeLayout(was).touch.minY, 26)
+        // the open lanes Mini Melodic draws on a phone and in AUM: every size is listed
+        for (n, r) in [("AUM 370 × 689", room(370, 689, bottom: 18, app: false)), ("app 402 × 874", room(402, 874, top: 62, bottom: 34, app: true)), ("AUM 522 × 782", room(522, 782, app: false)), ("smallest 343 × 618", room(343, 618, app: false))] {
+            let v = euclideousPhoneLayout(r).openView.size, R = euclideousSplitRiffLayout(width: v.width, height: v.height), d = EuclideousSplitRiffLayout.directionKey(R.directions), V = euclideousVelTabV2Layout(width: v.width, height: v.height, split: true)
+            print("SPLIT drawn \(n): view \(f(v.width)) × \(f(v.height)), a direction key \(f(d.width)) × \(f(d.height)), ADVANCE EVERY \(f(R.every.width)), STRIDE \(f(R.stride.width)), a stepper \(f(R.steppers[0].width)) × \(f(R.steppers[0].height)), a STACK row \(f(euclideousPlayAsRowsSplitLayout(contentAreaH: v.height, fullWidth: v.width).rows.rowHeight)), LEN behind a grid \(f(V.gridCells[0].width)) × \(f(V.gridCells[0].height))")
+        }
+    }
+
+    // MARK: 2.9, 2.14 the grids' cells, 4.8 the open lane's marks
+
+    func testTheGridsCells() {
+        let near: CGFloat = 0.06
+        // the box's view · a RIFF cell · a STACK cell · a VEL or GATE cell
+        for (view, riff, stack, vel) in [(CGSize(width: 346, height: 307), CGSize(width: 35.6, height: 30.3), CGSize(width: 74.3, height: 32.9), CGSize(width: 35.6, height: 67.4)), (CGSize(width: 498, height: 371), CGSize(width: 54.6, height: 38.3), CGSize(width: 112.3, height: 40.9), CGSize(width: 54.6, height: 83.4)),
+                                         (CGSize(width: 378, height: 340), CGSize(width: 39.6, height: 34.4), CGSize(width: 82.3, height: 37), CGSize(width: 39.6, height: 75.6)), (CGSize(width: 360, height: 294), CGSize(width: 37.4, height: 28.6), CGSize(width: 77.8, height: 31.3), CGSize(width: 37.4, height: 64.1)),
+                                         (CGSize(width: 500, height: 250), CGSize(width: 54.9, height: 24.3), CGSize(width: 112.8, height: 25.8), CGSize(width: 54.9, height: 53.1))] {
+            let n = "\(Int(view.width)) × \(Int(view.height))", R = euclideousPhoneRiffPanel(box: euclideousPhoneGridPanel(view: view, .riff).size), K = euclideousStackGridLayout(box: euclideousPhoneGridPanel(view: view, .stack).size, phone: true)
+            XCTAssertEqual(R.cellW, riff.width, accuracy: near, n); XCTAssertEqual(R.rowH, riff.height, accuracy: near, n); XCTAssertEqual(K.colW, stack.width, accuracy: near, n); XCTAssertEqual(K.rowH, stack.height, accuracy: near, n)
+            for h in [EuclideousVelGateHalf.vel, .gate] {
+                let box = euclideousPhoneGridPanel(view: view, .velocityGate).size, V = euclideousPhoneVelGatePanel(box: box, only: h, split: true)
+                XCTAssertEqual(V.cellW, vel.width, accuracy: near, n); XCTAssertEqual(V.cellH, vel.height, accuracy: near, n); XCTAssertEqual(V.halves, [h]); XCTAssertEqual(V.contentBottom, box.height - EuclideousRiffPanelMetrics.padding, accuracy: eps, "\(n): the footer ends at the view's foot")
+                XCTAssertEqual(V.footerTop(h) - V.cellFrame(h, column: 0, row: 1).maxY, 5, accuracy: eps, n); XCTAssertEqual(V.footerSegment(h, lane: 1, column: 0).minY - V.footerSegment(h, lane: 0, column: 0).maxY, 2.5, accuracy: eps, n); XCTAssertEqual(V.footerSegment(h, lane: 0, column: 0).height, 4, n)
+                for c in 0..<8 { for row in 1...4 { let f = V.cellFrame(h, column: c, row: row), hit = euclideousVelGatePanelHit(CGPoint(x: f.midX, y: f.midY), layout: V); XCTAssertEqual(hit?.column, c); XCTAssertEqual(hit?.level, row); XCTAssertEqual(hit?.half, h) } }
+            }
+        }
+    }
+
+    func testTheGridPicksOutTheOpenLane() {
+        typealias K = EuclideousOpenLaneMarks
+        func spec(_ lanes: [Int], muted: [Int] = []) -> EuclideousArrowSpec { euclideousArrowSpec(cellW: 36, cellH: 30, members: lanes.map { EuclideousArrowLane(lane: $0, heading: .right, muted: muted.contains($0), flare: 0) }, hollow: false)! }
+        for lanes in [[0], [1], [0, 1], [1, 2, 3], [0, 1, 2, 3]] {
+            let s = spec(lanes)
+            XCTAssertEqual(K.arrow(s, open: nil), s, "no lane open: as built")
+            for open in 0..<4 {
+                let t = K.arrow(s, open: open)
+                if !lanes.contains(open) { var want = s; want.opacity *= 0.5; XCTAssertEqual(t, want, "another lane's arrow at 50 %") }
+                else if lanes.count == 1 { XCTAssertEqual(t, s, "its own arrow") }
+                else { guard case .single(let c, _, _) = t.fill else { return XCTFail("a shared arrow takes the open lane's colour") }; XCTAssertEqual(c, euclideousLaneRGB[open]); XCTAssertEqual(t.lanes, s.lanes); XCTAssertEqual(t.label, s.label); XCTAssertEqual(t.opacity, s.opacity) }
+            }
+        }
+        XCTAssertEqual(K.arrow(spec([2], muted: [2]), open: 0).opacity, 0.21, accuracy: 0.001, "it multiplies with a muted lane's 42 %")
+        XCTAssertEqual((0..<4).map { K.strength($0, open: 2, K.rail) }, [0.55, 0.55, 1, 0.55]); XCTAssertEqual((0..<4).map { K.strength($0, open: nil, K.footer) }, [1, 1, 1, 1]); XCTAssertEqual(K.footer, 0.5); XCTAssertEqual(K.header, 0.2)
+    }
 }

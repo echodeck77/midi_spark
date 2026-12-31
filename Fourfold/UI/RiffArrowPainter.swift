@@ -109,6 +109,7 @@ struct EuclideousRailsView: View {
     let rails: [EuclideousRailSpec]
     var tuttiSteps: UInt8 = 0   // HELD RIBBON HIGHLIGHT (2026-11-17): the held column's one-hot mask — every other column's segment draws at 30% in all four rails while one is held (the ex-tutti §6.3 plumbing; the marks are removed)
     var numbers = true          // FOURFOLD MINI: false on the phone's page, where the % button always stands over them and only their corners would show
+    var strength: [Double] = [1, 1, 1, 1]      // MINI SPLIT §4.8: each lane's rail, 1 but for the lanes that aren't the open one
     private typealias S = EuclideousRailStyle
 
     private func laneColour(_ lane: Int) -> Color { Color(euclideousLaneRGB[lane % euclideousLaneRGB.count]) }
@@ -160,7 +161,7 @@ struct EuclideousRailsView: View {
                     // §6.3: a marked column draws normally; while any is marked, unmarked ones drop to 30% (the whole segment, over its own look's opacity).
                     let tuttiFade: Double = (tuttiSteps != 0 && (tuttiSteps >> UInt8(c)) & 1 == 0) ? EuclideousRibbonSettingsMetrics.unmarkedFade : 1
                     segment(rail.segments[c], lane: rail.lane, flare: rail.flare)
-                        .opacity(tuttiFade)
+                        .opacity(tuttiFade * (rail.lane < strength.count ? strength[rail.lane] : 1))
                         .animation(.easeInOut(duration: EuclideousLaneDimStyle.easeSeconds), value: rail.segments[c].opacity)
                         .frame(width: f.width, height: f.height)
                         .offset(x: f.minX, y: f.minY)

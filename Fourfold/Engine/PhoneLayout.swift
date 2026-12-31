@@ -364,7 +364,12 @@ func euclideousPhoneRiffPanel(box: CGSize) -> EuclideousRiffPanelLayout {
     return EuclideousRiffPanelLayout(box: box, cellW: cellW, rowH: rowH, cellH: max(1, rowH), labelW: G.labelW, tabRowH: R.tabRowH, colGap: G.gap, rowGap: G.gap, gridToRails: G.gap, railH: rail.h, railGap: rail.gap)
 }
 /// `only` (GRIDS OVER THE LANES): that half alone, with its footer, in the whole of the height.
-func euclideousPhoneVelGatePanel(box: CGSize, only: EuclideousVelGateHalf? = nil) -> EuclideousVelGatePanelLayout {
+/// `split` (MINI SPLIT §2.9, VEL's and GATE's own tabs): four rows 3 apart sharing the height over a footer 5 below them, four bars 4 tall and 2.5 apart.
+func euclideousPhoneVelGatePanel(box: CGSize, only: EuclideousVelGateHalf? = nil, split: Bool = FourfoldFeatures.current.split) -> EuclideousVelGatePanelLayout {
+    if split, only != nil {
+        let riff = euclideousPhoneRiffPanel(box: box), h = box.height - EuclideousRiffPanelMetrics.padding - riff.gridTop, bar: CGFloat = 4, gap: CGFloat = 2.5, above: CGFloat = 5, foot = 4 * bar + 3 * gap, half = max(1, h - above - foot), rows = EuclideousPhoneGridMetrics.gap
+        return EuclideousVelGatePanelLayout(riff: riff, halfH: half, cellH: max(1, (half - 3 * rows) / 4), rowGap: rows, halfToFooter: above, footerH: foot, footerToHalf: 0, barH: bar, barGap: gap, only: only)
+    }
     typealias R = EuclideousRiffPanelMetrics; typealias G = EuclideousPhoneGridMetrics
     let riff = euclideousPhoneRiffPanel(box: box), h = box.height - R.padding - riff.gridTop, f = G.footer(low: h <= G.lowView), foot = 4 * f.bar + 3 * f.gap
     let half = max(1, only == nil ? (h - 2 * (f.above + foot) - f.below) / 2 : h - f.above - foot)
@@ -860,6 +865,20 @@ struct EuclideousPhoneSplit: Equatable {
         if tab == .out { return "Outputs" }
         if tab.grid { return open ? "Lane \(lane + 1), \(tab.spoken.lowercased())" : "\(tab.spoken) grid" }
         return "Lane \(lane + 1), \(tab.spoken)"
+    }
+}
+
+/// §4.8: while a lane is open its grid picks it out: how strongly another lane's marks are drawn (RIFF's arrows 50 %, its rails 55 %, VEL's and GATE's footer bars 50 %; STACK's headers are the lane's colour at 20 %).
+/// It multiplies with a muted lane's own dim. `open` nil (no lane open; Fourfold and Mini Drums always): everything is drawn as built.
+enum EuclideousOpenLaneMarks {
+    static let arrow = 0.5, rail = 0.55, footer = 0.5, header = 0.2
+    static func strength(_ lane: Int, open: Int?, _ dim: Double) -> Double { open == nil || open == lane ? 1 : dim }
+    /// An arrow the open lane shares takes the open lane's colour, whole; one it isn't in draws at half strength.
+    static func arrow(_ spec: EuclideousArrowSpec, open: Int?) -> EuclideousArrowSpec {
+        guard let open else { return spec }
+        var s = spec
+        if !spec.lanes.contains(open) { s.opacity *= arrow } else if spec.lanes.count > 1 { s.fill = .single(colour: euclideousLaneRGB[open % euclideousLaneRGB.count], topAlpha: EuclideousArrowStyle.topAlpha, bottomAlpha: EuclideousArrowStyle.bottomAlpha) }
+        return s
     }
 }
 
