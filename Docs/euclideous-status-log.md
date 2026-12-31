@@ -16720,3 +16720,13 @@ Asked after POWER SAVER landed: "Want me to build Fourfold and both Minis from m
 **On Paul's iPhone:** a Release build of `de87f6e3` (Mini Melodic alone, 1.0.0 (1), Link off), installed 2026-12-31 from the iMac; AUM was not running. Symbols: `midi_spark-ccparts/build/device-release`. Mini Drums there is still main's of 13:56.
 
 **Not proven.** The full unit suite, the golden and the allocation audit have not run on the merge with main (owed before landing). Mini Drums' UI tests were not repeated. No STRIP picture with six tabs. Nothing opened or heard on the phone; light mode and VoiceOver.
+
+### 2026-12-31, later: MINI SPLIT, the tabs at the top (branch `feature/mini-split`, `401b18f2`; NOT on main)
+
+Paul: "I want the tabs moved from the bottom to the top. In portrait this will sit below the main header and above the Euclid lanes. In landscape it should be on the top right of the screen. Also, when selecting a tab, one of the colours should be chosen… It should default to whatever colour was last opened on any tab, or the top colour if none has previously been selected." Then: "pressing the same tab should unselect the colour and show the Euclid lane. On out/outputs it should dim the colour selectors."
+
+- **Frames** (`euclideousPhoneSplitLayout`): UPRIGHT has the bar between the header and the lanes, SIDE over the box in the trailing column; no block changed size. STRIP's column at the far edge is as it was. LOAD, settings and the key and the chords start under the bar.
+- **Taps** (`EuclideousPhoneSplit.tapTab`): RIFF, STACK, VEL and GATE open on the lane last picked; the lit one closes the lane and, tapped again, opens it. First launch: RIFF with lane 1 open. Over LOAD or settings a tab's tap shows that tab with its lane.
+- **OUT**: the numbers at 0.42 and `.disabled` (`numbersOff`). Before, a number there went to EUCLID with that lane (the ferry's 3.2, a choice of its author's).
+- **Mini Drums is unchanged**: it has no row at the foot. Whether it should have this page is asked in the pending list.
+- VoiceOver reads the bar where it stands: before the lanes in UPRIGHT, before the box otherwise.
