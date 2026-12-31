@@ -15605,17 +15605,17 @@ private extension EuclideousPage {
     func splitBody(_ size: CGSize) -> some View {
         let L = phoneLayout, chance = riffChanceOpen || stackChanceOpen, covered = settingsOpen || presetsOpen
         return ZStack(alignment: .topLeading) {
-            EuclideousStackBreak { AnyView(phoneHeader(L)) }.accessibilitySortPriority(4)
+            EuclideousStackBreak { AnyView(phoneHeader(L)) }.accessibilitySortPriority(3)      // the app's transport row is read before it (§9.1)
             if riffSourcePickerLane != nil {      // RIFF's source picker closes on a tap outside it, as on Fourfold's page
                 Color.clear.contentShape(Rectangle()).frame(width: size.width, height: size.height)
                     .onTapGesture { withAnimation(.easeInOut(duration: 0.12)) { riffSourcePickerLane = nil } }
                     .accessibilityHidden(true)
             }
             if phoneSplit.key {
-                EuclideousStackBreak { AnyView(phoneKeyAndChords(L)) }.accessibilityHidden(covered).accessibilitySortPriority(3)
+                EuclideousStackBreak { AnyView(phoneKeyAndChords(L)) }.accessibilityHidden(covered).accessibilitySortPriority(2)
             } else {
-                EuclideousStackBreak { AnyView(splitBoxView(L)) }.offset(x: L.box.minX, y: L.box.minY).zIndex(chance ? 8 : 0).accessibilityHidden(covered).accessibilitySortPriority(2)
-                EuclideousStackBreak { AnyView(splitLanesPanel(L)) }.offset(x: L.lanesPanel.minX, y: L.lanesPanel.minY).zIndex(1).accessibilityHidden(covered && L.shape == .upright).accessibilitySortPriority(3)
+                EuclideousStackBreak { AnyView(splitBoxView(L)) }.offset(x: L.box.minX, y: L.box.minY).zIndex(chance ? 8 : 0).accessibilityHidden(covered).accessibilitySortPriority(1)
+                EuclideousStackBreak { AnyView(splitLanesPanel(L)) }.offset(x: L.lanesPanel.minX, y: L.lanesPanel.minY).zIndex(1).accessibilityHidden(covered && L.shape == .upright).accessibilitySortPriority(2)
             }
             EuclideousStackBreak { AnyView(splitTabBar(L)) }.offset(x: L.bar.minX, y: L.bar.minY).zIndex(9).accessibilitySortPriority(-1)      // §2.1: on the page whatever is open; read last (§9.1)
             if chance {      // the % editor closes on a tap anywhere outside its grid
