@@ -44,7 +44,7 @@ func euclideousPartPlayToggle(_ l: inout EuclidLine, second: Bool) {
 
 // MARK: - §3.1: M on a half is the half's own switch (Paul 2026-12-30)
 
-/// Is a half muted: its own switch is off (RIFF or DRUM: `riffOn`; STACK or KIT: `notesOn`), or its lane's retired switch is (review of 2026-12-31: every factory preset ships lane 4 stopped; its halves were dark on
+/// Is a half muted: its own switch is off (RIFF or DRUM: `riffOn`; STACK or KIT: `notesOn`), or its lane's retired switch is (review of 2026-12-31: 41 factory presets ship lane 4 stopped; its halves were dark on
 /// OUT with no M lit to say why, and it took two taps on an M to start it). Nothing else lights the M: not an empty stack, not a kit whose second drum is off, not a header master.
 func outHalfIsMuted(_ l: EuclidLine, second: Bool) -> Bool { !l.enabledResolved || (second ? !l.notesOnResolved : !l.riffOnResolved) }
 /// A lane whose retired switch is off, turned into a started lane with both halves' switches off: it sounds the same (nothing) and reads the same (both Ms lit), and from here each M is its half's own switch.

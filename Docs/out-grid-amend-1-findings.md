@@ -271,3 +271,36 @@ The ferry's text was replaced on 30 December (`Docs/ferry-out-grid-amend-1.md`; 
 - **"While that's running, I also want these changes on the mini versions."** The Minis' OUT has no M over a half (a lane's header mutes it). What applies there is the empty stack: lit with no ranks, in the same function (`outHalfNotMuted`, both layouts). Compact draws with the Minis' layout and changed with them.
 - **Mine:** a kit whose second drum is off counts as the drum session's empty stack (a new drum session's kit is on, so this is seen only in older sessions). Nothing saved changes sound: all of it is what is shown, and what a tap on M writes.
 
+---
+
+# THE ADVERSARIAL REVIEW OF 31 DECEMBER (Paul asked for it, with inefficiencies in particular)
+
+Three reviewers read the session's commits without building anything: the engine and scenes, the page's logic, and cost alone. Each finding was then checked against the code before anything was changed.
+
+## Fixed
+1. **Held solos at a landing (important; the engine reviewer).** A prepared scene carried the solos as they would sound when it was prepared, holds included, and the render thread played those from the line until the main thread wrote the landing down. So a finger lifted off PLAY RIFF (or the lane's SOLO tile, or MIX's S) in the last 130 to 160 ms before the line was still "held" for up to a tick after it: the other lanes' downbeat was refused and their ringing notes cut. Before this session the kernel's live word always won there. Now the prepared scene carries its LATCHED solos alone and the kernel has a third word, what is held, which the render thread lays over them at the line (`setEuclideousSoloHeldLive`, `Router.processScenes`). The "words seen at the landing" rule is gone with it, and with it the small window in which a newer word that equalled the old one lost.
+2. **A stopped lane on OUT (important; the page reviewer).** Forty-one factory presets (CHORD ARP and the others of the first file) ship lane 4 with its own old switch off. Its halves were dark with no M lit, the first tap on an M only lit it, the second started the WHOLE lane, and undoing both left it playing. Now both Ms are lit, one tap starts that half alone, and the page first turns the stopped lane into a started one with both halves off (no undo step, no change in sound) so that undo goes back to silence.
+3. **Two writes of a scene's fields did not tell the live words** (a SEQ row loaded while stopped, and a preview abandoned): with no page alive the old solos played on. Both call `soloFollowsDocument` now.
+4. **Undoing a preset load** brought the old scenes back without the session's BEFORE. A preset's undo step carries it now; no other step touches it.
+5. **A word set by itself while a pair waited for its snapshot** dropped the pair, and the pair's other word was never written. It joins the pair now. A session that arrives while a pair waits drops the pair.
+6. **The Minis and Compact:** with PLAY RIFF off, a lane's header read muted beside a lit empty stack. A lane that reads muted is dark throughout again.
+7. **`was` was taken before a landed scene had been followed** in a key's down and lift, so the waiting word could be skipped. It is taken after.
+
+## Inefficiencies: what was found, and what was done
+None on the render thread (two more integers a window; with a scene landed and not yet written down, two field reads and two ORs), none per snapshot build worth the name, none per tick. With nothing held and nothing soloed the page did no new work.
+- **While a key was held, the page laid the held keys over the session again at every reading**, 100 to 200 times a pass, and with an M on a half held each reading copied all four lanes (16 to 40 copies a pass, up to a thousand a second while playing). Now it is worked out once a pass by the root and handed to the page (`OutKeysSeen`), from a doc with no lanes in it.
+- **With an output's solo latched, each routed button asked "is my output silenced" on every frame**, and each asking worked out all four outputs twice (up to 72 times a frame). It is two bit tests now, proven equal to the one function (`testTheStatesOwnShortAnswersAreTheOneFunctions`).
+- **Every edit of the page** copied a whole lane 128 times to draw the scene slots' pictures. Read in place now.
+- **Per snapshot and per landing:** one whole-document copy with no key held, and a full doc built to read two bytes. Both gone. With a key held the lanes are read only for an M on a half.
+- **Per touch:** the two solo words were each worked out twice; opening the presets or the reel with nothing held re-ran the whole page. Fixed.
+- **The slowest new test** (every golden with each set of outputs soloed) built two event lists as text for each of 2,685 pairs; it compares hashes now and writes the text only where they differ.
+- **A bug of my own in these fixes, caught by the existing tests:** the doc without lanes also dropped the header's masters, and laying it back wrote them on. Fixed before it left the branch.
+
+## Not changed, and why (in the pending list)
+- A key of OUT pressed or lifted just before a landing is not in it (the outputs' side travels in the snapshot, which is prepared ahead). Reading 28 understated the window.
+- Compact cannot clear a half's solo unless a lane is silenced whole. Dev-only layout.
+- A held M on a locked lane and the lock: plausible, not traced to the end.
+- A Controller side's count after a session load; the order of keys held in two windows.
+- The four output letters drawn as text each frame; a torn read of snapshot and words inside one render callback (older than this work).
+- An M tap composes the chain twice (the key's own publish, then the edit's): one snapshot results, and separating them would move the order the tap's sound depends on.
+

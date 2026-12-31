@@ -170,11 +170,11 @@ final class FourfoldOutGridUITests: XCTestCase {
             app.terminate()
         }
     }
-    /// Review of 2026-12-31 — a lane whose own old switch is off (lane 4 of every factory preset) reads as both halves muted, one tap on an M starts that half alone, and undoing the tap mutes it again (the lane was
+    /// Review of 2026-12-31 — a lane whose own old switch is off (lane 4 of CHORD ARP and of forty other factory presets) reads as both halves muted, one tap on an M starts that half alone, and undoing the tap mutes it again (the lane was
     /// first started with both halves off, with no undo step, so that the step goes back to silence).
     func testAStoppedLaneReadsMutedAndOneTapStartsOneHalf() {
         let app = open()
-        app.buttons["Presets"].firstMatch.tap(); need(app.buttons["FILL BREAK STUTTER, factory preset"].firstMatch, "the preset").tap(); Thread.sleep(forTimeInterval: 1.2)
+        app.buttons["Presets"].firstMatch.tap(); need(app.buttons["CHORD ARP, factory preset"].firstMatch, "the preset").tap(); Thread.sleep(forTimeInterval: 1.2)
         tap(app, named(app, "OUT"))
         func v(_ ids: String...) -> [String] { ids.map { key(app, $0).value } }
         XCTAssertEqual(v("out.key.m.7", "out.key.m.8"), ["on", "on"], "the preset's stopped lane 4: both Ms lit")

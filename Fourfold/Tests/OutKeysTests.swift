@@ -487,7 +487,7 @@ final class OutKeysTests: XCTestCase {
         // the switch, case by case
         var mel = G.melodic(); mel.riffOn = true; mel.notesOn = true; mel.enabled = false
         var d = OutKeysDoc(lines: [mel, mel, mel, mel])
-        // review of 2026-12-31: a lane whose own retired switch is off (lane 4 of every factory preset) reads as both halves muted, and ONE tap on an M starts that half alone
+        // review of 2026-12-31: a lane whose own retired switch is off (lane 4 of 41 factory presets, CHORD ARP among them) reads as both halves muted, and ONE tap on an M starts that half alone
         XCTAssertTrue(d.isLit(.halfMute(0)) && d.isLit(.halfMute(1)), "a stopped lane: both Ms lit, which is why its buttons are dark")
         XCTAssertFalse(outHalfNotMuted(mel, second: false, masters: OutGridMasters()))
         d.tap(.halfMute(0))

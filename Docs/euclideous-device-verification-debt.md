@@ -1696,6 +1696,7 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - (OUT keys, mine) A held M or S is heard at once. A part solo has a live word; a PLAY flag, an output's mute and an output's solo wait for the next snapshot, as a mute tap does today.
 - (OUT keys, mine) The routing buttons at their new height (52 where they were 59, on the smallest panels): still easy to hit, and their names and gate lines still read.
 - (OUT keys, Paul's red and yellow) A red M beside the red lane, and a yellow S beside the yellow lane, are still told from the lane's own colour: the lane is the band over its two Ms.
+- (OUT keys, the review of 2026-12-31; in no build) CHORD ARP's stopped lane 4 on OUT: both Ms lit, one tap on its RIFF's M starts the riff alone. And a scene change on the bar line with a finger lifting off PLAY RIFF just before it: the new scene's downbeat is whole.
 - (OUT keys, Paul's two changes of the evening of 2026-12-30; in no build) A new session reads as "nothing muted, stacks empty": no M lit, the stack columns lit in their lane's colour with no ranks. And a half switched off by M reads differently enough from an empty one. The same on the Minis' OUT grid, where a lane's header is the mute.
 - (OUT keys, revised 2026-12-30) Going from a lane's solo to an output's feels like one move: one tap on the other edge's S, and the first one is out.
 - (OUT keys, revised) A scene with a solo in it lands on its bar line with no blip of the other lanes before or after the line, in AUM with the page open and with it closed.
