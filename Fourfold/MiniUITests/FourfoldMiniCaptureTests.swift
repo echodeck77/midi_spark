@@ -63,7 +63,7 @@ final class FourfoldMiniCaptureTests: XCTestCase {
         app.launchArguments = ["--fresh", "-fourfold.appearance", env["FOURFOLD_MINI_CAPTURE_APPEARANCE"] ?? "0"] + (env["FOURFOLD_MINI_ARGS"] ?? "").split(separator: " ").map(String.init)
         app.launch(); _ = app.buttons["Presets"].waitForExistence(timeout: 20); XCUIDevice.shared.orientation = side ? .landscapeLeft : .portrait; Thread.sleep(forTimeInterval: 2)
         func file(_ s: String) -> String { s.lowercased().replacingOccurrences(of: " ", with: "-") }
-        if !drums { melodic(env); return }
+        if !drums { splitPart(running: true); return }
         let grids = drums ? ["Kit", "Velocity and gate", "Out"] : ["Chords", "Riff", "Stack", "Velocity and gate", "Out"], tabs = drums ? ["Pool", "Euclid", "Kit", "Velocity", "Gate", "Resets", "Fill"] : ["Euclid", "Riff", "Stack", "Velocity", "Gate", "Resets", "Fill"]
         shot("00-first-launch")
         for (i, g) in grids.enumerated() where tap(g) { shot("1\(i)-grid-\(file(g))") }
@@ -92,53 +92,20 @@ final class FourfoldMiniCaptureTests: XCTestCase {
         app.launchArguments.removeAll { $0 == "--fresh" }; app.launch(); if app.alerts.firstMatch.waitForExistence(timeout: 8) { shot("70-refused"); app.alerts.buttons.firstMatch.tap() } else { missing.append("the alert") }
     }
 
-    /// MINI MELODIC 2 (ferry 2026-12-29) test 15: Mini Melodic in one shape. Every grid from the grid bar, every lane tab, EUCLID with a part off and with both on, the key and the chords, LOAD and settings, stopped and playing.
-    /// A grid's button is "grid-<name>" and a lane's tab "lane-<name>": RIFF and STACK are both.
-    private func melodic(_ env: [String: String]) {
-        func file(_ s: String) -> String { s.lowercased().replacingOccurrences(of: " ", with: "-") }
-        let grids = ["Riff", "Stack", "Velocity and gate", "Out"], tabs = ["Euclid", "Riff", "Stack", "Velocity", "Gate", "Resets", "Fill"]
-        shot("00-first-launch")
-        for (i, g) in grids.enumerated() where tap("grid-" + g) { shot("1\(i)-grid-\(file(g))") }
-        if tap("Key and chords") {
-            shot("20-key-and-chords"); if tap("Timing") { shot("21-chords-timing"); tap("Timing") }
-            for _ in 0..<8 { tap("More steps") }; shot("22-key-and-chords-16-steps"); for _ in 0..<8 { tap("Fewer steps") }
-            tap("Key and chords")
-        }
-        for (i, t) in tabs.enumerated() {
-            let lane = i % 4 + 1; tap("Edit lane \(lane)")
-            if tap("lane-" + t) { shot("3\(i)-lane\(lane)-\(file(t))") }
-        }
-        // EUCLID: a new session's stack is off, so its octave and outputs are at half strength; then with both parts on, and with the riff off
-        tap("Edit lane 2"); tap("lane-Euclid"); if tap("Play stack, lane 2", starts: true) { shot("37-euclid-both-parts-on") }; if tap("Play riff, lane 2", starts: true) { shot("38-euclid-riff-off"); tap("Play riff, lane 2", starts: true) }
-        if tap("Steps, ", starts: true) { shot("39-euclid-steps-picker"); tap("Edit lane 2"); tap("lane-Euclid") }
-        tap("Edit lane 3"); if tap("lane-Resets"), tap("Reset rhythm", starts: true) { tap("Reset melody", starts: true); shot("40-lane-resets-both") }
-        if tap("Key and chords") { shot("41-key-and-chords-over-a-lane"); tap("Key and chords"); shot("42-back-on-the-lane") }
-        if tap("Presets") {
-            shot("50-load"); let field = app.textFields.firstMatch; field.tap(); _ = app.keyboards.firstMatch.waitForExistence(timeout: 5); field.typeText("Night bus"); Thread.sleep(forTimeInterval: 0.8); shot("53-load-typing"); tap("Close presets")
-        }
-        if tap("Settings") { for (i, t) in ["PORTS", "CLOCK"].enumerated() where tap(t) { shot("5\(i + 1)-settings-\(t.lowercased())") }; tap("Close settings") }
-        guard app.buttons["Play"].exists else { return }                                              // as a plug-in nothing plays without a host
-        tap("grid-Riff"); tap("Play"); Thread.sleep(forTimeInterval: 2.3)
-        for (i, g) in grids.enumerated() where tap("grid-" + g) { Thread.sleep(forTimeInterval: 0.6); shot("6\(i)-playing-\(file(g))", still: false) }
-        tap("Edit lane 2"); for (i, t) in tabs.enumerated() where tap("lane-" + t) { Thread.sleep(forTimeInterval: 0.6); shot("7\(i)-playing-lane2-\(file(t))", still: false) }
-        if tap("Key and chords") { Thread.sleep(forTimeInterval: 0.6); shot("78-playing-key-and-chords", still: false); tap("Key and chords") }
-        tap("Stop"); tap("Undo"); Thread.sleep(forTimeInterval: 4); app.terminate()
-        do { try MiniSessionFile().makeOther("DRUM") } catch { missing.append("a session of the other mode (\(error))"); return }
-        app.launchArguments.removeAll { $0 == "--fresh" }; app.launch(); if app.alerts.firstMatch.waitForExistence(timeout: 8) { shot("90-refused"); app.alerts.buttons.firstMatch.tap() } else { missing.append("the alert") }
-    }
-
     /// MINI SPLIT (ferry 2026-12-31) test 15: every tab with the four lanes, and on the four grid tabs with a lane open; each walk's controls, the pop-ups, the key and the chords, LOAD and settings; stopped, then playing. `SHAPE=side`: on its side.
-    private func splitPart() {
+    private func splitPart(running: Bool = false) {      // `running`: `mini-tests.sh shapes` has launched it (STRIP is a plug-in's window on an iPad)
         func id(_ i: String) -> Bool { let e = app.descendants(matching: .any).matching(identifier: i).firstMatch; guard e.waitForExistence(timeout: 3), e.isHittable else { missing.append(i); return false }; e.tap(); Thread.sleep(forTimeInterval: 0.3); return true }
         let side = ProcessInfo.processInfo.environment["FOURFOLD_MINI_SHAPE"] == "side", tabs = ["euclid", "riff", "stack", "vel", "gate", "resets", "fill", "out"], grids = ["riff", "stack", "vel", "gate"]
-        XCUIDevice.shared.orientation = side ? .landscapeLeft : .portrait; launch(); XCUIDevice.shared.orientation = side ? .landscapeLeft : .portrait; Thread.sleep(forTimeInterval: 1)
+        if !running { XCUIDevice.shared.orientation = side ? .landscapeLeft : .portrait; launch(); XCUIDevice.shared.orientation = side ? .landscapeLeft : .portrait; Thread.sleep(forTimeInterval: 1) }
         for (i, t) in tabs.enumerated() where id("tab-" + t) { shot("1\(i)-\(t)") }
         for (i, t) in grids.enumerated() where id("tab-" + t) { if i == 0 { _ = id("number-2") }; shot("2\(i)-\(t)-lane2") }
         if tap("Riff gate walk") { shot("24-gate-walk"); tap("Riff gate walk") }; if id("tab-vel"), tap("Stack walk") { shot("25-vel-walk"); tap("Stack walk") }
-        if id("tab-riff"), tap("Riff source") { shot("26-riff-source"); tap("Riff source") }; if id("tab-stack"), tap("Ranks") { shot("27-ranks") }; _ = id("tab-stack")
+        if id("tab-riff"), tap("Riff source") { shot("26-riff-source"); tap("Riff source") }; if id("tab-stack"), tap("Ranks") { shot("27-ranks") }; _ = id("tab-vel")
         if tap("Key and chords") { shot("30-key-and-chords"); tap("Key and chords") }; if tap("Presets") { shot("31-load"); tap("Close presets") }; if tap("Settings") { shot("32-settings"); tap("Close settings") }
+        guard app.buttons["Play"].exists else { return }      // as a plug-in nothing plays without a host
         _ = id("tab-riff"); tap("Play"); Thread.sleep(forTimeInterval: 2.3)
-        for (i, t) in grids.enumerated() where id("tab-" + t) { Thread.sleep(forTimeInterval: 0.4); shot("4\(i)-playing-\(t)-lane2", still: false) }
+        if !app.descendants(matching: .any).matching(identifier: "open-lane").firstMatch.exists { _ = id("number-2") }
+        for (i, t) in grids.enumerated() where i == 0 || id("tab-" + t) { Thread.sleep(forTimeInterval: 0.4); shot("4\(i)-playing-\(t)-lane2", still: false) }
         for (i, t) in ["euclid", "fill", "out"].enumerated() where id("tab-" + t) { Thread.sleep(forTimeInterval: 0.4); shot("5\(i)-playing-\(t)", still: false) }
         // §6: a fill playing: bars 1 to 4 of lane 2 lit, at ×2, four looks a bar apart in the music
         _ = id("tab-fill"); _ = id("number-2"); for b in 1...8 { let c = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] %@", "Fill bar \(b),")).firstMatch; if c.waitForExistence(timeout: 2) { c.tap() } else { missing.append("bar \(b)") } }

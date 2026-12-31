@@ -3938,7 +3938,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let fillLine = planLane < lines.count ? lines[planLane] : line
         let fillPlan: EuclideousFillPlan? = fillLine.usesFill ? EuclideousFillPlan(line: fillLine, originBeat: 0, beatsPerBar: clock.beatsPerBar, sub: sub) : nil
         return EuclideousMixStripFeed(legs: plan.legs, n: plan.sweepLength, dir: euclideousLaneDisplayDirection(lane: planLane, lines: phaseLines), sub: sub, chains: chains.isActive ? chains : nil, lanePlaying: line.enabledResolved,
-                                      mutedAt: muteCells == 0xFFFF ? nil : { b in !euclideousLaneAudible(beat: lanesMusicalBeat(real: b), cells16: muteCells, unitBeats: muteUnit) }, fill: fillPlan)
+                                      mutedAt: muteCells == 0xFFFF ? nil : { b in !euclideousLaneAudible(beat: lanesMusicalBeat(real: b), cells16: muteCells, unitBeats: muteUnit) }, fillAt: plan.fillAt, cfg: plan.cfg, lapStartTick: plan.lapStartTick, fill: fillPlan)
     }
     /// The MIX strip's drag / pinch — the lane card strip's own handlers (`laneCometRowBody`), so a lane's strip edits the same way on every page. A FOLLOWing lane's gestures edit the lane it follows.
     private func mixStripGestures() -> EuclideousMixV2StripGestures {
@@ -4296,10 +4296,12 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                     ?? euclidCometRaw(mTickBeat: b, sub: feed.sub, spanBeats: 0, n: feed.n, dir: feed.dir))
         }
         let legIdx = min(max(0, feed.legs.count - 1), euclideousStripLegIndex(raw: cometRawAt(nowBeat), n: feed.n, legCount: feed.legs.count))
-        let hits = feed.legs[legIdx].hits
+        var hits = feed.legs[legIdx].hits
+        let fills = feed.fillAt?(nowBeat) ?? []      // MINI SPLIT §6: while a fill plays, the note is its turn's
+        if !fills.isEmpty, let cfg = feed.cfg, let lap = feed.lapStartTick { hits = euclideousFillStripHits(hits, bars: fills, beat: nowBeat, passTick: lap + Int64(legIdx * feed.n), cfg: cfg).hits }
         let hitSteps = (0..<feed.n).filter { $0 < hits.count && hits[$0].kind != .rhythmRest }
         return euclideousPartNoteChip(held: notes, hits: hits,
-                                      stepOf: { euclideousStripNoteStep(raw: cometRawAt($0), n: feed.n, dir: feed.dir) ?? -1 },
+                                      stepOf: { euclideousFillStripStep(fills, at: $0) ?? euclideousStripNoteStep(raw: cometRawAt($0), n: feed.n, dir: feed.dir) ?? -1 },
                                       hitSteps: hitSteps, now: nowBeat)
     }
     /// DRUM PITCH READOUTS (2026-12-04): the drum play-button chip — the part's live emitted pitch, travel-coloured (the comet
@@ -7434,9 +7436,9 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: FourfoldStyle.control)).fourfoldLip())   // STYLE PASS 1 §2.3: the segment group container takes the control tone (was #1B1C21)
     }
-    private func riffHitStepSegment(_ idx: Int, label: String, selected: Bool, accent: Color, a11y: String, outline: Bool, action: @escaping () -> Void) -> some View {
-        Text(label).font(.system(size: 11, weight: .heavy, design: .monospaced))
-            .foregroundColor(Color(hex: FourfoldSelect.switchInk(selected))).lineLimit(1)
+    private func riffHitStepSegment(_ idx: Int, label: String, selected: Bool, accent: Color, a11y: String, outline: Bool, font: CGFloat = 11, action: @escaping () -> Void) -> some View {
+        Text(label).font(.system(size: font, weight: .heavy, design: .monospaced))
+            .foregroundColor(Color(hex: FourfoldSelect.switchInk(selected))).lineLimit(1).minimumScaleFactor(font < 11 ? 0.7 : 1)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(RoundedRectangle(cornerRadius: 8).fill(selected ? Color(hex: FourfoldStyle.selectedFill) : Color.clear))
             .modifier(EuclideousLockOutline(on: outline, accent: accent))
@@ -7980,7 +7982,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 RoundedRectangle(cornerRadius: L.cellRadius).fill(Color(hex: FourfoldStyle.control)).fourfoldLip()
                 ForEach(Array(euclideousVelTabRates.enumerated()), id: \.offset) { i, e in
                     let r = L.rateSegments[i]
-                    riffHitStepSegment(idx, label: euclideousDrumEveryLabel(e), selected: w.every == e, accent: accent, a11y: euclideousVelRateSpoken(e), outline: false) { apply(.every(e)) }
+                    riffHitStepSegment(idx, label: euclideousDrumEveryLabel(e), selected: w.every == e, accent: accent, a11y: euclideousVelRateSpoken(e), outline: false, font: phoneSplitOn && i < 5 ? 9 : 11) {      // MINI SPLIT: "1/16" whole in an open lane's narrower column
+                        apply(.every(e)) }
                         .frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY)
                 }
             }

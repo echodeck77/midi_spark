@@ -22,6 +22,8 @@ struct EuclideousMixStripFeed {
     var lanePlaying: Bool
     var mutedAt: ((Double) -> Bool)?
     var rate: EuclideousRateMap? = nil   // RATE ferry (2026-11-12): retired (the engine no longer reads the strip); kept for source compatibility, always nil now
+    /// MINI SPLIT §6: the strip's fills and the pass on show, so that a PLAY button's note is the fill's while one plays (nil as built).
+    var fillAt: ((Double) -> [EuclideousFillStripBar])? = nil, cfg: EuclideousWalkLaneConfig? = nil, lapStartTick: Int64? = nil
     var fill: EuclideousFillPlan? = nil   // FILL ferry (2026-11-13): the MIX strip comet follows the fill during a region (§2.10)
 }
 
