@@ -113,8 +113,10 @@ struct EuclideousRepeatPopupLayout: Equatable {
     var divider: CGRect = .zero
 }
 
-func euclideousRepeatPopupLayout(bodyW: CGFloat, bodyH: CGFloat) -> EuclideousRepeatPopupLayout {
+/// `fit` (MINI SPLIT): in a body too short for it the five rows give up what is missing, equally; without it, and in every body that holds the grid, the rows are 26.
+func euclideousRepeatPopupLayout(bodyW: CGFloat, bodyH: CGFloat, fit: Bool = false) -> EuclideousRepeatPopupLayout {
     typealias R = EuclideousRepeatPopupLayout
+    let cellH = fit ? max(1, min(R.cellH, (bodyH - R.titleH - R.dividerGap - R.passH) / 5 - R.rowGap)) : R.cellH
     var out = EuclideousRepeatPopupLayout()
     let w = max(1, bodyW)
     let colsX = R.labelW + R.colGap
@@ -122,10 +124,10 @@ func euclideousRepeatPopupLayout(bodyW: CGFloat, bodyH: CGFloat) -> EuclideousRe
     var y = R.titleH
     for row in 0..<5 {
         var rowCells: [CGRect] = []
-        for c in 0..<8 { rowCells.append(CGRect(x: colsX + CGFloat(c) * (colW + R.colGap), y: y, width: colW, height: R.cellH)) }
+        for c in 0..<8 { rowCells.append(CGRect(x: colsX + CGFloat(c) * (colW + R.colGap), y: y, width: colW, height: cellH)) }
         out.cells.append(rowCells)
-        out.gridLabel.append(CGRect(x: 0, y: y, width: R.labelW, height: R.cellH))
-        y += R.cellH + R.rowGap
+        out.gridLabel.append(CGRect(x: 0, y: y, width: R.labelW, height: cellH))
+        y += cellH + R.rowGap
     }
     out.divider = CGRect(x: 0, y: y + R.dividerGap / 2, width: w, height: 1)
     let passY = y + R.dividerGap

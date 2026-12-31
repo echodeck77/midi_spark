@@ -1559,8 +1559,10 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - VELOCITY and GATE: opening a walk now always brings the grid. Is that wanted every time, or does the grid get in the way of watching the strips?
 - On its side, and as a strip in a wide plug-in window, the grid is over the lanes beside the box: seen in no picture (the UI test ran upright only, unless the log says otherwise).
 
-### MINI SPLIT (2026-12-31; branch `feature/mini-split`, not on main; ferry `Docs/ferry-mini-split.md` §12)
+### MINI SPLIT (2026-12-31; on main; ferry `Docs/ferry-mini-split.md` §12)
 - Six tabs across a phone, 59.7 × 50 in AUM, are easy to hit under the header (upright) and at the top right (on its side), and a wrong hit on the header's buttons is rare.
+- In a short wide AUM window the tabs are over the grid at the top right (97 × 44 each at 1194 × 270), and the grids under them, 48 shorter than before, are still easy to hit (RIFF and STACK rows most of all).
+- In that window EUCLID's − and + are at the sides of HITS and STEPS, not under and over them: is it read at once, and are the keys comfortable?
 - With a lane open, it's obvious which lane it is and how to get the four back.
 - The other lanes' numbers lighting up reads as those lanes playing, not as a selection.
 - In an open lane on a phone, RIFF's direction keys (26.8 wide in AUM) and ADVANCE EVERY (143), and a walk's LEN, STRIDE, SHIFT and FLIP (24 tall), are still comfortable.

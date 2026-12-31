@@ -705,8 +705,8 @@ private func euclideousPhoneBarLayout(_ r: EuclideousPhoneRoom) -> EuclideousPho
 // MARK: - MINI SPLIT (ferry 2026-12-31, `Docs/ferry-mini-split.md`) §2 the page with one row of tabs: six since Paul's word the same day ("The tabs look a little too small"), RESETS and FILL gone
 
 enum EuclideousPhoneSplitMetrics {
-    /// §2.2 the tab bar in a row; §2.5 as a column in STRIP.
-    static let barH: CGFloat = 50, columnW: CGFloat = 66      // (the ferry's was 38)
+    /// §2.2 the tab bar, a row in every shape; in STRIP it is the header's height, beside it (Paul 2026-12-31: "I wanted these on the top"; the ferry had a column there).
+    static let barH: CGFloat = 50, stripBarH: CGFloat = EuclideousPhoneMetrics.headerH      // (the ferry's was 38)
     /// §2.3 UPRIGHT: the lanes panel and the box share the height that is left 3 to 4; the panel is never over 401 (four strips of 96) and the box never over 600.
     static let panelShare: CGFloat = 3.0 / 7.0, panelMaxH: CGFloat = 401, boxMaxH: CGFloat = 600
     /// §2.6 the least a strip is: 50 in UPRIGHT, 44 in SIDE and STRIP; the least the box's view is, 250 tall in SIDE (under it a plug-in window is STRIP) and 346 wide in STRIP; UPRIGHT's column 343 and SIDE's columns 324.
@@ -731,21 +731,21 @@ enum EuclideousPhoneSplitMetrics {
             return CGSize(width: uprightMinW, height: 2 * pad + top + (panel / panelShare).rounded(.down) + 2 * pad + barH)
         case .side:         // columns 324 wide in a room 330 tall: the box's view 250, or four strips of 44 under the app's transport
             return CGSize(width: 2 * sideColumnMinW + M.columnGap2 + 2 * pad, height: 2 * pad + max(sideViewMinH + 2 * M.boxPad + pad + barH, top + panelH(strip: stripMin)))
-        case .strip:        // 786 × 249
-            return CGSize(width: stripLeadMin + M.stripColumnGap + stripViewMinW + 2 * M.boxPad + M.stripColumnGap + columnW + 2 * pad, height: 2 * pad + top + panelH(strip: stripMin))
+        case .strip:        // 716 × 249
+            return CGSize(width: stripLeadMin + M.stripColumnGap + stripViewMinW + 2 * M.boxPad + 2 * pad, height: 2 * pad + top + panelH(strip: stripMin))
         }
     }
 }
 
 /// §2.1–§2.6: Mini Melodic's page since MINI SPLIT. Five blocks: the transport row (the app's), the header, the lanes panel, the box and the tab bar. UPRIGHT: one column, the panel and the box sharing the height 3 to 4,
-/// the tab bar between the header and the panel (Paul 2026-12-31; the ferry had it at the foot). SIDE: two equal columns, the lanes panel taking the rest of the leading one, the tab bar over the box in the trailing one. STRIP: the box, then the tab bar as a column at the far edge.
+/// the tab bar between the header and the panel (Paul 2026-12-31; the ferry had it at the foot). SIDE: two equal columns, the lanes panel taking the rest of the leading one, the tab bar over the box in the trailing one. STRIP: the same, the bar as tall as the header, so that the box starts where the lanes panel does.
 /// The header, the panel's padding and the strips are MM2's (the SHORT strips, the 34-wide numbers); `view` is the box's view, 6 in.
 private func euclideousPhoneSplitLayout(_ r: EuclideousPhoneRoom) -> EuclideousPhoneLayout {
     typealias M = EuclideousPhoneMetrics; typealias B = EuclideousPhoneBarMetrics; typealias S = EuclideousPhoneSplitMetrics
     let shape = euclideousPhoneShape(r), fit = euclideousPhoneScale(shape, r), scale = fit.scale, w = fit.size.width, h = fit.size.height
     let pad = M.pad(shape), top = M.topH(app: r.app, shape), rows = 2 * B.panelPad + 3 * M.stripGap
 
-    // The tabs are at the top (Paul 2026-12-31): in UPRIGHT between the header and the lanes, in SIDE over the box, in STRIP the column at the trailing edge, as it was
+    // The tabs are at the top (Paul 2026-12-31): in UPRIGHT between the header and the lanes, in SIDE and STRIP over the box
     let over = shape == .upright ? S.barH + pad : 0
     var lead: CGRect, box: CGRect, bar: CGRect      // `lead`: the transport row, the header, UPRIGHT's tabs and the lanes
     if shape == .upright {
@@ -762,14 +762,14 @@ private func euclideousPhoneSplitLayout(_ r: EuclideousPhoneRoom) -> EuclideousP
             bar = CGRect(x: lead.maxX + M.columnGap2, y: y, width: cw, height: S.barH)
             box = CGRect(x: bar.minX, y: bar.maxY + pad, width: cw, height: max(1, lh - pad - S.barH))
         } else {
-            let gap = M.stripColumnGap, trailMin = S.stripViewMinW + 2 * M.boxPad + gap + S.columnW
-            var tw = (both - gap - M.stripLead) / 2, lw = tw + M.stripLead                             // the trailing column: the box, 4, the tab bar
+            let gap = M.stripColumnGap, trailMin = S.stripViewMinW + 2 * M.boxPad
+            var tw = (both - gap - M.stripLead) / 2, lw = tw + M.stripLead                             // the trailing column: the tab bar, 4, the box
             if tw < trailMin { tw = trailMin; lw = both - gap - tw }                                   // §2.5: the leading column gives up width, down to 346
             lw = min(M.columnMaxW, lw)
-            let bw = min(M.columnMaxW, tw - gap - S.columnW), lh = min(h - 2 * pad, top + S.panelMaxH), x = l + (both - lw - gap - bw - gap - S.columnW) / 2, y = (h - lh) / 2
+            let bw = min(M.columnMaxW, tw), lh = min(h - 2 * pad, top + S.panelMaxH), x = l + (both - lw - gap - bw) / 2, y = (h - lh) / 2
             lead = CGRect(x: x, y: y, width: lw, height: lh)
-            box = CGRect(x: lead.maxX + gap, y: y, width: bw, height: lh)
-            bar = CGRect(x: box.maxX + gap, y: y, width: S.columnW, height: lh)
+            bar = CGRect(x: lead.maxX + gap, y: y, width: bw, height: S.stripBarH)
+            box = CGRect(x: bar.minX, y: bar.maxY + pad, width: bw, height: max(1, lh - pad - S.stripBarH))
         }
     }
 
@@ -795,12 +795,12 @@ private func euclideousPhoneSplitLayout(_ r: EuclideousPhoneRoom) -> EuclideousP
     return L
 }
 
-/// §2.7 the tab bar's equal cells, from the leading end, or from the top in STRIP. `fill` is the lit tile (1.5 in from the cell's sides, 2.5 from its top and bottom); `hit` the whole cell. Local to the bar.
-func euclideousPhoneSplitTabs(size: CGSize, count: Int = EuclideousPhoneTab.allCases.count, shape: EuclideousPhoneShape) -> [EuclideousPhoneTabCell] {
+/// §2.7 the tab bar's equal cells, from the leading end. `fill` is the lit tile (1.5 in from the cell's sides, 2.5 from its top and bottom); `hit` the whole cell. Local to the bar.
+func euclideousPhoneSplitTabs(size: CGSize, count: Int = EuclideousPhoneTab.allCases.count) -> [EuclideousPhoneTabCell] {
     typealias S = EuclideousPhoneSplitMetrics
-    let n = max(1, count), down = shape == .strip, each = (down ? size.height : size.width) / CGFloat(n)
+    let n = max(1, count), each = size.width / CGFloat(n)
     return (0..<n).map { i in
-        let cell = down ? CGRect(x: 0, y: CGFloat(i) * each, width: size.width, height: each) : CGRect(x: CGFloat(i) * each, y: 0, width: each, height: size.height)
+        let cell = CGRect(x: CGFloat(i) * each, y: 0, width: each, height: size.height)
         return EuclideousPhoneTabCell(fill: cell.insetBy(dx: S.tileSide, dy: S.tileEnd), hit: cell)
     }
 }
@@ -968,6 +968,8 @@ enum EuclideousPhoneBarPicture {
 /// `floors`: what comes out under its Fourfold size, to be listed (in STRIP the 36 keys are 31.7).
 struct EuclideousPhoneEuclidLayout: Equatable {
     var scale: CGFloat, rowA: CGFloat, keyH: CGFloat
+    /// MINI SPLIT, STRIP with the tabs over the box: row A is too short for +, the value and − over each other (a value box under 34, its number's height): the keys are beside the value, as tall as the row, and the rate's three lines share it equally.
+    var sideways: Bool
     var hits: CGRect, steps: CGRect, rates: [CGRect], feels: [CGRect]
     var offset: CGRect, directions: [CGRect]
     /// 0 the riff's, 1 the stack's.
@@ -977,10 +979,12 @@ struct EuclideousPhoneEuclidLayout: Equatable {
     /// §7.7: the emitter token, 31 across (the one routine draws it at any size).
     static let token: CGFloat = 31
 }
+/// A stepper's − and + beside its value: a third of what is left of the two gaps, and never over 44.
+func euclideousStepperSideKeyW(_ width: CGFloat) -> CGFloat { min(44, max(1, (width - 2 * EuclideousPhoneEuclidLayout.inner) / 3)) }
 func euclideousPhoneEuclidLayout(W: CGFloat, H: CGFloat) -> EuclideousPhoneEuclidLayout {
     typealias L = EuclideousPhoneEuclidLayout
-    let k = max(0.85, min(1.25, H / L.reference)), keyH = 36 * k, bH = 42 * k, cH = 36 * k, dH = 40 * k
-    let aH = max(1, H - bH - cH - dH - 3 * L.gap), half = max(1, (W - L.inner) / 2), x2 = half + L.inner
+    let k = max(0.85, min(1.25, H / L.reference)), bH = 42 * k, cH = 36 * k, dH = 40 * k
+    let aH = max(1, H - bH - cH - dH - 3 * L.gap), sideways = aH - 72 * k - 2 * L.inner < 34, keyH = sideways ? max(1, (aH - 2 * L.inner) / 3) : 36 * k, half = max(1, (W - L.inner) / 2), x2 = half + L.inner
     let column = max(1, (half - L.inner) / 2), third = max(1, (half - 2 * L.inner) / 3), rateH = max(1, (aH - keyH - 2 * L.inner) / 2)
     func x3(_ i: Int) -> CGFloat { x2 + CGFloat(i) * (third + L.inner) }
     let bY = aH + L.gap, cY = bY + bH + L.gap, dY = cY + cH + L.gap
@@ -989,9 +993,9 @@ func euclideousPhoneEuclidLayout(W: CGFloat, H: CGFloat) -> EuclideousPhoneEucli
     var floors: [String] = []
     if keyH < 36 - 0.01 { floors.append("the +, − and EVEN / DOT / TRIP keys \(keyH)") }
     if cH < 36 - 0.01 { floors.append("the OCT boxes \(cH)") }
-    if aH - 2 * keyH - 2 * L.inner < 52 { floors.append("the value boxes \(aH - 2 * keyH - 2 * L.inner)") }
+    if sideways { floors.append("+ and − beside the value, \(euclideousStepperSideKeyW(column)) × \(aH)") } else if aH - 2 * keyH - 2 * L.inner < 52 { floors.append("the value boxes \(aH - 2 * keyH - 2 * L.inner)") }
     if third < 34 { floors.append("a rate key \(third) wide") }
-    return EuclideousPhoneEuclidLayout(scale: k, rowA: aH, keyH: keyH,
+    return EuclideousPhoneEuclidLayout(scale: k, rowA: aH, keyH: keyH, sideways: sideways,
                                        hits: CGRect(x: 0, y: 0, width: column, height: aH), steps: CGRect(x: column + L.inner, y: 0, width: column, height: aH),
                                        rates: (0..<6).map { CGRect(x: x3($0 % 3), y: CGFloat($0 / 3) * (rateH + L.inner), width: third, height: rateH) },
                                        feels: (0..<3).map { CGRect(x: x3($0), y: aH - keyH, width: third, height: keyH) },

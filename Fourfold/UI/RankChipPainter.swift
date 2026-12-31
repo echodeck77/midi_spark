@@ -20,6 +20,8 @@ struct EuclideousRankChipView: View {
     let size: CGSize
     /// NOW row only (INPUTS "SOURCES row / NOW notes" ferry, 2026-11-08): two rows — the rank number over the current assigned note — instead of the corner number + centred note. The NOTES keys, the grid labels and the MIX chips keep the single-row look.
     var stackRank: Bool = false
+    /// MINI SPLIT: the number and its bar (23 tall as built) close up in a shorter row, so that the bar stays in it.
+    var tightBar: Bool = false
 
     private var isTop: Bool { spec.topKind != 0 }
     /// The small text after "TOP": "2" (the pair key), "−1" / "−2" (the stack grid's rows); none for TOP itself.
@@ -76,7 +78,7 @@ struct EuclideousRankChipView: View {
             RoundedRectangle(cornerRadius: 6).strokeBorder(border, lineWidth: 1)
             // the label: centred in the chip above a 6 pt bottom inset, clear of the bar and the place number (two rows on NOW, one everywhere else)
             if spec.rankBar {   // STACK GREY §5.2: the STACK grid's axis — the rank number over a 50 %-width grey bar, the pair centred
-                VStack(spacing: 3) {
+                VStack(spacing: tightBar ? max(-3, min(3, size.height - 21)) : 3) {
                     label
                     RoundedRectangle(cornerRadius: 1.5).fill(StackRankPalette.colour(rank: spec.rank)).frame(width: size.width * 0.5, height: 3)
                 }

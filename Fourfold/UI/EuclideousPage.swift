@@ -569,6 +569,9 @@ struct EuclideousStepsStepper: View {
     var onLockTouch: ((Bool) -> Void)? = nil
     /// The + and − keys' height: 36 as built; MINI MELODIC 2 §7.2 scales them with the tab's height.
     var buttonHeight: CGFloat = 36
+    /// MINI SPLIT, STRIP: a tab too short for the keys over and under the value has them beside it: −, the value, +.
+    var sideways: Bool = false
+    private var keyW: CGFloat { sideways ? euclideousStepperSideKeyW(width) : width }
 
     @State private var lockDown = false
     @State private var dragStartLocation: CGPoint? = nil
@@ -591,11 +594,12 @@ struct EuclideousStepsStepper: View {
         let plusEnabled = line.steps < 16
         let minusEnabled = line.steps > 2
         // §1.3: + at top (36 tall), the value box filling the rest, − at bottom (36 tall), sp4 apart.
-        let btnH = buttonHeight, gap: CGFloat = 4
-        let valueBoxH = max(1, height - btnH * 2 - gap * 2)
-        VStack(spacing: gap) {
+        let btnH = sideways ? height : buttonHeight, gap: CGFloat = 4
+        let valueBoxH = sideways ? height : max(1, height - btnH * 2 - gap * 2), valueBoxW = sideways ? max(1, width - 2 * keyW - 2 * gap) : width
+        EuclideousStepperStack(sideways: sideways, gap: gap) {
             stepButton("plus", enabled: plusEnabled, height: btnH) { tapSteps(line.steps < 2 ? 2 : min(16, line.steps + 1)) }
                 .accessibilityLabel(followSpeak.map { "More steps on lane \($0)" } ?? "More steps, now \(line.steps)")
+        } value: {
             VStack(spacing: 2) {
                 Text("\(line.steps)").font(.system(size: 32, weight: .heavy, design: .monospaced)).monospacedDigit()   // EUCLID v2 §2.2: neutral #F2F4F7 normally; the ROOT's lane100 while following (§6.1)
                     .foregroundColor(valueColour ?? Color(hex: 0xF2F4F7)).lineLimit(1).frame(height: 34)
@@ -606,7 +610,7 @@ struct EuclideousStepsStepper: View {
                         .foregroundColor(Color(hex: 0x8A909A))
                 }
             }
-            .frame(width: width, height: valueBoxH)
+            .frame(width: valueBoxW, height: valueBoxH)
             .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: 0x22252C)))
             .overlay { if let b = followBorder { RoundedRectangle(cornerRadius: 6).strokeBorder(b, lineWidth: followBorderWidth) } }   // EUCLID FROM §6.2 / §2.3
             .animation(.easeOut(duration: 0.3), value: followBorder).animation(.easeOut(duration: 0.3), value: followBorderWidth)
@@ -641,6 +645,7 @@ struct EuclideousStepsStepper: View {
                 guard target != line.steps else { return }
                 onCommit(true) { l in euclideousSliderCommit(.steps, &l, snapshot: l, newValue: Double(target)) }
             }
+        } minus: {
             stepButton("minus", enabled: minusEnabled, height: btnH) { tapSteps(line.steps > 16 ? 16 : max(2, line.steps - 1)) }
                 .accessibilityLabel(followSpeak.map { "Fewer steps on lane \($0)" } ?? "Fewer steps, now \(line.steps)")
         }
@@ -651,7 +656,7 @@ struct EuclideousStepsStepper: View {
     @ViewBuilder private func stepButton(_ glyph: String, enabled: Bool, height btnH: CGFloat, action: @escaping () -> Void) -> some View {
         let face = Image(systemName: glyph).font(.system(size: 14, weight: .heavy))
             .foregroundColor(enabled ? Color(hex: 0xAAB0BA) : Color(hex: 0x4A4E57))
-            .frame(width: width, height: btnH)
+            .frame(width: keyW, height: btnH)
             .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldStyle.control)).fourfoldLip())
         if lockActive {
             face.contentShape(Rectangle())
@@ -661,6 +666,15 @@ struct EuclideousStepsStepper: View {
             Button(action: action) { face }.disabled(!enabled)
         }
     }
+}
+
+/// The three parts of a stepper: +, the value, − from the top; or, `sideways`, −, the value, + from the leading end.
+struct EuclideousStepperStack<P: View, V: View, M: View>: View {
+    let sideways: Bool, gap: CGFloat
+    @ViewBuilder let plus: () -> P
+    @ViewBuilder let value: () -> V
+    @ViewBuilder let minus: () -> M
+    var body: some View { if sideways { HStack(spacing: gap) { minus(); value(); plus() } } else { VStack(spacing: gap) { plus(); value(); minus() } } }
 }
 
 /// EUCLID tab v2 (2026-11-15) §2.1: the HITS stepper — the SAME shape as `EuclideousStepsStepper` (+ 36 · value box · − 36, sp4), but the hero number is the HITS count in `heroColour` (lane100), 32 pt on a 34 pt line, over the plain key "HITS"
@@ -681,6 +695,9 @@ struct EuclideousHitsStepper: View {
     var followBorderWidth: CGFloat = 1   // §2.3: 2 pt at full strength while this card is mid-edit (the pulse)
     var followSpeak: Int? = nil   // EUCLID FROM amendment §4.1: while following, the source lane number (1-based) for VoiceOver
     var buttonHeight: CGFloat = 36   // (as `EuclideousStepsStepper.buttonHeight`)
+    /// MINI SPLIT, STRIP: a tab too short for the keys over and under the value has them beside it: −, the value, +.
+    var sideways: Bool = false
+    private var keyW: CGFloat { sideways ? euclideousStepperSideKeyW(width) : width }
 
     @State private var dragStartLocation: CGPoint? = nil
     @State private var dragStartLine: EuclidLine? = nil
@@ -695,18 +712,19 @@ struct EuclideousHitsStepper: View {
     }
     var body: some View {
         let plusEnabled = line.pulses < steps, minusEnabled = line.pulses > 0
-        let btnH = buttonHeight, gap: CGFloat = 4
-        let valueBoxH = max(1, height - btnH * 2 - gap * 2)
-        VStack(spacing: gap) {
+        let btnH = sideways ? height : buttonHeight, gap: CGFloat = 4
+        let valueBoxH = sideways ? height : max(1, height - btnH * 2 - gap * 2), valueBoxW = sideways ? max(1, width - 2 * keyW - 2 * gap) : width
+        EuclideousStepperStack(sideways: sideways, gap: gap) {
             stepButton("plus", enabled: plusEnabled, height: btnH) { commit(snapshot: line, target: min(steps, line.pulses + 1)) }
                 .accessibilityLabel(followSpeak.map { "More hits on lane \($0)" } ?? "More hits, now \(line.pulses)")
+        } value: {
             VStack(spacing: 2) {
                 Text("\(line.pulses)").font(.system(size: 32, weight: .heavy, design: .monospaced)).monospacedDigit()
                     .foregroundColor(heroColour).lineLimit(1).frame(height: 34)
                 Text("HITS").font(.system(size: 8.5, weight: .medium, design: .monospaced)).tracking(0.85)
                     .foregroundColor(Color(hex: FourfoldStyle.key)).frame(height: 10)
             }
-            .frame(width: width, height: valueBoxH)
+            .frame(width: valueBoxW, height: valueBoxH)
             .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: 0x22252C)))
             .overlay { if let b = followBorder { RoundedRectangle(cornerRadius: 6).strokeBorder(b, lineWidth: followBorderWidth) } }   // EUCLID FROM §6.2 / §2.3
             .animation(.easeOut(duration: 0.3), value: followBorder).animation(.easeOut(duration: 0.3), value: followBorderWidth)
@@ -727,6 +745,7 @@ struct EuclideousHitsStepper: View {
                 }))
             .accessibilityLabel(followSpeak.map { "\(line.pulses), lane \($0)'s" } ?? euclideousLockAppendSnapWords("Hits, \(line.pulses)", outlined: lockOutline != nil))
             .accessibilityAdjustableAction { dir in commit(snapshot: line, target: dir == .increment ? min(steps, line.pulses + 1) : max(0, line.pulses - 1)) }
+        } minus: {
             stepButton("minus", enabled: minusEnabled, height: btnH) { commit(snapshot: line, target: max(0, line.pulses - 1)) }
                 .accessibilityLabel(followSpeak.map { "Fewer hits on lane \($0)" } ?? "Fewer hits, now \(line.pulses)")
         }
@@ -736,7 +755,7 @@ struct EuclideousHitsStepper: View {
     @ViewBuilder private func stepButton(_ glyph: String, enabled: Bool, height btnH: CGFloat, action: @escaping () -> Void) -> some View {
         let face = Image(systemName: glyph).font(.system(size: 14, weight: .heavy))
             .foregroundColor(enabled ? Color(hex: 0xAAB0BA) : Color(hex: 0x4A4E57))
-            .frame(width: width, height: btnH)
+            .frame(width: keyW, height: btnH)
             .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldStyle.control)).fourfoldLip())
         if lockActive {
             face.contentShape(Rectangle())
@@ -4531,8 +4550,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func phoneEuclidBody(_ idx: Int, _ line: EuclidLine, _ accent: Color, W: CGFloat, H: CGFloat) -> AnyView {
         let L = euclideousPhoneEuclidLayout(W: W, H: H)
         return AnyView(ZStack(alignment: .topLeading) {
-            euclidV2Place(euclidV2Hits(idx, line, accent, size: L.hits.size, buttonH: L.keyH), L.hits)
-            euclidV2Place(euclidV2Steps(idx, line, accent, size: L.steps.size, buttonH: L.keyH), L.steps)
+            euclidV2Place(euclidV2Hits(idx, line, accent, size: L.hits.size, buttonH: L.keyH, sideways: L.sideways), L.hits)
+            euclidV2Place(euclidV2Steps(idx, line, accent, size: L.steps.size, buttonH: L.keyH, sideways: L.sideways), L.steps)
             ForEach(0..<6, id: \.self) { i in euclidV2Place(euclidV2RowBTile(idx, line, accent, i: i, size: L.rates[i].size, rateFont: 17), L.rates[i]) }
             ForEach(0..<3, id: \.self) { i in euclidV2Place(euclidV2RowBTile(idx, line, accent, i: 6 + i, size: L.feels[i].size, feelFont: 10), L.feels[i]) }
             euclidV2Place(euclidV2Offset(idx, line, accent, size: L.offset.size), L.offset)
@@ -4636,7 +4655,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     }
 
     /// §2.1: HITS — the new stepper in `lane100` (the one place on the tab, with OFFSET/TILT, the lane colour shows). Same commit funnel as the fader (`euclideousSliderCommit(.hits, snapshot:)` via `edit(idx,)`).
-    private func euclidV2Hits(_ idx: Int, _ line: EuclidLine, _ accent: Color, size: CGSize, buttonH: CGFloat = 36) -> AnyView {
+    private func euclidV2Hits(_ idx: Int, _ line: EuclidLine, _ accent: Color, size: CGSize, buttonH: CGFloat = 36, sideways: Bool = false) -> AnyView {
         // EUCLID FROM §6.1: while following, HITS shows the EFFECTIVE (inherited) count in the ROOT's lane100, with a 50 % root-colour
         // border, and edits write the ROOT (amendment §1.2). Non-following ⇒ root == idx, dispLine == line ⇒ unchanged.
         let root = euclideousEuclidRoot(lines, idx).root, following = root != idx
@@ -4646,7 +4665,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         return AnyView(EuclideousHitsStepper(line: dispLine, width: size.width, height: size.height, heroColour: lane100(following ? rootC : accent),
             onCommit: { mutate in edit(root, mutate); if following { euclidPulseEdit(root: root, follower: idx) } },
             lockActive: lockLocked(idx), lockMomentary: lockMomentary(idx), lockOutline: lockOn(idx, .hits) ? accent : nil, onLockTouch: lockTouch(idx),
-            followBorder: border, followBorderWidth: bw, followSpeak: following ? root + 1 : nil, buttonHeight: buttonH))
+            followBorder: border, followBorderWidth: bw, followSpeak: following ? root + 1 : nil, buttonHeight: buttonH, sideways: sideways))
     }
     /// §2.2/§2.3: the value-box border for lane `idx` — nil for a plain lane; the root's colour @50% (1 pt) for a follower at rest;
     /// full strength (2 pt) on the edited FOLLOWER and on the ROOT while a write-through edit is pulsing. Other followers stay @50%.
@@ -4657,7 +4676,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         return (colour, (pulsedRoot || pulsedFollower) ? 2 : 1)
     }
     /// §2.2: STEPS — the existing stepper (its number bumped to 32 pt to match HITS, kept neutral #F2F4F7). Tap the value box to open the length picker.
-    private func euclidV2Steps(_ idx: Int, _ line: EuclidLine, _ accent: Color, size: CGSize, buttonH: CGFloat = 36) -> AnyView {
+    private func euclidV2Steps(_ idx: Int, _ line: EuclidLine, _ accent: Color, size: CGSize, buttonH: CGFloat = 36, sideways: Bool = false) -> AnyView {
         // EUCLID FROM §6.1: while following, STEPS shows the EFFECTIVE count in the ROOT's lane100 (switched from the neutral white),
         // with a 50 % root-colour border, and the +/−/drag write the ROOT (amendment §1.2). The length-picker popup still targets idx
         // (its write-through is handled with the strip tap in slice 6). Non-following ⇒ unchanged.
@@ -4669,7 +4688,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             onCommit: { newStep, mutate in editStep(root, newStep, mutate); if following { euclidPulseEdit(root: root, follower: idx) } },
             onToggleValueBoxTap: { if stepsPickerLane == idx { stepsPickerLane = nil } else { stepsPickerLane = idx; restartEditorLane = nil } },
             valueColour: following ? lane100(rootC) : nil, followBorder: border, followBorderWidth: bw, followSpeak: following ? root + 1 : nil,
-            lockActive: lockLocked(idx), lockMomentary: lockMomentary(idx), lockOutline: lockOn(idx, .steps) ? accent : nil, onLockTouch: lockTouch(idx), buttonHeight: buttonH))
+            lockActive: lockLocked(idx), lockMomentary: lockMomentary(idx), lockOutline: lockOn(idx, .steps) ? accent : nil, onLockTouch: lockTouch(idx), buttonHeight: buttonH, sideways: sideways))
     }
     /// §2.3 / §4: OFFSET — the existing horizontal slider in the taller frame; drawn at 42 % (still live) when every OFFSET gives the same played pattern (`euclideousOffsetIsInert`).
     private func euclidV2Offset(_ idx: Int, _ line: EuclidLine, _ accent: Color, size: CGSize) -> AnyView {
@@ -8840,7 +8859,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let bodyH = EuclideousLaneCardMetrics.contentAreaH(cardHeight: lb.height)
         let pad: CGFloat = 6                                   // §B3.1: inset 6
         let cw = max(1, bodyW - pad * 2), ch = max(1, bodyH - pad * 2)
-        let lay = euclideousRepeatPopupLayout(bodyW: cw, bodyH: ch)
+        let lay = euclideousRepeatPopupLayout(bodyW: cw, bodyH: ch, fit: phoneSplitOn)
         let order = line.litOrderResolved
         // KIT CARD AND RANK ROLES §10.5: on a DRUM lane the pop-up shows the KIT ranks (drumPoolLit) and edits drumRole / drumRepeat.
         let drum = line.laneModeResolved == .drum
@@ -14268,7 +14287,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 .ringToggleTrait())
     }
     private func stackAxisChip(_ row: EuclideousStackRow, size: CGSize) -> AnyView {
-        AnyView(EuclideousRankChipView(spec: euclideousStackAxisSpec(row), accent: .clear, size: size).accessibilityHidden(true))
+        AnyView(EuclideousRankChipView(spec: euclideousStackAxisSpec(row), accent: .clear, size: size, tightBar: phoneSplitOn).accessibilityHidden(true))
     }
     private func stackLayout(_ box: CGSize) -> EuclideousStackGridLayout { euclideousStackGridLayout(box: box, phone: onPhone) }
     private func stackGridView(box: CGSize, showTabRow: Bool = true) -> some View {
@@ -15661,7 +15680,7 @@ private extension EuclideousPage {
     /// §2.7: one container, equal cells; the lit one a tile in its cell. No pictures. The whole cell takes the tap.
     func splitTabBar(_ L: EuclideousPhoneLayout) -> some View {
         typealias S = EuclideousPhoneSplitMetrics
-        let tabs = EuclideousPhoneTab.allCases, cells = euclideousPhoneSplitTabs(size: L.bar.size, count: tabs.count, shape: L.shape), lit = phoneSplit.litTab(covered: settingsOpen || presetsOpen)
+        let tabs = EuclideousPhoneTab.allCases, cells = euclideousPhoneSplitTabs(size: L.bar.size, count: tabs.count), lit = phoneSplit.litTab(covered: settingsOpen || presetsOpen)
         return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: S.radius).fill(Color(hex: FourfoldStyle.control)).fourfoldLip().frame(width: L.bar.width, height: L.bar.height)
             ForEach(0..<min(tabs.count, cells.count), id: \.self) { i in splitTabButton(tabs[i], cells[i], on: lit == tabs[i]) }
