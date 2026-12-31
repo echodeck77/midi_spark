@@ -469,6 +469,7 @@ targets:
       - path: Fourfold/Engine/FillRegion.swift   # FILL ferry (2026-11-13): the per-lane fill region + §2 timing (region, fired steps, reverse, rank/swell/break) (Foundation only)
       - path: Fourfold/Engine/DrumRiff.swift   # DRUM RIFF ferry (2026-12-05): the host-clock drum-riff column + rung-range + cycle-readout maths (Foundation only)
       - path: Fourfold/Engine/FillBlock.swift   # FILL ferry (2026-11-13): the FILL block's layout, field text/positions/drag and VoiceOver (Foundation + CoreGraphics only)
+      - path: Fourfold/Engine/FillStrip.swift   # MINI SPLIT §6 (2026-12-31): a fill on the lane strips, from the engine's own fill functions
       - path: Fourfold/Engine/FillPreview.swift   # FILL TAB ferry (2026-11-15): the rich note-level preview predictor — a pure mirror of the Router's fill loop (Foundation + CoreGraphics only)
       - path: Fourfold/Engine/FillTabV2.swift   # FILL TAB V2 (2026-11-17): the paged tab's pure layer — frames, segment/stepper maths, looks-state, VoiceOver (Foundation + CoreGraphics only)
       - path: Fourfold/Engine/FillPoolUI.swift   # FILL POOL (2026-12-12): a DRUM lane's POOL / LAND tiles and the POOL pop-up — frames, looks, VoiceOver (CoreGraphics only)

@@ -57,6 +57,8 @@ struct EuclideousStripPlan {
     /// DRUM RATCH ON THE LANES §4.9: on the RATCH tab, the strikes each step's DRUM hit and KIT hit will have this pass (0 = no tick); nil on every other tab.
     var ratchDrumTicks: [UInt8]? = nil
     var ratchKitTicks: [UInt8]? = nil
+    /// MINI SPLIT §6: the lane's fills round a beat, worked out once each (`EuclideousFillStripMemo`); nil draws a fill as built (Fourfold and Mini Drums always, and a lane with none).
+    var fillAt: ((Double) -> [EuclideousFillStripBar])? = nil
     /// STACK WHEN ferry (§6.1): GAP is on, so a stack note may sound on a non-hit (gap) step — the footer places it under its OWN step, not snapped to the nearest hit.
     var notesGaps = false
     /// The riff / notes TAB is on (an off part shows only the clarity pass's off look).

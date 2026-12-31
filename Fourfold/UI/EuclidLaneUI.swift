@@ -589,12 +589,16 @@ struct EuclidCometBar: View {
                     let slim = laneStripIsSlim(cellWidth: boxW, displayScale: strip.displayScale)
                     // PLAY BUTTONS RAIL+NOTE §3: each part's band is reserved (rail+gap+band+gap) only when it is ON; an off part collapses, the cells extend. `riffBandFrac`/`stackBandFrac` ease the toggle (§3.4).
                     let bandFrames = laneStripBandFrames(xs: xs, columnW: boxW, T: size.height, riffFrac: riffBandFrac, stackFrac: stackBandFrac, slim: slim)
-                    let playheadStep: Int? = running ? euclideousStripPlayheadStep(raw: cometRaw, n: n, dir: dir) : nil
+                    // MINI SPLIT §6: a fill drawn as it is played: its turns in the pattern's place, and the playhead on the step its turn is on
+                    let fillBars = running ? strip.fillAt?(liveBeat) ?? [] : []
+                    let filled: (hits: [EuclideousStripHit], playhead: Int?)? = fillBars.isEmpty ? nil : strip.cfg.flatMap { c in strip.lapStartTick.map { euclideousFillStripHits(strip.legs[stripLeg].hits, bars: fillBars, beat: liveBeat, passTick: $0 + Int64(stripLeg * n), cfg: c) } }
+                    let shownHits = filled?.hits ?? strip.legs[stripLeg].hits
+                    let playheadStep: Int? = running ? filled?.playhead ?? euclideousStripPlayheadStep(raw: cometRaw, n: n, dir: dir) : nil
                     // §3.4/§4.4/§4.6: a held note enters the step the sweep was on at its onset (cometRawAt), so a ring/outline never disagrees with the engine. Empty held sets (stopped / the BUILD page) ⇒ no rings or outlines.
-                    let soundingHits = strip.legs[stripLeg].hits
+                    let soundingHits = shownHits
                     let sounding = (riffHeld.isEmpty && stackHeld.isEmpty) ? LaneStripSounding(riffRing: [], stackChip: [], stackChipRanks: [], stackRing: [], stackOutline: [])
                         : laneStripSounding(riffHeld: riffHeld, stackHeld: stackHeld, n: n, now: liveBeat, passBeats: Double(n) * sub,
-                                            stepOf: { b in euclideousStripNoteStep(raw: cometRawAt(b), n: n, dir: dir) ?? -1 },   // §B1: ROUND to the nearest step (was floor, one early)
+                                            stepOf: { b in euclideousFillStripStep(fillBars, at: b) ?? euclideousStripNoteStep(raw: cometRawAt(b), n: n, dir: dir) ?? -1 },   // §B1: ROUND to the nearest step (was floor, one early)
                                             hitSteps: (0..<n).filter { $0 < soundingHits.count && soundingHits[$0].kind != .rhythmRest },   // §B1.1/§B1.3: snap each note to its hit's step
                                             stackSteps: strip.notesGaps ? Array(0..<n) : nil)   // STACK WHEN §6.1: a gap stack sounds on a non-hit step ⇒ it stays on its own step, not the nearest hit
                     // STRIP OUTPUT (Paul 2026-12-09): a DRUM lane draws what its DRUM (riff part) and KIT (notes part) SENT this pass, each strike filed under its hit
@@ -620,7 +624,7 @@ struct EuclidCometBar: View {
                     // hit, as a rest (the normal sounding-miss look). Only at the playhead box, so it shows while sounding — not before/after.
                     // .none (no fill / recolour-only / stopped / no playhead) ⇒ the standard pattern.
                     let fillPlayheadFlash: EuclideousFillPlayheadFlash = {
-                        guard runningNow, let ph = playheadStep, let fl = fillLine, fl.usesFill else { return .none }
+                        guard runningNow, filled == nil, let ph = playheadStep, let fl = fillLine, fl.usesFill else { return .none }
                         let origin = (restartChains?.hasRhythmRestarts ?? false) ? restartChains!.rhythmOriginBeat(liveBeat) : 0
                         let plan = EuclideousFillPlan(line: fl, lane: pulseLane, originBeat: origin, beatsPerBar: clock.beatsPerBar, sub: sub)
                         let std = (0..<n).map { $0 < soundingHits.count && soundingHits[$0].kind != .rhythmRest }
@@ -630,7 +634,7 @@ struct EuclidCometBar: View {
                     let probeStart = EuclideousStripDrawProbe.enabled ? CFAbsoluteTimeGetCurrent() : 0   // LANE STRIP TIDY §10 test 7: what one draw of the strip costs
                     defer { if EuclideousStripDrawProbe.enabled { EuclideousStripDrawProbe.add(CFAbsoluteTimeGetCurrent() - probeStart) } }
                     #endif
-                    drawLaneStripBands(&ctx, EuclideousStripBandInput(frames: bandFrames, hits: strip.legs[stripLeg].hits, steps: n, laneIndex: strip.lane, tint: tint, stripWidth: size.width, playheadStep: playheadStep,
+                    drawLaneStripBands(&ctx, EuclideousStripBandInput(frames: bandFrames, hits: shownHits, steps: n, laneIndex: strip.lane, tint: tint, stripWidth: size.width, playheadStep: playheadStep,
                                                                        sounding: sounding, cc: ccTrace, riffShown: strip.riffPartOn, notesShown: strip.notesPartOn, cellDim: cellDim, altHitSteps: strip.altHitSteps, offDim: (cellsOnlyDim || mutedNow || suppressMuteDim) ? 1 : EuclideousLaneDimStyle.opacity,   // GATE ABS | REL AND OFF: 42 % never stacks
                                                                        fillPlayheadFlash: fillPlayheadFlash,
                                                                        hitColourLane: hitColourLane ?? pulseLane,   // CLARITY §5.1: the CARD's lane picks the hit colour; EUCLID FROM: a follower's hits adopt the source lane's colour (nil ⇒ the card's own)

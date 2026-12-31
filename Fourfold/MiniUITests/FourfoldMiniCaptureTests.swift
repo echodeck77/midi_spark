@@ -140,6 +140,9 @@ final class FourfoldMiniCaptureTests: XCTestCase {
         _ = id("tab-riff"); tap("Play"); Thread.sleep(forTimeInterval: 2.3)
         for (i, t) in grids.enumerated() where id("tab-" + t) { Thread.sleep(forTimeInterval: 0.4); shot("4\(i)-playing-\(t)-lane2", still: false) }
         for (i, t) in ["euclid", "fill", "out"].enumerated() where id("tab-" + t) { Thread.sleep(forTimeInterval: 0.4); shot("5\(i)-playing-\(t)", still: false) }
+        // §6: a fill playing: bars 1 to 4 of lane 2 lit, at ×2, four looks a bar apart in the music
+        _ = id("tab-fill"); _ = id("number-2"); for b in 1...8 { let c = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] %@", "Fill bar \(b),")).firstMatch; if c.waitForExistence(timeout: 2) { c.tap() } else { missing.append("bar \(b)") } }
+        for i in 0..<4 { shot("6\(i)-fill-playing", still: false) }
         tap("Stop")
     }
 

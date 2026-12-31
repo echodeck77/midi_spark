@@ -1836,6 +1836,7 @@ struct EuclideousPage: View {
     @State private var compactRightGrid: Bool = true
     /// FOURFOLD MINI §6 (2026-12-25): what the phone page's box shows, GRIDS or one lane, and which grid. View state like the two above; the lane tab is the shared `pageTab` (§6.7).
     @State private var phoneBox = EuclideousPhoneBox()
+    @State private var fillStripMemo = EuclideousFillStripMemo()   // MINI SPLIT §6.4
     @State private var phoneSplit = EuclideousPhoneSplit()   // MINI SPLIT §2.12: the tab, the chosen lane and whether it is open. View state: not in the document, not in undo
     #if DEBUG
     /// Compact is a DEV-only toggle (OFF · AUTO · ALWAYS), default OFF — the settings-sheet COMPACT row writes this key.
@@ -3413,6 +3414,18 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func euclideousDisplayLine(_ planLane: Int, _ fallback: EuclidLine) -> EuclidLine {
         (planLane >= 0 && planLane < lines.count && euclideousEuclidRoot(lines, planLane).root != planLane) ? euclideousEffectiveLine(lines, planLane) : fallback
     }
+    /// MINI SPLIT §6: in Mini Melodic a lane's strip shows its fill as it is played. The fills are the engine's own (`euclideousFillStripBars`), one bar worked out once and kept while the settings that make it are the same (the FILL
+    /// tab's key); the painter asks for the bars round the beat it draws. Not a POLY session, a lane that borrows its riff or its pitch, or a DRUM lane: those draw as built.
+    private func withFillStrip(_ idx: Int, _ line: EuclidLine, lightweight: Bool, _ plan: EuclideousStripPlan) -> EuclideousStripPlan {
+        guard phoneSplitOn, !lightweight, line.usesFill, line.laneModeResolved != .drum, !riffPoly, !plan.shadowed, line.riffSourceLaneResolved(ownLane: idx) == nil, let cfg = riffWalkConfig(idx) else { return plan }
+        let bpb = max(1e-6, clock.beatsPerBar), key = fillV2StaticKey(idx: idx, line: line, loop: line.fillLoopResolved, bpb: bpb).0, pool = riffLivePool.map { Int($0) }, ranks = effectiveGridRanks, memo = fillStripMemo
+        var p = plan
+        p.fillAt = { beat in
+            let bar = Int((beat / bpb + 1e-9).rounded(.down)), span = Int((Double(cfg.n) * cfg.sub / bpb).rounded(.up))
+            return (bar - span - 1...bar + span).flatMap { b in memo.bars(lane: idx, bar: b, key: key) { b < 0 ? [] : euclideousFillStripBars(cfg: cfg, line: line, lane: idx, pool: pool, ranks: ranks, bars: b...b, beatsPerBar: bpb) } }
+        }
+        return p
+    }
     private func laneStripPlan(_ idx: Int, _ line: EuclidLine, lightweight: Bool = false) -> EuclideousStripPlan {
         // LISTEN REBUILT (2026-10-23): SHADOW and ECHO both pause RIFF+NOTES whole (§7, §9.9's `borrowedTabs`) —
         // so the strip's own riff/notes track is ignored under either, not SHADOW alone.
@@ -3555,7 +3568,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         if !lightweight, clock.playing, partMayBeOff(line) { stripOffMarks(&legs, idx: idx, line: line, drum: isDrumLane, cfg: walkCfg, lapStartTick: lapStartTick, beat: stripBeat, rate: stripRate, ranks: ranks) }   // GATE ABS | REL AND OFF §4
         // `riffPlays` gates the riff's active indicators (the current chip + the STACK-grid arrow `riffGhost`), so it must fold in the header PLAY RIFF master —
         // "stop riff" (riffMaster off) silences the riff on every lane, so its walk is not running. The band's `riffPartOn` carries the master separately (above).
-        return EuclideousStripPlan(legs: legs, sweepLength: steps, cfg: cfg, lapStartTick: lapStartTick, riffPlays: playsRiff && !(noteSource == .midi && pool.isEmpty) && riffMaster, shadowed: shadowed, hitsPhrase: phrase, lane: idx,
+        let built = EuclideousStripPlan(legs: legs, sweepLength: steps, cfg: cfg, lapStartTick: lapStartTick, riffPlays: playsRiff && !(noteSource == .midi && pool.isEmpty) && riffMaster, shadowed: shadowed, hitsPhrase: phrase, lane: idx,
                                    notesGaps: line.notesGapsResolved,   // STACK WHEN §6.1: the footer places a gap stack under its own step
                                    // The band ("the line along the bottom") is an ACTIVE indicator — it shows only when the part would SOUND, so it must fold in the header
                                    // PLAY RIFF / PLAY STACK master exactly as the engine does (`laneSounds(L.riffOnResolved, p.riffMaster)` / `…(notesOnResolved, p.stackMaster)`,
@@ -3566,6 +3579,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                                    displayScale: pageFitScale, drumNumbersNeedRoom: alone != nil,   // LANE STRIP CLARITY §1.1: the strip's slim decision is on-screen width
                                    riffSourceColor: riffSourceColorRGB(idx),   // RIFF SOURCE §9: a reader's chips wear its source lane's colour
                                    drum: isDrumLane, drumRole: drumRole, drumRiffRungs: drumRiffRungs, playDrumOn: line.riffOnResolved, playSwapOn: line.notesOnResolved)   // DRUM LANE STRIP §3 / DRUM RIFF §4.1
+        return withFillStrip(idx, line, lightweight: lightweight, built)
     }
     /// GATE ABS | REL AND OFF: could either part of the lane be at OFF anywhere?
     private func partMayBeOff(_ line: EuclidLine) -> Bool {
