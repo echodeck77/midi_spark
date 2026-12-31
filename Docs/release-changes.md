@@ -25,6 +25,7 @@ tests, docs or refactors.
   of the last one's. Edit `Design/AppStore/review-notes.txt`, show Paul, then `ruby Scripts/appstore/listing.rb notes <version> --yes`.
 
 ## Not yet in a build (on main after 1.1.0 (24))
+- (Both Minis only; Paul 2026-12-31: "Why aren't the out grid changes on the mini versions?") New: the Minis' OUT grid is Fourfold's now. Over each lane an M and an S for each of its halves (RIFF and STACK, or DRUM and KIT); at the right the outputs A to D as plain letters, each with its own M and S. A tap stays, a hold lasts as long as the finger; a solo over a lane puts out the solos beside the outputs, and the other way round. The numbered lane headers over the grid and the round A to D buttons at its left are gone, and with them the one tap that muted a whole lane: its two Ms do that. Saved sessions sound the same. (device check owed)
 
 ## 1.1.0 (24) — 2026-12-31, cut from `main`; a Release build for Paul's iPad Pro 11 (EchoPad) the same day, installed from the iMac (Paul: "Yes please" to my question whether to build and install). Not uploaded. Both Minis were built from the same main.
 - (Fourfold and both Minis; CHEAP READS, 2026-12-31.) Changed: while it plays, each Fourfold or Mini now asks less than half as much of the audio processor as before, with its window open or closed, and it keeps 8 MB less in memory. What is played is the same, note for note. (device check owed: AUM's DSP meter)

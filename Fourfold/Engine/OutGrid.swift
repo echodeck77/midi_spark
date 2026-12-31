@@ -88,7 +88,7 @@ func outGridState(lines: [EuclidLine], masters: OutGridMasters, mutes: Euclideou
             s.routed[p] = second ? l.notesOutMaskResolved(lane: lane) : l.riffOutMaskResolved(lane: lane)
             // Paul 2026-12-30 ("an empty stack currently shows as darkened, but I want it lit, but with no visible ranks"; and, the same evening, "I also want these changes on the mini versions"): only a MUTE darkens a
             // half's buttons (§2.9): its own switch (OUT's M, its PLAY button), its header's master, its lane's retired switch. A half with nothing to play (an empty stack, a kit whose second drum is off) is lit like any
-            // other, and shows no ranks. In both layouts: the Minis' and Compact's is the headers' one.
+            // other, and shows no ranks. In both layouts (the headers' one is Compact's alone since 2026-12-31).
             s.plays[p] = outHalfNotMuted(l, second: second, masters: masters)
             s.soloSilenced[p] = soloSilenced(lane, second ? 1 : 0)
             s.ranks[p] = s.drum[lane] && !second || second && !euclideousLaneSecondPartHasSomething(l) ? 0 : ranks(lane, second)

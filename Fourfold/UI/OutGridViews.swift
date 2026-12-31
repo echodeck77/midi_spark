@@ -4,7 +4,7 @@
 //  Three layers, because Paul found the tab slow and restless on the iPad (2026-12-24): the keys, which only a tap or the document redraws; the names, each part's redrawn when its own note changes; and on the one timeline (§3.7) only
 //  what moves — the bars, the gate lines and the output tokens. One view under every finger is on top.
 //
-//  OUT GRID, AMENDMENT 1 (Docs/ferry-out-grid-amend-1.md, 2026-12-29): two layouts from the one view. `.headers` is the first ferry's, as built, which Compact and the Minis keep (§6.2). `.keys` has an M and an S over each lane half
+//  OUT GRID, AMENDMENT 1 (Docs/ferry-out-grid-amend-1.md, 2026-12-29): two layouts from the one view. `.headers` is the first ferry's, as built, which Compact alone keeps (§6.2; the Minis took the keys on 2026-12-31). `.keys` has an M and an S over each lane half
 //  and, at the trailing edge, an M, an S and a plain letter for each output; no lane headers and no tiles (§5). The 24 keys are `OutKeyCaps`; what they do is in `Engine/OutKeys.swift`.
 
 import SwiftUI

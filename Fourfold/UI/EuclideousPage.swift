@@ -14479,7 +14479,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             case .mix:
                 mixGrid(width: innerW, height: mixH)
             case .out:   // OUT GRID (2026-12-24): the grid of outputs by lanes took the MUTE roll's place
-                EuclideousStackBreak { outTab(panel: CGSize(width: maxWidth, height: maxHeight), tabRow: showTabRow, keys: showTabRow) }   // OUT GRID amendment 1 §6.2: the FULL page has the panel's own strip and the keys; Compact and the Minis have neither
+                EuclideousStackBreak { outTab(panel: CGSize(width: maxWidth, height: maxHeight), tabRow: showTabRow, keys: showTabRow || onPhone) }   // OUT GRID amendment 1: the M and S keys on the FULL page and, since 2026-12-31 (Paul: "Why aren't the out grid changes on the mini versions?"), in both Minis. Compact, a dev build's layout, alone keeps the headers (§6.2)
             case .lanes, .fx:   // MUTE is hidden, not deleted (OUT GRID §6.2: `lanesTab` stays compiled, unmounted), as FX is; `euclideousShownSeqTab` never answers either
                 // GATE TAB §5.1 (2026-12-09): the FX tab's per-step GATE / VEL rows are not drawn — the panel is no longer mounted (the tab was in no visible
                 // tab list already; `fxTab` and its painter stay compiled, unmounted, like the other retired panels). Nothing reads its cells.
@@ -14550,7 +14550,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     }
     // MARK: - THE OUT TAB (OUT GRID ferry, 2026-12-24)
     /// Outputs A–D by lanes 1–4: what each part sends where (`Engine/OutGrid.swift`). The three taps write the fields the lane tabs, MIX and the PLAY buttons write, through the same funnels, one undo step each.
-    /// OUT GRID amendment 1 (2026-12-29): `keys` is the layout with an M and an S for every lane half and every output (the FULL page and the Controller's side); without it this is the first ferry's layout, which Compact and the Minis keep.
+    /// OUT GRID amendment 1 (2026-12-29): `keys` is the layout with an M and an S for every lane half and every output (the FULL page, the Controller's side and, since 2026-12-31, both Minis); without it this is the first ferry's layout, which Compact alone keeps.
     /// The grid shows the session as the keys under fingers show it (`outShown`), which is what the engine is playing; a tap is written from what is stored.
     private func outTab(panel: CGSize, tabRow: Bool, keys: Bool) -> AnyView {
         let masters = OutGridMasters(riff: riffMaster, stack: stackMaster, drum: drumMaster, kit: swapMaster), shown = outKeys.isEmpty ? outStored : outShown

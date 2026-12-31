@@ -16696,3 +16696,15 @@ Asked after POWER SAVER landed: "Want me to build Fourfold and both Minis from m
 - No suite was run for this: the build commit changes a number, and `ca54b403` under it has its own entry. Symbols: `midi_spark-ship/build/device-release`.
 
 **Not proven.** Nothing was opened or heard on either device.
+
+## The Minis' OUT grid takes the M and S keys (2026-12-31)
+
+**Asked (Paul).** "Why aren't the out grid changes on the mini versions?" They weren't because the ferry left the Minis for him to decide (6.3) and I had read "I also want these changes on the mini versions" (30 December) as the lit empty stack alone. Read now as both messages say: the whole layout, in both Minis.
+
+**Built.** One switch: the page's OUT asks for the keys' layout on a Mini too (`keys: showTabRow || onPhone`). The 24 keys, their rules, VoiceOver and the end of a press are the ones Fourfold has. Compact, a dev build's layout, alone keeps the lane headers and the A to D buttons.
+
+**Proven.** `PhoneLayoutTests`: at every room and shape it tests, no key, button or letter is under a floor of the ferry's 1.10. A new UI test in the Minis' suite, `testOutsMuteAndSoloKeys`: all 24 keys on the screen and big enough, nothing lit in a new session, an M is one undo step and its PLAY button follows, a hold stores nothing, an S on one edge puts out the other's and is no undo step; it passes in Mini Melodic and Mini Drums, upright and on its side. MINI_LINE Pictures looked at and sent to Paul. SUITE_LINE
+
+**Not proven.** Nothing on a device. No picture of the strip shape was taken from the running app (its frames are tested, and the stage's sheet of 30 December shows it). Fourfold's own UI tests were not run again: its page asks for the same layout as before.
+
+**My choice, unconfirmed.** The one tap that muted a whole lane went with the lane headers, as on Fourfold's page.

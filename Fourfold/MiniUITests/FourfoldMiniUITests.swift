@@ -364,6 +364,50 @@ final class FourfoldMiniUITests: XCTestCase {
         }
     }
 
+    /// OUT's M and S keys are in the Minis too (Paul 2026-12-31: "Why aren't the out grid changes on the mini versions?"): an M and an S over each half of a lane and beside each output, the outputs on the right, no lane headers.
+    /// A new session has nothing muted. An M on a half is the half's own switch, one undo step, and its PLAY button follows; an M on an output is one step; an S is none, and one on an edge puts out the other edge's; a hold
+    /// stores nothing. (The rules themselves: `OutKeysTests`; the sizes in every shape: `PhoneLayoutTests`.)
+    func testOutsMuteAndSoloKeys() {
+        let app = open(); boxTab(app, "Out")
+        func key(_ id: String) -> Node { node(app, id) { $0.id == id } }
+        func v(_ ids: String...) -> [String] { let all = look(app); return ids.map { id in all.first { $0.id == id }?.value ?? "missing" } }
+        let all = look(app)
+        XCTAssertFalse(all.contains { $0.id.hasPrefix("out.lane.") }, "no lane headers")
+        let halves = (1...8).flatMap { ["out.key.m.\($0)", "out.key.s.\($0)"] }, outs = (1...4).flatMap { ["out.out.m.\($0)", "out.out.s.\($0)"] }
+        for id in halves + outs {
+            guard let k = all.first(where: { $0.id == id }) else { XCTFail("\(id) is missing"); continue }
+            XCTAssertEqual(k.value, "off", "\(id): a new session has nothing muted and nothing soloed")
+            XCTAssertGreaterThanOrEqual(k.frame.width, id.contains(".key.") ? 32 : 28, id); XCTAssertGreaterThanOrEqual(k.frame.height, 20, id)
+            XCTAssertTrue(app.frame.contains(k.frame), "\(id) is on the screen")
+        }
+        XCTAssertEqual((1...4).map { o in all.first { $0.id == "out.output.\(o)" }?.label ?? "missing" }, ["A", "B", "C", "D"].map { "Output \($0)" })
+        shot("out-new-session")
+        // an M on a half
+        var n = steps(app); let play = "Play \(Self.first), lane 1"
+        XCTAssertEqual(named(app, play).value, "on")
+        tap(app, key("out.key.m.1")); n += 1
+        XCTAssertEqual(v("out.key.m.1", "out.key.m.2"), ["on", "off"]); XCTAssertEqual(steps(app), n, "one undo step"); XCTAssertEqual(named(app, play).value, "off", "its PLAY button follows")
+        shot("out-m-on-a-half")
+        tap(app, play); n += 1; XCTAssertEqual(v("out.key.m.1"), ["off"], "…and turns it back on"); XCTAssertEqual(steps(app), n)
+        let m = key("out.key.m.3").frame; point(app, m.midX, m.midY).press(forDuration: 1.2); Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertEqual(v("out.key.m.3"), ["off"], "a hold stores nothing"); XCTAssertEqual(steps(app), n)
+        // the Ss, one edge at a time
+        tap(app, key("out.key.s.2")); XCTAssertEqual(v("out.key.s.2"), ["on"])
+        shot("out-s-on-a-half")
+        tap(app, key("out.out.s.3")); XCTAssertEqual(v("out.key.s.2", "out.out.s.3"), ["off", "on"], "an S on one edge puts out the other's")
+        shot("out-s-on-an-output")
+        tap(app, key("out.out.s.3")); XCTAssertEqual(v("out.out.s.3"), ["off"]); XCTAssertEqual(steps(app), n, "a solo is no undo step")
+        // an M on an output
+        tap(app, key("out.out.m.4")); n += 1; XCTAssertEqual(v("out.out.m.4"), ["on"]); XCTAssertEqual(steps(app), n)
+        tap(app, "Undo"); XCTAssertEqual(v("out.out.m.4"), ["off"]); XCTAssertEqual(steps(app), n - 1)
+        app.terminate()
+    }
+    /// A picture of the screen, when a folder is given (`TEST_RUNNER_FF_MINI_SHOTS`).
+    private func shot(_ name: String) {
+        guard let dir = ProcessInfo.processInfo.environment["FF_MINI_SHOTS"], !dir.isEmpty else { return }
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/\(drums ? "drums" : "melodic")-\(Self.side ? "side" : "upright")-\(name).png"))
+    }
+
     /// Test 13: OUT and a lane's own outputs (the RIFF and STACK tabs'; in Mini Drums, POOL's) write one field, each with one undo step, and agree.
     func testOutAndTheLanesOutputs() {
         let app = open()
