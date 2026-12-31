@@ -16608,3 +16608,23 @@ Asked after the open lines were landed: "Want me to build Fourfold and both Mini
 **Build 1.1.0 (22), 2026-12-30 night (Paul: "Yes" to "Want me to build this and install it on the iPad (Fourfold and both Minis) and the iPhone (both Minis)?").** `sh Scripts/bump-build.sh`, 21 → 22; the version is untouched and the Minis stay 1.0.0 (1). Link is OFF. Release builds, signed for development.
 
 **Installed, 2026-12-30/31 23:59:** on EchoPad Fourfold 1.1.0 (22), Mini Melodic and Mini Drums 1.0.0 (1); on Paul's iPhone both Minis. Release builds of main `f054c204`, each compiled after that commit; all five installs reported success and the iPad's list of apps reads 22. AUM was running on the iPad with a Fourfold and a Mini Melodic loaded: the install closed both plug-ins (told to Paul, with the routine: swipe AUM away, open it, load the session from FILES). Symbols: `midi_spark-outms/build/device-release`.
+
+## The adversarial review of OUT's keys, and what it changed (2026-12-31)
+
+**Asked (Paul).** "Please run an adversarial review on anything done in this session that would benefit from this review. Please look out for anything that may have introduced inefficiencies in particular."
+
+**How.** Three reviewers read the session's commits (first text, the revision of 30 December, the M as a switch) without building: the engine and scenes, the page's logic, and cost alone. I checked each finding against the code before changing anything. The full list, fixed and not, is at the end of `Docs/out-grid-amend-1-findings.md`; what is still open is in the pending list.
+
+**Two important findings, both fixed.**
+- A prepared scene carried the solos as they would sound when it was prepared, holds included. A finger lifted off PLAY RIFF (or pressed) in the last 130 to 160 ms before the line was heard wrongly for up to a tick after it. Before this session that case was exact. Now the landing carries the scene's latched solos alone, and the kernel has a third word, what is held, laid over them at the line.
+- A lane stopped as a whole (lane 4 in 41 of the factory presets) was dark on OUT with no M lit and took two taps to start; undoing them left it playing. Both Ms are lit now, one tap starts that half alone, undo is silent again.
+
+**Smaller fixes.** Two writes of a scene that did not tell the live words (heard with no page open); a preset's undo step now carries BEFORE; a word set while a pair waits joins the pair; the Minis' muted lane is dark throughout; `was` is taken after a landed scene is followed.
+
+**Inefficiencies.** Nothing on the render thread, per snapshot or per tick; nothing at rest. Found and fixed: while a key was held the page laid the keys over the session 100 to 200 times a pass and, with an M on a half held, copied the four lanes 16 to 40 times a pass (now once a pass, with no lanes); with an output's solo latched each button worked out all four outputs twice a frame (now two bit tests); every edit copied a lane 128 times for the scene slots (read in place); one document copy per snapshot with nothing held; the slowest new test compares hashes. One bug of mine in these fixes was caught by the existing tests before it left the branch (a reader that dropped the header's masters).
+
+**Proven.** `OutKeysTests` 43 of 43, with five new tests: a hold lifted or pressed just before a landing is right at the line (it fails on the code as it was); a word joining a waiting pair; BEFORE in a preset's undo; the short answers equal the one functions' over 600 random states with keys held; the stopped lane. UI on the iPad Pro 11-inch (M5): `FourfoldOutGridUITests` 21, all passing on the final code (the new stopped-lane test first ran against a preset that has no stopped lane; CHORD ARP has one), the picture test skipped; the stack budget, two audits, unlabelled controls; the Controller's three; both Minis' OUT test. `run.sh --golden`: identical, 139 documents. `CONFIG=Release run.sh --alloc`: 116 documents, 0 allocations. The keys' draw cost: 348 µs a frame (373 before). **The full unit suite, once, before landing:** 4,130 passed, 9 skipped, 0 failed, TEST SUCCEEDED (931 s).
+
+**Not proven.** Nothing on a device. The Minis' other shapes and whole suites were not run.
+
+**Not changed** (pending list): a key of OUT pressed or lifted just before a landing; Compact's way out of a half's solo; a held M on a locked lane; two small things in the Controller's sides; the letters drawn as text each frame.
