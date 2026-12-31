@@ -1560,14 +1560,13 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - On its side, and as a strip in a wide plug-in window, the grid is over the lanes beside the box: seen in no picture (the UI test ran upright only, unless the log says otherwise).
 
 ### MINI SPLIT (2026-12-31; branch `feature/mini-split`, not on main; ferry `Docs/ferry-mini-split.md` §12)
-- Eight tabs across a phone, 44.75 × 38 in AUM, are easy to hit without setting off the home gesture.
+- Six tabs across a phone, 59.7 × 50 in AUM, are easy to hit without setting off the home gesture.
 - With a lane open, it's obvious which lane it is and how to get the four back.
 - The other lanes' numbers lighting up reads as those lanes playing, not as a selection.
 - In an open lane on a phone, RIFF's direction keys (26.8 wide in AUM) and ADVANCE EVERY (143), and a walk's LEN, STRIDE, SHIFT and FLIP (24 tall), are still comfortable.
 - The source label under PLAY RIFF ("RIFF 2 ⌄", 44 × 20) is found and easy to hit.
 - VEL and GATE can be told apart at a glance.
 - A fill is easy to follow on the lane's strip, and the change back to the pattern isn't jumpy.
-- FILL's bars are easy to hit at LOOP 16, about 14 wide.
 
 ### GRIDS OVER THE LANES, Mini Drums (2026-12-30; "Same in mini drums, please"; in no build)
 - KIT's grid button at the end of the SWAP | LAYER row is found, and SWAP | LAYER, about a quarter narrower, is still easy to hit (255 wide in AUM on the phone, was 348).

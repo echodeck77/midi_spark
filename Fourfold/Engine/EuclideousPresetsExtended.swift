@@ -18,7 +18,7 @@ extension EuclideousPresets {
     /// FOURFOLD MINIS §9.5 — the ones a product lists. A Mini's are those of its mode that use nothing it hides and sound the same in it as in Fourfold with no keys held (`run.sh --mini-presets` measures both).
     static func listed(_ features: FourfoldFeatures = .current) -> [(name: String, make: () -> PluginState)] {
         if features.melodicMode && features.drumMode { return roster }
-        return (features.drumMode ? extendedDrum : all + extendedMelodic).filter { !notInAMini.contains($0.name) }
+        return (features.drumMode ? extendedDrum : all + extendedMelodic).filter { !notInAMini.contains($0.name) && (features.resetsAndFill || !onResetsOrFill.contains($0.name)) }
     }
     /// The number a host stores for a preset: its place in Fourfold's roster, in every product.
     static func number(of name: String) -> Int? { roster.firstIndex { $0.name == name } }
@@ -34,6 +34,9 @@ extension EuclideousPresets {
         // …the canon's delay, a riff's rests that hold the note, an output's painted mutes
         "CANON", "HELD RIFF", "FILL BREAK STUTTER",
     ]
+
+    /// …and these use RESETS or FILL, which Mini Melodic has no tab for (Paul 2026-12-31).
+    static let onResetsOrFill: Set<String> = ["FILL RUN", "FILL CLIMB", "RESTART SHIFT", "RESET MELODY 5", "RESET CHAIN 2 1 1", "RIFF BLOCK CHORDS", "RIFF STEP DRIFT", "RIFF WINDOWS"]
 
     static let extendedMelodic: [(name: String, make: () -> PluginState)] = [
         ("EUCLID OFFSETS", euclidOffsets), ("EUCLID POLYMETER", euclidPolymeter), ("EUCLID FOLLOW", euclidFollow),

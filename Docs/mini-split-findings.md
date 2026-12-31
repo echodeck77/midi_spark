@@ -55,3 +55,7 @@ Read from source on branch `feature/mini-split` at `4bab1bb7` (main `4370b532` p
 9. GATE's ABS | REL takes touches up over the header, where PLAY now goes. End its touch at the header? [yes]
 10. The "FOLLOWS LANE n" card (saved sessions that use ANSWER) covers the open lane's view, as it covers the tab today? [yes]
 11. The line under a strip's last steps is Fourfold's mark for a short last group. Leave it in the Minis? [leave]
+
+## After the pictures: six tabs (Paul 2026-12-31)
+
+RESETS and FILL left Mini Melodic so that the tabs could be bigger. The bar is 50 tall (was 38), a tab 59.7 × 50 in AUM on a 370-wide page (was 44.75 × 38), words 13 heavy (12 on a page under about 354). The 12 came from the lanes panel (6) and the box (6) there. The smallest sizes grew by 12: UPRIGHT 343 × 630 (680 in the app), SIDE 666 × 330, so a plug-in window 318 to 329 tall is STRIP now. STRIP's own size is as it was.

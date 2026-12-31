@@ -15597,13 +15597,13 @@ private extension EuclideousPage {
         .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 
-    // MARK: MINI SPLIT (ferry 2026-12-31, `Docs/ferry-mini-split.md`) §2 to §4: one row of eight tabs; a lane's number puts its settings next to the grid they belong to
+    // MARK: MINI SPLIT (ferry 2026-12-31, `Docs/ferry-mini-split.md`) §2 to §4: one row of tabs; a lane's number puts its settings next to the grid they belong to
 
     /// §4.8: the lane the grid in the box picks out; nil draws every grid as built (no lane open; Fourfold and Mini Drums always).
     var gridOpenLane: Int? { phoneSplitOn && !(settingsOpen || presetsOpen) ? phoneSplit.openLane : nil }
     /// This Mini's page is the split (`FourfoldFeatures.split`: Mini Melodic's).
     var phoneSplitOn: Bool { onPhone && FourfoldFeatures.current.split }
-    /// §2.1, §2.8: the header, the lanes panel (the four lanes, or the open lane's settings beside the four numbers), the box (a grid, or the chosen lane's EUCLID, RESETS or FILL) and the tab bar; the key and the chords
+    /// §2.1, §2.8: the header, the lanes panel (the four lanes, or the open lane's settings beside the four numbers), the box (a grid, or the chosen lane's EUCLID) and the tab bar; the key and the chords
     /// take the panel's and the box's places (§7). Every frame is `euclideousPhoneSplitLayout`'s.
     func splitBody(_ size: CGSize) -> some View {
         let L = phoneLayout, chance = riffChanceOpen || stackChanceOpen, covered = settingsOpen || presetsOpen
@@ -15645,7 +15645,7 @@ private extension EuclideousPage {
         phoneSplit.tapTab(t); splitSync(); phoneAnnounceBox()
     }
 
-    /// §2.7: one container, eight equal cells; the lit one a tile in its cell. No pictures. The whole cell takes the tap.
+    /// §2.7: one container, equal cells; the lit one a tile in its cell. No pictures. The whole cell takes the tap.
     func splitTabBar(_ L: EuclideousPhoneLayout) -> some View {
         typealias S = EuclideousPhoneSplitMetrics
         let tabs = EuclideousPhoneTab.allCases, cells = euclideousPhoneSplitTabs(size: L.bar.size, count: tabs.count, shape: L.shape), lit = phoneSplit.litTab(covered: settingsOpen || presetsOpen)

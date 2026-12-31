@@ -40,13 +40,15 @@ struct FourfoldFeatures: Equatable {
     // MINI SPLIT (ferry 2026-12-31, `Docs/ferry-mini-split.md`) §1.1
     /// A lane's second fill (FILL TWO). Fourfold alone: in a Mini each lane has one fill, and a second one saved in Fourfold is cleared as the document loads (§8, `fourfoldTakeIn`).
     var secondFill = true
-    /// §1.1, §2: the page with one row of eight tabs, where a lane's number puts its settings next to the grid they belong to (`euclideousPhoneSplitLayout`, `EuclideousPhoneSplit`). Mini Melodic alone. With it the
+    /// §1.1, §2: the page with one row of tabs, where a lane's number puts its settings next to the grid they belong to (`euclideousPhoneSplitLayout`, `EuclideousPhoneSplit`). Mini Melodic alone. With it the
     /// grid bar's own buttons and the lane tabs' row are not drawn, and neither are the grids over the lanes.
     var split = false
+    /// RESETS and FILL as tabs (Paul 2026-12-31: "Maybe we could lose fill and resets from mini?"). Off in Mini Melodic, whose six tabs are bigger for it: a session that has either plays it as saved and keeps it, with no control for it.
+    var resetsAndFill = true
 
     static let fourfold = FourfoldFeatures(melodicMode: true, drumMode: true, mix: true, alt: true, ratch: true, cc: true, scenes: true, reel: true, harmony: true, input: true, randomAndLock: true)
     static let miniMelodic = FourfoldFeatures(melodicMode: true, drumMode: false, mix: false, alt: false, ratch: false, cc: false, scenes: false, reel: false, harmony: false, input: false, randomAndLock: false,
-                                              chordsTab: false, tilt: false, euclidFrom: false, flipHits: false, letRing: false, partRowsOnTabs: false, gridBar: true, gridsOverLanes: false, secondFill: false, split: true)
+                                              chordsTab: false, tilt: false, euclidFrom: false, flipHits: false, letRing: false, partRowsOnTabs: false, gridBar: true, gridsOverLanes: false, secondFill: false, split: true, resetsAndFill: false)
     static let miniDrums = FourfoldFeatures(melodicMode: false, drumMode: true, mix: false, alt: false, ratch: false, cc: false, scenes: false, reel: false, harmony: false, input: false, randomAndLock: false, gridsOverLanes: true, secondFill: false)
     /// The running product's.
     static let current = FourfoldProduct.current.features

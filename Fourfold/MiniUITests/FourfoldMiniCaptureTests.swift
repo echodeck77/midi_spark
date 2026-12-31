@@ -95,7 +95,7 @@ final class FourfoldMiniCaptureTests: XCTestCase {
     /// MINI SPLIT (ferry 2026-12-31) test 15: every tab with the four lanes, and on the four grid tabs with a lane open; each walk's controls, the pop-ups, the key and the chords, LOAD and settings; stopped, then playing. `SHAPE=side`: on its side.
     private func splitPart(running: Bool = false) {      // `running`: `mini-tests.sh shapes` has launched it (STRIP is a plug-in's window on an iPad)
         func id(_ i: String) -> Bool { let e = app.descendants(matching: .any).matching(identifier: i).firstMatch; guard e.waitForExistence(timeout: 3), e.isHittable else { missing.append(i); return false }; e.tap(); Thread.sleep(forTimeInterval: 0.3); return true }
-        let side = ProcessInfo.processInfo.environment["FOURFOLD_MINI_SHAPE"] == "side", tabs = ["euclid", "riff", "stack", "vel", "gate", "resets", "fill", "out"], grids = ["riff", "stack", "vel", "gate"]
+        let side = ProcessInfo.processInfo.environment["FOURFOLD_MINI_SHAPE"] == "side", tabs = ["euclid", "riff", "stack", "vel", "gate", "out"], grids = ["riff", "stack", "vel", "gate"]
         if !running { XCUIDevice.shared.orientation = side ? .landscapeLeft : .portrait; launch(); XCUIDevice.shared.orientation = side ? .landscapeLeft : .portrait; Thread.sleep(forTimeInterval: 1) }
         for (i, t) in tabs.enumerated() where id("tab-" + t) { shot("1\(i)-\(t)") }
         for (i, t) in grids.enumerated() where id("tab-" + t) { if i == 0 { _ = id("number-2") }; shot("2\(i)-\(t)-lane2") }
@@ -106,10 +106,7 @@ final class FourfoldMiniCaptureTests: XCTestCase {
         _ = id("tab-riff"); tap("Play"); Thread.sleep(forTimeInterval: 2.3)
         if !app.descendants(matching: .any).matching(identifier: "open-lane").firstMatch.exists { _ = id("number-2") }
         for (i, t) in grids.enumerated() where i == 0 || id("tab-" + t) { Thread.sleep(forTimeInterval: 0.4); shot("4\(i)-playing-\(t)-lane2", still: false) }
-        for (i, t) in ["euclid", "fill", "out"].enumerated() where id("tab-" + t) { Thread.sleep(forTimeInterval: 0.4); shot("5\(i)-playing-\(t)", still: false) }
-        // §6: a fill playing: bars 1 to 4 of lane 2 lit, at ×2, four looks a bar apart in the music
-        _ = id("tab-fill"); _ = id("number-2"); for b in 1...8 { let c = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] %@", "Fill bar \(b),")).firstMatch; if c.waitForExistence(timeout: 2) { c.tap() } else { missing.append("bar \(b)") } }
-        for i in 0..<4 { shot("6\(i)-fill-playing", still: false) }
+        for (i, t) in ["euclid", "out"].enumerated() where id("tab-" + t) { Thread.sleep(forTimeInterval: 0.4); shot("5\(i)-playing-\(t)", still: false) }
         tap("Stop")
     }
 

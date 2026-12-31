@@ -318,7 +318,7 @@ final class PhoneLayoutTests: XCTestCase {
             }
         }
         XCTAssertEqual(EuclideousPhoneGrid.list(drum: false).map { $0.label() }, ["CHORDS", "RIFF", "STACK", "VEL/GATE", "OUT"]); XCTAssertEqual(EuclideousPhoneGrid.list(drum: true).map { $0.label(drum: true) }, ["KIT", "VEL/GATE", "OUT"])
-        XCTAssertEqual(euclideousLaneStripOrder(drum: false, features: .miniMelodic).map { $0.label(drum: false) }, ["EUCLID", "RIFF", "STACK", "VELOCITY", "GATE", "RESETS", "FILL"])
+        XCTAssertEqual(euclideousLaneStripOrder(drum: false, features: .miniMelodic).map { $0.label(drum: false) }, ["EUCLID", "RIFF", "STACK", "VELOCITY", "GATE"])
         XCTAssertEqual(euclideousLaneStripOrder(drum: true, features: .miniDrums).map { $0.label(drum: true) }, ["POOL", "EUCLID", "KIT", "VELOCITY", "GATE", "RESETS", "FILL"])
     }
 
