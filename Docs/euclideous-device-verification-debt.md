@@ -1657,7 +1657,7 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - AUM, a saved session with two or more Fourfolds, playing. Open the first Fourfold's window: its lights move at once. A minute later open the second one's: its lights move at once too, at the right place in the bar, with no finger on it. Close and open each again: the same.
 - The same with a Fourfold added to a session that is already playing: its window opens with its lights moving.
 
-### CHEAP READS: the audio thread's cost (2026-12-31; needs a build newer than 1.1.0 (23))
+### CHEAP READS: the audio thread's cost (2026-12-31; in build 1.1.0 (24) and the Minis of that afternoon)
 - The same AUM session on build 23 and on the newer one, several Fourfolds or Minis playing, their windows CLOSED, AUM's buffer small (128 or 64): is the DSP meter lower, and is the crackle gone? (Measured on the iMac only: 36 µs a buffer became 15, whatever the buffer's size.)
 
 ### POWER SAVER (2026-12-31; in build 1.1.0 (23) and the Minis of that day)

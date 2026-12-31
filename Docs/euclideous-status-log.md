@@ -16686,3 +16686,13 @@ Asked after POWER SAVER landed: "Want me to build Fourfold and both Minis from m
 **Found and not changed: the page is built again on every hit.** With a temporary probe (each animation switched off by its line; the main thread's own CPU time; Release app, iPad Pro 11-inch (M5) simulator): a new session playing 43 %, 14 with all animations off, the page built 4.4 times a second; four lanes of sixteenths 52 to 54 %, 20 with all animations off, built 9.2 times a second. One at a time, the default session: without the eight PLAY buttons' animation 41, the header chord's 38, the riff grid's 36, the four lane strips' 36, OUT's lights 35 (one run each, so a point or two means nothing). Why the page needs those builds and what the cure would be: pending list.
 
 **Not proven.** Nothing on an iPad: how much AUM's DSP meter falls, and whether the crackle goes. The Minis were not built or measured by themselves (the engine is the same files). No UI test was run (no view changed).
+
+## 2026-12-31, 13:56 — Build 1.1.0 (24): Release builds of main on EchoPad and the iPhone; the page's builds planned (Paul: "Yes please, but first tell me if the page redraw is likely to be expensive, especially for low spec iPads? If so then please plan the fix once you've pushed to iPad and iPhone.")
+
+- Told him: yes. About 14 ms of the iMac's interface thread a build (worked out from two loads with every animation off: 13.7 % of a core at 4.4 builds a second, 20.5 at 9.1), nearly a 60 Hz frame; an older iPad is slower. Not measured on an iPad.
+- Built from `0a50cb40`, Release, development signing, Link OFF: `Fourfold`, `FourfoldMini`, `FourfoldMiniDrums`, each BUILD SUCCEEDED, 0 errors; 1.1.0 (24), 1.0.0 (1), 1.0.0 (1); `SnapShared` is in all three extensions.
+- Installed with `devicectl` at 13:56: Fourfold and both Minis on EchoPad, both Minis on the iPhone (Mini Melodic there on the second try). The devices report those versions. AUM was not running on either.
+- The plan: `Docs/plan-page-builds.md`. Found while writing it: the held-note rings on the strips are read as the page is built too, so they are right today only because it is built on every hit. Nothing of it is built.
+- No suite was run for this: the build commit changes a number, and `ca54b403` under it has its own entry. Symbols: `midi_spark-ship/build/device-release`.
+
+**Not proven.** Nothing was opened or heard on either device.
