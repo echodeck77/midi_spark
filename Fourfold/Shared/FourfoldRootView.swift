@@ -103,6 +103,7 @@ struct FourfoldRootView: View {
     /// Somebody can see what the page draws: its app or host is in front, and the host has shown its window at least once (UNSEEN WINDOWS, 2026-12-29). False: no light moves and no display poll runs; everything that is heard goes on.
     var drawn: Bool { appActive && visibility.hostHasShown }
     var appActive: Bool { get { m.appActive } nonmutating set { m.appActive = newValue } }
+    var powerSaving: Bool { get { m.powerSaving } nonmutating set { m.powerSaving = newValue } }      // POWER SAVER (2026-12-31)
     var meters: FourfoldTelemetry { m.meters }
     var swing: Int { get { m.swing } nonmutating set { m.swing = newValue } }
     var stepIndex: Int { get { m.stepIndex } nonmutating set { m.stepIndex = newValue } }
@@ -2019,6 +2020,9 @@ struct FourfoldRootView: View {
     /// 4 Hz: resync the mirrors from the document (a host session restore, a preset), the migrations, the transport / beat clock.
     @_optimize(speed)
     func slowPoll() {
+        // POWER SAVER (2026-12-31): asked four times a second, which costs nothing; the instance's own copy, published, makes its page lay its animations out again when the answer changes (each instance of a host has its own).
+        let saving = FourfoldPowerSaver.forced || FourfoldPowerSaver.wanted(lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, thermal: ProcessInfo.processInfo.thermalState)
+        if saving != powerSaving { FourfoldPowerSaver.on = saving; powerSaving = saving }
         if FourfoldUndoProbe.enabled, FourfoldUndoProbeHost.pageStopped { return }
         guard uiAppeared, let au else { return }
         if alone == nil {
@@ -2197,6 +2201,8 @@ final class FourfoldModel: ObservableObject {
     @Published var lastStuckPanics: UInt64 = 0   // a8 STUCK-NOTE: last-seen heal count — the poll logs a heal ONCE (off the render thread) when this rises
     @Published var windows = FourfoldPageWindows()     // §4c INVISIBLE=FROZEN: where this page is on screen (`FourfoldRootView.uiAppeared`)
     @Published var appActive: Bool = true
+    /// POWER SAVER (2026-12-31): what `FourfoldPowerSaver.on` was when this instance's page last asked. Published so that the page lays its animations out again when it changes.
+    @Published var powerSaving: Bool = false
     let meters = FourfoldTelemetry()
     @Published var swing: Int = 50
     @Published var stepIndex: Int = 2

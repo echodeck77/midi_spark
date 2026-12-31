@@ -11189,8 +11189,18 @@ let euclideousReduceMotionFPS: Double = 20
 /// uneven 30–60 fps (or 20–30) on every non-ProMotion iPad. So the interval asked for is the wanted one × this slack: on 60 Hz and on 120 Hz
 /// panels alike the next real frame at or after the wanted rate still qualifies, so the rate itself is unchanged.
 let euclideousAnimFrameSlack: Double = 0.9
+/// POWER SAVER (Paul 2026-12-31: Fourfold sluggish in AUM, the audio crackling; his iPad's own CPU reports had every program on the efficiency cores since the afternoon before, which is what Low Power Mode does, and Fourfold's
+/// interface thread at 88 % of one). While the iPad is in Low Power Mode, or says it is hot (thermal state serious or critical), every animation of the page runs at Reduce Motion's rate, 20 a second, and nothing else
+/// changes: measured on the simulator, the playing page's interface thread is then busy 37 % of the time where it was 73 %, and the app uses a third less of a core. In every other state the page is as it was.
+enum FourfoldPowerSaver {
+    /// Main thread only: the page's bodies read it (through `euclideousAnimInterval`), the root view's slow poll writes it.
+    static var on = false
+    static func wanted(lowPower: Bool, thermal: ProcessInfo.ThermalState) -> Bool { lowPower || thermal == .serious || thermal == .critical }
+    /// Test seam: the launch argument `--power-saver` holds it on (the simulator has no Low Power Mode to switch).
+    static let forced = ProcessInfo.processInfo.arguments.contains("--power-saver")
+}
 @inline(__always) func euclideousAnimInterval(_ base: Double, reduceMotion: Bool) -> Double {
-    (reduceMotion ? max(base, 1.0 / euclideousReduceMotionFPS) : base) * euclideousAnimFrameSlack
+    (reduceMotion || FourfoldPowerSaver.on ? max(base, 1.0 / euclideousReduceMotionFPS) : base) * euclideousAnimFrameSlack
 }
 let euclideousPulseMaxAge: Double = 1.5
 
