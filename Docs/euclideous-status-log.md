@@ -16730,3 +16730,5 @@ Paul: "I want the tabs moved from the bottom to the top. In portrait this will s
 - **OUT**: the numbers at 0.42 and `.disabled` (`numbersOff`). Before, a number there went to EUCLID with that lane (the ferry's 3.2, a choice of its author's).
 - **Mini Drums is unchanged**: it has no row at the foot. Whether it should have this page is asked in the pending list.
 - VoiceOver reads the bar where it stands: before the lanes in UPRIGHT, before the box otherwise.
+- **Proven:** `MiniSplitLayoutTests` 7 and `PhoneLayoutTests` 22 pass; Mini Melodic's UI tests upright: 17 pass (`testLoad` on the simulator `7DC1C4ED`; on `DE2B79C1` the on-screen keyboard never shows, so it can't), on its side the four about the page pass. `testVoiceOver` was not run: it waits for step 7. 48 pictures, none missing.
+- **Not proven:** the phone (a Release build of `401b18f2` is ready in `build/device-release`; the iPhone couldn't be reached), light mode, VoiceOver, STRIP pictures; the full suite, golden and allocation audit are owed before landing.

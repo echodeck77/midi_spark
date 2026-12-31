@@ -689,7 +689,7 @@ final class FourfoldMiniUITests: XCTestCase {
         }
         app = Self.newApp(); app.launchArguments = ["--undo-probe"]; app.launch()
         alert("This session could not be opened", "This is a \(Self.other) session. Open it in Fourfold or \(Self.otherMini). The original is kept until you change something.")
-        XCTAssertEqual(probe(app)["doc"], fresh, "a new session"); XCTAssertEqual(box(app), Box(state: "Grids", edit: [], tab: Self.grids[0]))
+        XCTAssertEqual(probe(app)["doc"], fresh, "a new session"); XCTAssertEqual(box(app), drums ? Box(state: "Grids", edit: [], tab: Self.grids[0]) : Box(state: "Lane 1", edit: [1], tab: "Riff"))
         tap(app, "Edit lane 2"); boxTab(app, "Gate"); if !drums { keyButton(app); keyButton(app) }; Thread.sleep(forTimeInterval: 4)
         XCTAssertEqual(file.document, was, "looking round keeps the original, byte for byte")
         // a DRUM preset from a host's menu
