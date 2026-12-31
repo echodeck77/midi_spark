@@ -24,7 +24,9 @@ tests, docs or refactors.
 - The notes for App Review describe the version's new features (Apple's guideline 2.3.1(a)); a new version starts with a copy
   of the last one's. Edit `Design/AppStore/review-notes.txt`, show Paul, then `ruby Scripts/appstore/listing.rb notes <version> --yes`.
 
-## Not yet in a build (on main after 1.1.0 (23))
+## Not yet in a build (on main after 1.1.0 (24))
+
+## 1.1.0 (24) — 2026-12-31, cut from `main`; a Release build for Paul's iPad Pro 11 (EchoPad) the same day, installed from the iMac (Paul: "Yes please" to my question whether to build and install). Not uploaded. Both Minis were built from the same main.
 - (Fourfold and both Minis; CHEAP READS, 2026-12-31.) Changed: while it plays, each Fourfold or Mini now asks less than half as much of the audio processor as before, with its window open or closed, and it keeps 8 MB less in memory. What is played is the same, note for note. (device check owed: AUM's DSP meter)
 
 ## 1.1.0 (23) — 2026-12-31, cut from `main`; a Release build for Paul's iPad Pro 11 (EchoPad) the same day, installed from the iMac (Paul: "Yes" to my question whether to build and install). Not uploaded. Both Minis were built from the same main.
