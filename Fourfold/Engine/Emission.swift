@@ -64,7 +64,10 @@ final class ReelDeck {
     // render thread. Still a ceiling, not a guarantee: past it the overflow drops, exactly as `cap` already does.
     static let histCount = 64                                      // passes kept (2 browser pages of 32)
     static let histCap = 8192                                      // events stored per pass (dense-pass overflow drops, as `cap` already does)
-    private var hist = [Ev](repeating: Ev(), count: histCount * histCap)
+    /// False (the engine's own deck, since 2026-12-31): no pass is filed. The reel reads the session tape and nothing in the app reads this ring, which cost every instance 8 MB, shown or not. A deck by itself still keeps it.
+    let keepsHistory: Bool
+    init(keepsHistory: Bool = true) { self.keepsHistory = keepsHistory; hist = keepsHistory ? [Ev](repeating: Ev(), count: ReelDeck.histCount * ReelDeck.histCap) : [] }
+    private var hist: [Ev]
     private var histLen = [Int](repeating: 0, count: histCount)    // events in each slot (0 = empty)
     private var histPassNo = [Int](repeating: -1, count: histCount)// absolute pass number stored in each slot
     private(set) var passCounter = 0                               // monotone COMPLETED-pass count (next pass = this value)
@@ -99,10 +102,12 @@ final class ReelDeck {
     }
     /// A pass just finished: file it into the ring, and — unless a pass is PINNED (manually selected) — make it the loop.
     func promote() {
-        let slot = passCounter % ReelDeck.histCount
-        let n = min(curN, ReelDeck.histCap)
-        for i in 0..<n { hist[slot * ReelDeck.histCap + i] = cur[i] }
-        histLen[slot] = n; histPassNo[slot] = passCounter; histCycle[slot] = cycleBeats   // remember the rate this pass was filed at
+        if keepsHistory {
+            let slot = passCounter % ReelDeck.histCount
+            let n = min(curN, ReelDeck.histCap)
+            for i in 0..<n { hist[slot * ReelDeck.histCap + i] = cur[i] }
+            histLen[slot] = n; histPassNo[slot] = passCounter; histCycle[slot] = cycleBeats   // remember the rate this pass was filed at
+        }
         passCounter += 1
         if selectedPassNo < 0 { loopN = min(curN, ReelDeck.cap); for i in 0..<loopN { loop[i] = cur[i] }; loopCycle = cycleBeats; closeOpenLoopNotes() }   // auto: latest → loop
     }
