@@ -51,7 +51,7 @@ final class FourfoldMiniCaptureTests: XCTestCase {
         dir = d; try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         let only = ProcessInfo.processInfo.environment["FOURFOLD_MINI_CAPTURE_ONLY"] ?? ""
         if only == "shape" { shape(); print("MINICAPTURE missing: \(missing.isEmpty ? "none" : missing.joined(separator: " | "))"); return }
-        for (name, part) in [("grids", grids), ("lanes", lanes), ("cards", cards), ("pages", pages), ("music", music), ("rest", rest), ("held", held), ("over", over), ("split", splitPart)] where only.isEmpty || only == name { part(); app.terminate() }
+        for (name, part) in [("grids", grids), ("lanes", lanes), ("cards", cards), ("pages", pages), ("music", music), ("rest", rest), ("held", held), ("over", over), ("split", { self.splitPart() })] where only.isEmpty || only == name { part(); app.terminate() }
         print("MINICAPTURE missing: \(missing.isEmpty ? "none" : missing.joined(separator: " | ")) · never still: \(moving.isEmpty ? "none" : moving.joined(separator: " | "))")
     }
 
