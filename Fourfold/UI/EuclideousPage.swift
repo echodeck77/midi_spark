@@ -1212,7 +1212,7 @@ struct EuclideousPage: View {
     /// LANE STRIP CLARITY §1.1: the page's scale-to-fit factor, for the strip's on-screen slim decision. (It was a kept copy in @State until PAGE HEIGHT §2.1.)
     private var pageFitScale: CGFloat { alone == nil ? pageSizing.fit.scale : 1 }
     private var onPhone: Bool { FourfoldProduct.current.isMini }   // FOURFOLD MINIS §3.1: a Mini's page is `.phone` at every size, Fourfold's never
-    private var phoneLayout: EuclideousPhoneLayout { pageSizing.phone ?? euclideousPhoneLayout(EuclideousPhoneRoom(size: euclideousPhoneMinSize(.upright, app: false, bar: FourfoldFeatures.current.gridBar), bar: FourfoldFeatures.current.gridBar)) }
+    private var phoneLayout: EuclideousPhoneLayout { pageSizing.phone ?? euclideousPhoneLayout(EuclideousPhoneRoom(size: euclideousPhoneMinSize(.upright, app: false, bar: FourfoldFeatures.current.gridBar, split: FourfoldFeatures.current.split), bar: FourfoldFeatures.current.gridBar, split: FourfoldFeatures.current.split)) }
     /// One lane's card stands in a box of its own, without the lane's row over it in the same card: on the Mini's page, and in the lanes alone on a Controller.
     private var laneBoxed: Bool { onPhone || alone != nil }
     // Scrub ferry (2026-11-16) §1.1: the three GLOBAL ribbon holds (0 = none, 1-8), ephemeral UI state → the kernel live words via `onScrubHolds`. Not saved/undone.
@@ -1836,6 +1836,7 @@ struct EuclideousPage: View {
     @State private var compactRightGrid: Bool = true
     /// FOURFOLD MINI §6 (2026-12-25): what the phone page's box shows, GRIDS or one lane, and which grid. View state like the two above; the lane tab is the shared `pageTab` (§6.7).
     @State private var phoneBox = EuclideousPhoneBox()
+    @State private var phoneSplit = EuclideousPhoneSplit()   // MINI SPLIT §2.12: the tab, the chosen lane and whether it is open. View state: not in the document, not in undo
     #if DEBUG
     /// Compact is a DEV-only toggle (OFF · AUTO · ALWAYS), default OFF — the settings-sheet COMPACT row writes this key.
     @AppStorage("fourfold.compactMode") private var compactModeRaw = "off"
@@ -3213,7 +3214,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             .background(presetsOpen ? RoundedRectangle(cornerRadius: 8).fill(Color(hex: FourfoldStyle.selectedFill)).frame(width: 32, height: 32) : nil)   // FOURFOLD MINI: LOAD leaves the header in sight, so its button shows it is open, as the gear does
             .frame(width: target, height: HM.rowH).contentShape(Rectangle())
             .onTapGesture {
-                if onPhone { phoneBox.closeKey() }                                                    // FOURFOLD MINIS §7.9
+                if onPhone { phoneBox.closeKey(); phoneSplit.closeKey() }                             // FOURFOLD MINIS §7.9 · MINI SPLIT §7.2
                 if presetsOpen { onClosePresets(); return }
                 settingsOpen = false; harmonyOpen = false; helpOpen = false; onOpenPresets()   // §2.1: opening it closes the other overlays first
             }
@@ -3226,7 +3227,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             .animation(.easeInOut(duration: 0.15), value: settingsOpen)
             .frame(width: target, height: HM.rowH).contentShape(Rectangle())
             .onTapGesture {
-                if onPhone { phoneBox.closeKey() }
+                if onPhone { phoneBox.closeKey(); phoneSplit.closeKey() }
                 if !settingsOpen { closeAllOtherOverlays() }
                 settingsOpen.toggle()
             }
@@ -15403,7 +15404,11 @@ struct EuclideousPhoneSourceLabel: ViewModifier {
 private extension EuclideousPage {
     typealias PM = EuclideousPhoneMetrics
 
-    func phoneBody(_ size: CGSize) -> some View {
+    func phoneBody(_ size: CGSize) -> AnyView {
+        if phoneSplitOn { return AnyView(splitBody(size)) }      // MINI SPLIT §2
+        return AnyView(phoneBarBody(size))
+    }
+    func phoneBarBody(_ size: CGSize) -> some View {
         let L = phoneLayout, chance = riffChanceOpen || stackChanceOpen, covered = settingsOpen || presetsOpen   // §10.2: a page over the box, and in UPRIGHT over the lanes too
         let both = phoneBar && phoneBox.key      // MINI MELODIC 2 §6: the key and the chords have the lanes' and the box's places; what they cover isn't drawn, takes no touches and isn't read (6.2)
         return ZStack(alignment: .topLeading) {
@@ -15441,7 +15446,7 @@ private extension EuclideousPage {
     // MARK: GRIDS OVER THE LANES (Paul 2026-12-30)
 
     /// VELOCITY's and GATE's grid over the lanes is one half of the panel's view alone.
-    var phoneOverHalf: EuclideousVelGateHalf? { phoneOver?.half }
+    var phoneOverHalf: EuclideousVelGateHalf? { phoneSplitOn ? phoneSplit.tab.half : phoneOver?.half }      // MINI SPLIT §2.9: VEL and GATE are the two halves, one on each tab
     /// The grid over the lanes now: the lanes' tab's own (`EuclideousPhoneBox.overShown`).
     var phoneOver: EuclideousPhoneOver? { onPhone && phoneOvers ? phoneBox.overShown(tab: pageTab, drum: sessionDrum) : nil }
     /// This product's lane tabs can show their grid over the lanes: both Minis.
@@ -15482,6 +15487,156 @@ private extension EuclideousPage {
         .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 
+    // MARK: MINI SPLIT (ferry 2026-12-31, `Docs/ferry-mini-split.md`) §2 to §4: one row of eight tabs; a lane's number puts its settings next to the grid they belong to
+
+    /// This Mini's page is the split (`FourfoldFeatures.split`: Mini Melodic's).
+    var phoneSplitOn: Bool { onPhone && FourfoldFeatures.current.split }
+    /// §2.1, §2.8: the header, the lanes panel (the four lanes, or the open lane's settings beside the four numbers), the box (a grid, or the chosen lane's EUCLID, RESETS or FILL) and the tab bar; the key and the chords
+    /// take the panel's and the box's places (§7). Every frame is `euclideousPhoneSplitLayout`'s.
+    func splitBody(_ size: CGSize) -> some View {
+        let L = phoneLayout, chance = riffChanceOpen || stackChanceOpen, covered = settingsOpen || presetsOpen
+        return ZStack(alignment: .topLeading) {
+            EuclideousStackBreak { AnyView(phoneHeader(L)) }.accessibilitySortPriority(4)
+            if riffSourcePickerLane != nil {      // RIFF's source picker closes on a tap outside it, as on Fourfold's page
+                Color.clear.contentShape(Rectangle()).frame(width: size.width, height: size.height)
+                    .onTapGesture { withAnimation(.easeInOut(duration: 0.12)) { riffSourcePickerLane = nil } }
+                    .accessibilityHidden(true)
+            }
+            if phoneSplit.key {
+                EuclideousStackBreak { AnyView(phoneKeyAndChords(L)) }.accessibilityHidden(covered).accessibilitySortPriority(3)
+            } else {
+                EuclideousStackBreak { AnyView(splitBoxView(L)) }.offset(x: L.box.minX, y: L.box.minY).zIndex(chance ? 8 : 0).accessibilityHidden(covered).accessibilitySortPriority(2)
+                EuclideousStackBreak { AnyView(splitLanesPanel(L)) }.offset(x: L.lanesPanel.minX, y: L.lanesPanel.minY).zIndex(1).accessibilityHidden(covered && L.shape == .upright).accessibilitySortPriority(3)
+            }
+            EuclideousStackBreak { AnyView(splitTabBar(L)) }.offset(x: L.bar.minX, y: L.bar.minY).zIndex(9).accessibilitySortPriority(-1)      // §2.1: on the page whatever is open; read last (§9.1)
+            if chance {      // the % editor closes on a tap anywhere outside its grid
+                Color.clear.contentShape(Rectangle()).frame(width: size.width, height: size.height)
+                    .onTapGesture { closeGridChanceAll() }
+                    .accessibilityHidden(true).zIndex(7)
+            }
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .onChange(of: lockOverlayMask) { new in lockOverlaysAre(new) }
+        .onAppear { splitSync() }
+    }
+    /// The page's one lane tab, the grid panel's tab and the lower-right panel's tab follow the split's tab: the lane's body and the grids are the page's own views, which read those.
+    func splitSync() {
+        if let t = phoneSplit.tab.laneTab, pageTab != t { flipFrom = nil; cardFlipStart = nil; pageTab = t }
+        if let g = phoneSplit.tab.phoneGrid { if let p = g.panelTab { if riffPanelTab != p { riffPanelTab = p } } else if sequencerTab != .out { sequencerTab = .out } }
+    }
+    /// §2.10: a tap on a tab shows it; on the lit tab it closes an open lane. §2.11, §7.2: over LOAD, settings or the key and the chords it closes them and shows that tab.
+    func splitTapTab(_ t: EuclideousPhoneTab) {
+        let covered = settingsOpen || presetsOpen
+        ribbonSettingsOpen = false; closeTabScopedPickers(); closeGridChanceAll(); riffDragLastCell = nil; harmonyPopover = .none
+        if covered { closeAllOtherOverlays(); settingsOpen = false }
+        if covered, phoneSplit.tab == t, !phoneSplit.key { phoneAnnounceBox(); return }      // …"then does what it would have done without it": the lit tab's own tap, which closes an open lane, is not what closing LOAD asks for
+        phoneSplit.tapTab(t); splitSync(); phoneAnnounceBox()
+    }
+
+    /// §2.7: one container, eight equal cells; the lit one a tile in its cell. No pictures. The whole cell takes the tap.
+    func splitTabBar(_ L: EuclideousPhoneLayout) -> some View {
+        typealias S = EuclideousPhoneSplitMetrics
+        let tabs = EuclideousPhoneTab.allCases, cells = euclideousPhoneSplitTabs(size: L.bar.size, count: tabs.count, shape: L.shape), lit = phoneSplit.litTab(covered: settingsOpen || presetsOpen)
+        return ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: S.radius).fill(Color(hex: FourfoldStyle.control)).fourfoldLip().frame(width: L.bar.width, height: L.bar.height)
+            ForEach(0..<min(tabs.count, cells.count), id: \.self) { i in splitTabButton(tabs[i], cells[i], on: lit == tabs[i]) }
+        }
+        .frame(width: L.bar.width, height: L.bar.height, alignment: .topLeading)
+        .accessibilityElement(children: .contain).accessibilityLabel("Tabs").accessibilityAddTraits(phoneTabBarTrait)      // §9.3
+    }
+    func splitTabButton(_ t: EuclideousPhoneTab, _ cell: EuclideousPhoneTabCell, on: Bool) -> AnyView {
+        typealias S = EuclideousPhoneSplitMetrics
+        let font = euclideousPhoneSplitTabFont(cellWidth: cell.hit.width)
+        let target = Color.clear.frame(width: cell.hit.width, height: cell.hit.height).contentShape(Rectangle()).onTapGesture { splitTapTab(t) }
+        return AnyView(ZStack(alignment: .topLeading) {
+            Text(t.label).font(.system(size: font, weight: .heavy, design: .monospaced)).tracking(font * EuclideousPhoneTabMetrics.tracking).foregroundColor(Color(hex: on ? 0x111214 : 0xAAB0BA)).lineLimit(1).fixedSize()
+                .frame(width: cell.fill.width, height: cell.fill.height)
+                .background(RoundedRectangle(cornerRadius: S.tileRadius).fill(on ? Color(hex: FourfoldStyle.selectedFill) : Color.clear))
+                .offset(x: cell.fill.minX, y: cell.fill.minY)
+                .allowsHitTesting(false).accessibilityHidden(true)
+            Group { if t == .riff { target.onLongPressGesture(minimumDuration: 0.5) { riffTabMenuLane = 0 } } else { target } }      // RIFF's menu (CLEAR), which the grid bar's RIFF button opened (Paul 2026-12-31)
+                .accessibilityElement(children: .ignore).accessibilityLabel(t.spoken).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton).accessibilityIdentifier("tab-\(t.rawValue)")
+                .offset(x: cell.hit.minX, y: cell.hit.minY)
+        })
+    }
+
+    /// §2.8, §4.1: the four lanes; or, with a lane open, its settings from 5 after the numbers, joined to its own number, and the four numbers where they always are. LOAD and settings show the four lanes (§2.11).
+    func splitLanesPanel(_ L: EuclideousPhoneLayout) -> some View {
+        let open = settingsOpen || presetsOpen ? nil : phoneSplit.openLane, o = L.lanesPanel.origin
+        return ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: PM.panelRadius).fill(Color.fourfoldThemed(dark: FourfoldStyle.Tone.lanesPanel.dark, light: FourfoldStyle.Tone.lanesPanel.light))
+            if let n = open {
+                ForEach(0..<4, id: \.self) { i in
+                    splitNumber(i, strip: L.strips[i], open: n).offset(x: L.strips[i].minX - o.x, y: L.strips[i].minY - o.y).accessibilitySortPriority(8 - Double(i))
+                }
+                EuclideousStackBreak { AnyView(splitOpenLane(L, n)) }.offset(x: L.openLane.minX - o.x, y: L.openLane.minY - o.y).accessibilitySortPriority(1)
+            } else {
+                ForEach(0..<4, id: \.self) { i in
+                    phoneLaneStrip(i, size: L.strips[i].size, variant: L.variant).offset(x: L.strips[i].minX - o.x, y: L.strips[i].minY - o.y).accessibilitySortPriority(4 - Double(i))
+                }
+            }
+        }
+        .frame(width: L.lanesPanel.width, height: L.lanesPanel.height, alignment: .topLeading)
+        .accessibilityElement(children: .contain).accessibilityLabel("Lanes")
+    }
+    /// §3.1, §3.4, §4.1: a lane's number beside an open lane, where it stands on its strip, taking the same touch. The open lane's is lit and runs 5.5 wider, its trailing corners square, so that it and the lane's settings
+    /// are one shape. No strip is drawn or takes a touch.
+    func splitNumber(_ idx: Int, strip: CGRect, open: Int) -> some View {
+        typealias S = EuclideousPhoneSplitMetrics
+        let p = euclideousPhoneStripParts(CGRect(origin: .zero, size: strip.size), variant: .short, bar: true), accent = lane100(laneAccents[idx % laneAccents.count]), on = idx == open
+        let rate = euclideousPhoneRateText(idx < lines.count ? lines[idx].rate : nil)
+        return ZStack(alignment: .topLeading) {
+            if on { Rectangle().fill(accent).frame(width: S.numberRuns + 7, height: p.edit.height).offset(x: p.edit.maxX - 7, y: p.edit.minY).accessibilityHidden(true) }      // the join: square, under the number's own trailing corners
+            phoneEditLook(idx, size: p.edit.size).offset(x: p.edit.minX, y: p.edit.minY)
+            Color.clear.contentShape(Rectangle()).frame(width: p.editHit.width, height: p.editHit.height)
+                .onTapGesture { phoneTapEdit(idx) }
+                .accessibilityElement(children: .ignore).accessibilityLabel("Lane \(idx + 1)").accessibilityValue(rate.spoken + (on ? ", expanded" : ", collapsed")).accessibilityAddTraits(.isButton).accessibilityIdentifier("number-\(idx + 1)")
+                .offset(x: p.editHit.minX, y: p.editHit.minY)
+        }
+        .frame(width: strip.width, height: strip.height, alignment: .topLeading)
+    }
+    /// §4.1, §4.2: the open lane, drawn as the chosen strip is (its wash and its line), holding that lane's own tab for the grid in the box. It takes every touch on it. It opens and closes at once.
+    func splitOpenLane(_ L: EuclideousPhoneLayout, _ n: Int) -> some View {
+        typealias S = EuclideousPhoneSplitMetrics
+        let f = L.openLane, v = L.openView, accent = lane100(laneAccents[n % laneAccents.count]), ground = RoundedRectangle(cornerRadius: S.openRadius)
+        return ZStack(alignment: .topLeading) {
+            ground.fill(LinearGradient(gradient: Gradient(stops: [.init(color: accent.lane(.wash, dark: 0.18), location: 0), .init(color: Color(hex: 0x1D1E22), location: 0.55)]), startPoint: .leading, endPoint: .trailing))
+                .contentShape(Rectangle()).onTapGesture { }.accessibilityHidden(true)
+            ground.strokeBorder(accent.lane(.ink, dark: 0.55), lineWidth: 1).allowsHitTesting(false).accessibilityHidden(true)
+            EuclideousStackBreak { AnyView(phoneLaneBody(n, size: v.size)) }.offset(x: v.minX - f.minX, y: v.minY - f.minY)
+        }
+        .frame(width: f.width, height: f.height, alignment: .topLeading)
+        .clipShape(ground)
+        .accessibilityElement(children: .contain).accessibilityLabel(phoneSplit.spoken).accessibilityIdentifier("open-lane")
+    }
+
+    /// §2.8: the box shows the tab: its grid, with the whole of the box's view (§2.9), or the chosen lane's EUCLID, RESETS or FILL, under the lane's 2 pt line (§5.4).
+    func splitBoxView(_ L: EuclideousPhoneLayout) -> some View {
+        let o = L.box.origin, ground = RoundedRectangle(cornerRadius: PM.boxRadius), v = L.view, s = phoneSplit
+        return ZStack(alignment: .topLeading) {
+            ground.fill(Color(hex: FourfoldStyle.card))
+            if let g = s.tab.phoneGrid {
+                EuclideousStackBreak { AnyView(splitGridView(L, g)) }
+            } else {
+                let n = s.lane
+                Rectangle().fill(lane100(laneAccents[n % laneAccents.count])).frame(width: max(1, L.box.width - 2 * PM.boxRadius), height: PM.laneLine).offset(x: PM.boxRadius).accessibilityHidden(true)
+                EuclideousStackBreak { AnyView(phoneLaneBody(n, size: v.size)) }.offset(x: v.minX - o.x, y: v.minY - o.y)
+            }
+        }
+        .frame(width: L.box.width, height: L.box.height, alignment: .topLeading)
+        .clipShape(ground)
+        .accessibilityElement(children: .contain).accessibilityLabel(s.openLane != nil ? "\(s.tab.spoken) grid" : s.spoken).accessibilityIdentifier("box")
+    }
+    /// The tab's grid at the box's view: the panel it belongs to is laid out larger and moved up and left (`euclideousPhoneGridPanel`), as on the grid bar's page.
+    func splitGridView(_ L: EuclideousPhoneLayout, _ g: EuclideousPhoneGrid) -> some View {
+        let P = euclideousPhoneGridPanel(view: L.view.size, g)
+        return ZStack(alignment: .topLeading) {
+            if g == .out { sequencerPanel(maxWidth: P.size.width, maxHeight: P.size.height, fxAvailable: true, portrait: false, showTabRow: false) } else { phoneGridPanel(P.size) }
+        }
+        .frame(width: P.size.width, height: P.size.height, alignment: .topLeading)
+        .offset(x: L.view.minX - L.box.minX + P.offset.x, y: L.view.minY - L.box.minY + P.offset.y)
+    }
+
     // MARK: §4 the header
 
     func phoneHeader(_ L: EuclideousPhoneLayout) -> some View {
@@ -15509,19 +15664,20 @@ private extension EuclideousPage {
             let g = euclideousGridStatus(laneOnGrid: reads, laneReading: reads, running: running, column: chordsPagePlayingColumn(set: 0, beat: beat), nextColumn: chordsPageNextColumn(set: 0, beat: beat))
             EuclideousPhoneKeyButton(parts: euclideousHeaderStatus(keyRoot: keyRoot, keyType: keyType, grid1: g, grid1Degrees: degrees, grid1Colours: colours, grid1Steps: steps, grid2: EuclideousGridStatus(), grid2Degrees: [], grid2Colours: [], grid2Steps: 1,
                                                                    midiInUse: false, midiLit: false, rootInUse: false, t: 0),
-                                     slot: L.key.size, fit: fit, chordW: chordW, keySpoken: euclideousKeySpokenName(root: keyRoot, type: keyType), open: phoneBox.key, onTap: phoneTapKey, both: phoneBar)
+                                     slot: L.key.size, fit: fit, chordW: chordW, keySpoken: euclideousKeySpokenName(root: keyRoot, type: keyType), open: phoneSplitOn ? phoneSplit.key : phoneBox.key, onTap: phoneTapKey, both: phoneBar)
         })
     }
     /// §7.7, §7.9: opens the key panel in the box, or closes it onto what was there. An open page goes first.
     func phoneTapKey() {
         let covered = settingsOpen || presetsOpen
         closeAllOtherOverlays(); closeTabScopedPickers(); closeGridChanceAll(); settingsOpen = false; riffDragLastCell = nil
+        if phoneSplitOn { phoneSplit.tapKey(); phoneAnnounceBox(); return }      // MINI SPLIT §7.2 (LOAD and settings have closed them already: the header's buttons do)
         if !(covered && phoneBox.key) { phoneBox.tapKey() }
         phoneAnnounceBox()
     }
     /// §11.2, after what the button itself says.
     func phoneAnnounceBox() {
-        UIAccessibility.post(notification: .announcement, argument: NSAttributedString(string: phoneBox.spoken(showing: phoneGrid), attributes: [.accessibilitySpeechQueueAnnouncement: true]))
+        UIAccessibility.post(notification: .announcement, argument: NSAttributedString(string: phoneSplitOn ? phoneSplit.spoken : phoneBox.spoken(showing: phoneGrid), attributes: [.accessibilitySpeechQueueAnnouncement: true]))
     }
 
     // MARK: §5 the lanes panel
@@ -15543,7 +15699,7 @@ private extension EuclideousPage {
         let rate = euclideousPhoneRateText(idx < lines.count ? lines[idx].rate : nil)
         let tall = variant == .tall, row = CGRect(x: p.playRiff.minX, y: p.steps.minY, width: max(1, p.playStack.maxX - p.playRiff.minX), height: p.steps.height), ground = RoundedRectangle(cornerRadius: PM.stripRadius)
         return ZStack(alignment: .topLeading) {
-            if on {   // §5.6
+            if phoneStripChosen(idx) {   // §5.6 (MINI SPLIT §3.4: drawn on EUCLID, RESETS and FILL only)
                 ground.fill(LinearGradient(gradient: Gradient(stops: [.init(color: accent.lane(.wash, dark: 0.18), location: 0), .init(color: Color(hex: 0x1D1E22), location: 0.55)]), startPoint: .leading, endPoint: .trailing))
                 ground.strokeBorder(accent.lane(.ink, dark: 0.55), lineWidth: 1)
             } else {
@@ -15584,7 +15740,9 @@ private extension EuclideousPage {
         .accessibilityHidden(true)
     }
     /// Is lane `idx`'s edit button lit, and its strip (5.5, 5.6)? MINI MELODIC 2 §4.5: never while LOAD or settings is open.
-    func phoneEditLit(_ idx: Int) -> Bool { phoneBar ? phoneLit == .lane(idx) : phoneBox.edited == idx }
+    func phoneEditLit(_ idx: Int) -> Bool { phoneSplitOn ? phoneSplit.litNumber(covered: settingsOpen || presetsOpen) == idx : phoneBar ? phoneLit == .lane(idx) : phoneBox.edited == idx }
+    /// The strip that has the chosen look (5.6): the lit number's own; with the split, the chosen lane's on EUCLID, RESETS and FILL (MINI SPLIT §3.4).
+    func phoneStripChosen(_ idx: Int) -> Bool { phoneSplitOn ? !(settingsOpen || presetsOpen) && phoneSplit.chosenLane == idx : phoneEditLit(idx) }
     /// MINI MELODIC 2 §2: this Mini's page has the grids' buttons in a bar of their own.
     var phoneBar: Bool { FourfoldFeatures.current.gridBar }
     /// MINI MELODIC 2 §5.1: the one thing that is lit.
@@ -15614,6 +15772,7 @@ private extension EuclideousPage {
         let covered = settingsOpen || presetsOpen
         closeTabScopedPickers(); closeGridChanceAll(); riffDragLastCell = nil; harmonyPopover = .none
         if covered { closeAllOtherOverlays(); settingsOpen = false }
+        if phoneSplitOn { phoneSplit.tapNumber(idx); splitSync(); phoneAnnounceBox(); return }      // MINI SPLIT §3.2 (§2.11: over LOAD or settings it closes them, then does what it would have done)
         if !(covered && phoneBox.edited == idx) { phoneBox.tapEdit(idx) }
         phoneAnnounceBox()
     }
@@ -15804,8 +15963,11 @@ private extension EuclideousPage {
 
     /// A lane's pop-up (PLAY AS, RIFF's menu) is centred on the page; in a Mini, on the box.
     func popupArea(_ box: CGSize) -> CGRect { onPhone ? phoneLayout.box : CGRect(origin: .zero, size: box) }
+    /// MINI SPLIT §4.7: an open lane's pop-ups (RANKS; ORDER, VOICES and SPREAD) open inside the open lane where their controls keep their Fourfold sizes there (a view 226 tall: RANKS' eight rows of 26 and its PASS row), and in
+    /// the box, covering the grid, where they don't. Otherwise the box's view, where the lane's tab is.
+    var phonePopupBody: CGRect { let L = phoneLayout; return phoneSplitOn && phoneSplit.openLane != nil && L.openView.height >= EuclideousPhoneSplitMetrics.popupMinH ? L.openView : L.view }
     /// The page whose lane cards RANKS and ORDER / VOICES / SPREAD stand on; in a Mini all four are the box's one lane.
-    func popupPage(_ box: CGSize) -> EuclideousPageLayout { onPhone ? euclideousPhonePopupPage(body: phoneLayout.view, size: box) : pageGeometry(box).page }
+    func popupPage(_ box: CGSize) -> EuclideousPageLayout { onPhone ? euclideousPhonePopupPage(body: phonePopupBody, size: box) : pageGeometry(box).page }
     /// Where settings goes. On Fourfold's page the card hangs 8 under this top edge, as tall as it needs; a Mini's is the whole of it.
     func settingsArea(_ box: CGSize) -> CGRect {
         if onPhone { return phoneLayout.page }

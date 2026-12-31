@@ -52,7 +52,7 @@ struct FourfoldAppView: View {
         // window go smaller, and on some iPadOS versions resets to 0), so the page itself stays live and interactive at whatever size it is given (the old "RESIZE TO CONTINUE" fallback was removed).
         .onAppear {
             if let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
-                scene.sizeRestrictions?.minimumSize = phone ? euclideousPhoneMinSize(.upright, app: true, bar: FourfoldFeatures.current.gridBar) : CGSize(width: 760, height: 480)
+                scene.sizeRestrictions?.minimumSize = phone ? euclideousPhoneMinSize(.upright, app: true, bar: FourfoldFeatures.current.gridBar, split: FourfoldFeatures.current.split) : CGSize(width: 760, height: 480)
             }
         }
         .onChange(of: scenePhase) { phase in visibility.onScreen = (phase == .active); if phase != .active { model.saveState() } }

@@ -708,6 +708,8 @@ enum EuclideousPhoneSplitMetrics {
     static let uprightStripMin: CGFloat = 50, stripMin: CGFloat = 44, sideViewMinH: CGFloat = 250, stripViewMinW: CGFloat = 346, stripLeadMin: CGFloat = 346, uprightMinW: CGFloat = 343, sideColumnMinW: CGFloat = 324
     /// §4.1 an open lane: 5 after the numbers, radius 10, padding 6; its number runs 5.5 wider.
     static let openGap: CGFloat = 5, openRadius: CGFloat = 10, openPad: CGFloat = 6, numberRuns: CGFloat = 5.5
+    /// §4.7: the least an open lane's view must be for a pop-up to open in it with its controls at their Fourfold sizes (RANKS: 214 of content and 12 of padding).
+    static let popupMinH: CGFloat = 226
     /// §2.7 the tabs: a tile 1.5 in from its cell's sides and 2.5 from its top and bottom, radius 7 in a container of radius 9; labels 9 heavy, 10 in a cell over 56 wide.
     static let tileSide: CGFloat = 1.5, tileEnd: CGFloat = 2.5, radius: CGFloat = 9, tileRadius: CGFloat = 7, font: CGFloat = 9, wideFont: CGFloat = 10, wideCell: CGFloat = 56
     static func panelH(strip h: CGFloat) -> CGFloat { EuclideousPhoneBarMetrics.panelH(strip: h) }
