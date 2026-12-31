@@ -16727,3 +16727,12 @@ Asked after POWER SAVER landed: "Want me to build Fourfold and both Minis from m
 **Not proven.** Nothing on an iPad: how much lighter it is there, and whether FRAME PACE's limits suit a slow one. The simulator's waits are not an iPad's.
 
 **My choices, unconfirmed.** FRAME PACE's numbers; one pace for all of a host's instances; the page built at every hit, as before, for VoiceOver and Switch Control.
+
+## 2026-12-31, 21:28 — Build 1.1.0 (25): Release builds of main on EchoPad, Mini Drums on the iPhone (Paul: "Yes")
+
+- Built from `9ccd553d`, Release, development signing, Link OFF: `Fourfold`, `FourfoldMini`, `FourfoldMiniDrums`, each BUILD SUCCEEDED; 1.1.0 (25), 1.0.0 (1), 1.0.0 (1).
+- Installed with `devicectl` at 21:28: all three on EchoPad, Mini Drums on the iPhone, each on the first try; the devices report those versions. AUM was not running on either.
+- Not installed: Mini Melodic on the iPhone. It has the six-tab build of `feature/mini-split`, which Paul is trying and which is not on main; my question to him had not said so.
+- No suite was run for this: the build commit changes a number, and `fff1a922` under it has its own entry. Symbols: `midi_spark-ship/build/device-release` (build 24's: `build/symbols-24`).
+
+**Not proven.** Nothing was opened or heard on either device.
