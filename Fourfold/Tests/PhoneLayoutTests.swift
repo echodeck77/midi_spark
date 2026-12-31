@@ -231,7 +231,7 @@ final class PhoneLayoutTests: XCTestCase {
         for p in [FourfoldProduct.miniMelodic, .miniDrums] {
             let z = fourfoldPageSizing(view: .zero, bottomInset: 0, compactMode: .off, product: p); XCTAssertEqual(z.sizeClass, .phone); XCTAssertFalse(z.known); XCTAssertNotNil(z.phone)
             let y = fourfoldPageSizing(view: CGSize(width: 402, height: 812), bottomInset: 34, compactMode: .off, product: p, app: true)
-            var want = room(402, 778, app: true, key: p == .miniMelodic); want.bar = p.features.gridBar      // MINI MELODIC 2 §2: Mini Melodic's page has the grid bar
+            var want = room(402, 778, app: true, key: p == .miniMelodic); want.bar = p.features.gridBar; want.split = p.features.split      // MINI SPLIT §2 · MINI MELODIC 2 §2: Mini Melodic's page has the grid bar
             XCTAssertEqual(y.phone, euclideousPhoneLayout(want)); XCTAssertEqual(y.fit.renderSize, y.phone?.size)
         }
         // Fourfold's own grids: what they were before the Minis' numbers came in beside them

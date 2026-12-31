@@ -41,7 +41,7 @@ final class HeldDragTests: XCTestCase {
 
     private static let itself = ["LockModePainter.EuclideousHoldDrag"]
     /// Plain, and no harm in it: they read the lift alone, or only hold something, so a move that isn't one has nothing to change.
-    private static let tapsAndHolds = ["EuclideousPage.altCountStepper", "FourfoldReel.roll", "HarmonyPage.catcher", "LaneRatchetTab.strip", "RatchPanelPainter.bigStrip", "LaneSoloPainter.EuclideousSoloPressable", "LockModePainter.EuclideousLaneTap",
+    private static let tapsAndHolds = ["EuclideousPage.EuclideousSplitPlayPress", "EuclideousPage.altCountStepper", "FourfoldReel.roll", "HarmonyPage.catcher", "LaneRatchetTab.strip", "RatchPanelPainter.bigStrip", "LaneSoloPainter.EuclideousSoloPressable", "LockModePainter.EuclideousLaneTap",
         "LockModePainter.EuclideousLockPressable", "PartPlayButton.EuclideousPartPlayButton", "RandomModePainter.EuclideousRandomHoldModifier", "ScenesPanelViews.FourfoldSceneSlotView", "SharedUIHelpers.EuclideousHeaderMasterTouch"]
     /// Plain, and nothing shows them any more: hidden tabs and modes whose code stays. To bring one back, give it `EuclideousHoldDrag` first.
     private static let notShown = ["CardBackViews.EuclideousCardPitchPad", "CardBackViews.EuclideousCardXYPad", "DrumGridViews.EuclideousDrumPad", "EuclideousPage.EuclideousPressHold", "EuclideousPage.MaskDragChip", "EuclideousPage.drumHeadphoneButton",

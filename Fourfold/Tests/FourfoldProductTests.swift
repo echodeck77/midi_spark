@@ -58,7 +58,7 @@ final class FourfoldProductTests: XCTestCase {
         }
         XCTAssertEqual(found, ask)
         // Derivations.swift holds the engine's sums and the page's in one file: there the product may only be a page function's default, or the page's own question.
-        let page = ["func euclideousRiffPanelLayout(", "static func visible(fxAvailable:", "func euclideousRiffTabLayout(", "func euclideousDrumKitCardLayout(", "func euclideousVelGatePanelLayout("]
+        let page = ["func euclideousRiffPanelLayout(", "static func visible(fxAvailable:", "func euclideousRiffTabLayout(", "func euclideousDrumKitCardLayout(", "func euclideousVelGatePanelLayout(", "func euclideousVelTabV2Layout(", "func euclideousGateModeLayout("]      // (the last two: MINI SPLIT §4.5, an open lane's VEL and GATE)
         for l in try text("Fourfold/Engine/Derivations.swift").components(separatedBy: "\n").map({ $0.trimmingCharacters(in: .whitespaces) }) where l.contains("FourfoldProduct") || l.contains("FourfoldFeatures") {
             XCTAssertTrue(page.contains { l.hasPrefix($0) }, l)
         }
