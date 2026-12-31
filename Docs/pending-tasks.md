@@ -6,6 +6,9 @@ AND add its commit line to CLAUDE.md status. Terse by design — detail lives in
 delta.md`, esp. §10) and the `Docs/design-*.md` ferries. Last synced: 2026-09-17._
 
 
+- [ ] **SLUGGISH IN AUM (Paul 2026-12-31: "Fourfold is behaving sluggishly … it seems to be new … The interface is slow to respond and AUM reports dsp as maxing out, and the audio crackles"). Not solved; what is known is in the log of that day.** In short: the iPad itself logged the plug-in's interface thread at 86 to 88 % of a processor for three minutes with its window in front (builds 21 and 22, and Mini Melodic; the same kind of report exists for build 13 on 21 December), none of it on the audio thread. On the simulator the playing page costs the same in builds 18 to 22 (36 to 44 % of a Mac core) and the same with and without BIG ROOMS, so no step that made it worse was found. Next: a time profile taken from the iPad while it happens (needs Paul's session running), and the page's drawing cost itself (its interface thread is three quarters busy while it plays).
+
+
 ## ★ THE NEXT BUILD (2026-12-29): what stands between main and an upload
 Main with MINI MELODIC 2 (steps 1 to 6) and CC PARTS merged (29 December, evening), build number 1.1.0 (19), on Xcode 27.3: the full suite passes (4,071, 8 skipped), golden at the default buffer and at 64, 256 and 1024, golden KEEP and the event lists equal main's before the merge, `--alloc` 0 (116 documents), `--pagechecks` 228, `--grids` 76, Release device builds of Fourfold and both Minis succeed, Link is OFF. The tap tests last ran on `572498db` (41 passed, 10 skipped). 52 lines are under 1.1.0 (19) in `Docs/release-changes.md`, 36 of them with "device check owed".
 - [ ] Paul: the version number (1.1.0 (18) is the last build; main has a second plug-in, the OUT tab and the drum lanes' RATCH tab, so more than a fix release).

@@ -16628,3 +16628,20 @@ Asked after the open lines were landed: "Want me to build Fourfold and both Mini
 **Not proven.** Nothing on a device. The Minis' other shapes and whole suites were not run.
 
 **Not changed** (pending list): a key of OUT pressed or lifted just before a landing; Compact's way out of a half's solo; a held M on a locked lane; two small things in the Controller's sides; the letters drawn as text each frame.
+
+## 2026-12-31 — Sluggish in AUM: what the iPad's own reports and the simulator say (Paul: "Fourfold is behaving sluggishly. It may be a problem with AUM (the host) but it seems to be new … The interface is slow to respond and AUM reports dsp as maxing out, and the audio crackles")
+
+Looked into, not solved. Nothing changed in the code.
+
+**From the iPad** (`devicectl device info files --domain-type systemCrashLogs`, then `device copy from`): iPadOS writes a `<name>.cpu_resource-<time>.ips` when a process goes over its CPU limit for three minutes.
+- `FourfoldAU`, 1.1.0 (21), 30 December 21:12, and 1.1.0 (22), 31 December 00:31: 88 % of a processor over 164 s. `FourfoldMiniAU` 1.0.0 (1), 30 December 23:05: 86 %. Every sample is on the main thread, in the run loop's update cycle: SwiftUI's update and RenderBox's drawing; the few frames of ours are the lane strip's (`EuclidCometBar`, `drawLaneStripBands`; symbols of build 22 from `midi_spark-outms/build/device-release`). None is on the audio thread. The window was in front ("Frontmost App"), the thread on an efficiency core.
+- The same kind of report exists for build 13 (21 December, 82 %) and from 30 November and 3 December, so a busy interface thread is not new. No report between 21 and 30 December, three in the evening after builds 21 and 22 went on. iPadOS is 27.0.1 in all of them.
+- That evening the iPad logged the same for two other makers' programs (RISK three times, Scaler's control once on the 30th), each on its own interface thread.
+
+**On the simulator** (iPad Air 11-inch (M4), iPadOS 26.5, Release build of the app, `--fresh --autoplay`, the process's CPU share read with `ps` over 30 s; one run each, another session's UI test ran beside some of them):
+- build 18 (`18836fe9`) 44.2 %, build 19 (`e084dc15`) 37.2, build 20 (`343516de`) 40.9, build 21 (`3b8e56c7`) 35.7, main `4f9f4c75` 38.8; main without BIG ROOMS' `displayScale` line 38.9. So the plain playing page did not get dearer, and that line costs Fourfold nothing.
+- Mini Melodic as a plug-in in an 834 × 1100 window: 30.2 % on main, 29.4 % on the commit before BIG ROOMS. (What the larger picture costs the graphics chip is not in this number.)
+- Stopped, the page costs 6 to 10 %. With every 60-a-second animation of the page at 30: 29.6 %, a quarter less.
+- A sample of the playing app (`sample <pid> 8`): the main thread is busy three quarters of the time. About 40 % is Core Animation's commit drawing SwiftUI's layers (RenderBox; a quarter of that waits for a free picture, `RB::SurfacePool::wait_image_queue`), about 24 % SwiftUI's own update from the display link, 4 % run-loop observers.
+
+**Not found.** What is new since it last felt right; why AUM's DSP meter fills and the audio crackles (the reports show our audio thread using next to nothing; `--alloc` was 0 for build 21's engine by the OUT session's run). Not tried: Fourfold's page on the OUT tab or with several instances, a profile on the iPad itself.
