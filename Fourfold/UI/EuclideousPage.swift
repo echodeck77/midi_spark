@@ -15620,7 +15620,7 @@ private extension EuclideousPage {
                 EuclideousStackBreak { AnyView(splitBoxView(L)) }.offset(x: L.box.minX, y: L.box.minY).zIndex(chance ? 8 : 0).accessibilityHidden(covered).accessibilitySortPriority(1)
                 EuclideousStackBreak { AnyView(splitLanesPanel(L)) }.offset(x: L.lanesPanel.minX, y: L.lanesPanel.minY).zIndex(1).accessibilityHidden(covered && L.shape == .upright).accessibilitySortPriority(2)
             }
-            EuclideousStackBreak { AnyView(splitTabBar(L)) }.offset(x: L.bar.minX, y: L.bar.minY).zIndex(9).accessibilitySortPriority(-1)      // §2.1: on the page whatever is open; read last (§9.1)
+            EuclideousStackBreak { AnyView(splitTabBar(L)) }.offset(x: L.bar.minX, y: L.bar.minY).zIndex(9).accessibilitySortPriority(L.shape == .upright ? 2.5 : 1.5)      // §2.1: on the page whatever is open; read where it stands: before the lanes in UPRIGHT, before the box otherwise
             if chance {      // the % editor closes on a tap anywhere outside its grid
                 Color.clear.contentShape(Rectangle()).frame(width: size.width, height: size.height)
                     .onTapGesture { closeGridChanceAll() }
@@ -15636,13 +15636,12 @@ private extension EuclideousPage {
         if let t = phoneSplit.tab.laneTab, pageTab != t { flipFrom = nil; cardFlipStart = nil; pageTab = t }
         if let g = phoneSplit.tab.phoneGrid { if let p = g.panelTab { if riffPanelTab != p { riffPanelTab = p } } else if sequencerTab != .out { sequencerTab = .out } }
     }
-    /// §2.10: a tap on a tab shows it; on the lit tab it closes an open lane. §2.11, §7.2: over LOAD, settings or the key and the chords it closes them and shows that tab.
+    /// §2.10: a tap on a tab shows it, on the chosen lane; on the lit tab it closes the open lane, or opens it again. §2.11, §7.2: over LOAD, settings or the key and the chords it closes them and shows that tab.
     func splitTapTab(_ t: EuclideousPhoneTab) {
         let covered = settingsOpen || presetsOpen
         ribbonSettingsOpen = false; closeTabScopedPickers(); closeGridChanceAll(); riffDragLastCell = nil; harmonyPopover = .none
         if covered { closeAllOtherOverlays(); settingsOpen = false }
-        if covered, phoneSplit.tab == t, !phoneSplit.key { phoneAnnounceBox(); return }      // …"then does what it would have done without it": the lit tab's own tap, which closes an open lane, is not what closing LOAD asks for
-        phoneSplit.tapTab(t); splitSync(); phoneAnnounceBox()
+        phoneSplit.tapTab(t, covered: covered); splitSync(); phoneAnnounceBox()
     }
 
     /// §2.7: one container, equal cells; the lit one a tile in its cell. No pictures. The whole cell takes the tap.
@@ -15840,17 +15839,20 @@ private extension EuclideousPage {
             } else if tall {           // …and in a TALL strip the column it stands in, with the PLAY button over it
                 compactStripLead(idx, height: row.height).frame(width: PM.columnW, height: row.height).offset(x: row.minX, y: row.minY)
             }
-            if !tall { phoneEditLook(idx, size: p.edit.size).offset(x: p.edit.minX, y: p.edit.minY) }   // TALL draws it in the row's column, so that it grows with the row under a finger
+            if !tall { phoneEditLook(idx, size: p.edit.size).opacity(phoneNumbersOff ? EuclideousPhoneSplit.dim : 1).offset(x: p.edit.minX, y: p.edit.minY) }   // TALL draws it in the row's column, so that it grows with the row under a finger
             Color.clear.contentShape(Rectangle()).frame(width: p.editHit.width, height: p.editHit.height)
                 .onTapGesture { phoneTapEdit(idx) }
                 .accessibilityElement(children: .ignore).accessibilityLabel(phoneSplitOn ? "Lane \(idx + 1)" : "Edit lane \(idx + 1)").accessibilityValue(phoneSplitOn && phoneSplit.tab.grid ? rate.spoken + ", collapsed" : phoneBar ? rate.spoken : "").accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton).accessibilityIdentifier(phoneSplitOn ? "number-\(idx + 1)" : "")      // MINI SPLIT §9.2
                 .accessibilitySortPriority(1)   // MINI MELODIC 2 §10.2
+                .disabled(phoneNumbersOff)
                 .offset(x: p.editHit.minX, y: p.editHit.minY)
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .accessibilityElement(children: .contain)
     }
 
+    /// Mini Melodic on OUT: the numbers are dimmed and take no tap (Paul 2026-12-31).
+    var phoneNumbersOff: Bool { phoneSplitOn && phoneSplit.numbersOff }
     /// §5.5: the lane's number on a button of its own.
     func phoneEditLook(_ idx: Int, size: CGSize) -> some View {
         let accent = lane100(laneAccents[idx % laneAccents.count]), on = phoneEditLit(idx), ground = RoundedRectangle(cornerRadius: 7).fill(on ? accent : Color(hex: 0x2A2D34))

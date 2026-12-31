@@ -97,7 +97,8 @@ final class FourfoldMiniCaptureTests: XCTestCase {
         func id(_ i: String) -> Bool { let e = app.descendants(matching: .any).matching(identifier: i).firstMatch; guard e.waitForExistence(timeout: 3), e.isHittable else { missing.append(i); return false }; e.tap(); Thread.sleep(forTimeInterval: 0.3); return true }
         let side = ProcessInfo.processInfo.environment["FOURFOLD_MINI_SHAPE"] == "side", tabs = ["euclid", "riff", "stack", "vel", "gate", "out"], grids = ["riff", "stack", "vel", "gate"]
         if !running { XCUIDevice.shared.orientation = side ? .landscapeLeft : .portrait; launch(); XCUIDevice.shared.orientation = side ? .landscapeLeft : .portrait; Thread.sleep(forTimeInterval: 1) }
-        for (i, t) in tabs.enumerated() where id("tab-" + t) { shot("1\(i)-\(t)") }
+        for (i, t) in tabs.enumerated() where id("tab-" + t) { shot("1\(i)-\(t)") }      // RIFF, STACK, VEL and GATE open on lane 1
+        if id("tab-riff"), id("tab-riff") { shot("16-riff-four-lanes") }; _ = id("tab-out")
         for (i, t) in grids.enumerated() where id("tab-" + t) { if i == 0 { _ = id("number-2") }; shot("2\(i)-\(t)-lane2") }
         if tap("Riff gate walk") { shot("24-gate-walk"); tap("Riff gate walk") }; if id("tab-vel"), tap("Stack walk") { shot("25-vel-walk"); tap("Stack walk") }
         if id("tab-riff"), tap("Riff source") { shot("26-riff-source"); tap("Riff source") }; if id("tab-stack"), tap("Ranks") { shot("27-ranks") }; _ = id("tab-vel")

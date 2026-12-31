@@ -19,10 +19,10 @@ final class MiniSplitLayoutTests: XCTestCase {
     func testTheDrawnSizes() {
         // (name, room, shape, transport, header's row, lanes panel, box, tab bar, a strip's height, the box's view), in the room's own points (the table's less its safe area)
         let table: [(String, EuclideousPhoneRoom, EuclideousPhoneShape, CGRect, CGRect, CGRect, CGRect, CGRect, CGFloat, CGSize)] = [
-            ("UPRIGHT in AUM 370 × 689", room(370, 689, bottom: 18, app: false), .upright, .zero, r(6, 6, 358, 44), r(6, 56, 358, 234), r(6, 296, 358, 313), r(6, 615, 358, 50), 54.25, CGSize(width: 346, height: 301)),
-            ("UPRIGHT in AUM 522 × 782", room(522, 782, app: false), .upright, .zero, r(6, 6, 510, 44), r(6, 56, 510, 282), r(6, 344, 510, 376), r(6, 726, 510, 50), 66.25, CGSize(width: 498, height: 364)),
-            ("UPRIGHT app 402 × 874", room(402, 874, top: 62, bottom: 34, app: true), .upright, r(6, 6, 390, 44), r(6, 56, 390, 44), r(6, 106, 390, 259), r(6, 371, 390, 345), r(6, 722, 390, 50), 60.5, CGSize(width: 378, height: 333)),
-            ("SIDE app 874 × 402", room(874, 402, top: 20, bottom: 20, side: 62, app: true), .side, r(0, 6, 372, 44), r(0, 56, 372, 44), r(0, 106, 372, 250), r(378, 6, 372, 294), r(378, 306, 372, 50), 58.25, CGSize(width: 360, height: 282)),
+            ("UPRIGHT in AUM 370 × 689", room(370, 689, bottom: 18, app: false), .upright, .zero, r(6, 6, 358, 44), r(6, 112, 358, 234), r(6, 352, 358, 313), r(6, 56, 358, 50), 54.25, CGSize(width: 346, height: 301)),
+            ("UPRIGHT in AUM 522 × 782", room(522, 782, app: false), .upright, .zero, r(6, 6, 510, 44), r(6, 112, 510, 282), r(6, 400, 510, 376), r(6, 56, 510, 50), 66.25, CGSize(width: 498, height: 364)),
+            ("UPRIGHT app 402 × 874", room(402, 874, top: 62, bottom: 34, app: true), .upright, r(6, 6, 390, 44), r(6, 56, 390, 44), r(6, 162, 390, 259), r(6, 427, 390, 345), r(6, 106, 390, 50), 60.5, CGSize(width: 378, height: 333)),
+            ("SIDE app 874 × 402", room(874, 402, top: 20, bottom: 20, side: 62, app: true), .side, r(0, 6, 372, 44), r(0, 56, 372, 44), r(0, 106, 372, 250), r(378, 62, 372, 294), r(378, 6, 372, 50), 58.25, CGSize(width: 360, height: 282)),
             ("STRIP 1194 × 270", room(1194, 270, app: false), .strip, .zero, r(4, 4, 600, 44), r(4, 52, 600, 214), r(608, 4, 512, 262), r(1124, 4, 66, 262), 49.25, CGSize(width: 500, height: 250))]
         for (n, room, shape, transport, header, panel, box, bar, strip, view) in table {
             let L = euclideousPhoneLayout(room)
@@ -67,7 +67,7 @@ final class MiniSplitLayoutTests: XCTestCase {
         for h in stride(from: CGFloat(630), through: 1125, by: 7.5) {
             let L = euclideousPhoneLayout(room(430, h, app: false)), left = h - 124
             XCTAssertEqual(L.scale, 1, "\(h)"); XCTAssertEqual(L.lanesPanel.height, min(401, (left * 3 / 7).rounded()), "\(h)"); XCTAssertEqual(L.lanesPanel.height + L.box.height, min(left, L.lanesPanel.height + 600), accuracy: eps, "\(h)")
-            XCTAssertLessThanOrEqual(L.box.height, 600); XCTAssertEqual(L.bar.maxY, h - 6, accuracy: eps, "\(h): the tab bar is at the foot")
+            XCTAssertLessThanOrEqual(L.box.height, 600); XCTAssertEqual(L.box.maxY, h - 6, accuracy: eps, "\(h): the box ends at the foot"); XCTAssertEqual(L.bar.minY, L.settings.maxY + 6, accuracy: eps, "\(h): the tabs under the header…"); XCTAssertEqual(L.lanesPanel.minY, L.bar.maxY + 6, accuracy: eps, "\(h): …and over the lanes")
         }
         XCTAssertEqual(euclideousPhoneFullSize(.upright, split: true), CGSize(width: 612, height: 1125)); XCTAssertEqual(euclideousPhoneFullSize(.side, split: true), CGSize(width: 1218, height: 463))
         // BIG ROOMS: past its full size the page is drawn larger and still fills the room (AUM on an iPad, 834 × 1100 and 834 × 777; a full-screen iPad)
@@ -89,7 +89,8 @@ final class MiniSplitLayoutTests: XCTestCase {
     func testTabsNumbersAndTheKey() {
         typealias T = EuclideousPhoneTab
         var s = EuclideousPhoneSplit()
-        XCTAssertEqual(s.tab, .riff); XCTAssertEqual(s.lane, 0); XCTAssertNil(s.openLane); XCTAssertEqual(s.spoken, "Riff grid", "2.12: first launch opens on RIFF with the four lanes, lane 1 chosen")
+        XCTAssertEqual(s.tab, .riff); XCTAssertEqual(s.lane, 0); XCTAssertEqual(s.openLane, 0); XCTAssertEqual(s.spoken, "Lane 1, riff", "first launch opens on RIFF with lane 1 open")
+        s.tapTab(.riff); XCTAssertNil(s.openLane, "the lit tab: the four lanes"); XCTAssertEqual(s.spoken, "Riff grid"); s.tapTab(.stack); XCTAssertEqual(s.openLane, 0, "another tab opens on a lane, whatever the last one showed"); s.tapTab(.riff)
         XCTAssertEqual(T.allCases.map(\.label), ["EUCLID", "RIFF", "STACK", "VEL", "GATE", "OUT"]); XCTAssertEqual(T.allCases.map(\.spoken), ["Euclid", "Riff", "Stack", "Velocity", "Gate", "Outputs"])
         XCTAssertEqual(T.allCases.filter(\.grid), [.riff, .stack, .vel, .gate]); XCTAssertEqual(T.allCases.map(\.laneTab), [.rhythm, .riff, .notes, .velocity, .gate, nil])
         XCTAssertEqual(T.allCases.map(\.phoneGrid), [nil, .riff, .stack, .velocityGate, .velocityGate, .out]); XCTAssertEqual(T.allCases.map(\.half), [nil, nil, nil, .vel, .gate, nil])
@@ -105,10 +106,10 @@ final class MiniSplitLayoutTests: XCTestCase {
             s.tapNumber(1); XCTAssertEqual(s.lane, 1, "on the chosen lane's own number it does nothing"); s.tapTab(t); XCTAssertEqual(s.tab, t, "the lit tab does nothing with no lane open") }
         s.tapNumber(2); XCTAssertEqual(s.chosenLane, 2, "on EUCLID a number chooses the lane"); s.tapTab(.gate); XCTAssertEqual(s.openLane, 2, "back on a grid tab the chosen lane is open again")
         // 2.10 the lit tab closes an open lane
-        s.tapTab(.gate); XCTAssertNil(s.openLane); XCTAssertEqual(s.tab, .gate); s.tapTab(.gate); XCTAssertNil(s.openLane); XCTAssertEqual(s.spoken, "Gate grid")
-        // OUT: the four lanes, none picked out; a number goes to EUCLID with that lane chosen
-        s.tapNumber(2); s.tapTab(.out); XCTAssertNil(s.openLane); XCTAssertNil(s.chosenLane); XCTAssertNil(s.litNumber(covered: false)); XCTAssertEqual(s.spoken, "Outputs")
-        s.tapNumber(0); XCTAssertEqual(s.tab, .euclid); XCTAssertEqual(s.chosenLane, 0); s.tapTab(.riff); XCTAssertEqual(s.openLane, 0, "…and the lane that was open is open again")
+        s.tapTab(.gate); XCTAssertNil(s.openLane); XCTAssertEqual(s.tab, .gate); s.tapTab(.gate); XCTAssertEqual(s.openLane, 2, "…and opens it again"); s.tapTab(.gate); XCTAssertEqual(s.spoken, "Gate grid")
+        // OUT: the four lanes, none picked out; the numbers are dimmed and do nothing
+        XCTAssertFalse(s.numbersOff); s.tapNumber(2); s.tapTab(.out); XCTAssertNil(s.openLane); XCTAssertNil(s.chosenLane); XCTAssertNil(s.litNumber(covered: false)); XCTAssertEqual(s.spoken, "Outputs")
+        XCTAssertTrue(s.numbersOff); s.tapNumber(0); XCTAssertEqual(s.tab, .out); XCTAssertEqual(s.lane, 2); s.tapTab(.riff); XCTAssertEqual(s.openLane, 2, "back on a grid tab: the lane last picked"); s.tapNumber(0)
         // 7.2 the key and the chords: no tab lit; a second tap brings back the tab and the open lane as they were; a tab closes them and shows that tab
         s.tapKey(); XCTAssertTrue(s.key); XCTAssertNil(s.litTab(covered: false)); XCTAssertNil(s.openLane); XCTAssertNil(s.litNumber(covered: false)); XCTAssertEqual(s.spoken, "Key and chords")
         s.tapNumber(3); XCTAssertEqual(s.lane, 0, "the numbers are under them")
@@ -132,11 +133,12 @@ final class MiniSplitLayoutTests: XCTestCase {
             for t in EuclideousPhoneTab.allCases {
                 var a = s; a.tapTab(t)
                 XCTAssertEqual(a.tab, t); XCTAssertFalse(a.key); XCTAssertEqual(a.lane, s.lane, "a tab never changes the chosen lane")
-                XCTAssertEqual(a.open, s.key ? s.open : (t == s.tab && t.grid ? false : s.open), "only the lit grid tab closes the lane")
+                XCTAssertEqual(a.open, !t.grid ? s.open : !s.key && t == s.tab ? !s.open : true, "a grid tab opens on a lane; the lit one closes it, or opens it again")
+                var c = s; c.tapTab(t, covered: true); XCTAssertEqual(c.tab, t); XCTAssertEqual(c.open, t.grid ? true : s.open, "over LOAD or settings no tab was lit")
             }
             for n in 0..<4 {
                 var a = s; a.tapNumber(n)
-                if s.key { XCTAssertEqual(a, s) } else if s.tab == .out { XCTAssertEqual(a.tab, .euclid); XCTAssertEqual(a.lane, n); XCTAssertEqual(a.open, s.open) }
+                if s.key || s.tab == .out { XCTAssertEqual(a, s) }
                 else if s.tab.grid { XCTAssertEqual(a.tab, s.tab); XCTAssertEqual(a.openLane, s.openLane == n ? nil : n); XCTAssertEqual(a.lane, n) }
                 else { XCTAssertEqual(a.tab, s.tab); XCTAssertEqual(a.lane, n); XCTAssertEqual(a.open, s.open) }
             }

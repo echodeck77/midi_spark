@@ -43,6 +43,8 @@ final class FourfoldMiniUITests: XCTestCase {
         let app = Self.newApp(); app.launchArguments = ["--fresh", "--undo-probe"] + extra; app.launch()
         XCUIDevice.shared.orientation = Self.side ? .landscapeLeft : .portrait; _ = node(app, "lane 1's number") { $0.id == "number-1" || $0.label == "Edit lane 1" }; Thread.sleep(forTimeInterval: 0.6); return app
     }
+    /// Mini Melodic opens on RIFF with lane 1 open (Paul 2026-12-31): the lit tab's own tap shows the four lanes.
+    private func fourLanes(_ app: XCUIApplication) { if !drums, look(app).contains(where: { $0.id == "open-lane" }) { gridButton(app, box(app).tab) } }
     /// What the page says of its undo stack and its document (`FourfoldUndoProbe`).
     private func probe(_ app: XCUIApplication) -> [String: String] {
         Thread.sleep(forTimeInterval: 0.5)
@@ -101,10 +103,10 @@ final class FourfoldMiniUITests: XCTestCase {
         try melodicOnly(); let app = open(), before = probe(app), ids = ["euclid", "riff", "stack", "vel", "gate", "out"], grids = ["riff", "stack", "vel", "gate"]
         func strips() -> Int { look(app).filter { $0.label.hasSuffix(" step strip") }.count }
         func still() -> [CGRect] { let all = look(app); return (ids.map { "tab-" + $0 } + (1...4).map { "number-\($0)" }).map { id in all.first { $0.id == id }?.frame ?? .zero } }
-        XCTAssertEqual(split(app), Split(tab: "riff", open: nil, chosen: nil), "2.12: the first launch"); XCTAssertEqual(strips(), 4)
+        XCTAssertEqual(split(app), Split(tab: "riff", open: 1, chosen: nil), "the first launch: RIFF, lane 1 open"); splitTab(app, "riff"); XCTAssertEqual(split(app), Split(tab: "riff", open: nil, chosen: nil), "the lit tab shows the four lanes"); XCTAssertEqual(strips(), 4); splitTab(app, "euclid"); number(app, 1)
         let frames = still(); XCTAssertFalse(frames.contains(.zero), "six tabs and four numbers")
         for t in grids {
-            splitTab(app, t); XCTAssertEqual(split(app), Split(tab: t, open: nil, chosen: nil), t); XCTAssertEqual(strips(), 4)
+            let was = split(app).chosen ?? 3; splitTab(app, t); XCTAssertEqual(split(app), Split(tab: t, open: was, chosen: nil), "\(t): opens on the lane last picked"); splitTab(app, t); XCTAssertEqual(split(app).open, nil, t); XCTAssertEqual(strips(), 4)
             number(app, 2); XCTAssertEqual(split(app), Split(tab: t, open: 2, chosen: nil), "\(t): a number opens that lane"); XCTAssertEqual(strips(), 0, "\(t): no strip is under it"); for (a, b) in zip(still(), frames) { XCTAssertTrue(abs(a.minX - b.minX) < 0.5 && abs(a.minY - b.minY) < 0.5 && abs(a.height - b.height) < 0.5 && abs(a.width - b.width) < 6, "\(t): the tabs and the numbers stand still (the open lane's runs 5.5 wider): \(a), \(b)") }
             number(app, 4); XCTAssertEqual(split(app).open, 4); number(app, 4); XCTAssertEqual(split(app).open, nil, "\(t): its own number closes it"); XCTAssertEqual(strips(), 4)
             number(app, 3); splitTab(app, t); XCTAssertEqual(split(app), Split(tab: t, open: nil, chosen: nil), "\(t): so does the lit tab")
@@ -113,7 +115,7 @@ final class FourfoldMiniUITests: XCTestCase {
         splitTab(app, "riff"); number(app, 2); for t in ["stack", "gate", "vel", "riff"] { splitTab(app, t); XCTAssertEqual(split(app), Split(tab: t, open: 2, chosen: nil)) }
         for t in ["euclid"] { splitTab(app, t); XCTAssertEqual(split(app), Split(tab: t, open: nil, chosen: 2), t); XCTAssertEqual(strips(), 4, "\(t): the four lanes stay in view"); number(app, 3); XCTAssertEqual(split(app).chosen, 3); number(app, 2) }
         splitTab(app, "out"); XCTAssertEqual(split(app), Split(tab: "out", open: nil, chosen: nil)); splitTab(app, "riff"); XCTAssertEqual(split(app).open, 2, "back on a grid the lane is open again")
-        splitTab(app, "out"); number(app, 1); XCTAssertEqual(split(app), Split(tab: "euclid", open: nil, chosen: 1), "3.2: on OUT a number goes to EUCLID")
+        splitTab(app, "out"); number(app, 1); XCTAssertEqual(split(app), Split(tab: "out", open: nil, chosen: nil), "on OUT the numbers do nothing"); splitTab(app, "euclid"); XCTAssertEqual(split(app).chosen, 2); number(app, 1)
         // 7.2, 2.11
         splitTab(app, "gate"); XCTAssertEqual(split(app).open, 1); keyButton(app); XCTAssertEqual(split(app).tab, ""); keyButton(app); XCTAssertEqual(split(app), Split(tab: "gate", open: 1, chosen: nil)); keyButton(app); splitTab(app, "stack"); XCTAssertEqual(split(app), Split(tab: "stack", open: 1, chosen: nil))
         for page in ["Settings", "Presets"] { tap(app, node(app, page) { $0.label == page && $0.frame.height < 60 }); XCTAssertEqual(split(app).tab, "", page); splitTab(app, "riff"); XCTAssertEqual(split(app).tab, "riff", "\(page): one tap reaches a tab"); if split(app).open == nil { number(app, 1) }; splitTab(app, "stack") }
@@ -219,7 +221,7 @@ final class FourfoldMiniUITests: XCTestCase {
         }
         func holds(_ what: String, sees: String = "Edit lane 1") { let shown = box(app), was = probe(app); for o in [there, back] { turn(o, sees: sees); XCTAssertEqual(box(app), shown, what); let now = probe(app); XCTAssertEqual([now["undo"], now["doc"]], [was["undo"], was["doc"]], what) } }
         boxTab(app, "Out"); holds("a grid")
-        tap(app, "Edit lane 3"); boxTab(app, drums ? "Fill" : "Gate"); holds("a lane's tab")
+        onLane(app, 3); boxTab(app, drums ? "Fill" : "Gate"); holds("a lane's tab")
         if drums { fillPool(app); turn(there, sees: "Fill pool, lane 3"); turn(back, sees: "Fill pool, lane 3") } else { keyButton(app); holds("the key and the chords", sees: "Key and chords") }
     }
     private func fillPool(_ app: XCUIApplication) { tap(app, node(app, "FILL's POOL button") { $0.label.hasPrefix("Fill pool") && $0.button }) }
@@ -241,7 +243,7 @@ final class FourfoldMiniUITests: XCTestCase {
 
     /// Test 9: the masters stand over the strips' PLAY buttons.
     func testTheMastersLineUp() {
-        let app = open(), a = drums ? "drum" : "riff", b = drums ? "kit" : "stack"
+        let app = open(), a = drums ? "drum" : "riff", b = drums ? "kit" : "stack"; fourLanes(app)
         let riff = named(app, "Play \(a), all lanes").frame, stack = named(app, "Play \(b), all lanes").frame, one = named(app, "Play \(a), lane 1").frame, two = named(app, "Play \(b), lane 1").frame, edit = named(app, "Edit lane 1").frame
         XCTAssertEqual(riff.maxX, one.maxX, accuracy: 1); XCTAssertEqual(stack.minX, two.minX, accuracy: 1); XCTAssertGreaterThanOrEqual(stack.maxX, two.maxX - 1)
         if Self.side || !drums { let gear = node(app, "settings") { $0.label == "Settings" && $0.frame.height < 60 }.frame; XCTAssertEqual(gear.maxX, edit.maxX, accuracy: 2.5, "settings stands over the edit buttons, out to the panel's edge"); XCTAssertEqual(riff.minX, one.minX, accuracy: 1) }
@@ -252,7 +254,7 @@ final class FourfoldMiniUITests: XCTestCase {
         let app = open()
         func hits(_ lane: Int) -> String { probe(app)["lanes"]?.split(separator: ",").dropFirst(lane - 1).first.map(String.init) ?? "?" }   // "steps/hits r offset"
         for state in ["Grids", "Lane 4"] {
-            if state != "Grids" { onLane(app, 4) }
+            if state != "Grids" { onLane(app, 4) } else { fourLanes(app) }
             let shown = box(app); XCTAssertEqual(shown.state, state)
             for (lane, n) in [(1, 8), (2, 16), (3, 8), (4, 8)] {
                 let strip = named(app, "Lane \(lane) step strip"), was = hits(lane), undo = steps(app), y = strip.frame.midY + strip.frame.height * 0.15
@@ -312,7 +314,7 @@ final class FourfoldMiniUITests: XCTestCase {
             tap(app, "Undo"); XCTAssertFalse(look(app).contains { $0.label == slider }, "closed"); XCTAssertEqual(steps(app), undo + 1)
             tap(app, "Undo"); XCTAssertEqual(steps(app), undo)
             tap(app, "\(grid) chance"); tap(app, "Chance by \(axis)"); XCTAssertEqual(named(app, slider).value, "100 percent")
-            tap(app, "Edit lane 1"); XCTAssertFalse(look(app).contains { $0.label == slider }, "closed"); XCTAssertEqual(box(app).state, "Grids")
+            let was = box(app); tap(app, "Edit lane 1"); XCTAssertFalse(look(app).contains { $0.label == slider }, "closed"); XCTAssertEqual(box(app), was)
         }
     }
 
