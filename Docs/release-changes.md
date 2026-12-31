@@ -25,6 +25,7 @@ tests, docs or refactors.
   of the last one's. Edit `Design/AppStore/review-notes.txt`, show Paul, then `ruby Scripts/appstore/listing.rb notes <version> --yes`.
 
 ## Not yet in a build (on main after 1.1.0 (23))
+- (Fourfold and both Minis; CHEAP READS, 2026-12-31.) Changed: while it plays, each Fourfold or Mini now asks less than half as much of the audio processor as before, with its window open or closed, and it keeps 8 MB less in memory. What is played is the same, note for note. (device check owed: AUM's DSP meter)
 
 ## 1.1.0 (23) — 2026-12-31, cut from `main`; a Release build for Paul's iPad Pro 11 (EchoPad) the same day, installed from the iMac (Paul: "Yes" to my question whether to build and install). Not uploaded. Both Minis were built from the same main.
 - (Fourfold and both Minis; POWER SAVER, Paul 2026-12-31.) New: while the iPad or iPhone is in Low Power Mode (the yellow battery), or is running hot, the page draws its moving parts 20 times a second instead of 60. The playheads and lights step a little more coarsely; what is played does not change. It roughly halves the work the page asks of the device, which matters most exactly then: Low Power Mode keeps everything on the slower cores, and a busy page made the whole session sluggish. It ends by itself when Low Power Mode does. (device check owed)

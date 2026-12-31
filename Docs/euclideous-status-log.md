@@ -16670,3 +16670,19 @@ Asked after POWER SAVER landed: "Want me to build Fourfold and both Minis from m
 - Symbols: `midi_spark-ship/build/device-release`.
 
 **Not proven.** Nothing was opened or heard on either device.
+
+## 2026-12-31 — CHEAP READS: a playing window costs the audio thread less than half; and what else was looked at (Paul: "Can you try another search for inefficiencies that may slow down the app or spike the cpu, consume memory, etc?"; branch `fix/efficiency` from main `62232daf`)
+
+**Found: the render thread's fixed cost.** The real audio unit with no window (`SessionHost`), every window timed by the thread's own CPU time, all 22 factory presets and 60 random sessions: a playing window cost 33 to 67 µs on the iMac at 64, 128, 256, 512 and 1024 frames alike, notes or none; a stopped one 3.5. A profile: 78 % of it was copying, `SnapParams` (about eight times a window), the kit (about sixty arrays, a dozen times, KIT lane or not) and whole `EuclidLine`s, to read a field or two. The morning's reports of the iPad did not show it: they sample the busiest thread.
+
+**Changed** (architecture note "The render thread reads big values in place"): `EuclideousKitSnap` is a class, made by the builder and never written to after; `SnapshotBox.euclideousParams` and `.heads` share the row's parameters; `emitGeneratorRow` takes the parameters and not a machine; lanes' fields are read in place where a window asks for them; the per-row clock buffers are read without Swift's run-time access checks (`@exclusivity(unchecked)`, on those eight private arrays and the kit's fields only). And the engine's own `ReelDeck` files no old passes (64 × 8192 × 16 bytes = 8 MB an instance; nothing in the app or its pages reads them since the tape).
+
+**Before and after, built and run one after the other** (µs a window at 128 frames, playing): presets 0, 5, 13, 21: 36.0, 38.5, 34.8, 34.5 → 15.2, 14.5, 15.5, 15.8; random sessions 7 and 4: 44.6, 48.1 → 21.7, 26.6. Stopped: 3.4 → 1.3.
+
+**Proven the same.** Every message of 262 sessions (22 presets, 240 random ones; played, held keys, stopped, located, played again, at 128, 333 and 512 frames) hashed on the old and the new engine: 268,795 messages, no difference (before the deck's change). On the final code: `--golden` (Release) 139 lines = `golden.txt`; `--alloc` 116 documents, 0 allocations, PASS; the full unit suite 4,131 passed, 9 skipped, 0 failed. New: `PerfTests.testWhatTheRenderThreadSharesIsNeverWrittenTo`.
+
+**Looked at and in order.** Memory with no window, two hours of music rendered: 35.0 MB at the start, 32.8 at the end. The audio unit's two timers, which run with the window closed: the scene clock 5 µs a tick, the tape's drain 1 µs in the mean, 136 at most. An edit and its publish 0.9 ms, `fullState` 2.1 to 2.9 ms (main thread).
+
+**Found and not changed: the page is built again on every hit.** With a temporary probe (each animation switched off by its line; the main thread's own CPU time; Release app, iPad Pro 11-inch (M5) simulator): a new session playing 43 %, 14 with all animations off, the page built 4.4 times a second; four lanes of sixteenths 52 to 54 %, 20 with all animations off, built 9.2 times a second. One at a time, the default session: without the eight PLAY buttons' animation 41, the header chord's 38, the riff grid's 36, the four lane strips' 36, OUT's lights 35 (one run each, so a point or two means nothing). Why the page needs those builds and what the cure would be: pending list.
+
+**Not proven.** Nothing on an iPad: how much AUM's DSP meter falls, and whether the crackle goes. The Minis were not built or measured by themselves (the engine is the same files). No UI test was run (no view changed).
