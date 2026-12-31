@@ -15700,12 +15700,26 @@ private extension EuclideousPage {
         return ZStack(alignment: .topLeading) {
             if on { Rectangle().fill(accent).frame(width: S.numberRuns + 7, height: p.edit.height).offset(x: p.edit.maxX - 7, y: p.edit.minY).accessibilityHidden(true) }      // the join: square, under the number's own trailing corners
             phoneEditLook(idx, size: p.edit.size).offset(x: p.edit.minX, y: p.edit.minY)
+            if !on {      // §3.5: another lane's number fills with its colour at 30 % while either of its parts sounds a note
+                TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !pulseLive)) { tl in
+                    RoundedRectangle(cornerRadius: 7).fill(accent.opacity(splitLaneSounds(idx, at: walkTagBeat(at: tl.date)) ? 0.3 : 0))
+                }
+                .frame(width: p.edit.width, height: p.edit.height).offset(x: p.edit.minX, y: p.edit.minY).allowsHitTesting(false).accessibilityHidden(true)
+            }
             Color.clear.contentShape(Rectangle()).frame(width: p.editHit.width, height: p.editHit.height)
                 .onTapGesture { phoneTapEdit(idx) }
                 .accessibilityElement(children: .ignore).accessibilityLabel("Lane \(idx + 1)").accessibilityValue(rate.spoken + (on ? ", expanded" : ", collapsed")).accessibilityAddTraits(.isButton).accessibilityIdentifier("number-\(idx + 1)")
                 .offset(x: p.editHit.minX, y: p.editHit.minY)
         }
         .frame(width: strip.width, height: strip.height, alignment: .topLeading)
+    }
+    /// §3.5: is either part of the lane sounding a note now? The PLAY buttons' own test (the held notes, on and audible), so a number and a PLAY triangle never disagree.
+    private func splitLaneSounds(_ idx: Int, at beat: Double) -> Bool {
+        guard clock.playing, idx < lines.count else { return false }
+        return (0..<2).contains { part in
+            let i = 2 * idx + part, notes = i < rollLive.model.parts.count ? rollLive.model.parts[i] : []
+            return !euclideousMixLayerIsOff(lines[idx], notes: part == 1) && !partSoloSilenced(idx, part: part) && euclideousPartPlaySounds(notes, at: beat, playing: true, secondDrum: nil)
+        }
     }
     /// §4.1, §4.2: the open lane, drawn as the chosen strip is (its wash and its line), holding that lane's own tab for the grid in the box. It takes every touch on it. It opens and closes at once.
     func splitOpenLane(_ L: EuclideousPhoneLayout, _ n: Int) -> some View {
