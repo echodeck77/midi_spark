@@ -32,6 +32,45 @@ struct EuclideousPlayAsRowsLayout: Equatable {
 /// the reference they fit; the flag is for reporting).
 /// `grow` (FOURFOLD MINIS §6.8): height to spare goes to the rows, seven tenths of it, and to the gaps between them. Fourfold's rows stay 28, 5 apart, at every size.
 /// `emit` (MINI MELODIC 2 §8.1): the EMIT and OCT row. Where it isn't drawn (Mini Melodic has both on EUCLID) there are six rows, which share its height.
+/// `split` (MINI SPLIT §4.4): STACK in an open lane: six equal rows, 5 apart, labels 52 wide; PLAY STACK, 44 wide, at the trailing end of the last three, 6 from them and as tall as all three.
+func euclideousPlayAsRowsSplitLayout(contentAreaH: CGFloat, fullWidth: CGFloat) -> (rows: EuclideousPlayAsRowsLayout, play: CGRect) {
+    typealias L = EuclideousPlayAsRowsLayout
+    let w = max(1, fullWidth), h = max(1, (contentAreaH - 5 * L.gap) / 6), short = max(1, w - EuclideousSplitTabMetrics.playW - EuclideousSplitTabMetrics.stackPlayGap)
+    var out = L(rowHeight: h, content: CGRect(x: 0, y: 0, width: w, height: contentAreaH))
+    func row(_ i: Int, _ width: CGFloat) -> CGRect { CGRect(x: 0, y: CGFloat(i) * (h + L.gap), width: width, height: h) }
+    out.ranks = row(0, w); out.rankLabel = CGRect(x: 0, y: 0, width: EuclideousSplitTabMetrics.stackLabelW, height: h)
+    let x0 = EuclideousSplitTabMetrics.stackLabelW + L.subGap, tw = max(1, (w - x0 - 7 * L.tileGap) / 8)
+    out.rankTiles = (0..<8).map { CGRect(x: x0 + CGFloat($0) * (tw + L.tileGap), y: 1, width: tw, height: max(1, h - 2)) }
+    out.whenRow = row(1, w); out.orderRow = row(2, w); out.voicesRow = row(3, short); out.spreadRow = row(4, short); out.bassRow = row(5, short)
+    out.fits = h >= L.rowH - 0.001
+    return (out, CGRect(x: w - EuclideousSplitTabMetrics.playW, y: out.voicesRow.minY, width: EuclideousSplitTabMetrics.playW, height: out.bassRow.maxY - out.voicesRow.minY))
+}
+/// MINI SPLIT §4.3 to §4.5: the open lane's own sizes.
+enum EuclideousSplitTabMetrics {
+    static let playW: CGFloat = 44, stackPlayGap: CGFloat = 6, stackLabelW: CGFloat = 52
+    /// RIFF: rows 5 apart, the last two 23.5 % of the height between 42 and 60; the walk 8 after PLAY RIFF, its columns up to 40 wide, cells 1.6 apart, the numbers in the bottom 14. The source label under PLAY RIFF (Paul 2026-12-31).
+    static let rowGap: CGFloat = 5, bandShare: CGFloat = 0.235, bandMin: CGFloat = 42, bandMax: CGFloat = 60, walkGap: CGFloat = 8, walkColumnMax: CGFloat = 40, walkCellGap: CGFloat = 1.6, numbersH: CGFloat = 14, sourceH: CGFloat = 20
+    static let directionShare: CGFloat = 0.305, directionMax: CGFloat = 118, strideShare: CGFloat = 0.185, strideMin: CGFloat = 54, tileGap: CGFloat = 4
+    /// VEL and GATE: the block, 6, its grid button 44 tall; PLAY in the block's header, 26 tall and up to 90 wide to the touch.
+    static let velButtonGap: CGFloat = 6, velButtonH: CGFloat = 44, velPlay = CGSize(width: 90, height: 26)
+}
+/// MINI SPLIT §4.3 RIFF in an open lane, W × H.
+struct EuclideousSplitRiffLayout: Equatable {
+    var play: CGRect, source: CGRect, walk: CGRect, directions: CGRect, every: CGRect, stride: CGRect, steppers: [CGRect]
+    /// The walk's own sizes, in the painter's words (`riffDrawWalk`).
+    var walkCell: CGFloat
+    static func directionKey(_ d: CGRect) -> CGSize { CGSize(width: (d.width - 6 - 4) / 3, height: d.height - 6) }
+}
+func euclideousSplitRiffLayout(width W: CGFloat, height H: CGFloat) -> EuclideousSplitRiffLayout {
+    typealias M = EuclideousSplitTabMetrics
+    let band = min(M.bandMax, max(M.bandMin, M.bandShare * H)), first = max(1, H - 2 * band - 2 * M.rowGap), y2 = first + M.rowGap, y3 = y2 + band + M.rowGap
+    let dw = min(M.directionMax, M.directionShare * W), sw = max(M.strideMin, M.strideShare * W), ew = max(1, W - dw - sw - 2 * M.tileGap), cell = max(1, (W - 3 * M.tileGap) / 4)
+    return EuclideousSplitRiffLayout(play: CGRect(x: 0, y: 0, width: M.playW, height: max(1, first - M.sourceH)), source: CGRect(x: 0, y: first - M.sourceH, width: M.playW, height: M.sourceH),
+                                     walk: CGRect(x: M.playW + M.walkGap, y: 0, width: max(1, W - M.playW - M.walkGap), height: first),
+                                     directions: CGRect(x: 0, y: y2, width: dw, height: band), every: CGRect(x: dw + M.tileGap, y: y2, width: ew, height: band), stride: CGRect(x: W - sw, y: y2, width: sw, height: band),
+                                     steppers: (0..<4).map { CGRect(x: CGFloat($0) * (cell + M.tileGap), y: y3, width: cell, height: band) },
+                                     walkCell: max(1, (first - M.numbersH - 2 - 7 * M.walkCellGap) / 8))
+}
 func euclideousPlayAsRowsLayout(contentAreaH: CGFloat, fullWidth: CGFloat, grow: Bool = FourfoldProduct.current.isMini, emit: Bool = FourfoldFeatures.current.partRowsOnTabs) -> EuclideousPlayAsRowsLayout {
     typealias L = EuclideousPlayAsRowsLayout
     let rows: CGFloat = emit ? 7 : 6

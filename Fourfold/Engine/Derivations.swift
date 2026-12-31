@@ -15597,9 +15597,10 @@ struct EuclideousVelTabV2Layout: Equatable {
         return out
     }
 }
-func euclideousVelTabV2Layout(width W: CGFloat, height H: CGFloat) -> EuclideousVelTabV2Layout {
+/// `split` (MINI SPLIT §4.5, an open lane's): the grid button 6 under its block and 44 tall.
+func euclideousVelTabV2Layout(width W: CGFloat, height H: CGFloat, split: Bool = FourfoldFeatures.current.split) -> EuclideousVelTabV2Layout {
     // §3.1: columns 12 → 6 apart; block, 10 → 5, grid button 76 → 40 (the floor)
-    let colGap: CGFloat = 6, btnGap: CGFloat = 5, btnH: CGFloat = 40
+    let colGap: CGFloat = 6, btnGap: CGFloat = split ? EuclideousSplitTabMetrics.velButtonGap : 5, btnH: CGFloat = split ? EuclideousSplitTabMetrics.velButtonH : 40
     let colW = max(1, (W - colGap) / 2)
     let columns = [CGRect(x: 0, y: 0, width: colW, height: H), CGRect(x: colW + colGap, y: 0, width: colW, height: H)]
     let blockH = max(1, H - btnGap - btnH)
@@ -16260,12 +16261,13 @@ func euclideousGateModeSpoken(_ m: EuclideousGateMode, _ v: Int) -> String {
 /// §3.1 the GATE tab's sliders view with the ABS | REL switch over it (block-local switch frames; the sliders' frames are view-local, as in `euclideousVelTabV2Layout`). 44 canvas → 23, 10 → 5. The controls view, the
 /// grid button and the block keep `base`'s frames. `touch` runs up over the header to 44 pt and stops at the switch's own bottom, above the sliders.
 struct EuclideousGateModeLayout: Equatable { var sliders: EuclideousVelTabV2Layout; var modeSwitch: CGRect, touch: CGRect, segments: [CGRect] }   // segments: switch-local
-func euclideousGateModeLayout(_ base: EuclideousVelTabV2Layout) -> EuclideousGateModeLayout {
+/// `split` (MINI SPLIT, Paul 2026-12-31): the header is that part's PLAY, so the switch's touch ends where PLAY's does.
+func euclideousGateModeLayout(_ base: EuclideousVelTabV2Layout, split: Bool = FourfoldFeatures.current.split) -> EuclideousGateModeLayout {
     let h: CGFloat = 23, gap: CGFloat = 5, pad: CGFloat = 2, touchH: CGFloat = 44
     var s = base
     func lower(_ r: CGRect) -> CGRect { CGRect(x: r.minX, y: r.minY + h + gap, width: r.width, height: max(1, r.height - h - gap)) }
     s.levelTrack = lower(s.levelTrack); s.levelValue = lower(s.levelValue); s.accentTrack = lower(s.accentTrack); s.accentValue = lower(s.accentValue); s.meter = lower(s.meter)
-    let sw = CGRect(x: base.view.minX, y: base.view.minY, width: base.view.width, height: h), top = max(0, sw.maxY - touchH)
+    let sw = CGRect(x: base.view.minX, y: base.view.minY, width: base.view.width, height: h), top = split ? EuclideousSplitTabMetrics.velPlay.height : max(0, sw.maxY - touchH)
     let w = (sw.width - 2 * pad - 1) / 2
     return EuclideousGateModeLayout(sliders: s, modeSwitch: sw, touch: CGRect(x: sw.minX, y: top, width: sw.width, height: sw.maxY - top),
                                     segments: (0..<2).map { CGRect(x: pad + CGFloat($0) * (w + 1), y: pad, width: w, height: h - 2 * pad) })

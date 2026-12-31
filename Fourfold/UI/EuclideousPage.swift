@@ -4913,7 +4913,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             return brk { AnyView(riffTabContent(idx, line, accent, contentAreaH: contentAreaH, fullWidth: fullWidth)
                 .overlay(alignment: .top) {
                     if riffSourcePickerLane == idx {
-                        riffSourcePicker(idx, width: fullWidth, height: laneBoxed ? euclideousPhoneRiffPickerH(body: CGSize(width: fullWidth, height: contentAreaH)) : min(contentAreaH, 130))
+                        riffSourcePicker(idx, width: fullWidth, height: phoneSplitOn ? contentAreaH : laneBoxed ? euclideousPhoneRiffPickerH(body: CGSize(width: fullWidth, height: contentAreaH)) : min(contentAreaH, 130))
                             .transition(.opacity)
                     }
                 }) }
@@ -7006,7 +7006,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let src = line.riffSourceLaneResolved(ownLane: idx)
         let tabLane = src ?? idx
         HStack(spacing: EuclideousRiffSourceUI.labelGap) {
-            Text("RIFF").font(.system(size: 9, weight: .heavy, design: .monospaced)).kerning(9 * 0.16)
+            Text("RIFF").font(.system(size: phoneSplitOn ? 8 : 9, weight: .heavy, design: .monospaced)).kerning(phoneSplitOn ? 0 : 9 * 0.16)
                 .foregroundColor(Color(hex: on ? 0xF2F4F7 : 0x959BA6)).lineLimit(1).fixedSize()
             Text("\(tabLane + 1)").font(.system(size: EuclideousRiffSourceUI.tileTabFont, weight: .heavy, design: .monospaced))
                 .foregroundColor(Color(hex: 0x0D0F14))
@@ -7015,7 +7015,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 .opacity(on ? 1 : 0.42)
             riffSourceChevron
         }.fixedSize()
-        .modifier(EuclideousPhoneSourceLabel(on: phoneOvers, value: euclideousRiffSourceVoiceOver(src)))
+        .modifier(EuclideousPhoneSourceLabel(on: phoneOvers || phoneSplitOn, value: euclideousRiffSourceVoiceOver(src)))
     }
     /// §6: the four-row lane picker. Row = lane tab + a contour of that lane's walk; the current choice lit; a row that would loop
     /// (`canRead` false) is dashed + "FOLLOWS YOU" and unpickable; a pickable tap sets the source (one undo step) and closes; a tap on
@@ -7305,7 +7305,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         // STYLE PASS 1 §2.2: the grouped-panel look draws NO fill and NO border (was #131519 + 1 pt #262930, r10) — the
         // frame, inset and radius stay as layout only, so nothing inside moves; the §2.7 dim is unchanged.
         content()
-            .padding(4)
+            .padding(phoneSplitOn ? 0 : 4)      // MINI SPLIT §4.3: an open lane's bands are their tiles, with no inset
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .opacity(dim ? 0.42 : 1.0)
     }
@@ -7380,7 +7380,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 riffAdvanceEveryTile(idx, L, accent, every: every).frame(width: layout.advanceEveryWidth)   // §4.2 EVERY + HIT|STEP under one key
                 Spacer().frame(width: 4)
                 // §1.5 STRIDE fills the band's full content height (41) — no longer the bare 34 pt floater beside ADVANCE EVERY.
-                melodyStepper("STRIDE", value: L.riffStrideResolved, range: 1...7, width: layout.strideWidth, help: "How many riff steps to move per note", height: layout.bandHeight - 8, lane: idx, outline: lockOn(idx, .stride), keyOverValue: true) { v in edit(idx) { $0.riffStride = v } }
+                melodyStepper("STRIDE", value: L.riffStrideResolved, range: 1...7, width: layout.strideWidth, help: "How many riff steps to move per note", height: layout.bandHeight - (phoneSplitOn ? 0 : 8), lane: idx, outline: lockOn(idx, .stride), keyOverValue: true) { v in edit(idx) { $0.riffStride = v } }
                     .frame(width: layout.strideWidth)
                     .accessibilityElement(children: .ignore).accessibilityLabel("Stride").accessibilityValue(lockSpoken(idx, .stride, "\(L.riffStrideResolved)"))
                     .accessibilityAdjustableAction { dir in switch dir { case .increment: edit(idx) { $0.riffStride = min(7, line.riffStrideResolved + 1) }; case .decrement: edit(idx) { $0.riffStride = max(1, line.riffStrideResolved - 1) }; @unknown default: break } }
@@ -7444,17 +7444,17 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let w = layout.notesCellWidth
         return riffBandFrame(dim: !isRiff) {
             HStack(spacing: 4) {
-                melodyStepper("LEN", value: n, range: 1...cols, width: w, help: "How many riff columns, from SHIFT, the walk loops over", lane: idx, outline: lockOn(idx, .length), keyOverValue: true) { v in edit(idx) { euclideousSetRiffLength(&$0, v) } }
+                melodyStepper("LEN", value: n, range: 1...cols, width: w, help: "How many riff columns, from SHIFT, the walk loops over", height: phoneSplitOn ? layout.bandHeight : 34, lane: idx, outline: lockOn(idx, .length), keyOverValue: true) { v in edit(idx) { euclideousSetRiffLength(&$0, v) } }
                     .frame(width: w)
                     .opacity(reading ? EuclideousRiffSourceUI.borrowedDim : 1).allowsHitTesting(!reading)   // §4: LEN borrowed on a reader
                     .accessibilityElement(children: .ignore).accessibilityLabel("Length").accessibilityValue(lockSpoken(idx, .length, "\(n)"))
                     .accessibilityAdjustableAction { dir in switch dir { case .increment: edit(idx) { euclideousSetRiffLength(&$0, min(cols, n + 1)) }; case .decrement: edit(idx) { euclideousSetRiffLength(&$0, max(1, n - 1)) }; @unknown default: break } }
-                melodyStepper("SHIFT", value: shift, range: 0...(cols - 1), width: w, help: "Which riff column the walk starts reading from, wrapping at \(cols)", wraps: true, lane: idx, outline: lockOn(idx, .shift), keyOverValue: true) { v in edit(idx) { euclideousSetRiffShift(&$0, v, columns: cols) } }
+                melodyStepper("SHIFT", value: shift, range: 0...(cols - 1), width: w, help: "Which riff column the walk starts reading from, wrapping at \(cols)", height: phoneSplitOn ? layout.bandHeight : 34, wraps: true, lane: idx, outline: lockOn(idx, .shift), keyOverValue: true) { v in edit(idx) { euclideousSetRiffShift(&$0, v, columns: cols) } }
                     .frame(width: w)
                     .opacity(reading ? EuclideousRiffSourceUI.borrowedDim : 1).allowsHitTesting(!reading)   // §4: SHIFT borrowed on a reader
                     .accessibilityElement(children: .ignore).accessibilityLabel("Shift").accessibilityHint("Which riff column the walk starts reading from, wrapping at \(cols)").accessibilityValue(lockSpoken(idx, .shift, "\(shift)"))
                     .accessibilityAdjustableAction { dir in switch dir { case .increment: edit(idx) { euclideousSetRiffShift(&$0, (shift + 1) % cols, columns: cols) }; case .decrement: edit(idx) { euclideousSetRiffShift(&$0, (shift + cols - 1) % cols, columns: cols) }; @unknown default: break } }
-                melodyStepper("TRANS", value: line.melodyTransposeResolved, range: -7...7, width: w, help: "Shift every riff note up or down the pool", lane: idx, outline: lockOn(idx, .transpose), keyOverValue: true) { v in edit(idx) { $0.melodyTranspose = v } }
+                melodyStepper("TRANS", value: line.melodyTransposeResolved, range: -7...7, width: w, help: "Shift every riff note up or down the pool", height: phoneSplitOn ? layout.bandHeight : 34, lane: idx, outline: lockOn(idx, .transpose), keyOverValue: true) { v in edit(idx) { $0.melodyTranspose = v } }
                     .frame(width: w)
                     .accessibilityElement(children: .ignore).accessibilityLabel("Transpose").accessibilityValue(lockSpoken(idx, .transpose, euclideousSigned(line.melodyTransposeResolved)))
                     .accessibilityAdjustableAction { dir in switch dir { case .increment: edit(idx) { $0.melodyTranspose = min(7, line.melodyTransposeResolved + 1) }; case .decrement: edit(idx) { $0.melodyTranspose = max(-7, line.melodyTransposeResolved - 1) }; @unknown default: break } }
@@ -7530,7 +7530,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             let root = euclideousRiffRootChain(lane: idx, sources: srcs).last ?? idx
             return root < lines.count ? lines[root] : nil
         }()
-        return ZStack {
+        if phoneSplitOn { return AnyView(splitRiffTab(idx, line, accent, size: CGSize(width: fullWidth, height: contentAreaH), root: readingRoot, paused: paused)) }      // MINI SPLIT §4.3
+        return AnyView(ZStack {
             // STACK GROWTH fix (2026-12-14): each row builds in its own `EuclideousStackBreak` — eagerly, the MOVE band's ADVANCE EVERY → HIT|STEP chain sat
             // on top of the whole tab (≈ 190 KB of Debug frames above `tabContent`, the page's deepest reading).
             VStack(spacing: layout.rowGap) {   // §1.1: the four rows, 6 apart
@@ -7548,7 +7549,33 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             .allowsHitTesting(!paused)
             .accessibilityHidden(paused)
             if paused { listenPausedOverlay(idx, line, label: "RIFF", width: fullWidth, height: contentAreaH) { $0.answerPitchOn = false } }
+        })
+    }
+    /// MINI SPLIT §4.3: RIFF in an open lane. PLAY RIFF (the strip's own button) with the source label under it, and the walk; the directions, ADVANCE EVERY and STRIDE; LEN, SHIFT, TRANS and FLIP NOTES. Every control is the
+    /// tab's own, with its writer, its undo and its gestures; only the frames (`euclideousSplitRiffLayout`) are new.
+    private func splitRiffTab(_ idx: Int, _ line: EuclidLine, _ accent: Color, size: CGSize, root: EuclidLine?, paused: Bool) -> some View {
+        let S = euclideousSplitRiffLayout(width: size.width, height: size.height)
+        var walk = euclideousRiffTabLayout(contentAreaH: size.height, fullWidth: size.width, sp4: sp4)      // the walk's painter and the bands read a tab's layout: this one with the open lane's sizes in it
+        walk.rowAHeight = S.walk.height; walk.walkWidth = S.walk.width; walk.gridCell = S.walkCell; walk.gridGap = EuclideousSplitTabMetrics.walkCellGap; walk.gridTop = 0
+        walk.gridSize = 8 * S.walkCell + 7 * walk.gridGap; walk.labelTop = S.walk.height - EuclideousSplitTabMetrics.numbersH; walk.labelHeight = EuclideousSplitTabMetrics.numbersH
+        walk.bandHeight = S.directions.height; walk.directionButtonWidth = (S.directions.width - 6) / 3; walk.advanceEveryWidth = S.every.width; walk.strideWidth = S.stride.width; walk.notesCellWidth = S.steppers[0].width
+        let w = walk
+        return ZStack(alignment: .topLeading) {
+            ZStack(alignment: .topLeading) {
+                partPlayButton(idx, isNotes: false, soloOnHold: true, tile: S.play.size, ground: LaneStripTidy.compactGround).frame(width: S.play.width, height: S.play.height)
+                riffTileLabelLine(idx, line, on: line.riffOnResolved).frame(width: S.source.width, height: S.source.height).contentShape(Rectangle())
+                    .modifier(laneTapMod(idx) { riffSourcePickerLane = (riffSourcePickerLane == idx) ? nil : idx; closeOtherRiffPickerOverlays(except: idx) })
+                    .offset(y: S.source.minY)
+                EuclideousStackBreak { AnyView(riffWalkStrip(idx, line, accent, layout: w)) }.offset(x: S.walk.minX)
+                EuclideousStackBreak { AnyView(riffMoveBand(idx, line, accent, layout: w, borrowedRoot: root)) }.frame(width: size.width, height: S.directions.height).offset(y: S.directions.minY)
+                EuclideousStackBreak { AnyView(riffNotesBand(idx, line, accent, layout: w, borrowedRoot: root)) }.frame(width: size.width, height: S.steppers[0].height).offset(y: S.steppers[0].minY)
+            }
+            .opacity(paused ? EuclideousListenPauseMetrics.dimOpacity : 1)
+            .allowsHitTesting(!paused)
+            .accessibilityHidden(paused)
+            if paused { listenPausedOverlay(idx, line, label: "RIFF", width: size.width, height: size.height) { $0.answerPitchOn = false } }
         }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
     // MARK: - VELOCITY TAB V2 (ferry 2026-12-09 §3) — the VELOCITY tab on DRUM and MELODIC lanes: two columns, DRUM | KIT (RIFF | STACK). Each: a block
     // (header — name, note, live velocity — over the vertical LEVEL / ACCENT sliders and the live meter, or that walk's controls), 5, its grid button,
@@ -7689,12 +7716,13 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             velHeader(idx, line, accent, kit: kit, L: L, gate: gate)
                 .frame(width: L.header.width, height: L.header.height).offset(x: L.header.minX, y: L.header.minY)
             Group {
-                if open { velControls(idx, w, accent, kit: kit, L: L, gatePart: gate ? gatePart(line, kit: kit) : nil) }
+                if open, !splitWalkInBox { velControls(idx, w, accent, kit: kit, L: L, gatePart: gate ? gatePart(line, kit: kit) : nil) }
                 else if gate { gateSliders(idx, line, accent, kit: kit, L: euclideousGateModeLayout(L).sliders) }   // GATE ABS | REL AND OFF §3.1: under the switch
                 else { velSliders(idx, line, w, accent, kit: kit, L: L) }
             }
             .frame(width: L.view.width, height: L.view.height, alignment: .topLeading).offset(x: L.view.minX, y: L.view.minY)
-            if gate, !open { gateModeSwitch(idx, line, kit: kit, euclideousGateModeLayout(L)) }
+            if gate, !open || splitWalkInBox { gateModeSwitch(idx, line, kit: kit, euclideousGateModeLayout(L)) }
+            if phoneSplitOn { splitVelPlay(idx, kit: kit, L: L) }      // MINI SPLIT §4.5: over everything in the header
         }
     }
 
@@ -7735,6 +7763,12 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             let live = drumLiveVel.live(lane: idx, second: kit), rings = gateRings(line, kit: kit), hasMode = line.gateMode(gatePart(line, kit: kit)) != nil
             let gateText = live.off ? "OFF" : rings ? "RING" : hasMode ? (live.mode.map { euclideousGateModeText($0, live.value) } ?? "–") : (gs?.label ?? "–")
             HStack(alignment: .center, spacing: L.nameNoteGap) {
+                if phoneSplitOn {      // MINI SPLIT §4.5: the strip's play triangle, before the name; the touch is `splitVelPlay`'s
+                    let on = !euclideousMixLayerIsOff(line, notes: kit)
+                    EuclideousPartPlayLampShape().fill(on ? accent : Color.clear)
+                        .overlay(on ? nil : EuclideousPartPlayLampShape().stroke(Color(hex: euclideousPartPlayLook(on: false).lampStrokeHex), lineWidth: 1.2))
+                        .frame(width: 9, height: 9).accessibilityHidden(true)
+                }
                 Text(velPartName(line, kit: kit)).font(.system(size: L.nameFont, weight: .heavy, design: .monospaced)).tracking(L.nameFont * 0.16)
                     .foregroundColor(Color(hex: 0xF2F4F7)).accessibilityHidden(true)
                 Text(drumVelNoteText(drumVelNote(idx, line, kit: kit))).font(.system(size: L.noteFont, weight: .bold, design: .monospaced))
@@ -7750,6 +7784,26 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             .lineLimit(1)
             .frame(width: L.header.width, height: L.header.height, alignment: .leading)
         }
+    }
+
+    /// MINI SPLIT §4.5, §4.6: the triangle and the name are that part's PLAY: 26 tall and up to 90 wide to the touch. It writes what the strip's button writes, and held it solos the part, as there.
+    private func splitVelPlay(_ idx: Int, kit: Bool, L: EuclideousVelTabV2Layout) -> some View {
+        let line = idx < lines.count ? lines[idx] : EuclidLine(noteSel: .all), on = !euclideousMixLayerIsOff(line, notes: kit), t = EuclideousSplitTabMetrics.velPlay, part = 2 * idx + (kit ? 1 : 0)
+        return Color.clear.frame(width: min(t.width, L.header.width + L.header.minX), height: t.height).contentShape(Rectangle())
+            .modifier(EuclideousSplitPlayPress(onTap: { cardBackToggle(idx, kit ? .notes : .riff) }, onHold: { down in if down { onPartSoloDown(part) } else { onPartSoloUp(part, false) } }))
+            .accessibilityElement(children: .ignore).accessibilityLabel("Play \(kit ? "stack" : "riff"), lane \(idx + 1)").accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+    }
+    /// MINI SPLIT §4.7: in STRIP a walk's controls don't fit in their block, so they open in the box, covering the grid; the block keeps its sliders and its lit border.
+    private var splitWalkInBox: Bool { phoneSplitOn && phoneLayout.shape == .strip }
+    /// …there: the open walk's controls at the box's view, or nil.
+    private func splitBoxWalk(_ size: CGSize) -> AnyView? {
+        guard splitWalkInBox, let n = phoneSplit.openLane, n < lines.count, phoneSplit.tab.half != nil else { return nil }
+        let gate = phoneSplit.tab == .gate, store = gate ? drumGateOpen : drumVelOpen, open = n < store.count ? store[n] : 0
+        guard open != 0 else { return nil }
+        let kit = open & 2 != 0, line = lines[n], accent = lane100(laneAccents[n % laneAccents.count])
+        // a tab whose blocks' views are the box's: 7 at each side of a view, 25 over it and 7 under
+        let L = euclideousVelTabV2Layout(width: 2 * (size.width + 14) + 6, height: size.height + 32 + EuclideousSplitTabMetrics.velButtonGap + EuclideousSplitTabMetrics.velButtonH)
+        return AnyView(velControls(n, drumVelWalk(line, kit: kit, gate: gate), accent, kit: kit, L: L, gatePart: gate ? gatePart(line, kit: kit) : nil).frame(width: size.width, height: size.height, alignment: .topLeading))
     }
 
     /// §3.4 the sliders view: LEVEL, 8, ACCENT, 8, the live meter.
@@ -8609,7 +8663,8 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func notesTabContent(_ idx: Int, _ line: EuclidLine, _ accent: Color, contentAreaH: CGFloat, fullWidth: CGFloat) -> some View {
         let isOn = line.notesOnResolved
         let shadowing = euclideousAnswerBorrowedTabs(line, notesReadsRiff: true).notes
-        let lay = euclideousPlayAsRowsLayout(contentAreaH: contentAreaH, fullWidth: fullWidth)   // §A10: no × mode; seven fixed rows
+        let split = phoneSplitOn ? euclideousPlayAsRowsSplitLayout(contentAreaH: contentAreaH, fullWidth: fullWidth) : nil      // MINI SPLIT §4.4
+        let lay = split?.rows ?? euclideousPlayAsRowsLayout(contentAreaH: contentAreaH, fullWidth: fullWidth)   // §A10: no × mode; seven fixed rows
         // §A9: ONE dim on the tab body — PLAY STACK off ⇒ 42 % (never stacked); only ANSWER-pause keeps its own 18 % (with its overlay). Eased 0.15 s. Notes-off still takes taps; ANSWER-pause blocks them.
         let bodyOpacity = euclideousNotesTabBodyOpacity(notesOn: isOn, shadowing: shadowing, shadowDim: EuclideousListenPauseMetrics.dimOpacity)
         return ZStack(alignment: .topLeading) {
@@ -8619,15 +8674,18 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 notesRowAt(lay.orderRow, fullWidth) { notesChainRow(idx, line, kind: .order, accent: accent, width: fullWidth, rowH: lay.rowHeight) }
                 // INPUTS MODE §5.4: on a DRUM lane VOICES / SPREAD / BASS dim + inert (every rank is the one drum note — voicing / spread / bass can't apply). KIT lanes keep them.
                 let drumDim = line.laneModeResolved == .drum
-                notesRowAt(lay.voicesRow, fullWidth) { notesChainRow(idx, line, kind: .voices, accent: accent, width: fullWidth, rowH: lay.rowHeight).opacity(drumDim ? EuclideousLaneDimStyle.opacity : 1).allowsHitTesting(!drumDim) }
-                notesRowAt(lay.spreadRow, fullWidth) { notesChainRow(idx, line, kind: .spread, accent: accent, width: fullWidth, rowH: lay.rowHeight).opacity(drumDim ? EuclideousLaneDimStyle.opacity : 1).allowsHitTesting(!drumDim) }
-                notesRowAt(lay.bassRow, fullWidth) { bassRow(idx, line, accent, width: fullWidth, rowH: lay.rowHeight).opacity(drumDim ? EuclideousLaneDimStyle.opacity : 1).allowsHitTesting(!drumDim) }
+                notesRowAt(lay.voicesRow, lay.voicesRow.width) { notesChainRow(idx, line, kind: .voices, accent: accent, width: lay.voicesRow.width, rowH: lay.rowHeight).opacity(drumDim ? EuclideousLaneDimStyle.opacity : 1).allowsHitTesting(!drumDim) }
+                notesRowAt(lay.spreadRow, lay.spreadRow.width) { notesChainRow(idx, line, kind: .spread, accent: accent, width: lay.spreadRow.width, rowH: lay.rowHeight).opacity(drumDim ? EuclideousLaneDimStyle.opacity : 1).allowsHitTesting(!drumDim) }
+                notesRowAt(lay.bassRow, lay.bassRow.width) { bassRow(idx, line, accent, width: lay.bassRow.width, rowH: lay.rowHeight).opacity(drumDim ? EuclideousLaneDimStyle.opacity : 1).allowsHitTesting(!drumDim) }
                 if lay.emitRow != .zero { notesRowAt(lay.emitRow, fullWidth) { emitOctRow(idx, line, accent, width: fullWidth, rowH: lay.rowHeight) } }      // MINI MELODIC 2 §8.1
             }
             .opacity(bodyOpacity)
             .animation(.easeInOut(duration: 0.15), value: bodyOpacity)   // §A9.1 eased both ways
             .allowsHitTesting(!shadowing)                                // §A9.1 notes-off still takes taps; ANSWER-pause blocks them
             .accessibilityHidden(shadowing)
+            if let r = split?.play {      // the strip's own PLAY STACK; it never dims, being what turns the stack on
+                partPlayButton(idx, isNotes: true, soloOnHold: true, tile: r.size, ground: LaneStripTidy.compactGround).frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY).allowsHitTesting(!shadowing)
+            }
             if shadowing { listenPausedOverlay(idx, line, label: "NOTES", width: fullWidth, height: contentAreaH) { $0.answerPitchOn = false } }
         }
         .frame(width: fullWidth, height: contentAreaH, alignment: .topLeading)
@@ -9041,14 +9099,16 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
 
     // MARK: - PLAY AS ROWS — WHEN RIFF (reused controls), BASS, EMIT+OCT
 
+    /// STACK's label column: 55, or 52 in an open lane (MINI SPLIT §4.4).
+    private var stackLabelW: CGFloat { phoneSplitOn ? EuclideousSplitTabMetrics.stackLabelW : EuclideousPlayAsRowsLayout.labelW }
     /// §A7 / amend 3 §C4.2: WHEN RIFF — PLAYS and RESTS are TWO INDEPENDENT toggles (not a segmented control: they are two flags, `notesWhen` bits 0/1, and both-on is the default, so a segmented control read as a broken either/or). Each a 23-tall tile, 4 apart, lit from its own flag; a tap toggles its own bit (keeping ≥1 on — the model forces 0 ⇒ both). Then CHANCE right-aligned. The lane-lock dashed indicator is kept.
     private func whenRiffRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, width: CGFloat, rowH: CGFloat = EuclideousPlayAsRowsLayout.rowH) -> some View {
         // STACK WHEN ferry (2026-11-22, §1): the row is WHEN · NOTE · REST · GAP, then FIRST set apart (10 pt). Four equal tiles fill from the 55 pt label to the card's right inset; CHANCE is gone (§1.6/§4).
         let plays = line.notesPlaysResolved, rests = line.notesRestsResolved
         let gaps = line.notesGapsResolved, first = line.notesFirstResolved
-        let tileW = euclideousWhenRowLayout(rowWidth: width, labelW: EuclideousPlayAsRowsLayout.labelW).tileW   // §1.2: shared with the layout test
+        let tileW = euclideousWhenRowLayout(rowWidth: width, labelW: stackLabelW).tileW   // §1.2: shared with the layout test
         return HStack(spacing: 0) {
-            riffRowLabel("WHEN", "RIFF").frame(width: EuclideousPlayAsRowsLayout.labelW).accessibilityHidden(true)
+            riffRowLabel("WHEN", "RIFF").frame(width: stackLabelW).accessibilityHidden(true)
             Spacer().frame(width: 4)
             whenToggle("NOTE", on: plays, accent: accent, width: tileW, spoken: "Note", lockOutline: lockOn(idx, .notesWhen), height: rowH - 5) { guard !(plays && !rests) else { return }; edit(idx) { $0.notesWhen = $0.notesWhenResolved ^ 0b01 } }
             Spacer().frame(width: 4)
@@ -9075,7 +9135,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func bassRow(_ idx: Int, _ line: EuclidLine, _ accent: Color, width: CGFloat, rowH: CGFloat = EuclideousPlayAsRowsLayout.rowH) -> some View {
         let on = line.notesBassOnResolved, mode = line.notesBassModeResolved
         return HStack(spacing: 6) {
-            Text("BASS").font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key)).frame(width: EuclideousPlayAsRowsLayout.labelW, alignment: .leading).accessibilityHidden(true)
+            Text("BASS").font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key)).frame(width: stackLabelW, alignment: .leading).accessibilityHidden(true)
             EuclideousRowSwitchPill(on: on, accent: lane100(accent))
                 .contentShape(Rectangle()).frame(width: 44, height: rowH).onTapGesture { edit(idx) { $0.notesBassOn = on ? nil : true } }
                 .accessibilityLabel("Bass").accessibilityValue(on ? "on" : "off").accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
@@ -9083,7 +9143,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 notesSegment("HOLD", selected: mode == .hold, switchedOn: on, accent: accent, spoken: "Hold") { edit(idx) { $0.notesBassMode = .hold } }
                 notesSegment("FIRST", selected: mode == .first, switchedOn: on, accent: accent, spoken: "First") { edit(idx) { $0.notesBassMode = .first } }
             }
-            .padding(1.5).frame(width: 130, height: rowH - 2)
+            .padding(1.5).frame(width: phoneSplitOn ? max(1, min(130, width - stackLabelW - 6 - 44 - 6)) : 130, height: rowH - 2)
             .background(RoundedRectangle(cornerRadius: 4).fill(Color(hex: 0x24262C)))
             Spacer(minLength: 0)
         }
@@ -9092,7 +9152,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         // GRIDS OVER THE LANES (Paul 2026-12-30): Mini Melodic's STACK tab has its grid button at the end of this row
         .overlay(alignment: .topLeading) {
             if phoneOvers {
-                let b = euclideousPhoneStackGridButton(row: CGSize(width: width, height: rowH), used: EuclideousPlayAsRowsLayout.labelW + 6 + 44 + 6 + 130)
+                let b = euclideousPhoneStackGridButton(row: CGSize(width: width, height: rowH), used: stackLabelW + 6 + 44 + 6 + 130)
                 stackGridButton(accent).frame(width: b.width, height: b.height).offset(x: b.minX, y: b.minY)
             }
         }
@@ -9173,13 +9233,23 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let shiftW: CGFloat = 70
         // the width the chips + separators share, after the label, the + and the badge (§A4.2 never overspill).
         let fixedRight = (showPlus ? 27 : 0) + (shiftShown ? shiftW + 4 : 0)
-        let chipAreaW = max(40, width - EuclideousPlayAsRowsLayout.labelW - 4 - fixedRight - 4)
+        let chipAreaW = max(40, width - stackLabelW - 4 - fixedRight - 4)
         let perChip = max(44, (chipAreaW - CGFloat(max(0, n - 1)) * 12) / CGFloat(max(1, n)))
         return HStack(spacing: 4) {
-            Text(label).font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key)).frame(width: EuclideousPlayAsRowsLayout.labelW, alignment: .leading).accessibilityHidden(true)
+            Text(label).font(.system(size: 10, weight: .medium, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.key)).frame(width: stackLabelW, alignment: .leading).accessibilityHidden(true)
+            // MINI SPLIT §4.4: a row with more chips than fit scrolls, and its + stays in view
+            if phoneSplitOn, CGFloat(n) * 44 + CGFloat(max(0, n - 1)) * 16 > chipAreaW {
+                ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 4) {
             ForEach(Array(chips.enumerated()), id: \.offset) { i, chip in
                 if i > 0 { Text("\u{203A}").font(.system(size: 12, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0x4A4E57)).accessibilityHidden(true) }   // §A4.2 "›" (THEN dropped)
                 notesChainChipView(idx, kind: kind, chip: i, count: n, name: chip.name, hits: chip.hits, multi: multi, playing: euclideousNotesChipOutlined(chipIndex: i, activeChip: active, playing: clock.playing), maxWidth: perChip, accent: accent, height: rowH - 5)
+            }
+                } }.frame(width: chipAreaW)
+            } else {
+            ForEach(Array(chips.enumerated()), id: \.offset) { i, chip in
+                if i > 0 { Text("\u{203A}").font(.system(size: 12, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0x4A4E57)).accessibilityHidden(true) }   // §A4.2 "›" (THEN dropped)
+                notesChainChipView(idx, kind: kind, chip: i, count: n, name: chip.name, hits: chip.hits, multi: multi, playing: euclideousNotesChipOutlined(chipIndex: i, activeChip: active, playing: clock.playing), maxWidth: perChip, accent: accent, height: rowH - 5)
+            }
             }
             if showPlus { notesChainAddButton(idx, kind: kind, accent: accent, height: rowH - 5) }
             Spacer(minLength: 4)
@@ -15389,6 +15459,20 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     }
 }
 
+/// MINI SPLIT §4.6: a part's PLAY in a VEL or GATE block's header: a tap toggles the part; held (0.3 s) it solos the part until the finger lifts, and that lift is no tap.
+struct EuclideousSplitPlayPress: ViewModifier {
+    let onTap: () -> Void, onHold: (Bool) -> Void
+    @State private var held = false
+    @GestureState private var down = false
+    func body(content: Content) -> some View {
+        content
+            .onTapGesture { onTap() }
+            .simultaneousGesture(LongPressGesture(minimumDuration: 0.3).sequenced(before: DragGesture(minimumDistance: 0)).updating($down) { v, s, _ in if case .second(true, _) = v { s = true } })
+            .onChange(of: down) { d in if d != held { held = d; onHold(d) } }
+            .onDisappear { if held { held = false; onHold(false) } }
+    }
+}
+
 /// GRIDS OVER THE LANES: in Mini Melodic the riff tile's label line is a button of its own for VoiceOver, "Riff source" (the tile's picture is "Riff grid"). Elsewhere the whole tile is the one button, and this does nothing.
 struct EuclideousPhoneSourceLabel: ViewModifier {
     let on: Bool, value: String
@@ -15617,6 +15701,10 @@ private extension EuclideousPage {
             ground.fill(Color(hex: FourfoldStyle.card))
             if let g = s.tab.phoneGrid {
                 EuclideousStackBreak { AnyView(splitGridView(L, g)) }
+                if let walk = splitBoxWalk(v.size) {      // §4.7
+                    ground.fill(Color(hex: FourfoldStyle.card)).contentShape(Rectangle()).onTapGesture { }.accessibilityHidden(true)
+                    walk.offset(x: v.minX - o.x, y: v.minY - o.y)
+                }
             } else {
                 let n = s.lane
                 Rectangle().fill(lane100(laneAccents[n % laneAccents.count])).frame(width: max(1, L.box.width - 2 * PM.boxRadius), height: PM.laneLine).offset(x: PM.boxRadius).accessibilityHidden(true)
