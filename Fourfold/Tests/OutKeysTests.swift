@@ -284,6 +284,8 @@ final class OutKeysTests: XCTestCase {
             var s = s0; fourfoldCaptureScene(2, in: &s)
             XCTAssertFalse(fourfoldSceneEdited(document: s), name)
             for k in OutKey.all {
+                // (an M on a lane whose own retired switch is off starts the lane, and that switch is no scene's: it stays the live lane's through every load, as it does when a PLAY button starts it)
+                if case let .halfMute(p) = k, !s.euclideousLinesResolved[p / 2].enabledResolved { continue }
                 var d = OutKeysDoc(s); d.tap(k)
                 var e = Self.written(d, to: s)
                 XCTAssertTrue(fourfoldSceneEdited(document: e), "\(name) \(k)")
@@ -453,7 +455,8 @@ final class OutKeysTests: XCTestCase {
         let page = try String(contentsOf: root.appendingPathComponent("UI/EuclideousPage.swift"), encoding: .utf8), rootView = try String(contentsOf: root.appendingPathComponent("Shared/FourfoldRootView.swift"), encoding: .utf8)
         func body(_ src: String, from: String, to: String) throws -> String { let a = try XCTUnwrap(src.range(of: from)), b = try XCTUnwrap(src.range(of: to, range: a.upperBound..<src.endIndex)); return String(src[a.upperBound..<b.lowerBound]) }
         let up = try body(page, from: "private func outKeyUp(_ k: OutKey, keeps: Bool?) {", to: "\n    }\n")
-        XCTAssertTrue(up.contains("case let .halfMute(p): if let muted = keeps { editStep(p / 2, true) { outHalfSetMuted(&$0, second: p % 2 == 1, muted: muted) } }"))
+        XCTAssertTrue(up.contains("editStep(p / 2, true) { outHalfSetMuted(&$0, second: p % 2 == 1, muted: muted) }"))
+        XCTAssertTrue(up.contains("if p / 2 < lines.count, !lines[p / 2].enabledResolved { onEditUnrecorded { ls in if p / 2 < ls.count { outLaneStartMuted(&ls[p / 2]) } } }"), "a stopped lane is started muted first, with no undo step, so that undoing the tap is silent again")
         XCTAssertFalse(up.contains("cardBackToggle"), "the half's M is no longer the PLAY button's tap: no master, no other lane, no note")
         XCTAssertTrue(up.contains("case let .outMute(o): onEditOutputMute(true) { outLive.tapTile(&$0[o], output: o, shown:"))
         XCTAssertTrue(up.contains("onOutKeyUp(k, writes && k.isSolo ? keeps : nil)"))
@@ -492,7 +495,8 @@ final class OutKeysTests: XCTestCase {
         XCTAssertFalse(d.isLit(.halfMute(0))); XCTAssertTrue(d.isLit(.halfMute(1)), "one tap, one half")
         var started = mel; outLaneStartMuted(&started)                                                 // the write the page makes first, with no undo step
         XCTAssertEqual([started.enabled, started.riffOn, started.notesOn], [true, false, false]); XCTAssertTrue(outHalfIsMuted(started, second: false) && outHalfIsMuted(started, second: true))
-        XCTAssertEqual(Self.render(O.doc(drum: false, { l, i in if i == 0 { l.enabled = false } })).text, Self.render(O.doc(drum: false, { l, i in if i == 0 { outLaneStartMuted(&l) } })).text, "…and it changes nothing in the sound")
+        XCTAssertEqual(Self.render(O.doc(drum: false, { l, i in if i == 0 { l.enabled = false } })).text, Self.render(O.doc(drum: false, { l, i in if i == 0 { l.enabled = false; outLaneStartMuted(&l) } })).text, "…and it changes nothing in the sound")
+        XCTAssertNotEqual(Self.render(O.doc(drum: false, { l, i in if i == 0 { l.enabled = false } })).text, Self.render(O.doc(drum: false)).text, "(the stopped lane was worth stopping)")
         var again = started; outLaneStartMuted(&again); XCTAssertEqual(again, started)
         d.tap(.halfMute(0)); XCTAssertEqual(d.lines[0].riffOn, false); XCTAssertTrue(d.isLit(.halfMute(0)))
         d.tap(.halfMute(0)); XCTAssertEqual(d.lines[0].riffOn, true); XCTAssertFalse(d.isLit(.halfMute(0)))

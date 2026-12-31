@@ -170,6 +170,24 @@ final class FourfoldOutGridUITests: XCTestCase {
             app.terminate()
         }
     }
+    /// Review of 2026-12-31 — a lane whose own old switch is off (lane 4 of every factory preset) reads as both halves muted, one tap on an M starts that half alone, and undoing the tap mutes it again (the lane was
+    /// first started with both halves off, with no undo step, so that the step goes back to silence).
+    func testAStoppedLaneReadsMutedAndOneTapStartsOneHalf() {
+        let app = open()
+        app.buttons["Presets"].firstMatch.tap(); need(app.buttons["FILL BREAK STUTTER, factory preset"].firstMatch, "the preset").tap(); Thread.sleep(forTimeInterval: 1.2)
+        tap(app, named(app, "OUT"))
+        func v(_ ids: String...) -> [String] { ids.map { key(app, $0).value } }
+        XCTAssertEqual(v("out.key.m.7", "out.key.m.8"), ["on", "on"], "the preset's stopped lane 4: both Ms lit")
+        XCTAssertEqual(v("out.key.m.1"), ["off"])
+        let steps = undo(app)
+        tap(app, key(app, "out.key.m.7"))
+        XCTAssertEqual(v("out.key.m.7", "out.key.m.8"), ["off", "on"], "one tap starts the riff alone"); XCTAssertEqual(undo(app), steps + 1, "one undo step")
+        XCTAssertEqual(named(app, "Play riff, lane 4").value, "on")
+        tap(app, named(app, "Undo"))
+        XCTAssertEqual(v("out.key.m.7", "out.key.m.8"), ["on", "on"], "undone: muted again, not both halves playing"); XCTAssertEqual(undo(app), steps)
+        XCTAssertEqual(named(app, "Play riff, lane 4").value, "off")
+        app.terminate()
+    }
     /// §3.2–§3.4, test 5 — the S keys and the outputs' M: a tap stays; an S makes no undo step, an output's M one; a hold stores nothing; an output's solo is kept through the session being hidden and shown.
     func testTheSoloKeysAndAnOutputsMuteKey() {
         let app = open()

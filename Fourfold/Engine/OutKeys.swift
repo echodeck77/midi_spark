@@ -179,7 +179,8 @@ struct OutKeysDoc: Equatable {
     /// The same with no lanes in it, for a reader that wants the masks and the mutes alone (review of 2026-12-31: `showing` copies the doc, and a held M on a half then copied all four lanes, dozens of times in one
     /// pass of the page). An M on a half does nothing to such a doc, and no mask or mute depends on a lane, so every solo and every output's mute reads the same as from the whole one.
     init(masks s: PluginState) {
-        self.init(lines: [], mutes: s.euclideousOutputMutesResolved, laneSolo: s.euclideousSoloMaskResolved, partSolo: s.euclideousPartSoloMaskResolved, outSolo: s.euclideousOutputSoloMask ?? 0)
+        self.init(lines: [], masters: OutGridMasters(riff: s.riffMasterResolved, stack: s.stackMasterResolved, drum: s.drumMasterResolved, kit: s.swapMasterResolved),
+                  mutes: s.euclideousOutputMutesResolved, laneSolo: s.euclideousSoloMaskResolved, partSolo: s.euclideousPartSoloMaskResolved, outSolo: s.euclideousOutputSoloMask ?? 0)
     }
     /// The three solo masks as one value (§3.5's rules are `OutSolos`').
     var solos: OutSolos {
