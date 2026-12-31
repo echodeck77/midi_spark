@@ -16708,3 +16708,22 @@ Asked after POWER SAVER landed: "Want me to build Fourfold and both Minis from m
 **Not proven.** Nothing on a device. No picture of the strip shape was taken from the running app (its frames are tested, and the stage's sheet of 30 December shows it). Fourfold's own UI tests were not run again: its page asks for the same layout as before.
 
 **My choice, unconfirmed.** The one tap that muted a whole lane went with the lane headers, as on Fourfold's page.
+
+## PAGE BUILDS and FRAME PACE: a hit no longer builds the page, and a page that can't keep up slows its animations down (2026-12-31)
+
+**Asked (Paul).** On `Docs/plan-page-builds.md`: "1. Let the page slow itself down. 2. Yes, start, please."
+
+**Built, steps 1 to 4.** The lanes' riff steps and hit counts, the sequencers' steps, the mask positions and the wipe and strike events are published no more; the last four had no reader left that needed a build. What follows the music reads the walk at each frame, or is a leaf that is drawn again by itself: at a hit (riff tiles, ORDER / VOICES / SPREAD, KIT's order, RATCH's ticks, the CC traces) or at a lane's new pass (the strips). The page is still built for an edit, the transport, a pool, a jump or a new bar length while playing, and at every hit while VoiceOver or Switch Control runs, whose words are worked out in the build.
+**Step 5, FRAME PACE.** After two seconds with the interface thread working 75 % of the time or more (or awake 95 %), the page's animations go from 60 to 30 a second, then to 20; back up after eight seconds at 60 % or less, and a step up that doesn't last 20 seconds doubles that wait.
+
+**Measured** (Release, iPad Pro 11-inch (M5) simulator, old and new in turn). Builds a second: a busy session 8.2, now 0.3; a new one 3.8, now 0.4. The interface thread: a busy melodic session 48 % of a core, now 39; DRUM 56.5, now 50. Late frames: no clear change. FRAME PACE: a new, a busy melodic and a busy DRUM session all stay at the full rate; with 65 % more load for 15 seconds the page went to 20 a second, and came back by way of 30 once the load was gone.
+
+**Left out of the plan.** Keeping the strips' plans between builds: they cost under 1 %.
+
+**Found by the checks and put right before landing.** (1) RATCH's strips stood a hit behind in 3 runs of 8: they followed the hits only, and a pass's first hit can be told before the page's clock is in that pass. They follow both now: 10 runs of 10 clean, each with twice as long on RATCH. (2) FRAME PACE first went by how long the thread was awake. In the simulator a third of the time is waiting for the graphics driver and the compositor, so busy sessions dropped to 30 with the processor at 35 to 40 %. It goes by the processor's time now. (3) It came back only if twice the frames would fit; measured, the full rate costs 39 % for 35, so a step up is now a trial.
+
+**Proven.** `FourfoldLiveCheckTests`: what each part shows is compared with what it should, 30 times a second, melodic, DRUM and on a slowed page: nothing out of date; with the ticks left out it finds 12. Stack budget 304 of 600 KB. The page's UI tests, on the code before the last fixes: every one passed at least once but those skipped (hidden tabs, special set-up); `testTheAppsTempoSlider` failed once with three builds running beside it (then 3 of 3), and the reel's force-quit test once (then 5 of 5; the same failure is in a run of 27 December: pending list). **On the final code:** the light checks and the pace readings above; `--grids` 76 checks, PASS; `--golden` (Release) = `golden.txt`; `--alloc` 116 documents, 0 allocations, PASS; Mini Drums' UI tests 17 passed, Mini Melodic's 20, 0 failed; the full unit suite, once, 4,136 passed, 9 skipped, 0 failed.
+
+**Not proven.** Nothing on an iPad: how much lighter it is there, and whether FRAME PACE's limits suit a slow one. The simulator's waits are not an iPad's.
+
+**My choices, unconfirmed.** FRAME PACE's numbers; one pace for all of a host's instances; the page built at every hit, as before, for VoiceOver and Switch Control.

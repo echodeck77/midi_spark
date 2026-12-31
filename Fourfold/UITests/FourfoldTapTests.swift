@@ -153,7 +153,7 @@ final class FourfoldTapTests: XCTestCase {
     /// POLY (2026-10-30): a hit that strikes a chord draws an arrow on EACH of its notes. Notes on the top two rows of every column make every hit a chord (with the seeded note); while the lanes play, some step shows two or more
     /// arrow cells at once.
     func testAChordShowsAnArrowOnEachOfItsNotes() {
-        let app = XCUIApplication.fresh(["--poly-control"])
+        let app = XCUIApplication.fresh(["--poly-control", "--page-on-hits"])   // PAGE BUILDS (2026-12-31): the arrows' words are worked out as the page is built, which happens at every hit only for VoiceOver, or so
         app.buttons["Poly"].tap()
         func cell(_ step: Int, _ row: Int) -> XCUIElement { app.els(prefix: "Step \(step),").element(boundBy: row) }
         need(cell(1, 0), "the POLY grid")
@@ -171,7 +171,7 @@ final class FourfoldTapTests: XCTestCase {
     /// POLY REVERSE (2026-10-30): lane 1 walking in `direction` (a direction button's label) meets a held note at its LAST column on the way back — rank 8 held over steps 1…4 and rank 7 held over steps 3…4 both end on step 4, so
     /// while lane 1 is there ITS arrows sit on step 4's top two cells (plus the seeded single-column note there). A forward walk would have put them on steps 1 and 3, one at a time.
     private func assertLane1SeatsItsChordArrowsOnTheNotesLastColumn(direction: String, seconds: TimeInterval) {
-        let app = XCUIApplication.fresh(["--poly-control"])
+        let app = XCUIApplication.fresh(["--poly-control", "--page-on-hits"])   // PAGE BUILDS (2026-12-31): the arrows' words are worked out as the page is built, which happens at every hit only for VoiceOver, or so
         app.buttons["Poly"].tap()
         func cell(_ step: Int, _ row: Int) -> XCUIElement { app.els(prefix: "Step \(step),").element(boundBy: row) }
         need(cell(1, 0), "the POLY grid")

@@ -103,7 +103,7 @@ struct FourfoldRootView: View {
     /// Somebody can see what the page draws: its app or host is in front, and the host has shown its window at least once (UNSEEN WINDOWS, 2026-12-29). False: no light moves and no display poll runs; everything that is heard goes on.
     var drawn: Bool { appActive && visibility.hostHasShown }
     var appActive: Bool { get { m.appActive } nonmutating set { m.appActive = newValue } }
-    var powerSaving: Bool { get { m.powerSaving } nonmutating set { m.powerSaving = newValue } }      // POWER SAVER (2026-12-31)
+    var paceLevel: Int { get { m.paceLevel } nonmutating set { m.paceLevel = newValue } }      // POWER SAVER, FRAME PACE (2026-12-31)
     var meters: FourfoldTelemetry { m.meters }
     var swing: Int { get { m.swing } nonmutating set { m.swing = newValue } }
     var stepIndex: Int { get { m.stepIndex } nonmutating set { m.stepIndex = newValue } }
@@ -142,17 +142,10 @@ struct FourfoldRootView: View {
     var euclideousOutputMutes: EuclideousOutputMutes { get { m.euclideousOutputMutes } nonmutating set { m.euclideousOutputMutes = newValue } }   // MUTE TAB (2026-11-02)
     var euclideousGridChance: EuclideousGridChance { get { m.euclideousGridChance } nonmutating set { m.euclideousGridChance = newValue } }   // GRID CHANCE (2026-11-22): the two grids' per-axis chance (undoable)
     var euclideousRiffsSeq: EuclideousRiffsSeq { get { m.euclideousRiffsSeq } nonmutating set { m.euclideousRiffsSeq = newValue } }
-    var euclideousRiffPositions: [Int] { get { m.euclideousRiffPositions } nonmutating set { m.euclideousRiffPositions = newValue } }
-    var euclideousMaskPositions: [Int] { get { m.euclideousMaskPositions } nonmutating set { m.euclideousMaskPositions = newValue } }
     var euclideousRiffLivePool: [UInt8] { get { m.euclideousRiffLivePool } nonmutating set { m.euclideousRiffLivePool = newValue } }
     var euclideousSourceStatus: Router.EuclideousSourceStatus { get { m.euclideousSourceStatus } nonmutating set { m.euclideousSourceStatus = newValue } }
     var euclideousLanePools: [EuclideousLanePoolNotes] { get { m.euclideousLanePools } nonmutating set { m.euclideousLanePools = newValue } }
     var euclideousAnswerPhases: [Bool] { get { m.euclideousAnswerPhases } nonmutating set { m.euclideousAnswerPhases = newValue } }   // ANSWER (2026-11-02): which lanes are in phase B (changes once a unit — the only part of the status the page itself reads)
-    var euclideousLanesSeqStep: Int { get { m.euclideousLanesSeqStep } nonmutating set { m.euclideousLanesSeqStep = newValue } }
-    var euclideousRiffsSeqStep: Int { get { m.euclideousRiffsSeqStep } nonmutating set { m.euclideousRiffsSeqStep = newValue } }
-    var euclideousWipeEvent: [Router.EuclideousNoteViewEventSnapshot?] { get { m.euclideousWipeEvent } nonmutating set { m.euclideousWipeEvent = newValue } }
-    var euclideousStrikeEvent: [Router.EuclideousNoteViewEventSnapshot?] { get { m.euclideousStrikeEvent } nonmutating set { m.euclideousStrikeEvent = newValue } }
-    var euclideousRiffWalkState: [Int64] { get { m.euclideousRiffWalkState } nonmutating set { m.euclideousRiffWalkState = newValue } }
     var euclideousResetSpanBars: Int { get { m.euclideousResetSpanBars } nonmutating set { m.euclideousResetSpanBars = newValue } }
     var euclideousKeyRoot: Int { get { m.euclideousKeyRoot } nonmutating set { m.euclideousKeyRoot = newValue } }
     var euclideousKeyType: ScaleType { get { m.euclideousKeyType } nonmutating set { m.euclideousKeyType = newValue } }
@@ -256,6 +249,7 @@ struct FourfoldRootView: View {
         .background(FourfoldNoticePresenter(notice: $m.notice).frame(width: 0, height: 0))   // KEEP UNREADABLE STATE: the "could not be opened" message
         .background(fourfoldTouchMarksLayer)   // DEMO MODE §1: TOUCH MARKS (OFF ⇒ nothing is mounted)
         .overlay(alignment: .bottomLeading) { FourfoldUndoProbe(m: m, au: au, visibility: visibility) }   // UNDO AUDIT: draws nothing unless the app was launched with `--undo-probe`
+        .overlay(alignment: .bottomTrailing) { FourfoldLiveCheckView().offset(x: -4) }   // PAGE BUILDS: draws nothing unless the app was launched with `--live-check` (Debug builds)
         .overlay(alignment: .bottomTrailing) { FourfoldStackProbeView() }   // STACK BUDGET GUARD: draws nothing unless the app was launched with `--stack-probe` (Debug builds)
     }
 
@@ -283,7 +277,7 @@ struct FourfoldRootView: View {
             EuclideousPage(lines: euclideousLines,
                                                riffs: euclideousRiffs, activeRiff: euclideousActiveRiff, riffPoly: euclideousRiffPoly, polyRiff: euclideousPolyRiff ?? EuclideousPolyRiff(),
                                                drumPadLink: euclideousDrumPadLink, drumPadLatch: euclideousDrumPadLatch, drumPadLock: euclideousDrumPadLock,   // DRUM GRID (2026-12-01 · AMD 2)
-                                               riffPositions: euclideousRiffPositions, riffWalkState: euclideousRiffWalkState, maskPositions: euclideousMaskPositions, riffLivePool: euclideousRiffLivePool,
+                                               walkLive: meters.walk, ticks: place.ticks, riffLivePool: euclideousRiffLivePool,
                                                lanesSeq: euclideousLanesSeq, riffsSeq: euclideousRiffsSeq, fx: euclideousFX,
                                                emitterRatchets: emitterRatchets, emitterCCs: emitterCCs, outputMutes: euclideousOutputMutes, gridChance: euclideousGridChance, gridChanceFlash: meters.gridChanceFlash,
                                                euclideousAllChain: euclideousAllChain,
@@ -298,8 +292,6 @@ struct FourfoldRootView: View {
                                                gateGrid: gateGrid,
                                                onSetVelGate: { setVelGate($0, column: $1, level: $2, newStep: $3) },
                                                rollLive: meters.rolls, outLive: meters.out, outNames: place.outNames, laneRatchLive: place.laneRatchets, emitterLive: place.emitters, ccLive: meters.cc,
-                                               lanesSeqStep: euclideousLanesSeqStep, riffsSeqStep: euclideousRiffsSeqStep,
-                                               wipeEvents: euclideousWipeEvent, strikeEvents: euclideousStrikeEvent,
                                                pulseFeed: meters.pulse, pulseLevel: pulseLevel, drumLiveVel: meters.drumVel,
                                                resetSpanBars: euclideousResetSpanBars, keyRoot: euclideousKeyRoot, keyType: euclideousKeyType,
                                                // SWING (2026-10-17): the SAME global setter/readback ArrangementBar's own header
@@ -1386,6 +1378,7 @@ struct FourfoldRootView: View {
     }
     /// The page is on screen, for the first time or again.
     private func pageIsBack() {
+        FourfoldBuildMeter.start(); FourfoldFramePace.start()      // once each, whoever is first
         // FOURFOLD CONTROLLER (review 2026-12-26): SwiftUI can make a part of the page while its window is away (its instance has come back). It is as much away as the window is.
         if alone != nil, !visibility.onScreen { m.windows.went(place); return }
         if !m.windows.any { appActive = true }                    // the notifications that say so are heard by the views, and there was none: what the state last heard may be an hour old
@@ -1936,14 +1929,10 @@ struct FourfoldRootView: View {
     // 30 Hz for nobody). The lock's document duties below still run, as they did.
     // UNSEEN WINDOWS (2026-12-29): the same for a window its host has made and not yet shown, unless another window shows this page (a Controller's side): this one looks for all of them (`looks`), and stands frozen meanwhile (`whileShown`).
     if !appActive || !visibility.hostHasShown && !m.windows.others(than: place) { applyLandedLockSnaps(); applyLockStoppedRule(); return }
-    let rp = au.pollEuclideousRiffPositions()
-    if rp != euclideousRiffPositions { euclideousRiffPositions = rp }
-    let rws = au.pollEuclideousRiffWalkState()
-    if rws != euclideousRiffWalkState { euclideousRiffWalkState = rws }
-    let mp = au.pollEuclideousMaskPositions()
-    if mp != euclideousMaskPositions { euclideousMaskPositions = mp }
+    FourfoldFramePace.beSlow()   // a test seam: nothing without its launch argument
+    let hit = meters.walk.update(positions: au.pollEuclideousRiffPositions(), state: au.pollEuclideousRiffWalkState())      // PAGE BUILDS (2026-12-31): not published. What follows the hits is told at the end of this poll
     let rlp = au.pollEuclideousRiffLivePool()
-    if rlp != euclideousRiffLivePool { euclideousRiffLivePool = rlp }
+    if rlp != euclideousRiffLivePool { euclideousRiffLivePool = rlp; FourfoldBuildMeter.cause("RiffLivePool") }
     let struck = au.pollNoteRoll()   // the ring has one consumer: every view that draws the notes shares this drain
     meters.rolls.poll(records: struck, beat: meters.beat, playing: d.effectivePlaying)   // CARD BACKS §5: the rolls and jack lights, from the same 30 Hz poll
     meters.gridChanceFlash.poll(events: au.pollGridChanceEvents(), anchorBeat: meters.beatAnchor, anchorAt: meters.beatAnchorAt, tempo: meters.tempo, beat: meters.beat, playing: d.effectivePlaying)   // GRID CHANCE amd 2 §1/§3: the % toggle's cell flashes, onset-stamped on the display clock like PULSE, from the same 30 Hz poll
@@ -1951,7 +1940,8 @@ struct FourfoldRootView: View {
     // a Controller's side keeps moving. That is so for the lane tabs, and since the same day for the lower-right panel, which a side can show too (OUT's names, RATCH's steps). What only the whole page shows is kept moving only for it.
     let whole = alone == nil || m.windows.whole, places = placesOnScreen
     let lri = au.pollLaneRatchetIndexPacked(), lrs = au.pollLaneRatchetState()
-    for p in places { p.laneRatchets.update(packed: lri, state: lrs, running: d.effectivePlaying) }   // DRUM RATCH ON THE LANES §3.10
+    var counted = false      // the ratchets have counted on: the RATCH tab's strips show it. It can come a poll after the hit it belongs to
+    for p in places where p.laneRatchets.update(packed: lri, state: lrs, running: d.effectivePlaying) { counted = true }   // DRUM RATCH ON THE LANES §3.10
     let eri = au.pollEmitterIndexPacked()
     for p in places { p.emitters.update(packed: eri, running: d.effectivePlaying) }   // RATCH tab §3.10: each output's current pattern index, from the same 30 Hz poll (cleared while the transport is not running)
     if whole {
@@ -1959,49 +1949,33 @@ struct FourfoldRootView: View {
     }
     let dlv = au.pollDrumLiveVel(); meters.drumVel.packed = dlv.vel; meters.drumVel.kitNotes = dlv.kitNotes; meters.drumVel.partNotes = dlv.notes; meters.drumVel.updateStrikes(seq: dlv.strikes, now: ProcessInfo.processInfo.systemUptime); meters.drumVel.gatePacked = au.pollDrumLiveGate(); let lgm = au.pollLiveGateModes(); meters.drumVel.modeLength = lgm.length; meters.drumVel.offParts = lgm.off   // DRUM VELOCITY TAB §2.6 · GATE TAB §2.6   // CC tab (Nov 2026): each output's current CC value, same poll
     let ss = au.pollEuclideousSourceStatus()   // SOURCES STACK: lane-1 source status on the existing 30 Hz poll (no new timer)
-    if ss != euclideousSourceStatus { euclideousSourceStatus = ss }
+    if ss != euclideousSourceStatus { euclideousSourceStatus = ss; FourfoldBuildMeter.cause("SourceStatus") }
     let ans = au.pollEuclideousAnswerStatus()   // ANSWER: each lane's running cycle (the CYCLE row's phase bar), same 30 Hz poll
     let lps = au.pollEuclideousLanePoolStatus()   // ANSWER: each lane's pool as it is choosing from it (the POOL tab's NOW row), same 30 Hz poll
     for p in places { p.answer.update(status: ans, pools: lps) }   // leaf views observe this; the page body does not
     let lpn = lps.map { EuclideousLanePoolNotes($0) }   // the page reads only the notes of each pool (the NOTES keys), so it re-runs when a pool changes, not at the hit rate
-    if lpn != euclideousLanePools { euclideousLanePools = lpn }
+    if lpn != euclideousLanePools { euclideousLanePools = lpn; FourfoldBuildMeter.cause("LanePools") }
     pollOut(struck)   // after the pools, which name its notes
     let phs2 = ans.map { $0.running && $0.phaseB && d.effectivePlaying }
-    if phs2 != euclideousAnswerPhases { euclideousAnswerPhases = phs2 }   // the page changes with the PHASE (once a unit), not with the playhead
+    if phs2 != euclideousAnswerPhases { euclideousAnswerPhases = phs2; FourfoldBuildMeter.cause("AnswerPhases") }   // the page changes with the PHASE (once a unit), not with the playhead
     applyLandedLockSnaps()   // LANE LOCK: a snap the render thread has landed is written into the document within a poll tick (30 Hz)
     applyLockStoppedRule()   // LANE LOCK 6.5: a stopped page has no lines to wait for
-    let lss = au.pollEuclideousLanesSeqStep()
-    if lss != euclideousLanesSeqStep { euclideousLanesSeqStep = lss }
-    let rss = au.pollEuclideousRiffsSeqStep()
-    if rss != euclideousRiffsSeqStep { euclideousRiffsSeqStep = rss }
-    // RIFF-CELL WIPES (Paul 2026-10-10 ferry): drain the per-lane event queue and fold it into
-    // ONE reconciled slot — the NOTE VIEW panel this queue originally also fed (euclideousNV
-    // LastEvent/RestFlash) was RETIRED by the 2026-10-14 sequencer-panel ferry (superseded by
-    // the new SEQUENCER panel); this wipe-mark reconciliation is genuinely separate (it feeds
-    // the riff grid's own walk-arrow markers, not that panel) and survives unchanged. Only a
-    // genuinely wipe-eligible event (column >= 0) ever overwrites it, so an ordinary FILL/
-    // CHORD-extra push (column == -1) can't clobber a wipe still mid-sweep.
+    // Each lane's events, drained here for the strike effects. (The riff grid's wipes and the NOTES keys' flash, which read them too, are gone; PAGE BUILDS 2026-12-31 took away the two published copies that built the page at every hit for nobody.)
     let nvEvents = au.pollEuclideousNoteViewEvents()
     if nvEvents.count == 4 {
-        var newWipe = euclideousWipeEvent, changed = false
-        var newStrike = euclideousStrikeEvent, strikeChanged = false
-        for lane in 0..<4 {
-            for ev in nvEvents[lane] where ev.column >= 0 {
-                newWipe[lane] = ev
-                changed = true
-            }
-            // A strike = a hit (kind 0) or a tied hit (kind 3) that actually carries notes; kind 2 is the SKIP rest flash.
-            for ev in nvEvents[lane] where (ev.kind == 0 || ev.kind == 3) && !ev.notes.isEmpty {
-                newStrike[lane] = ev
-                strikeChanged = true
-            }
-        }
-        if changed { euclideousWipeEvent = newWipe }
-        if strikeChanged { euclideousStrikeEvent = newStrike }
+        #if DEBUG
+        meters.walk.note(nvEvents)
+        #endif
         // PULSE: the same drained events, kept with their velocities and stamped on the display clock the comet dot reads (nothing new is polled).
         for lane in 0..<4 { meters.pulse.ingest(lane: lane, events: nvEvents[lane], anchorBeat: meters.beatAnchor, anchorAt: meters.beatAnchorAt, tempo: meters.tempo) }
     }
-
+    // PAGE BUILDS (2026-12-31): the parts that follow the hits and have no frame clock are drawn again by themselves, in every view of this page that is on screen; and each looks whether a lane has begun another pass.
+    if hit {
+        FourfoldBuildMeter.cause("hit")
+        if EuclideousWalkLive.buildsPage { m.objectWillChange.send() }
+        for p in places { p.ticks.hits.tick() }
+    } else if counted { for p in places { p.ticks.hits.tick() } }
+    if d.effectivePlaying { for p in places { p.ticks.polled.send() } }
     }
     /// OUT GRID: the notes this poll drained, for the OUT tab. A melodic label is named as the STACK grid names it, from the lane's own pool.
     private func pollOut(_ struck: [NoteRollRecord]) {
@@ -2022,9 +1996,11 @@ struct FourfoldRootView: View {
     func slowPoll() {
         // POWER SAVER (2026-12-31): asked four times a second, which costs nothing; the instance's own copy, published, makes its page lay its animations out again when the answer changes (each instance of a host has its own).
         let saving = FourfoldPowerSaver.forced || FourfoldPowerSaver.wanted(lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, thermal: ProcessInfo.processInfo.thermalState)
-        if saving != powerSaving { FourfoldPowerSaver.on = saving; powerSaving = saving }
+        if saving != FourfoldPowerSaver.on { FourfoldPowerSaver.on = saving }
+        if paceLevel != FourfoldPowerSaver.level { paceLevel = FourfoldPowerSaver.level; FourfoldBuildMeter.cause("pace") }
         if FourfoldUndoProbe.enabled, FourfoldUndoProbeHost.pageStopped { return }
         guard uiAppeared, let au else { return }
+        if d.effectivePlaying, appActive, visibility.hostHasShown { FourfoldFramePace.plays() }   // FRAME PACE: its second counts
         if alone == nil {
             visibility.checkSizes()   // PAGE HEIGHT §2.9
             if let n = au.takeUnreadableNotice() { m.notice = FourfoldNotice(title: n.heading, message: n.message) }   // KEEP UNREADABLE STATE: a session that could not be opened — say so, once (in its own window, whichever looks for all; until then a Controller's side takes no touch)
@@ -2096,6 +2072,7 @@ struct FourfoldRootView: View {
         // why this went unnoticed until a low-motion-tolerant view — the new PART ROW ROLL — made it obvious).
         // `nd.beat` is ALREADY the effective (host-or-free-run) beat (Kernel.swift: "EFFECTIVE beat... UI beat-driven
         // playheads work while the host is stopped") — only this BOOLEAN was mismatched to the wrong field.
+        let barChanged = meters.beatsPerBar != nd.beatsPerBar, anchoredAt = meters.beatAnchorAt
         meters.beatsPerBar = nd.beatsPerBar
         // RESTART CHAINS (2026-10-19 ferry §12.2, render-thread safety): `migrateRestartChains` allocates
         // and walks a bounded-but-real 128-bar window — NOT safe to call from `Router.runEuclidLine` (the
@@ -2139,8 +2116,10 @@ struct FourfoldRootView: View {
         }
         meters.pulse.noteTransport(playing: nd.effectivePlaying, at: Date())   // PULSE: a start drops the last run's strikes, a stop starts the 1.5 s settle
         let moved = meters.syncBeat(nd.beat, tempo: nd.tempo, playing: nd.effectivePlaying, at: Date())   // BEAT clock (4 Hz) → the telemetry; playheads extrapolate at 30 fps. DEJITTER: re-anchors only on a discontinuity, else free-runs (see syncBeat) → no 4 Hz stutter
-        if moved { m.objectWillChange.send() }   // a stopped song was moved: nothing else would draw the strips' numbers and the header's chord for its new place
-        if nd.playing != d.playing || nd.effectivePlaying != d.effectivePlaying || nd.tempo != d.tempo || nd.pass != d.pass { d = nd }
+        // PAGE BUILDS (2026-12-31): the page is handed the beat's anchor and the bar's length as values. When the host jumps or loops while it plays, or changes its bar, they are others, and no hit builds the page any more: it is built for that.
+        let jumped = nd.effectivePlaying && (meters.beatAnchorAt != anchoredAt || barChanged)
+        if moved || jumped { FourfoldBuildMeter.cause(moved ? "moved" : "jumped"); m.objectWillChange.send() }   // a stopped song was moved: nothing else would draw the strips' numbers and the header's chord for its new place
+        if nd.playing != d.playing || nd.effectivePlaying != d.effectivePlaying || nd.tempo != d.tempo || nd.pass != d.pass { FourfoldBuildMeter.cause(nd.pass != d.pass ? "d.pass" : "d"); d = nd }
         let nb = au.uiBusChannels();   if nb != busChannels { busChannels = nb }
         let ian = au.uiIgnoreAllNotesOff(); if ian != ignoreAllNotesOff { ignoreAllNotesOff = ian }
         let cp = au.uiClashPolicy(); if cp != clashPolicy { clashPolicy = cp }
@@ -2157,6 +2136,7 @@ struct FourfoldRootView: View {
 final class FourfoldPagePlace: ObservableObject {
     /// ANSWER (2026-11-02): each lane's running cycle (the CYCLE row's phase bar) and the pool it is choosing from (the POOL tab's NOW row).
     let answer = AnswerLiveModel()
+    let ticks = EuclideousPageTicks()                                                              // PAGE BUILDS (2026-12-31): what of the page is drawn again at a hit, and at a new pass
     let laneRatchets = LaneRatchetLive()                                                           // DRUM RATCH ON THE LANES §3.10: the lanes' own ratchets
     let emitters = EmitterRatchetLive()                                                            // RATCH tab §3.10: each output's pattern index at its latest hit
     let outNames = OutGridNames()                                                                  // OUT GRID: the names, and the buttons this view has seen go off
@@ -2201,8 +2181,8 @@ final class FourfoldModel: ObservableObject {
     @Published var lastStuckPanics: UInt64 = 0   // a8 STUCK-NOTE: last-seen heal count — the poll logs a heal ONCE (off the render thread) when this rises
     @Published var windows = FourfoldPageWindows()     // §4c INVISIBLE=FROZEN: where this page is on screen (`FourfoldRootView.uiAppeared`)
     @Published var appActive: Bool = true
-    /// POWER SAVER (2026-12-31): what `FourfoldPowerSaver.on` was when this instance's page last asked. Published so that the page lays its animations out again when it changes.
-    @Published var powerSaving: Bool = false
+    /// POWER SAVER, FRAME PACE (2026-12-31): what `FourfoldPowerSaver.level` was when this instance's page last asked. Published so that the page lays its animations out again when it changes.
+    @Published var paceLevel = 0
     let meters = FourfoldTelemetry()
     @Published var swing: Int = 50
     @Published var stepIndex: Int = 2
@@ -2244,17 +2224,10 @@ final class FourfoldModel: ObservableObject {
     @Published var euclideousOutputMutes = EuclideousOutputMutes()   // MUTE TAB (2026-11-02): the document's four per-output mutes; all defaults when nothing is stored
     @Published var euclideousGridChance = EuclideousGridChance()   // GRID CHANCE (2026-11-22): the two grids' per-axis chance; all 100 when nothing is stored (the open/axis editor flags are EuclideousPage @State, §1.3)
     @Published var euclideousRiffsSeq: EuclideousRiffsSeq = EuclideousRiffsSeq()
-    @Published var euclideousRiffPositions: [Int] = [-1, -1, -1, -1]
-    @Published var euclideousMaskPositions: [Int] = [-1, -1, -1, -1]
     @Published var euclideousRiffLivePool: [UInt8] = []
     @Published var euclideousSourceStatus = Router.EuclideousSourceStatus()
     @Published var euclideousAnswerPhases = [Bool](repeating: false, count: 4)   // ANSWER (2026-11-02): lanes in phase B
     @Published var euclideousLanePools = [EuclideousLanePoolNotes](repeating: EuclideousLanePoolNotes(), count: 4)   // POOL (2026-11-02): each lane's pool for the NOTES keys — changes with a pool, not with every hit
-    @Published var euclideousLanesSeqStep: Int = -1
-    @Published var euclideousRiffsSeqStep: Int = -1
-    @Published var euclideousWipeEvent: [Router.EuclideousNoteViewEventSnapshot?] = [nil, nil, nil, nil]
-    @Published var euclideousStrikeEvent: [Router.EuclideousNoteViewEventSnapshot?] = [nil, nil, nil, nil]
-    @Published var euclideousRiffWalkState: [Int64] = Array(repeating: 0, count: 4)
     @Published var euclideousResetSpanBars: Int = 0
     @Published var euclideousKeyRoot: Int = 0
     @Published var euclideousKeyType: ScaleType = .naturalMinor

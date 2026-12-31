@@ -25,6 +25,52 @@ final class PerfTests: XCTestCase {
         XCTAssertFalse(FourfoldPowerSaver.wanted(lowPower: false, thermal: .nominal)); XCTAssertFalse(FourfoldPowerSaver.wanted(lowPower: false, thermal: .fair))
     }
 
+    // MARK: FRAME PACE (Paul 2026-12-31: "Let the page slow itself down")
+
+    private func run(_ p: inout FourfoldFramePacer, _ busy: Double, _ seconds: Int) -> Int { var l = p.level; for _ in 0..<seconds { l = p.look(busy: busy) }; return l }
+
+    func testThePaceStaysFullWhileThePageKeepsUp() {
+        var p = FourfoldFramePacer()
+        XCTAssertEqual(run(&p, 0.55, 600), 0); XCTAssertEqual(run(&p, 0.74, 600), 0, "busy, but it keeps up")
+        for _ in 0..<100 { XCTAssertEqual(p.look(busy: 0.98), 0, "one bad second (a window opening, a scene) is no reason"); XCTAssertEqual(p.look(busy: 0.5), 0) }
+    }
+    /// Awake is not the same as working (the simulator, 2026-12-31: awake 85 %, working 40 %): waiting for the graphics driver is no reason, a thread that never sleeps is.
+    func testThePaceGoesByTheWorkAndNotByTheWaiting() {
+        var p = FourfoldFramePacer()
+        for _ in 0..<300 { XCTAssertEqual(p.look(busy: 0.40, awake: 0.89), 0) }
+        XCTAssertEqual(p.look(busy: 0.40, awake: 0.99), 0); XCTAssertEqual(p.look(busy: 0.40, awake: 0.99), 1)
+        for _ in 0..<FourfoldFramePacer.firstPatience { _ = p.look(busy: 0.36, awake: 0.60) }
+        XCTAssertEqual(p.level, 0, "a session like DENSE comes back")
+    }
+    func testThePaceGoesTo30ThenTo20AndNoFurther() {
+        var p = FourfoldFramePacer()
+        XCTAssertEqual(run(&p, 0.88, 1), 0); XCTAssertEqual(run(&p, 0.88, 1), 1, "two seconds too busy: 30 a second")
+        XCTAssertEqual(run(&p, 0.88, 1), 1); XCTAssertEqual(run(&p, 0.88, 1), 2, "still too busy at 30: 20 a second"); XCTAssertEqual(run(&p, 1, 60), 2)
+    }
+    func testThePaceComesBackOnlyWithRoomToSpare() {
+        var p = FourfoldFramePacer(); _ = run(&p, 0.9, 2)
+        XCTAssertEqual(run(&p, 0.62, 300), 1, "no room: it stays at 30")
+        XCTAssertEqual(run(&p, 0.30, FourfoldFramePacer.firstPatience - 1), 1); XCTAssertEqual(run(&p, 0.30, 1), 0, "eight seconds with room: the full rate")
+        XCTAssertEqual(run(&p, 0.30, FourfoldFramePacer.trial + 1), 0, "it lasts")
+        XCTAssertEqual(run(&p, 0.9, 4), 2); XCTAssertEqual(run(&p, 0.2, FourfoldFramePacer.firstPatience), 1, "from 20, by way of 30")
+    }
+    /// A load the reading takes for lighter than it is: each step up that doesn't last doubles the wait, to two minutes, and one that lasts sets it back.
+    func testThePaceDoesNotGoToAndFro() {
+        var p = FourfoldFramePacer(), changes = 0, last = 0
+        for _ in 0..<1800 { let l = p.look(busy: p.level == 0 ? 0.9 : 0.3); if l != last { changes += 1; last = l } }
+        XCTAssertLessThanOrEqual(changes, 40, "half an hour of the worst case"); XCTAssertEqual(p.patience, FourfoldFramePacer.mostPatience)
+        _ = run(&p, 0.3, 400); XCTAssertEqual(p.level, 0); XCTAssertEqual(p.patience, FourfoldFramePacer.firstPatience)
+    }
+    func testThePaceSetsTheAnimationsRateAndThePowerSaverGoesBeforeIt() {
+        defer { FourfoldPowerSaver.pace = 0; FourfoldPowerSaver.on = false }
+        func fps(_ base: Double, reduceMotion: Bool = false) -> Double { euclideousAnimFrameSlack / euclideousAnimInterval(1 / base, reduceMotion: reduceMotion) }
+        for (pace, from60, from30) in [(0, 60.0, 30.0), (1, 30, 30), (2, 20, 20)] {
+            FourfoldPowerSaver.pace = pace
+            XCTAssertEqual(fps(60), from60, accuracy: 1e-9); XCTAssertEqual(fps(30), from30, accuracy: 1e-9); XCTAssertEqual(fps(4), 4, accuracy: 1e-9); XCTAssertEqual(fps(60, reduceMotion: true), 20, accuracy: 1e-9)
+        }
+        FourfoldPowerSaver.pace = 1; FourfoldPowerSaver.on = true; XCTAssertEqual(FourfoldPowerSaver.level, 2); FourfoldPowerSaver.on = false; XCTAssertEqual(FourfoldPowerSaver.level, 1)
+    }
+
     /// BUG HUNT 2026-12-12 (item 11): the walk config is built once per lane per set of inputs, and the generation moves exactly when an input does.
     func testWalkConfigHolderBuildsOncePerInputs() {
         let holder = EuclideousWalkConfigHolder()

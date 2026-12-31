@@ -112,8 +112,9 @@ struct EuclidLaneBox: View {
     var strip: EuclideousStripPlan? = nil
     var stripCurrent: ((_ liveBeat: Double, _ date: Date) -> EuclideousStripCurrent?)? = nil
     // LANE STRIP BANDS ferry (2026-11-12): this lane's two parts' held notes (riff = even part, stack = odd), for the header/footer sounding rings and the cell rank outlines (note-on to note-off). Empty (the BUILD page) ⇒ no rings/outlines.
-    var riffHeld: [NoteRollNote] = []
-    var stackHeld: [NoteRollNote] = []
+    /// Asked at every frame (PAGE BUILDS, 2026-12-31): a note is struck and let go without the page being built.
+    var riffHeld: () -> [NoteRollNote] = { [] }
+    var stackHeld: () -> [NoteRollNote] = { [] }
     // LANE STRIP BANDS ferry (2026-11-12) §5: the lane's CC source curve (the first emitter it routes to with CC on), for the faint trace across the cells. nil ⇒ no trace.
     var ccInput: EuclideousStripCCInput? = nil
     // PULSE ferry (2026-10-20): the strike feed the strip's chips and keys flash from. `pulseFeed` nil (the BUILD-page editor) ⇒ no strikes. `pulseScale` is P (0 OFF / 0.6 SUBTLE / 1 FULL),
@@ -394,8 +395,9 @@ struct EuclidCometBar: View {
     var strip: EuclideousStripPlan? = nil
     var stripCurrent: ((_ liveBeat: Double, _ date: Date) -> EuclideousStripCurrent?)? = nil
     // LANE STRIP BANDS ferry (2026-11-12): this lane's two parts' held notes (riff = even part, stack = odd), for the header/footer sounding rings and the cell rank outlines (note-on to note-off). Empty (the BUILD page) ⇒ no rings/outlines.
-    var riffHeld: [NoteRollNote] = []
-    var stackHeld: [NoteRollNote] = []
+    /// Asked at every frame (PAGE BUILDS, 2026-12-31): a note is struck and let go without the page being built.
+    var riffHeld: () -> [NoteRollNote] = { [] }
+    var stackHeld: () -> [NoteRollNote] = { [] }
     // LANE STRIP BANDS ferry (2026-11-12) §5: the lane's CC source curve (the first emitter it routes to with CC on), for the faint trace across the cells. nil ⇒ no trace.
     var ccInput: EuclideousStripCCInput? = nil
     // PULSE ferry (2026-10-20): the strike feed (nil ⇒ no strikes), P, whether the page is playing or settling after a stop, and the lane's index in the feed.
@@ -591,7 +593,7 @@ struct EuclidCometBar: View {
                     let bandFrames = laneStripBandFrames(xs: xs, columnW: boxW, T: size.height, riffFrac: riffBandFrac, stackFrac: stackBandFrac, slim: slim)
                     let playheadStep: Int? = running ? euclideousStripPlayheadStep(raw: cometRaw, n: n, dir: dir) : nil
                     // §3.4/§4.4/§4.6: a held note enters the step the sweep was on at its onset (cometRawAt), so a ring/outline never disagrees with the engine. Empty held sets (stopped / the BUILD page) ⇒ no rings or outlines.
-                    let soundingHits = strip.legs[stripLeg].hits
+                    let soundingHits = strip.legs[stripLeg].hits, riffHeld = self.riffHeld(), stackHeld = self.stackHeld()
                     let sounding = (riffHeld.isEmpty && stackHeld.isEmpty) ? LaneStripSounding(riffRing: [], stackChip: [], stackChipRanks: [], stackRing: [], stackOutline: [])
                         : laneStripSounding(riffHeld: riffHeld, stackHeld: stackHeld, n: n, now: liveBeat, passBeats: Double(n) * sub,
                                             stepOf: { b in euclideousStripNoteStep(raw: cometRawAt(b), n: n, dir: dir) ?? -1 },   // §B1: ROUND to the nearest step (was floor, one early)

@@ -155,7 +155,7 @@ struct StripStage: View {
                              clock: EuclidLiveClock(stepBeats: sub, cols: 8, anchor: now, anchorAt: Date(), tempo: page == "cost" ? 120 : 0, playing: c.playhead != nil), rate: .r1_16, spanN: 0,
                              onRotateDelta: { _ in }, onHitsDelta: { _ in }, onStepsDelta: { _ in }, onAllRotateDelta: { _ in }, onAllHitsDelta: { _ in }, onDragState: { _, _ in },
                              onSelect: { }, onToggleEnabled: { },
-                             strip: p, riffHeld: held.riff, stackHeld: held.stack, ccInput: cc, pulseLane: c.lane, hitColourLane: c.hitLane, soloButton: button(true), soloButtonWidth: EuclideousLaneCardMetrics.playButtonW,
+                             strip: p, riffHeld: { held.riff }, stackHeld: { held.stack }, ccInput: cc, pulseLane: c.lane, hitColourLane: c.hitLane, soloButton: button(true), soloButtonWidth: EuclideousLaneCardMetrics.playButtonW,
                              soloDim: c.soloedOut, leadTile: button(false),
                              partsOffDim: !c.riffOn && !c.stackOn, compact: true, grouped: true, patternOverride: c.hits, tidyGround: ground)
             .frame(width: width, height: EuclideousLaneCardMetrics.cometRowH)
