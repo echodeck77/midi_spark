@@ -82,7 +82,7 @@ final class MiniSplitOneFillTests: XCTestCase {
     func testNoListedPresetHasASecondFill() {
         for p in [FourfoldProduct.miniMelodic, .miniDrums] {
             let listed = EuclideousPresets.listed(p.features)
-            XCTAssertEqual(listed.count, p == .miniMelodic ? 29 : 12, "§8.3 removes none: no factory preset has a second fill")
+            XCTAssertEqual(listed.count, p == .miniMelodic ? 21 : 12, "§8.3 removes none (eight left Mini Melodic with RESETS and FILL): no factory preset has a second fill")
             for e in listed { XCTAssertTrue(e.make().euclideousLinesResolved.allSatisfy { $0.fill2 == nil }, e.name) }
         }
         XCTAssertTrue(FourfoldProduct.fourfold.features.secondFill); XCTAssertFalse(FourfoldProduct.miniMelodic.features.secondFill); XCTAssertFalse(FourfoldProduct.miniDrums.features.secondFill)
