@@ -128,6 +128,19 @@ extension Host {
             ("all of them", { var d = self.preset(drums ? "DRUM RATCH HATS" : "RATCH ROLLS"); mix(&d); mutes(&d); d.euclideousEmitterCCs = self.preset("CC HIT RAMP").euclideousEmitterCCs; scenes(&d, middle: self.preset(base)); locked(&d); return d }),
         ]
         for (n, make) in made { docs.append(("made/" + n, bytes(make()))) }
+        // MINI SPLIT (ferry 2026-12-31) §8.2, test 3: a second fill, which no Mini has. It is cleared on every lane as the document opens; a bar lit only for it then has no fill, and a bar lit for both plays fill 1 every time.
+        func second(_ d: PluginState, loop: Int, which: Int) -> PluginState {
+            var s = d, ls = d.euclideousLinesResolved
+            for i in 0..<4 {
+                var one = EuclideousFill2(); one.fillBars = (0..<16).map { which != 1 && ($0 % 4 == 3 || $0 == i) }; one.fillSpeed = UInt8(1 + i); one.fillHits = [.keep, .all, .flip, .build][i]; one.fillOrder = [.fwd, .rev, .bounce, .stutter][i]
+                if drums { one.fillDrumOrder = [.run, .alt, .gaps, .stutter][i]; one.fillPoolLit = [true, false, true, true] }
+                var two = EuclideousFill2(); two.fillBars = (0..<16).map { which != 0 && ($0 % 4 == (which == 2 ? 3 : 1) || $0 == (i + 2) % 4) }; two.fillSpeed = UInt8(4 - i); two.fillLength = 2; two.fillChance = 50; two.fillLand = true; two.fillHits = .all
+                if drums { two.fillDrumOrder = [.gaps, .run, .stutter, .alt][i]; two.fillPoolLit = [false, true, false, true] }
+                ls[i].fill2 = one; ls[i] = ls[i].fillProjected(2); ls[i].fill2 = two; ls[i].fillOn = true; ls[i].fillLoop = UInt8(loop)
+            }
+            s.euclideousLines = ls; return s
+        }
+        for (n, loop, which) in [("fill 1 only, LOOP 4", 4, 0), ("fill 2 only, LOOP 8", 8, 1), ("both, LOOP 16", 16, 2), ("both, LOOP 4", 4, 2)] { docs.append(("second fill/" + n, bytes(second(preset(base), loop: loop, which: which)))) }
         // MINI MELODIC 2 (ferry 2026-12-29) §9, tests 3 to 6: documents that use FROM, FLIP HITS, TILT and LET RING. Mini Melodic gives a lane the hits it plays as its own as it opens them (`fourfoldFoldLanes`); LET RING plays on.
         func lanes(_ d: PluginState, _ f: (inout [EuclidLine]) -> Void) -> PluginState { var s = d, ls = d.euclideousLinesResolved; f(&ls); s.euclideousLines = ls; return s }
         let hand = [true, false, false, true, true, false, true, false]
@@ -169,6 +182,7 @@ extension Host {
                     let l = now(); if l.euclideousLocksResolved.contains(where: { $0.isLocked }) || l.fourfoldSceneRevert != nil || l.fourfoldSeqOn != nil { check(false, "\(doc.name): a lock, REVERT or a sequence is still on") }
                     // MINI MELODIC 2 §9.2, §9.6: nothing is left to fold, no lane follows another, and LET RING is as it came
                     var again = l; if fourfoldTakeIn(&again) { check(false, "\(doc.name): something is left to take in") }
+                    if l.euclideousLinesResolved.contains(where: { $0.fill2 != nil }) { check(false, "\(doc.name): a lane still has a second fill") }      // MINI SPLIT §8.2
                     if !own.euclidFrom, (0..<4).contains(where: { l.euclideousLinesResolved[$0].euclidFromResolved(ownLane: $0) != nil }) { check(false, "\(doc.name): a lane still follows another") }
                     if l.euclideousLinesResolved.map(\.notesRingResolved) != decoded(doc.data)!.euclideousLinesResolved.map(\.notesRingResolved) { check(false, "\(doc.name): LET RING is not as it came") }
                     self.au.editDocument { $0.euclideousKeyRoot = 7 }
@@ -323,7 +337,9 @@ extension Host {
             // ── every road: the document arrives as a session would bring it, and is HEARD so. Each plays against the same document set as a host's session, whose take-in and sound the lines above prove.
             let hard: () -> PluginState = {
                 var d = self.preset(base); if !drums { d = lanes(d) { l in l[1].euclidFrom = 0; l[1].euclidFromOffset = 2; l[2].patternMiss = true; l[3].tilt = -1; l[0].notesRing = true } }      // MINI MELODIC 2 §9: …and everything it folds
-                scenes(&d, middle: self.preset(base)); locked(&d); d.fourfoldSeqOn = true; if !drums { sources(&d, [midi, pick, keyBit, two]) }; return d
+                scenes(&d, middle: self.preset(base)); locked(&d); d.fourfoldSeqOn = true; if !drums { sources(&d, [midi, pick, keyBit, two]) }
+                d = second(d, loop: 8, which: 2)      // MINI SPLIT §8.2: …and a second fill on every lane
+                return d
             }
             let roads: [(String, () -> Void)] = [
                 ("LOAD, a user preset", { _ = PresetStore.save(hard(), as: minePreset); self.au.loadPreset(named: minePreset) }),

@@ -6272,10 +6272,25 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         func pos(_ r: CGRect, _ v: AnyView) -> AnyView { AnyView(v.frame(width: r.width, height: r.height).position(x: r.midX, y: r.midY)) }
         func ax(_ e: EuclideousFillTwoAXElement, _ v: AnyView) -> AnyView { AnyView(v.accessibilitySortPriority(euclideousFillTwoAXPriority(e))) }   // AMENDMENT 1 §5.3: VoiceOver's order
         let fillOn = line.fillOnResolved
-        let shownFill = fillEditOf(idx)   // FILL TWO §5.4: every control's spoken label is prefixed by the fill it shows
+        let shownFill = L.one ? 0 : fillEditOf(idx)   // FILL TWO §5.4: every control's spoken label is prefixed by the fill it shows (MINI SPLIT §8.1: a Mini's one fill has no number, 0)
         var layers: [AnyView] = []
-        // AMENDMENT 1 §3.1: FILL — the top of the right column (PLAY RIFF's lamp + "FILL", in one line)
-        if part == .controls { layers.append(pos(L.fillTile, ax(.fill, fillV2FillTile(on: fillOn, accent: accent, size: L.fillTile.size, idx: idx)))) }
+        // AMENDMENT 1 §3.1: FILL — the top of the right column (PLAY RIFF's lamp + "FILL", in one line). MINI SPLIT §8.4: in a Mini the leading tile, its lamp over its word
+        if part == .controls {
+            layers.append(pos(L.fillTile, ax(.fill, L.one ? fillV2FillTileStacked(on: fillOn, accent: accent, size: L.fillTile.size, idx: idx) : fillV2FillTile(on: fillOn, accent: accent, size: L.fillTile.size, idx: idx))))
+        }
+        // MINI SPLIT §8.1, §8.4: a Mini's one row of bars, FILL TAB V2's cell with its number chip. Row 1 of the prediction is the lane's one fill (it has no second: `fourfoldTakeIn`)
+        if part == .cells, L.one {
+            let bars = line.fillBarsResolved, drum = line.laneModeResolved == .drum
+            for i in 0..<min(loop, L.cells.count) {
+                let bar = cycleStart + i, current = barNow == bar, lit = i < bars.count && bars[i]
+                let rb = i < entry.rows[0].count ? entry.rows[0][i] : EuclideousFillRollBar()
+                let sounding = lit && current && fillOn && !rb.skipped && (beat.map { $0 >= rb.regionLo - 1e-9 && $0 < rb.regionHi && rb.regionHi > rb.regionLo } ?? false)
+                layers.append(pos(L.cells[i], ax(.cell(fill: 1, bar: i), AnyView(EuclideousFillV2CellView(lane: idx, i: i, rb: rb, lit: lit, fillOn: fillOn, current: current, sounding: sounding, prog: prog, accent: lane100(accent),
+                                                                                                size: L.cells[i].size, lo: entry.lo, hi: entry.hi, barLo: Double(bar) * bpb, bpb: bpb, drum: drum, one: true,
+                                                                                                onTap: { self.editStep(idx, true) { $0.fillBars = self.fillBarsToggled($0, i) } }).equatable()))))
+            }
+            return layers
+        }
         // FILL TWO §3.4–§3.8: two rows of cells (row 1 = fill 1, row 2 = fill 2), the number strip between them; AMENDMENT 1 §2: the row tabs and the edited row's frame
         if part == .cells {
             let (a1, a2) = fillTwoArmed(line)
@@ -6406,7 +6421,9 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     }
     // MARK: FILL TWO (2026-12-20) — which fill the tab edits, and the taps
     /// §1.8 the fill (1 or 2) lane `idx`'s FILL tab controls show and write.
-    private func fillEditOf(_ idx: Int) -> Int { idx >= 0 && idx < fillEdit.count && fillEdit[idx] == 2 ? 2 : 1 }
+    private func fillEditOf(_ idx: Int) -> Int { FourfoldFeatures.current.secondFill && idx >= 0 && idx < fillEdit.count && fillEdit[idx] == 2 ? 2 : 1 }   // MINI SPLIT §8.1: always 1 in a Mini
+    /// The fill's number as the controls say it: 1 or 2, and none (0) in a Mini, which has one fill (MINI SPLIT §8.1).
+    private func fillSpoken(_ idx: Int) -> Int { FourfoldFeatures.current.secondFill ? fillEditOf(idx) : 0 }
     /// The lane's two rows as bit masks (bit i = bar i of the loop lit) — fill 1's built bars, and fill 2's (none while it does not exist).
     private func fillTwoArmed(_ line: EuclidLine) -> (UInt16, UInt16) {
         var a1: UInt16 = 0, a2: UInt16 = 0
@@ -6419,7 +6436,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func fillEditStepLane(_ idx: Int, _ newStep: Bool, _ mutate: @escaping (inout EuclidLine) -> Void) { let f = fillEditOf(idx); editStep(idx, newStep) { $0.fillEditing(f, mutate) } }
     /// §1.5 the first tap that needs fill 2 creates it — a copy of fill 1's settings with no bars — as its own write, NOT an undo step.
     private func fillTwoCreateIfNeeded(_ idx: Int) {
-        guard idx >= 0, idx < lines.count, lines[idx].fill2 == nil else { return }
+        guard FourfoldFeatures.current.secondFill, idx >= 0, idx < lines.count, lines[idx].fill2 == nil else { return }   // MINI SPLIT §8.1: nothing in a Mini creates it
         onEditUnrecorded { ls in if idx < ls.count { ls[idx].fillCreate2() } }
     }
     /// §3.5 a cell tap lights or unlights that bar for ITS ROW's fill — one undo step (decision B: every tap its own). AMENDMENT 1 §4.1/§4.2: it also makes its
@@ -6459,7 +6476,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             .frame(width: r.width, height: r.height)
             .contentShape(Rectangle())
             .onTapGesture { if !selected { self.fillEditLane(idx) { $0.fillShape = set } } }
-            .accessibilityElement(children: .ignore).accessibilityLabel(euclideousFillTwoControlAX(ax, fill: self.fillEditOf(idx)))
+            .accessibilityElement(children: .ignore).accessibilityLabel(euclideousFillTwoControlAX(ax, fill: self.fillSpoken(idx)))
             .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
             .position(x: r.midX, y: r.midY))
         }
@@ -6497,7 +6514,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) { self.fillEditLane(idx) { euclideousFillV2StepSet(f, f.defaultValue, &$0) } }   // §4.4 double-tap resets
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(euclideousFillTwoControlAX(euclideousFillV2StepAX(f, line), fill: self.fillEditOf(idx)))
+                .accessibilityLabel(euclideousFillTwoControlAX(euclideousFillV2StepAX(f, line), fill: self.fillSpoken(idx)))
                 .accessibilityAdjustableAction { dir in
                     self.fillEditLane(idx) { euclideousFillV2StepSet(f, euclideousFillV2StepValue(f, $0) + (dir == .increment ? 1 : -1), &$0) }
                 }
@@ -8919,7 +8936,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                 .background(EuclideousFillPoolGround(look: labelLook, accent: accent))
                 .contentShape(Rectangle())
                 .onTapGesture { fillEditStepLane(lane, true) { euclideousFillPoolToggle(&$0, row: row) } }
-                .accessibilityElement(children: .ignore).accessibilityLabel(euclideousFillTwoControlAX(toggleAX.label, fill: fillEditOf(lane))).accessibilityValue(toggleAX.value).accessibilityAddTraits(.isButton))
+                .accessibilityElement(children: .ignore).accessibilityLabel(euclideousFillTwoControlAX(toggleAX.label, fill: fillSpoken(lane))).accessibilityValue(toggleAX.value).accessibilityAddTraits(.isButton))
             // the source: DRUM | KIT (the KIT card's neutral segmented control), the side's effective template name under it
             at(f.source, kitSegments(["DRUM", "KIT"], selected: source == .drum ? 0 : 1, height: f.source.height, font: M.popSourceFont,
                                      spoken: [euclideousFillPoolSourceSpoken(.drum), euclideousFillPoolSourceSpoken(.kit)]) { i in

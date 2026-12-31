@@ -203,11 +203,12 @@ struct EuclideousFillTwoRowFrameView: View, Equatable {
 struct EuclideousFillV2CellView: View, Equatable {
     var lane: Int, i: Int, rb: EuclideousFillRollBar, lit: Bool, fillOn: Bool, current: Bool, sounding: Bool
     var prog: Double, accent: Color, size: CGSize, lo: Int, hi: Int, barLo: Double, bpb: Double, drum: Bool
+    var one = false   // MINI SPLIT §8.5: a Mini's bar: a rank up to 5.5 tall, a note 0.6 shorter than its rank and never under 2.2 tall or 1.8 wide
     var onTap: () -> Void
     static func == (a: Self, b: Self) -> Bool {
         a.lane == b.lane && a.i == b.i && a.lit == b.lit && a.fillOn == b.fillOn && a.current == b.current && a.sounding == b.sounding
             && (!a.current || a.prog == b.prog) && a.accent == b.accent && a.size == b.size && a.lo == b.lo && a.hi == b.hi
-            && a.barLo == b.barLo && a.bpb == b.bpb && a.drum == b.drum && a.rb == b.rb
+            && a.barLo == b.barLo && a.bpb == b.bpb && a.drum == b.drum && a.one == b.one && a.rb == b.rb
     }
     var body: some View {
         let fillColour: Color = sounding ? accent.lane(.wash, dark: 0.24)
@@ -223,7 +224,8 @@ struct EuclideousFillV2CellView: View, Equatable {
             Canvas { ctx, _ in   // §3.6 the notes area
                 func xOf(_ b: Double) -> CGFloat { area.minX + CGFloat((b - barLo) / bpb) * area.width }
                 let span = max(1, hi - lo)
-                let rowH = min(4, area.height / CGFloat(span))
+                let mini = euclideousFillOneNoteRow(areaHeight: area.height, pitchSpan: span)
+                let rowH = one ? mini.row : min(4, area.height / CGFloat(span))
                 func yOf(_ p: Int) -> CGFloat { area.minY + (1 - CGFloat(p - lo) / CGFloat(span)) * (area.height - rowH) }
                 if fillOn, rb.regionHi > rb.regionLo {
                     let r = CGRect(x: xOf(rb.regionLo), y: area.minY, width: max(1, xOf(rb.regionHi) - xOf(rb.regionLo)), height: area.height)
@@ -256,8 +258,8 @@ struct EuclideousFillV2CellView: View, Equatable {
                 for n in rb.notes where !n.broken {
                     let x0 = xOf(n.onset), x1 = xOf(n.onset + n.length)
                     let y = drum ? drumRowY(n.drumRow ?? EuclideousFillDrumRow.drum) : yOf(n.pitch)
-                    let h = drum ? drumNoteH : max(0.5, rowH - 0.75)
-                    let rect = CGRect(x: x0, y: y, width: max(1, x1 - x0), height: h)
+                    let h = drum ? drumNoteH : one ? mini.note : max(0.5, rowH - 0.75)
+                    let rect = CGRect(x: x0, y: y, width: max(one ? EuclideousFillV2Metrics.oneNoteMinW : 1, x1 - x0), height: h)
                     let colour: Color = n.land ? accent
                         : ((n.fill && !rb.skipped) ? accent.opacity(0.35 + 0.65 * Double(n.vel) / 127) : Color(hex: 0x8A909A).opacity(0.38))
                     ctx.fill(Path(roundedRect: rect, cornerRadius: 0.75), with: .color(colour))

@@ -26,6 +26,12 @@ enum EuclideousFillV2Metrics {
     static let segRowInset: CGFloat = 4, segRowH: CGFloat = 19, segGap: CGFloat = 2, segRadius: CGFloat = 3   // §4.3
     static let stepBtnW: CGFloat = 20, ranksStepBtnW: CGFloat = 22, shapeSegW: CGFloat = 28, ranksShapeGap: CGFloat = 3   // §4.4
     static let breakLandGap: CGFloat = 2.5                        // §4.1 row 4 col 4
+    // MINI SPLIT (ferry 2026-12-31) §8.4–§8.6: a Mini's one fill. The roll row is FILL TAB V2's again (FILL · one bar each · LOOP), 22 % of the view's height between 56 and 84; FILL 44, LOOP 38, 3 between them and the
+    // bars, the bars 3 apart (2 at LOOP 16). Four equal control rows share the rest, 6 apart and 6 below the bars, tiles 4 apart; a tile's keys run from 18 below its top to 4 above its foot; LENGTH has 62 % of its half.
+    static let oneRollShare: CGFloat = 0.22, oneRollMinH: CGFloat = 56, oneRollMaxH: CGFloat = 84, oneFillW: CGFloat = 44, oneLoopW: CGFloat = 38, oneBarGap: CGFloat = 3, oneBarGap16: CGFloat = 2
+    static let oneRowGap: CGFloat = 6, oneColGap: CGFloat = 4, oneKeysTop: CGFloat = 18, oneLengthShare: CGFloat = 0.62
+    // §8.5 notes in a bar: a rank up to 5.5 tall, a note 0.6 shorter than its rank, never under 2.2 tall or 1.8 wide
+    static let oneRankMaxH: CGFloat = 5.5, oneNoteLess: CGFloat = 0.6, oneNoteMinH: CGFloat = 2.2, oneNoteMinW: CGFloat = 1.8
 }
 
 struct EuclideousFillTabV2Layout: Equatable {
@@ -50,13 +56,16 @@ struct EuclideousFillTabV2Layout: Equatable {
     var pool = CGRect.zero, poolLand = CGRect.zero
     var rollH: CGFloat = 0, rowH: CGFloat = 0, colW: CGFloat = 0, twoColW: CGFloat = 0
     var shrunkRows = false, shrunkRoll = false   // §4.1: report every layout that shrank
+    var one = false   // MINI SPLIT §8: a Mini's one row of bars (no tabs, no second row, no number strip, no row frame; each bar has its own number chip)
 }
 
 /// §3.1/§4.1 — the whole tab from the content area's size. If the area is shorter than the 231 reference, the control
 /// rows shrink first (to 30), then the roll row (to 52); everything is drawn at the formula's values either way.
 /// `grow` (FOURFOLD MINIS §6.8): height to spare goes to the four control rows, three fifths of it, and to the roll. Fourfold's never pass 36 and 69.5.
-func euclideousFillTabV2Layout(box: CGSize, loop: Int, drum: Bool = false, grow: Bool = FourfoldProduct.current.isMini) -> EuclideousFillTabV2Layout {
+/// `one` (MINI SPLIT §8): a Mini's tab with one fill, `euclideousFillTabOneLayout`.
+func euclideousFillTabV2Layout(box: CGSize, loop: Int, drum: Bool = false, grow: Bool = FourfoldProduct.current.isMini, one: Bool = !FourfoldFeatures.current.secondFill) -> EuclideousFillTabV2Layout {
     typealias M = EuclideousFillV2Metrics
+    if one { return euclideousFillTabOneLayout(box: box, loop: loop, drum: drum) }
     var L = EuclideousFillTabV2Layout()
     let fixed = M.belowRoll + 3 * M.rowGap
     var rowH = M.rowH, rollH = M.rollH
@@ -122,6 +131,45 @@ func euclideousFillTabV2Layout(box: CGSize, loop: Int, drum: Bool = false, grow:
         L.brk = c4
     }
     return L
+}
+
+/// MINI SPLIT §8.4–§8.6: the tab with ONE fill, in both Minis. The roll row: FILL (44, the lamp over its word) · one bar for each bar of the loop, its number chip inside it · LOOP (38). Then four equal control rows.
+/// The same tiles as Fourfold's in the same places; row 1 is SPEED on its half, then LENGTH with 62 % of the other half and RUSH with the rest, so that LENGTH's keys are as wide as SPEED's.
+func euclideousFillTabOneLayout(box: CGSize, loop: Int, drum: Bool = false) -> EuclideousFillTabV2Layout {
+    typealias M = EuclideousFillV2Metrics
+    var L = EuclideousFillTabV2Layout(); L.one = true
+    let rollH = min(M.oneRollMaxH, max(M.oneRollMinH, M.oneRollShare * box.height)), rowH = max(1, (box.height - rollH - 4 * M.oneRowGap) / 4)
+    L.rollH = rollH; L.rowH = rowH; L.cellH = rollH
+    L.fillTile = CGRect(x: 0, y: 0, width: M.oneFillW, height: rollH)
+    L.loopTile = CGRect(x: box.width - M.oneLoopW, y: 0, width: M.oneLoopW, height: rollH)
+    let n = max(1, loop), gap = n >= 16 ? M.oneBarGap16 : M.oneBarGap, x0 = M.oneFillW + M.rollGap, w = max(1, box.width - M.oneFillW - M.oneLoopW - 2 * M.rollGap), barW = max(1, (w - gap * CGFloat(n - 1)) / CGFloat(n))
+    L.cellsStrip = CGRect(x: x0, y: 0, width: w, height: rollH)
+    L.cells = (0..<n).map { CGRect(x: x0 + CGFloat($0) * (barW + gap), y: 0, width: barW, height: rollH) }
+    L.cellHits = L.cells
+    let half = max(1, (box.width - M.oneColGap) / 2), colW = max(1, (half - M.oneColGap) / 2)
+    L.colW = colW; L.twoColW = half
+    func rowY(_ i: Int) -> CGFloat { rollH + M.oneRowGap + CGFloat(i) * (rowH + M.oneRowGap) }
+    func tile(_ x: CGFloat, _ r: Int, _ w: CGFloat) -> CGRect { CGRect(x: x, y: rowY(r), width: max(1, w), height: rowH) }
+    let x2 = half + M.oneColGap, lengthW = (half - M.oneColGap) * M.oneLengthShare
+    L.speed = tile(0, 0, half); L.length = tile(x2, 0, lengthW); L.rush = tile(x2 + lengthW + M.oneColGap, 0, half - lengthW - M.oneColGap)
+    L.order = tile(0, 1, half); L.hits = tile(x2, 1, half)
+    L.notes = tile(0, 2, half); L.ranks = tile(x2, 2, half)
+    L.swell = tile(0, 3, colW); L.roll = tile(colW + M.oneColGap, 3, colW); L.chance = tile(x2, 3, colW)
+    let c4 = tile(x2 + colW + M.oneColGap, 3, colW), halfW = (colW - M.breakLandGap) / 2
+    L.brk = CGRect(x: c4.minX, y: c4.minY, width: halfW, height: rowH)
+    L.land = CGRect(x: c4.minX + halfW + M.breakLandGap, y: c4.minY, width: halfW, height: rowH)
+    if drum {      // FILL POOL §3.2, §3.5, as built: row 3 is POOL and LAND, and BREAK has column 4
+        let landW = min(EuclideousFillPoolMetrics.landW, max(1, box.width / 4))
+        L.pool = tile(0, 2, box.width - landW - M.oneColGap); L.poolLand = tile(box.width - landW, 2, landW)
+        L.notes = .zero; L.ranks = .zero; L.land = .zero; L.brk = c4
+    }
+    return L
+}
+/// §8.5 a melodic note in a Mini's one-row bar: its rank's row up to 5.5 tall, the note 0.6 shorter, 2.2 at least.
+func euclideousFillOneNoteRow(areaHeight: CGFloat, pitchSpan: Int) -> (row: CGFloat, note: CGFloat) {
+    typealias M = EuclideousFillV2Metrics
+    let row = min(M.oneRankMaxH, areaHeight / CGFloat(max(1, pitchSpan)))
+    return (row, max(M.oneNoteMinH, row - M.oneNoteLess))
 }
 
 // MARK: - §3.4 the cell's internals (in CELL-LOCAL coordinates)
@@ -231,6 +279,7 @@ func euclideousFillTwoAXPriority(_ e: EuclideousFillTwoAXElement) -> Double {
 }
 /// §5.4 a control's label, prefixed by the shown fill: "Speed, times four" → "Fill 2 speed, times four"; "Fill break, on" → "Fill 2 break, on".
 func euclideousFillTwoControlAX(_ built: String, fill: Int) -> String {
+    guard fill > 0 else { return built }      // MINI SPLIT §8.1: a Mini's one fill has no number to say
     var rest = built
     if rest.hasPrefix("Fill ") { rest.removeFirst(5) }
     guard let first = rest.first else { return "Fill \(fill)" }
@@ -240,8 +289,10 @@ func euclideousFillTwoControlAX(_ built: String, fill: Int) -> String {
 // MARK: - §4.3/§4.4 the controls' inner frames
 
 /// §4.3 — the inset control row: 4 from the leading, trailing and bottom edges, 19 tall.
-func euclideousFillV2SegRow(tileSize: CGSize) -> CGRect {
+/// `one` (MINI SPLIT §8.6, a Mini's one-fill tab): the keys run from 18 below the tile's top to 4 above its foot.
+func euclideousFillV2SegRow(tileSize: CGSize, one: Bool = !FourfoldFeatures.current.secondFill) -> CGRect {
     typealias M = EuclideousFillV2Metrics
+    if one { return CGRect(x: M.segRowInset, y: M.oneKeysTop, width: max(1, tileSize.width - 2 * M.segRowInset), height: max(1, tileSize.height - M.oneKeysTop - M.segRowInset)) }
     let h = M.segRowH + max(0, tileSize.height - M.rowH)      // FOURFOLD MINIS §6.8: a tile taller than Fourfold's 36 gives the height to its buttons
     return CGRect(x: M.segRowInset, y: tileSize.height - M.segRowInset - h, width: max(1, tileSize.width - 2 * M.segRowInset), height: h)
 }

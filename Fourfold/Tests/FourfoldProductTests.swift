@@ -21,7 +21,8 @@ final class FourfoldProductTests: XCTestCase {
     func testFourfoldHasEveryFeatureAndAMiniOneMode() {
         // MINI MELODIC 2 §1.1: six more, which Mini Melodic alone turns off (Mini Drums keeps them), and the page with the grid bar, which it alone has
         // GRIDS OVER THE LANES (Paul 2026-12-30): a lane's tab shows its grid over the lanes: both Minis, never Fourfold
-        let second = ["chordsTab", "tilt", "euclidFrom", "flipHits", "letRing", "partRowsOnTabs"], page = "gridBar", overs = "gridsOverLanes"
+        // MINI SPLIT (ferry 2026-12-31) §1.1: the second fill, which only Fourfold has
+        let second = ["chordsTab", "tilt", "euclidFrom", "flipHits", "letRing", "partRowsOnTabs"], page = "gridBar", overs = "gridsOverLanes", fill2 = "secondFill"
         for f in Mirror(reflecting: FourfoldProduct.fourfold.features).children { XCTAssertEqual(f.value as? Bool, f.label != page && f.label != overs, f.label ?? "") }
         for (p, mode) in [(FourfoldProduct.miniMelodic, "melodicMode"), (.miniDrums, "drumMode")] {
             for f in Mirror(reflecting: p.features).children {
@@ -29,7 +30,7 @@ final class FourfoldProductTests: XCTestCase {
                 XCTAssertEqual(f.value as? Bool, on, "\(p): \(label)")
             }
         }
-        XCTAssertEqual(Mirror(reflecting: FourfoldFeatures.fourfold).children.map { $0.label }, ["melodicMode", "drumMode", "mix", "alt", "ratch", "cc", "scenes", "reel", "harmony", "input", "randomAndLock"] + second + [page, overs])
+        XCTAssertEqual(Mirror(reflecting: FourfoldFeatures.fourfold).children.map { $0.label }, ["melodicMode", "drumMode", "mix", "alt", "ratch", "cc", "scenes", "reel", "harmony", "input", "randomAndLock"] + second + [page, overs, fill2])
         XCTAssertEqual(FourfoldProduct.current, .fourfold, "this target defines no product flag")
         XCTAssertEqual(FourfoldFeatures.current, .fourfold)
         XCTAssertEqual(FourfoldProduct.allCases.map { $0.isMini }, [false, true, true])

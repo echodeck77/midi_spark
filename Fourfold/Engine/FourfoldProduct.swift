@@ -37,11 +37,14 @@ struct FourfoldFeatures: Equatable {
     var gridBar = false
     /// GRIDS OVER THE LANES (Paul 2026-12-30): a lane's tab can show its grid over the lanes (`EuclideousPhoneOver`). Both Minis; Fourfold shows a lane's tab and the grids side by side, and has none.
     var gridsOverLanes = false
+    // MINI SPLIT (ferry 2026-12-31, `Docs/ferry-mini-split.md`) §1.1
+    /// A lane's second fill (FILL TWO). Fourfold alone: in a Mini each lane has one fill, and a second one saved in Fourfold is cleared as the document loads (§8, `fourfoldTakeIn`).
+    var secondFill = true
 
     static let fourfold = FourfoldFeatures(melodicMode: true, drumMode: true, mix: true, alt: true, ratch: true, cc: true, scenes: true, reel: true, harmony: true, input: true, randomAndLock: true)
     static let miniMelodic = FourfoldFeatures(melodicMode: true, drumMode: false, mix: false, alt: false, ratch: false, cc: false, scenes: false, reel: false, harmony: false, input: false, randomAndLock: false,
-                                              chordsTab: false, tilt: false, euclidFrom: false, flipHits: false, letRing: false, partRowsOnTabs: false, gridBar: true, gridsOverLanes: true)
-    static let miniDrums = FourfoldFeatures(melodicMode: false, drumMode: true, mix: false, alt: false, ratch: false, cc: false, scenes: false, reel: false, harmony: false, input: false, randomAndLock: false, gridsOverLanes: true)
+                                              chordsTab: false, tilt: false, euclidFrom: false, flipHits: false, letRing: false, partRowsOnTabs: false, gridBar: true, gridsOverLanes: true, secondFill: false)
+    static let miniDrums = FourfoldFeatures(melodicMode: false, drumMode: true, mix: false, alt: false, ratch: false, cc: false, scenes: false, reel: false, harmony: false, input: false, randomAndLock: false, gridsOverLanes: true, secondFill: false)
     /// The running product's.
     static let current = FourfoldProduct.current.features
     /// §9.4: the mode a Mini hasn't got, as the header's switch writes it: DRUM in Mini Melodic, MELODIC in Mini Drums.
@@ -111,6 +114,11 @@ func fourfoldOpens(_ d: PluginState, features: FourfoldFeatures = .current) -> B
     }
     if !features.randomAndLock, d.euclideousLocksResolved.contains(where: { $0.isLocked }) {      // a lock would snap an edit back
         d.euclideousLocks = d.euclideousLocksResolved.map { EuclideousLaneLock(on: nil, grid: $0.grid, state: nil) }; changed = true
+    }
+    if !features.secondFill {      // MINI SPLIT §8.2: each lane has one fill. A bar lit only for fill 2 then has no fill, and a bar lit for both plays fill 1 every time
+        var ls = d.euclideousLinesResolved, cleared = false
+        for i in ls.indices where ls[i].fill2 != nil { ls[i].fill2 = nil; cleared = true }
+        if cleared { d.euclideousLines = ls; changed = true }
     }
     if !features.scenes {
         if d.fourfoldSceneRevert != nil { d.fourfoldSceneRevert = nil; changed = true }      // …and so would REVERT
