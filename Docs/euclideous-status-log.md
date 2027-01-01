@@ -16832,3 +16832,9 @@ Symbols: `midi_spark-outms/build/device-release`; build 26's in `build/symbols-2
 - **A lit cell that is really never heard, by rule, nothing changed:** OFF on every other step (the open DECIDE), a melody restart that leaves the stack one note a restart, a rank at 0 %. Found on the way: two LANES striking one pitch on one output at the same instant (pending list).
 - **Not lit, by choice:** a stack note absorbed into a riff note still HELD through a tied rest: nothing is struck there.
 - **Tests:** `StackCountTests.testACellLightsForWhatTheStackStrikesAndNothingElse` (32 setups: what lights is what the stack strikes on an output of its own); `StackGridLiveTests` 7 rewritten for the new rule.
+
+### 2027-01-01 — BUILD 1.2.0 (28): TestFlight and EchoPad, Ableton Link off (`feature/out-play-keys`)
+- **Asked (Paul):** first "Push v1.2.0 to TestFlight with ableton link enabled. Push to iPad."; then, with Apple's multicast request "submitted but not approved": "I'm signed in. Please upload with ableton link off."
+- **Done:** version 1.2.0, build 28, from main `e86be480` (commit `d0838205`). Archived in Release and uploaded with Xcode's own account, no App Store Connect key ("Upload succeeded", 22:02; Apple was still processing it then). The archive's app was installed on EchoPad at 22:01; AUM was not running. Not opened there by me.
+- **Checked on the archive:** 1.2.0 (28) on the app and the plug-in, both signatures valid, iPad only, iOS 15, both privacy files, `Frfd` and `Frfc` in the plug-in; no Link symbols, resources or local-network text. `e86be480` (STACK LIGHTS) has no full suite in its record, so it ran on this tree during the upload: 4,162 passed, 9 skipped, 0 failed.
+- Archive with symbols: `midi_spark-outms/build/Fourfold-28.xcarchive`; keep it until the next public build.
