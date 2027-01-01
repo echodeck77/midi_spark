@@ -79,6 +79,9 @@ If something fails: which step, what you saw, and for a crash the line Xcode pri
 ### 1.1.0 (17): TOUCH MARKS in a release build (2026-12-22)
 - Settings, CLOCK: TOUCH MARKS reads OFF at first; ON shows a ring under each finger in the app and in AUM; OFF removes it at once. No SEQ tab.
 
+### STACK LIGHTS (2027-01-01)
+- STACK grid, two cells lit, one voice, riff playing: one cell flashes at a time, and where the riff passes over the other lit cell only its arrow moves there. On the RANKS tiles the same.
+
 ### STACK grid: a cell turned off goes dark at once (2026-12-22, `feature/gate-modes`)
 - Playing, stack LONG at 200 % or more: tap a lit cell; it goes dark as the finger lifts, while the note may still be heard. Holding the STACK ribbon still lights the held rank.
 

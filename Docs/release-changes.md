@@ -25,6 +25,7 @@ tests, docs or refactors.
   of the last one's. Edit `Design/AppStore/review-notes.txt`, show Paul, then `ruby Scripts/appstore/listing.rb notes <version> --yes`.
 
 ## Not yet in a build (on main after 1.1.0 (27))
+- (Fourfold and both Minis; STACK LIGHTS, Paul 2027-01-01.) Fixed: on the STACK grid a lit cell flashed when only the riff played its rank, so two cells could flash for one stack note. A cell now flashes only for a note the stack plays; the riff shows as its arrow alone. A stack note that is the same as the riff's lights the stack's own cell, also with the two at different octaves, where it stayed dark. The RANKS tiles follow the same rule. The sound is unchanged. (device check owed)
 
 ## 1.1.0 (27) — 2027-01-01, cut from `main`; a Release build for Paul's iPad Pro 11 (EchoPad) the same day, installed from the iMac (Paul: "Please put reel into the release build"). Not uploaded. The Minis are not in it: they have no reel.
 - (Fourfold only; Paul 2027-01-01.) New in a Release build: THE REEL. The tape button in the header opens it. It shows what the outputs played since PLAY: pick a loop of 1 to 64 bars on the strip, hear it, let it FOLLOW through the session, keep sections, and export MIDI files, one for the master and one for each output A to D. Sessions are recorded as before. (device check owed)

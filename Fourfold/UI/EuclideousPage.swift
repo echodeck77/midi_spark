@@ -8742,7 +8742,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         return TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 60.0, reduceMotion: reduceMotion), paused: !pulseLive)) { tl in
           let beat = walkTagBeat(at: tl.date)
           let notesPart = part < rollLive.model.parts.count ? rollLive.model.parts[part] : []
-          // RIFF SHARES THE RANK fires only while the STACK actually plays this lane (the §2.5 dedup) — not when the stack is STOPPED
+          // STACK LIGHTS: the RIFF part is read for the notes that are the stack's too (the §2.5 dedup) — and not when the stack is STOPPED
           // (PLAY STACK off, the header master off, the lane disabled or solo-silenced); then the riff plays alone (Paul 2026-11-23, see stackCell).
           let stackPlays = laneSounds(euclideousNotesLayerIsOn(line), stackMaster) && line.enabledResolved && !partSoloSilenced(idx, part: 1) && line.laneModeResolved != .drum   // DRUM (Paul 2026-12-03): a drum lane's stack doesn't sound, so its rank tiles don't ring from the drum's riff-part feed (settings stay visible, movement stops)
           let riffPart = (stackPlays && 2 * idx < rollLive.model.parts.count) ? rollLive.model.parts[2 * idx] : []
@@ -14216,20 +14216,18 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         let (name, spoken) = drumInertTop ? ("", "empty") : names   // §4.3 a drum TOP row draws empty
         let poolCount = lp.count
         // STACK GRID LIVE §2: the NOTES part lights the cell while its rank sounds; a note-on glows it. Only while playing (stopped = rest + names, §6.2).
-        // RIFF SHARES THE RANK (Paul 2026-11-22): a lit (ON) cell ALSO flashes when the RIFF part plays the same rank — incl. the §2.5 dedup that merges a lit notes pitch into the riff strike (the NOTES feed then has nothing). Only for ON cells, so an unlit rank the riff reads never lights a stack cell.
+        // STACK LIGHTS (Paul 2027-01-01): a rank only the RIFF strikes never lights the cell (the riff's arrow shows it). The RIFF part is read for the notes that are the stack's too: the §2.5 dedup sends one note and files it there.
         var sounding = false, glowAge: Double? = nil, drumMatching = false
         if playing, case .rank(let r) = row {
             let after = stackOffWatch.struckAfter(cell: lane * 16 + r, isOn: on, now: Date().timeIntervalSinceReferenceDate, beat: beat, tempo: clock.tempo)
             let notesPart = (2 * lane + 1) < rollLive.model.parts.count ? euclideousNotesStruck(after: after, rollLive.model.parts[2 * lane + 1]) : []
-            // RIFF SHARES THE RANK (Paul 2026-11-22) fires ONLY while the STACK actually plays this lane — the dedup that merges a lit
-            // stack note into the riff strike (§2.5) exists only then. With the stack STOPPED (PLAY STACK off per-lane, the header PLAY
-            // STACK master off, the lane disabled or its stack solo-silenced) the riff plays alone: its ARROW shows the rank (below), and
-            // a lit stack cell must NOT flash as if the stack were running (Paul 2026-11-23).
+            // With the stack STOPPED (PLAY STACK off per-lane, the header PLAY STACK master off, the lane disabled or its stack
+            // solo-silenced) a note the two shared is the riff's alone from there on: the cell goes dark with the switch (Paul 2026-11-23).
             // DRUM (Paul 2026-12-03): a drum lane's STACK doesn't sound — the drum synthesises its own note on the riff part — so a
             // lit stack cell (leftover lit notes survive the switch to drum) must NOT flash from the drum's riff-part feed. `on`
             // stays, so the lit cells still SHOW (the setting); only the movement stops. Non-drum ⇒ unchanged.
             let stackPlays = laneSounds(euclideousNotesLayerIsOn(line), stackMaster) && line.enabledResolved && !partSoloSilenced(lane, part: 1) && line.laneModeResolved != .drum
-            let riffPart = (on && stackPlays && 2 * lane < rollLive.model.parts.count) ? rollLive.model.parts[2 * lane] : []
+            let riffPart = (stackPlays && 2 * lane < rollLive.model.parts.count) ? euclideousNotesStruck(after: after, rollLive.model.parts[2 * lane]) : []
             // KIT GRID PLAY §5.1 (replaces DRUM POOL AMD 1 §1.2's match by pitch): a drum cell sounds only for a second-drum note from ITS kit rank; a same-note
             // rank of this lane that sounds gives it the matching outline (§5.3). MELODIC columns: unchanged.
             let drumPart = isDrum ? euclideousNotesStruck(after: after, kitDrumPart(lane, line)) : []

@@ -16824,3 +16824,11 @@ Paul: "I want the tabs moved from the bottom to the top. In portrait this will s
 **My readings, unconfirmed.** "The release build" is every Release build from here on, the App Store's too; the Minis still have no reel; build 27 went on the iPad without a word of its own about installing.
 
 Symbols: `midi_spark-outms/build/device-release`; build 26's in `build/symbols-26`.
+
+### 2027-01-01 — STACK LIGHTS: a cell flashes for the stack's own notes only (`feature/stack-lights`)
+- **Asked (Paul):** "Please investigate circumstances where two ranks are lit on the stack grid but only one plays. Also, if a rank is striking only from the riff grid, it shouldn't light (only show the riff indicator."
+- **Found, on the real Router with a new session's settings:** the two are one fault. Since 2026-11-22 a lit cell also flashed for the riff's note on its rank. With ranks 2 and 5 lit and one voice, both cells flashed for one stack note 25 % of the time (1 and 3: 12 %). The stack itself alternated rightly.
+- **Why the riff couldn't just be left out:** on one output the riff's note and the stack's are often ONE note, filed under the riff (1 and 2 lit: 7 of 25 stack notes). The record now names the stack's rank too (`NoteRollRecord.stackRank`, a spare byte); the Router carries it in the high four bits of the pool rank, so legato, ratchets, deferred strikes and TRADE take it along. The cell lights for that and for nothing else of the riff's. It also lights the cell that stayed dark with RIFF and STACK at different octaves (open since 2026-12-23).
+- **A lit cell that is really never heard, by rule, nothing changed:** OFF on every other step (the open DECIDE), a melody restart that leaves the stack one note a restart, a rank at 0 %. Found on the way: two LANES striking one pitch on one output at the same instant (pending list).
+- **Not lit, by choice:** a stack note absorbed into a riff note still HELD through a tied rest: nothing is struck there.
+- **Tests:** `StackCountTests.testACellLightsForWhatTheStackStrikesAndNothingElse` (32 setups: what lights is what the stack strikes on an output of its own); `StackGridLiveTests` 7 rewritten for the new rule.

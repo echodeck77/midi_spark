@@ -132,6 +132,8 @@ final class Router {
     private var euclideousStrikeIsKitAudition = false   // DRUM HOLD AND KIT TRIM §2.5: set while the audition strikes, stamped on its voices
     private var euclideousDrumAuditionWordPrev: UInt16 = 0
     /// MIX ROWS (2026-11-03): the POOL rank (1…8, 0 = none) of the strike being emitted — set by `strikeChord` / the echo-tail drain, read by `emitOneBus` for the roll record and stamped on the voice for its END record.
+    /// The pool rank, 1…8, in the low four bits. STACK LIGHTS (Paul 2027-01-01): the high four name the STACK's rank where the strike is a RIFF note the stack's own was merged into (0 = the riff alone). `hitPitchRank` and every copy of it
+    /// (legato, ratchets, deferred strikes, TRADE, a repeat) are packed the same way, so the mark goes wherever the note goes; `rollNoteStruck` takes the two apart, and whoever reads the pool rank masks it.
     private var euclideousStrikeRank: UInt8 = 0
     /// DRUM GRID §3.2: when > 0, the strike being emitted is a VARIATION-GHOSTED drum hit — emitOneOutput scales by this role velocity (the GHOST velocity at the lane's DYN) instead of the chosen rank's own `kitVel`. Set per hit around `emitHit`, reset to 0 after.
     private var euclideousStrikeForceGhostVel: Int = 0
@@ -1619,7 +1621,7 @@ final class Router {
         mutating func append(count pc: Int, from src: [Int], ranks srcRanks: [UInt8]) {
             guard count < 16 else { return }
             let k = max(0, min(9, pc))
-            for i in 0..<k { pitches[count * 9 + i] = src[i]; ranks[count * 9 + i] = i < srcRanks.count ? srcRanks[i] : 0 }
+            for i in 0..<k { pitches[count * 9 + i] = src[i]; ranks[count * 9 + i] = i < srcRanks.count ? srcRanks[i] & 0x0F : 0 }
             pitchCount[count] = k
             count += 1
         }
@@ -2527,7 +2529,7 @@ final class Router {
         // any tick, e.g. an audition) can't produce a sane lag, so anything outside −1 … 64 beats is recorded as the hit itself.
         let rawLag = euclideousStrikeMuteBeat + euclideousStrikeShiftBeats - euclideousStrikeHitBeat
         let lag: Float = rawLag > -1 && rawLag < 64 ? Float(rawLag) : 0
-        rollRing.push(NoteRollRecord(onBeat: rollBeat(onSample), length: length, pitch: note, velocity: velocity, part: UInt8(part & 7), flags: (outs & NoteRollRecord.outsMask) | (held ? NoteRollRecord.heldFlag : 0) | (secondDrum ? NoteRollRecord.secondDrumFlag : 0), rank: rank, kitRank: kitRank, mutedOuts: mutedOuts, hitLag: lag))
+        rollRing.push(NoteRollRecord(onBeat: rollBeat(onSample), length: length, pitch: note, velocity: velocity, part: UInt8(part & 7), flags: (outs & NoteRollRecord.outsMask) | (held ? NoteRollRecord.heldFlag : 0) | (secondDrum ? NoteRollRecord.secondDrumFlag : 0), rank: rank & 0x0F, kitRank: kitRank, mutedOuts: mutedOuts, stackRank: rank >> 4, hitLag: lag))
     }
     /// One articulation (note, on/off samples) fanned across the PARTS in `busMask` (usually one: a lane's riff or its notes). Fourfold has no rack (claim / flatten / curve / fence / mono / pocket / conversation), no ALT / TURNS / DEAL
     /// routing and no receiver strip, so a part is just: enabled? → the outputs it is routed to (`outsOverride`, else `partOut`) → for each output the flood budget and the two cables (the output's own and ALL), stamped with the output's channel.
@@ -2605,8 +2607,8 @@ final class Router {
         var velOn = velocity
         // KIT SOURCE (2026-11-23, §3): on a KIT lane, scale the now-FINAL velocity by the struck rank's kitVel ÷ 100 — the LAST stage. kitVel 0 ⇒ send NO note (the flood counter above already counted it, and the
         // roll/walk/hit counters are upstream, so it still "counts as played", §3.2). euclideousStrikeRank is 1…8 for a pool hit (0 for the free-run audition, which carries its own scaled velocity, §4.8/§5.5). anyOn false ⇒ untouched.
-        if euclideous, euclideousKit.anyOn, euclideousStrikeRank >= 1, euclideousStrikeLane < 4, euclideousKit.kitOn(Int(euclideousStrikeLane)) {
-            let kv = euclideousStrikeForceGhostVel > 0 ? euclideousStrikeForceGhostVel : Int(euclideousKit.vel(lane: Int(euclideousStrikeLane), rank: Int(euclideousStrikeRank) - 1))   // DRUM GRID §3.2: a VARIATION-ghosted hit scales by the GHOST velocity
+        if euclideous, euclideousKit.anyOn, euclideousStrikeRank & 0x0F >= 1, euclideousStrikeLane < 4, euclideousKit.kitOn(Int(euclideousStrikeLane)) {
+            let kv = euclideousStrikeForceGhostVel > 0 ? euclideousStrikeForceGhostVel : Int(euclideousKit.vel(lane: Int(euclideousStrikeLane), rank: Int(euclideousStrikeRank & 0x0F) - 1))   // DRUM GRID §3.2: a VARIATION-ghosted hit scales by the GHOST velocity
             guard let scaled = euclideousKitScaledVelocity(base: Int(velOn), kitVel: kv) else { return -1 }
             velOn = scaled
         }
@@ -2641,7 +2643,7 @@ final class Router {
         euclideousStrikeMode = mode; defer { euclideousStrikeMode = false }
         let own = openVoice(note: note, chan: ch, cable: UInt8(o + 1), bus: UInt8(bus),
                             onSample: onSample, offSample: effOff, velocity: velOn, out: out, euclideousLegato: euclideousLegato)
-        if own >= 0 { onVoiceOpened(own); rollStruckOuts |= UInt8(1) << UInt8(o); voices[own].rollOnBeat = rollBeat(onSample); voices[own].rollPlan = offSample; voices[own].rollCell = rollCell; voices[own].rollRank = euclideousStrikeRank; voices[own].endsOnNext = euclideous && euclideousStrikeEndsOnNext && !euclideousLegato }
+        if own >= 0 { onVoiceOpened(own); rollStruckOuts |= UInt8(1) << UInt8(o); voices[own].rollOnBeat = rollBeat(onSample); voices[own].rollPlan = offSample; voices[own].rollCell = rollCell; voices[own].rollRank = euclideousStrikeRank & 0x0F; voices[own].endsOnNext = euclideous && euclideousStrikeEndsOnNext && !euclideousLegato }
         if own >= 0, openVoiceLater != .max { closeVoice(own, atSample: max(voices[own].onSample, min(voices[own].offSample, openVoiceLater - 1)), out: out, cut: true) }
         else if own >= 0 && voices[own].offSample <= windowEnd && !mode { closeVoice(own, atSample: voices[own].offSample, out: out) }
         let all = openVoice(note: note, chan: ch, cable: 0, bus: UInt8(bus),
@@ -5619,12 +5621,13 @@ final class Router {
                                     // HIGHEST VELOCITY WINS (Paul 2026-11-27, generalising KIT SOURCE §3.4): a duplicate pitch on the same part sounds ONCE, at the LOUDER velocity (and carries the louder rank's label). For a DRUM/KIT lane the SOUNDING velocity is base × kitVel(rank) — scaled later at `emitOneOutput` — so compare the EFFECTIVE velocity, not the (equal) base, or the loudest ramp rank would lose. A tie keeps the first (byte-identical); a non-kit lane compares base, as before (DRUM SWAP ferry 2026-11-29 fix — the pre-ferry base-only compare broke DRUM's loudest-rank).
                                     let kitLaneHere = euclideousKit.kitOn(lineIndex)
                                     func effVel(_ baseVel: UInt8, _ r: UInt8) -> Int {
+                                        let r = r & 0x0F
                                         guard kitLaneHere, r >= 1 else { return Int(baseVel) }
                                         return Int(euclideousKitScaledVelocity(base: Int(baseVel), kitVel: Int(euclideousKit.vel(lane: lineIndex, rank: Int(r) - 1))) ?? 0)
                                     }
                                     if effVel(vel, rank ?? pitchRank[j]) > effVel(pitchVel[j], pitchRank[j]) {
                                         pitchVel[j] = vel
-                                        if let nr = rank, nr >= 1 { pitchRank[j] = nr }
+                                        if let nr = rank, nr & 0x0F >= 1 { pitchRank[j] = nr | (nr >> 4 == 0 ? pitchRank[j] & 0xF0 : 0) }
                                     }
                                     return
                                 }
@@ -5639,7 +5642,11 @@ final class Router {
                                     if riffHas {
                                         let notesOuts = partOut[addNotesBus.trailingZeroBitCount] & 0x0F, riffOuts = partOut[addRiffBus.trailingZeroBitCount] & 0x0F
                                         // HIGHEST VELOCITY WINS (Paul 2026-11-27): a notes pitch the riff already plays on the SAME outputs is absorbed into the riff note, which takes the louder of the two velocities (a riff HELD from an earlier hit — riffIdx < 0 — keeps its velocity).
-                                        if notesOuts & riffOuts != 0 { if notesOuts & ~riffOuts == 0 { if riffIdx >= 0, vel > pitchVel[riffIdx] { pitchVel[riffIdx] = vel }; return }; outs = notesOuts & ~riffOuts }
+                                        if notesOuts & riffOuts != 0 { if notesOuts & ~riffOuts == 0 {
+                                            if riffIdx >= 0, vel > pitchVel[riffIdx] { pitchVel[riffIdx] = vel }
+                                            if riffIdx >= 0, !kitLane, pitchRank[riffIdx] >> 4 == 0, let r = rank, (1...8).contains(r) { pitchRank[riffIdx] |= r << 4 }   // STACK LIGHTS: one note goes out, and it is the stack's as well: its cell lights
+                                            return
+                                        }; outs = notesOuts & ~riffOuts }
                                     }
                                 }
                                 pitches[pitchCount] = v; pitchVel[pitchCount] = vel; pitchGate[pitchCount] = g; pitchRaw[pitchCount] = raw ?? v
@@ -6474,7 +6481,7 @@ final class Router {
                                 let saveLane = euclideousStrikeLane; euclideousStrikeLane = Int8(lineIndex); defer { euclideousStrikeLane = saveLane }
                                 for j in 0..<pitchCount where (pitchChanceSilent >> UInt16(j)) & 1 == 0 {   // §7: a CHANCE-silenced pitch gets no flam/roll (onset demote + deferred loud strike skipped); its onset is suppressed in emitHit too
                                     if drumRiffIn { continue }   // DRUM VELOCITY TAB §2.4: no ladder role on a DRUM lane — neither drum flams or rolls   // VELOCITY-ONLY (Paul 2026-12-05): a riff-IN lane's MAIN drum never flams/rolls — the riff is pure dynamics. The SECOND drum keeps its SWAP-range ladder role (MISSES GHOST etc.), so it is not skipped
-                                    let ri = Int(euclideousKit.role(lane: lineIndex, rank: max(0, Int(pitchRank[j]) - 1)))
+                                    let ri = Int(euclideousKit.role(lane: lineIndex, rank: max(0, Int(pitchRank[j] & 0x0F) - 1)))
                                     guard ri >= 0, ri < EuclideousDrumRole.allCases.count, finalPitch(pitches[j], oct: 0) != nil else { continue }
                                     // amd 2 §3: the role this hit SOUNDS — a lonely flam/roll demotes to ACCENT (one full-velocity strike). `nextHitGapBeats` is the base chain pattern's gap (mask-oblivious); FILL/ALT not counted (device-owed).
                                     // DRUM COUNT (§2.6): the SECOND drum's demote reads its SOURCE's next-hit gap (`secondDrumSourceGap`), not the target's — "counted on the lane's rhythm as if the second drum were off". Equal to `nextHitGapBeats` when DELAY 0 ⇒ byte-identical.

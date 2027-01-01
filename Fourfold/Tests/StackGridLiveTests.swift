@@ -69,13 +69,14 @@ final class StackGridLiveTests: XCTestCase {
         XCTAssertFalse(euclideousStackSounding(notesPart: m.parts[1], rank: 2, nowBeat: 1).sounding, "a transport edge clears the feed → rest")
     }
 
-    // 7 — RIFF SHARES THE RANK (Paul 2026-11-22): a LIT cell flashes when the RIFF part plays its rank too — the §2.5 same-output dedup merges a lit
-    // notes pitch INTO the riff strike, so the NOTES feed carries nothing for it, yet the rank is sounding. The caller passes `riffPart` only for a lit cell.
-    func testRiffPartLightsALitStackCell() {
-        let riffPart = [note(0, end: 4, rank: 4)]
-        XCTAssertFalse(euclideousStackSounding(notesPart: [], rank: 4, nowBeat: 1).sounding, "no NOTES note and no riff part passed (an UNLIT cell) → rank 4 dark")
-        XCTAssertTrue(euclideousStackSounding(notesPart: [], riffPart: riffPart, rank: 4, nowBeat: 1).sounding, "the riff plays rank 4 and the cell is lit (riffPart passed) → it flashes")
-        XCTAssertFalse(euclideousStackSounding(notesPart: [], riffPart: [note(0, end: 4, rank: 5)], rank: 4, nowBeat: 1).sounding, "the riff plays a DIFFERENT rank → rank 4 stays dark")
+    // 7 — STACK LIGHTS (Paul 2027-01-01: "if a rank is striking only from the riff grid, it shouldn't light"; it was lit since 2026-11-22). A riff note lights a cell only where it is the stack's own note as well (the §2.5 dedup sends one note
+    // and files it under the riff), and then the cell of the STACK's rank, whatever the riff calls it.
+    func testARiffNoteLightsOnlyTheStackRankItStandsFor() {
+        func riff(_ rank: UInt8, stack: UInt8) -> NoteRollNote { var n = note(0, end: 4, rank: rank); n.stackRank = stack; return n }
+        for r in 1...8 { XCTAssertFalse(euclideousStackSounding(notesPart: [], riffPart: [riff(4, stack: 0)], rank: r, nowBeat: 1).sounding, "the riff alone on rank 4: cell \(r) stays dark") }
+        XCTAssertNil(euclideousStackSounding(notesPart: [], riffPart: [riff(4, stack: 0)], rank: 4, nowBeat: 1).glowOnset, "…and doesn't glow")
+        for r in 1...8 { XCTAssertEqual(euclideousStackSounding(notesPart: [], riffPart: [riff(4, stack: 4)], rank: r, nowBeat: 1).sounding, r == 4, "one note for both: cell 4 alone") }
+        for r in 1...8 { XCTAssertEqual(euclideousStackSounding(notesPart: [], riffPart: [riff(4, stack: 1)], rank: r, nowBeat: 1).sounding, r == 1, "the stack an octave up: its own rank, not the riff's") }
     }
 
     // 8 (part) — the ghost rank is nil when nothing has landed (stopped / before the first hit); the running cases are fuzzed against the engine in LaneStripFuzzTests.

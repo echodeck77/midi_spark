@@ -146,9 +146,8 @@ func rankNoteNameSpoken(rank: Int, pool: EuclideousLanePoolNotes, octave: Int, s
 
 /// §1.1 / §2 — is rank `r` sounding now, and the beat of its newest routed note-on (for the glow). A note counts only if it reached ≥1 emitter (`outs != 0` — it passed routing / mute / solo, exactly what the lamp flashes on).
 /// The held set + overlaps ARE the NoteRollModel's own `notes` (its ingest is the event→held accumulator, §5.1); this is a per-frame query reusing `euclideousMixNoteSounds` — no second derivation.
-/// RIFF SHARES THE RANK (Paul 2026-11-22): a LIT stack cell also flashes when the RIFF part plays the same rank — whether on its own, or because the engine merged a lit notes pitch INTO the riff
-/// strike (the §2.5 same-output dedup drops the duplicate notes note, so the NOTES part carries nothing for it). The caller passes `riffPart` ONLY for a lit/selected cell (an unlit rank the riff happens
-/// to read never lights a stack cell); an empty `riffPart` ⇒ the old NOTES-only behaviour (§2.6).
+/// STACK LIGHTS (Paul 2027-01-01: "if a rank is striking only from the riff grid, it shouldn't light (only show the riff indicator)"; it replaces RIFF SHARES THE RANK, 2026-11-22): a cell lights for the notes the STACK struck and no other.
+/// Where the stack's note and the riff's are the same pitch on the same outputs, one note goes out and the RIFF part's record keeps it (§2.5); it names the stack's rank (`stackRank`), so that cell lights, and only that one.
 struct EuclideousStackSounding: Equatable { var sounding: Bool; var glowOnset: Double? }
 /// DRUM POOL AMENDMENT 1 (2026-12-06) §1.2: on a DRUM lane the grid/RANKS cell takes the sounding look ONLY for a SECOND-DRUM note
 /// on THIS cell's pool rank — pass `drumSecondPitch` = the cell's pool note; then only `secondDrum` notes whose pitch matches light
@@ -168,7 +167,7 @@ func euclideousStackSounding(notesPart: [NoteRollNote], riffPart: [NoteRollNote]
         if euclideousMixNoteSounds(n, at: nowBeat) { sounding = true }
         newestOn = max(newestOn, n.onBeat)
     }
-    for n in riffPart where Int(n.rank) == rank && n.outs != 0 && n.onBeat <= nowBeat {
+    for n in riffPart where Int(n.stackRank) == rank && n.outs != 0 && n.onBeat <= nowBeat {
         if euclideousMixNoteSounds(n, at: nowBeat) { sounding = true }
         newestOn = max(newestOn, n.onBeat)
     }

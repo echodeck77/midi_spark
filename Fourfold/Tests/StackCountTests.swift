@@ -307,6 +307,48 @@ final class StackCountTests: XCTestCase {
         }
     }
 
+    /// STACK LIGHTS (Paul 2027-01-01: "two ranks are lit on the stack grid but only one plays … if a rank is striking only from the riff grid, it shouldn't light"). On one output the riff's note and the stack's can be one note, filed under the
+    /// riff. What the stack strikes is known from the same session with the stack on an output of its own; the cells that light must be those and no other, at every hit.
+    func testACellLightsForWhatTheStackStrikesAndNothingElse() {
+        struct Lit: Hashable { var beat: Int; var rank: Int }
+        func played(_ d: PluginState, bars: Double) -> (lit: Set<Lit>, riffOnly: Int, shared: Int, renamed: Int) {
+            let b = box(d), router = Router(), pool = NotePool(), out = NullEmitter(); var diag = KernelDiag(), model = NoteRollModel()
+            var ts = 0.0, shared = 0, renamed = 0
+            while ts * 2 / 48_000 < bars * 4 {
+                router.process(box: b, pool: pool, playing: true, beatPos: ts * 2 / 48_000, tempo: 120, sampleRate: 48_000, timestampSample: ts, frameCount: 2048, forceColumn: 0, out: out, diag: &diag)
+                model.ingest(router.rollRing.drain()); ts += 2048
+            }
+            var lit = Set<Lit>(), riffOnly = 0
+            for n in (model.parts[0] + model.parts[1]).filter({ $0.outs != 0 && $0.hitBeat < bars * 4 - 1e-3 }) {
+                let cells = (1...8).filter { euclideousStackSounding(notesPart: [n].filter { model.parts[1].contains($0) }, riffPart: [n].filter { model.parts[0].contains($0) }, rank: $0, nowBeat: n.onBeat + 1e-4).sounding }
+                XCTAssertLessThanOrEqual(cells.count, 1, "one note, one cell")
+                for r in cells { lit.insert(Lit(beat: Int((n.hitBeat * 96).rounded()), rank: r)) }
+                if cells.isEmpty { riffOnly += 1 }
+                if n.stackRank > 0 { shared += 1; if n.stackRank != n.rank { renamed += 1 } }
+            }
+            return (lit, riffOnly, shared, renamed)
+        }
+        let cases: [(String, (inout PluginState, inout EuclidLine) -> Void)] = [
+            ("as a new session", { _, _ in }), ("every step", { _, l in l.pulses = 8 }), ("the stack an octave up", { _, l in l.pulses = 8; l.octave = 1 }), ("the riff an octave up", { _, l in l.pulses = 8; l.riffOctave = 1 }),
+            ("all voices", { _, l in l.pulses = 8; l.notesVoicesChain = [EuclideousVoicesChip(value: .all, hits: 1)] }), ("the melody over every bar", { _, l in l.pulses = 3; euclideousPinRestartChains(&l, .free, .from([1])) }),
+            ("FIRST and GAP", { _, l in l.notesFirst = true; l.notesGaps = true }), ("held to the next", { _, l in l.pulses = 5; l.notesGate = 1; l.stackGateMode = nil; l.riffGateMode = nil }),
+        ]
+        var shared = 0, renamed = 0, riffOnly = 0
+        for lit in [[1, 3], [2, 5], [1, 2], [1, 4, 6, 8]] { for (name, edit) in cases {
+            func alone(_ out: UInt8?) -> PluginState {     // the other lanes off: lane 2's riff is on B, and would take over the stack's note where it plays the same one
+                var d = session(lit) { d, l in l.steps = 8; l.notesOutMask = out; edit(&d, &l) }; var ls = d.euclideousLinesResolved; for i in 1..<4 { ls[i].enabled = false }; d.euclideousLines = ls; return d
+            }
+            let one = alone(nil), two = alone(0b0010)
+            let a = played(one, bars: 8), b = played(two, bars: 8)
+            XCTAssertEqual(b.shared, 0, "two outputs: nothing is shared"); XCTAssertFalse(b.lit.isEmpty)
+            func told(_ x: Set<Lit>) -> String { x.sorted { ($0.beat, $0.rank) < ($1.beat, $1.rank) }.prefix(6).map { "\(Double($0.beat) / 96):\($0.rank)" }.joined(separator: " ") }
+            XCTAssertTrue(a.lit == b.lit, "\(name), cells \(lit): lit and not struck \(told(a.lit.subtracting(b.lit))) | struck and dark \(told(b.lit.subtracting(a.lit)))")
+            shared += a.shared; renamed += a.renamed; riffOnly += a.riffOnly
+        } }
+        XCTAssertGreaterThan(shared, 100, "notes that are both"); XCTAssertGreaterThan(renamed, 20, "…under another rank of the riff's"); XCTAssertGreaterThan(riffOnly, 500, "and the riff's own, which light nothing")
+        print("STACK LIGHTS: \(shared) notes that are both, \(renamed) of them another rank to the riff; \(riffOnly) the riff's alone")
+    }
+
     /// FIRST at a dotted rate, the rhythm restarting every bar: the bar line falls between two steps, and the pattern may just have come round on the step before it. The first step after the line begins a pass all the same (review 2026-12-24: the
     /// stack left it out). Five steps of 3/8 of a beat's worth: a pass on beats 0 and 3.75, the bar line at 4, a pass on 4.5.
     func testFirstPlaysAfterABarLineBetweenTwoSteps() {

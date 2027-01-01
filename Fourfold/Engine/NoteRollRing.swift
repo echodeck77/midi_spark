@@ -26,6 +26,9 @@ struct NoteRollRecord: Equatable {
     /// OUT GRID §4.6 (2026-12-24): bits 0–3 — the outputs A–D this strike was routed to and an output's MUTE held it back from (all its cells, or the cell it started in). 0 on every other record. A record with no `outs` and this set
     /// left nowhere: only the OUT tab reads it. On an END record: the output whose painted cell ended the note before its plan, and only the OUT tab reads that one too. Sits in the padding (offset 18): stride stays 24.
     var mutedOuts: UInt8 = 0
+    /// STACK LIGHTS (Paul 2027-01-01): a RIFF note that is the STACK's note of this hit as well (the same pitch on the same outputs, so one note goes out, filed under the riff): the STACK's rank, 1…8; 0 = the riff alone. Not always
+    /// `rank`: with RIFF and STACK at different octaves one pitch is two ranks. Sits in the padding (offset 19): stride stays 24.
+    var stackRank: UInt8 = 0
     /// STRIP OUTPUT (Paul 2026-12-09): musical beats from the HIT this strike belongs to (the tick's strike beat) to this strike — 0 for the hit's own
     /// strike, > 0 for its ratchet / ROLL / RUN / emitter-ratchet repeats (which may spill into later steps), slightly < 0 for a flam grace. The lane strip
     /// files every strike under its hit's step with it. Fills the record's padding (size 17 → 24, stride unchanged).
@@ -104,6 +107,7 @@ struct NoteRollNote: Equatable {
     var rank: UInt8 = 0         // MIX ROWS: the pool rank 1…8 it was chosen from (0 = none)
     var secondDrum: Bool = false   // DRUM SWAP VISUAL (2026-11-30, §1): the note is the second drum's (NoteRollRecord bit 6, from the START record)
     var kitRank: UInt8 = 0         // KIT GRID PLAY §5.1: the second drum's kit rank 1…8 (NoteRollRecord.kitRank, from the START record); 0 = none
+    var stackRank: UInt8 = 0       // STACK LIGHTS: the STACK's rank, where this RIFF note is the stack's too (`NoteRollRecord.stackRank`)
     var hitLag: Double = 0         // STRIP OUTPUT: beats from its hit to this strike (`NoteRollRecord.hitLag`)
     /// The beat of the hit this strike belongs to (host clock).
     var hitBeat: Double { onBeat - hitLag }
@@ -128,7 +132,7 @@ struct NoteRollModel: Equatable {
                 if let i = parts[p].lastIndex(where: { names($0) && $0.endBeat == nil }) ?? parts[p].lastIndex(where: names) { parts[p][i].endBeat = r.onBeat + Double(r.length) }
                 continue
             }
-            parts[p].append(NoteRollNote(onBeat: r.onBeat, endBeat: r.isHeld || !r.length.isFinite ? nil : r.onBeat + Double(r.length), pitch: r.pitch, velocity: r.velocity, outs: r.outs, rank: r.rank, secondDrum: r.isSecondDrum, kitRank: r.kitRank, hitLag: Double(r.hitLag)))
+            parts[p].append(NoteRollNote(onBeat: r.onBeat, endBeat: r.isHeld || !r.length.isFinite ? nil : r.onBeat + Double(r.length), pitch: r.pitch, velocity: r.velocity, outs: r.outs, rank: r.rank, secondDrum: r.isSecondDrum, kitRank: r.kitRank, stackRank: r.stackRank, hitLag: Double(r.hitLag)))
             if parts[p].count > NoteRollModel.perPartCap { parts[p].removeFirst(parts[p].count - NoteRollModel.perPartCap) }
             lastOnBeat[p] = max(lastOnBeat[p], r.onBeat)
             for o in 0..<4 where r.outs & (1 << UInt8(o)) != 0 { lastOnBeatByOutput[p][o] = max(lastOnBeatByOutput[p][o], r.onBeat) }
