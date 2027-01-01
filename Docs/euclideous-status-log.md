@@ -16804,3 +16804,11 @@ Paul: "I want the tabs moved from the bottom to the top. In portrait this will s
 **Proven.** New `OnePlayTests`: over 600 random lanes a half shows "playing" if and only if the engine sounds it; one tap starts every silent half; the rung and first-hit rules; the 22 presets. The full unit suite: 4,159 passed, 9 skipped, 1 failed (`testKitGridTapStartsPlayKit`, which pinned fault 2's "any tap starts the kit" and "a stopped lane stays stopped"; brought to the approved rule, its class passes). The golden and all 132 event lists are identical. On the iPad Pro 11-inch (M5) simulator every test of the OUT tab, PLAY's tap, the stack budget, the lanes page's audits and the Controller's three OUT tests pass. Both Minis' OUT and page tests pass, upright and on their side. Pictures in dark and light looked at.
 
 **Not proven.** Nothing has run on a device or been heard. The undo audit, the other iPads, the Minis' whole UI suites and the allocation audit were not run (the render path is unchanged).
+
+## 2027-01-01, 16:46 — Build 1.1.0 (26): Release builds of main on EchoPad and the iPhone (Paul: "Yes please")
+
+- Built from `2f25f635`, Release, development signing, Link OFF: `Fourfold`, `FourfoldMini`, `FourfoldMiniDrums`, each BUILD SUCCEEDED (about 5 minutes each); 1.1.0 (26), 1.0.0 (1), 1.0.0 (1).
+- Installed with `devicectl` at 16:46: all three on EchoPad, both Minis on the iPhone. Mini Melodic on the iPhone failed once (CoreDeviceError 3002) and went on at the second try. The devices report those versions. AUM was not running on either.
+- No suite was run for this: the build commit changes a number, and `c982fab2` under it (ONE PLAY) has its own entry. Symbols: `midi_spark-outms/build/device-release`.
+
+**Not proven.** Nothing was opened or heard on either device.
