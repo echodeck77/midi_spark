@@ -36,27 +36,27 @@ struct OutStage: View {
             return [Board(name: "S on a half", drum: d, keys: [.halfSolo(0)]),
                     Board(name: "S on two halves", drum: d, keys: [.halfSolo(0), .halfSolo(5)]),
                     Board(name: "S on an output", drum: d, keys: [.outSolo(2)]),
-                    Board(name: "S on an output with M on a half", drum: d, keys: [.outSolo(2), .halfMute(4)]),
+                    Board(name: "S on an output with M on a half", drum: d, keys: [.outSolo(2), .halfPlay(4)]),
                     Board(name: "an output with nothing routed (D)", drum: d, unrouteD: true),
                     Board(name: "painted mutes on B and D", drum: d, painted: [1: 0b0111_0111_0111_0111, 3: 0b1111_0000_1111_0000])]
         case "cost":      // test 16: four busy outputs, in the layout there was and in the keys' layout, side by side; the stage prints what each costs to draw
             return [Board(name: "before: the headers' layout, four busy outputs", drum: d, headers: true, busy: true), Board(name: "after: the keys' layout, four busy outputs", drum: d, busy: true)]
         case "minis-drums":
-            return [Board(name: "Mini Drums upright, 378 × 289", content: CGSize(width: 378, height: 289), tabRow: false, drum: true, keys: [.halfMute(3), .outSolo(1)]),
+            return [Board(name: "Mini Drums upright, 378 × 289", content: CGSize(width: 378, height: 289), tabRow: false, drum: true, keys: [.halfPlay(3), .outSolo(1)]),
                     Board(name: "Mini Drums on its side, 360 × 292", content: CGSize(width: 360, height: 292), tabRow: false, drum: true),
                     Board(name: "Mini Drums strip, 480 × 250", content: CGSize(width: 480, height: 250), tabRow: false, drum: true, keys: [.halfSolo(2)])]
         case "minis-melodic":
-            return [Board(name: "Mini Melodic upright, 346 × 330", content: CGSize(width: 346, height: 330), tabRow: false, keys: [.halfMute(3), .outSolo(1)]),
+            return [Board(name: "Mini Melodic upright, 346 × 330", content: CGSize(width: 346, height: 330), tabRow: false, keys: [.halfPlay(3), .outSolo(1)]),
                     Board(name: "Mini Melodic upright (wide), 378 × 330", content: CGSize(width: 378, height: 330), tabRow: false),
                     Board(name: "Mini Melodic on its side, 360 × 338", content: CGSize(width: 360, height: 338), tabRow: false, keys: [.halfSolo(2)]),
                     Board(name: "Mini Melodic strip, 500 × 250", content: CGSize(width: 500, height: 250), tabRow: false)]
         default:
             return [Board(name: "at rest", drum: d, playing: false),
                     Board(name: "playing", drum: d),
-                    Board(name: "M on a half", drum: d, keys: [.halfMute(2)]),
-                    Board(name: "M on both halves of a lane", drum: d, keys: [.halfMute(2), .halfMute(3)]),
+                    Board(name: "M on a half", drum: d, keys: [.halfPlay(2)]),
+                    Board(name: "M on both halves of a lane", drum: d, keys: [.halfPlay(2), .halfPlay(3)]),
                     Board(name: "M on an output", drum: d, keys: [.outMute(1)]),
-                    Board(name: "M on a half and an output", drum: d, keys: [.halfMute(2), .outMute(1)])]
+                    Board(name: "M on a half and an output", drum: d, keys: [.halfPlay(2), .outMute(1)])]
         }
     }
 

@@ -10,6 +10,9 @@ import Combine
 
 // MARK: - the document's side
 
+/// What VoiceOver calls a half's PLAY, on its lane and on OUT.
+func euclideousPartPlaySpoken(lane: Int, second: Bool, drum: Bool) -> String { "Play \(drum ? (second ? "kit" : "drum") : (second ? "stack" : "riff")), lane \(lane + 1)" }
+
 /// Is a part's PLAY button on — the one rule the PLAY buttons show: the riff's and the drum's own flag, the stack's flag with a note lit, the kit's flag with its second drum on.
 func euclideousPartPlayIsOn(_ l: EuclidLine, second: Bool) -> Bool {
     if l.laneModeResolved == .drum { return second ? l.swapOnResolved && l.notesOnResolved : l.riffOnResolved }
@@ -20,6 +23,7 @@ func euclideousPartPlayIsOn(_ l: EuclidLine, second: Bool) -> Bool {
 struct OutGridMasters: Equatable {
     var riff = true, stack = true, drum = true, kit = true
     func on(_ l: EuclidLine, second: Bool) -> Bool { l.laneModeResolved == .drum ? (second ? kit : drum) : (second ? stack : riff) }
+    mutating func turnOn(drum isDrum: Bool, second: Bool) { switch (isDrum, second) { case (true, true): kit = true; case (true, false): drum = true; case (false, true): stack = true; case (false, false): riff = true } }
 }
 
 /// Everything the grid shows that isn't light.
@@ -44,16 +48,18 @@ struct OutGridState: Equatable {
     func outSoloSilenced(_ o: Int) -> Bool { outSolo != 0 && outSolo & (UInt8(1) << UInt8(o)) == 0 && !mutes[o].isFullyMuted }
     /// Is an output not heard: its own mute, or another output's solo. `heard[o].isFullyMuted`, without building the four.
     func notHeard(_ o: Int) -> Bool { mutes[o].isFullyMuted || outSolo != 0 && outSolo & (UInt8(1) << UInt8(o)) == 0 }
-    /// §3.1–§3.4 — is a key lit. An M on a half is lit when its own switch is off or its lane's retired one is (`outHalfIsMuted`): not for an empty stack or a master.
+    /// §3.1–§3.4 — is a key lit: a half's PLAY while the half plays, an output's M while it is muted, an S while its half or output is soloed.
     func isLit(_ k: OutKey) -> Bool {
         switch k {
-        case let .halfMute(p): return !playOn[p]
+        case let .halfPlay(p): return shows[p] == .playing
         case let .halfSolo(p): return soloedParts & (UInt8(1) << UInt8(p)) != 0
         case let .outMute(o): return mutes[o].isFullyMuted
         case let .outSolo(o): return outSolo & (UInt8(1) << UInt8(o)) != 0
         }
     }
-    var playOn = [Bool](repeating: true, count: 8)                   // per part: its own switch is on (`outHalfIsMuted`)
+    var shows = [EuclideousHalfShow](repeating: .playing, count: 8)  // per part: what its PLAY key shows (ONE PLAY, `euclideousHalfShow`); the headers' layout has no such key
+    /// ONE PLAY — is an S dim: its half has nothing to play, and it isn't lit.
+    func dims(key k: OutKey) -> Bool { if case let .halfSolo(p) = k { return shows[p] == .empty && !isLit(k) }; return false }
     /// §2.9 — is a button drawn at 42 %. The headers' layout dims a part MIX's solo silences, whatever else is true of it, as built. The keys' layout: a routed button silenced by a solo, its half's or its output's; one that a mute
     /// has made grey isn't dimmed as well (the two never stack); one that isn't routed dims with its half.
     func dims(button k: Int, kind: OutButtonKind) -> Bool {
@@ -76,7 +82,7 @@ func outHalfNotMuted(_ l: EuclidLine, second: Bool, masters: OutGridMasters) -> 
 func outLaneIsMuted(_ l: EuclidLine) -> Bool { !l.enabledResolved || !(euclideousPartPlayIsOn(l, second: false) || euclideousPartPlayIsOn(l, second: true)) }
 
 func outGridState(lines: [EuclidLine], masters: OutGridMasters, mutes: EuclideousOutputMutes, soloSilenced: (_ lane: Int, _ part: Int) -> Bool, ranks: (_ lane: Int, _ second: Bool) -> UInt8,
-                  outSolo: UInt8 = 0, soloedParts: UInt8 = 0, layout: OutGridFrames.Layout = .headers) -> OutGridState {
+                  outSolo: UInt8 = 0, soloedParts: UInt8 = 0, layout: OutGridFrames.Layout = .headers, riffEmpty: Bool = false) -> OutGridState {
     var s = OutGridState()
     s.mutes = mutes; s.outSolo = outSolo & 0x0F; s.soloedParts = soloedParts; s.layout = layout
     for lane in 0..<4 where lane < lines.count {
@@ -92,7 +98,7 @@ func outGridState(lines: [EuclidLine], masters: OutGridMasters, mutes: Euclideou
             s.plays[p] = outHalfNotMuted(l, second: second, masters: masters)
             s.soloSilenced[p] = soloSilenced(lane, second ? 1 : 0)
             s.ranks[p] = s.drum[lane] && !second || second && !euclideousLaneSecondPartHasSomething(l) ? 0 : ranks(lane, second)
-            if layout == .keys { s.playOn[p] = !outHalfIsMuted(l, second: second) }      // the headers' layout has no M on a half: its state is what it was
+            if layout == .keys { s.shows[p] = euclideousHalfShow(lines, lane: lane, second: second, masterOn: masters.on(l, second: second), riffEmpty: riffEmpty) }      // the headers' layout has no PLAY on a half: its state is what it was
             // …and there a lane's header is its mute: a lane that reads muted is dark throughout, its empty half too (review of 2026-12-31: with PLAY RIFF off the header said muted beside a lit empty stack)
             else if s.laneMuted[lane] { s.plays[p] = false }
         }
@@ -441,15 +447,17 @@ enum OutGridAX {
     static func tile(_ output: Int) -> String { "Output \(euclideousOutputLetter(output))" }
     static func header(_ lane: Int) -> String { "Lane \(lane + 1)" }
     static func on(_ on: Bool) -> String { on ? "on" : "off" }
+    /// A key's value: a half's PLAY says what its lane's button says.
+    static func value(_ k: OutKey, _ s: OutGridState) -> String { if case let .halfPlay(p) = k { return s.shows[p].spoken }; return on(s.isLit(k)) }
     static func muted(_ muted: Bool) -> String { muted ? "muted" : "not muted" }
     /// §8.2 — the tile's second action, while its output has painted cells to clear.
     static let clear = "Clear painted mutes"
     // amendment 1 §7
     static func half(_ part: Int, drum: Bool) -> String { "lane \(part / 2 + 1) \(drum ? (part % 2 == 1 ? "kit" : "drum") : (part % 2 == 1 ? "stack" : "riff"))" }
-    /// §7.1 — "Mute lane 2 kit", "Solo lane 2 kit", "Mute output A", "Solo output A".
+    /// §7.1 — "Play kit, lane 2" (ONE PLAY: the lane's own button's words), "Solo lane 2 kit", "Mute output A", "Solo output A".
     static func key(_ k: OutKey, drum: (_ lane: Int) -> Bool) -> String {
         switch k {
-        case let .halfMute(p): return "Mute " + half(p, drum: drum(p / 2))
+        case let .halfPlay(p): return euclideousPartPlaySpoken(lane: p / 2, second: p % 2 == 1, drum: drum(p / 2))
         case let .halfSolo(p): return "Solo " + half(p, drum: drum(p / 2))
         case let .outMute(o): return "Mute output \(euclideousOutputLetter(o))"
         case let .outSolo(o): return "Solo output \(euclideousOutputLetter(o))"
@@ -503,6 +511,8 @@ enum OutGridStyle {
     // isn't a lane's), the yellow MIX's latched S; in light the red is darkened to read on a white key and the yellow is its lightness mirror, as MIX's S is built there.
     static let mute = FourfoldTone(dark: FourfoldStyle.tapeDot, light: 0xC9283F), solo = FourfoldTone(dark: EuclideousMixV2SoloMetrics.latchedHex, light: fourfoldLightHex(EuclideousMixV2SoloMetrics.latchedHex))
     static let litInk = T.selectedInk
+    // ONE PLAY (Paul 2027-01-01) — a half's PLAY: the lane's share of its ground while it is on (the strip's button's), the triangle, and its outline while it is off (the button's)
+    static let playFill = LaneStripTidy.buttonFillShare, playTriangle = CGSize(width: 10, height: 11), playStroke: CGFloat = 1.2, playOff = FourfoldTone(dark: EuclideousPartPlayLook.playInkHex, light: T.label.light)
     // §2.5 — the letters A to D: at rest (light: label), while a note leaves (light: the sounding ink, no glow), with nothing routed there or muted (light: disabled)
     static let letter = FourfoldTone(dark: 0xAAB0BA, light: T.label.light), letterLit = FourfoldTone(dark: 0xFFFFFF, light: T.sounding.light), letterOff = FourfoldTone(dark: 0x6A717C, light: T.disabled.light)
     static let letterSize: CGFloat = 16, letterGlow = 0.42, letterGlowRadius: CGFloat = 7

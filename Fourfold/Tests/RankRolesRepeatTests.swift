@@ -148,7 +148,7 @@ final class RankRolesRepeatTests: XCTestCase {
             XCTAssertTrue(l.swapOnResolved && l.notesOnResolved, "lighting a kit drum starts PLAY KIT (swapOn \(String(describing: sw)), notesOn \(String(describing: no)))")
             var u = drumLane(swapOn: sw, notesOn: no)
             euclideousDrumToggleLit(&u, lane: 0, template: nil, rank: 1)
-            XCTAssertTrue(u.swapOnResolved && u.notesOnResolved, "any kit-grid tap starts it, as a melodic STACK tap does")
+            XCTAssertEqual(u.drumPoolLit?[0], false); XCTAssertEqual([u.swapOn, u.notesOn], [sw, no], "taking a rank away starts nothing (ONE PLAY, Paul 2027-01-01; until then any tap did)")
         }
         // already playing ⇒ only the lit changes (a stored nil notesOn stays nil)
         var on = drumLane(swapOn: true, notesOn: nil); let before = on
@@ -159,7 +159,7 @@ final class RankRolesRepeatTests: XCTestCase {
         var p = drumLane(swapOn: false, notesOn: false); p.enabled = false
         euclideousDrumRanksPopupCellTap(&p, lane: 0, template: nil, rank: 3, role: .once)
         XCTAssertTrue(p.swapOnResolved && p.notesOnResolved)
-        XCTAssertEqual(p.enabled, false, "the lane's own PLAY/STOP is not touched (the melodic tap doesn't either)")
+        XCTAssertEqual([p.enabled, p.riffOn], [true, false], "ONE PLAY: on a stopped lane it starts the kit alone, as a melodic rung starts its stack")
         // the melodic rule it mirrors
         var m = EuclidLine(); m.notesOn = false
         euclideousToggleLitPosition(&m, position: 2)

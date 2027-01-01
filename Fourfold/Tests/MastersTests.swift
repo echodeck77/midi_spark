@@ -1,5 +1,5 @@
 //  MastersTests.swift — HEADER v2 ferry (2026-11-19), §9: the pure functions behind the two global PLAY-part
-//  masters (laneSounds §8.1, euclideousMasterPips §8.2) and the document round-trip (§1.1 / §9 test 6).
+//  masters (laneSounds §8.1, the pips are `OnePlayTests`') and the document round-trip (§1.1 / §9 test 6).
 //  The Router-gate tests (§9 tests 3-5) live in RouterTests (they reuse its render harness).
 
 import XCTest
@@ -13,20 +13,6 @@ final class MastersTests: XCTestCase {
         XCTAssertFalse(laneSounds(false, false))
     }
 
-    // §9 test 8: masterPips — every combination of master and lane part.
-    func testMasterPipsEveryCombination() {
-        // master ON: on-parts filled 100 %, off-parts outline
-        XCTAssertEqual(euclideousMasterPips(master: true, parts: [true, false, true, false]),
-                       [.filled(opacity: 1.0), .outline, .filled(opacity: 1.0), .outline])
-        // master OFF: on-parts filled 30 % (they WILL return), off-parts still outline
-        XCTAssertEqual(euclideousMasterPips(master: false, parts: [true, true, false, false]),
-                       [.filled(opacity: 0.30), .filled(opacity: 0.30), .outline, .outline])
-        // all off
-        XCTAssertEqual(euclideousMasterPips(master: true, parts: [false, false, false, false]),
-                       [.outline, .outline, .outline, .outline])
-        XCTAssertEqual(euclideousMasterPips(master: false, parts: [false, false, false, false]),
-                       [.outline, .outline, .outline, .outline])
-    }
     // RE-ENABLE ON ENABLE (Paul 2026-11-20): enabling a lane's part solos it — every other lane's same part turns off.
     func testEnableLanePartSolo() {
         let lines = (0..<4).map { _ -> EuclidLine in var l = EuclidLine(noteSel: .all); l.riffOn = true; l.notesOn = true; return l }
@@ -53,16 +39,6 @@ final class MastersTests: XCTestCase {
         var off3 = lines; off3[3].riffOn = false
         XCTAssertEqual(euclideousEnableLanePartSolo(off3, lane: 3, isNotes: false, solo: false).map { $0.riffOnResolved }, [true, true, true, true], "no-solo turns THIS lane on without touching the others")
     }
-    // PLAY STACK (Paul 2026-11-20): a lane with no ranks selected shows EMPTY (not the off-outline) — it must not read as enabled.
-    func testStackMasterPipsEmptyWhenNoRanks() {
-        // lane 0 plays (filled), lane 1 has ranks but part off (outline), lanes 2 & 3 have NO ranks (empty)
-        XCTAssertEqual(euclideousStackMasterPips(master: true, parts: [true, false, false, false], hasRanks: [true, true, false, false]),
-                       [.filled(opacity: 1.0), .outline, .empty, .empty])
-        // with ranks everywhere it matches the plain master pips
-        XCTAssertEqual(euclideousStackMasterPips(master: false, parts: [true, false, true, false], hasRanks: [true, true, true, true]),
-                       euclideousMasterPips(master: false, parts: [true, false, true, false]))
-    }
-
     // HEADER MASTER SOLO (Paul 2026-11-21): press-and-hold PLAY RIFF / PLAY STACK momentarily solos that PART across all four lanes.
     func testHeaderSoloHeldBitsSilenceTheOtherPart() {
         XCTAssertEqual(euclideousHeaderSoloHeldBits(isNotes: false), 0x55, "riff = bits 0,2,4,6")

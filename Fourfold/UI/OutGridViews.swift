@@ -171,7 +171,7 @@ private struct OutGridSpoken: View, Equatable {
     private var keysBody: some View {
         ZStack(alignment: .topLeading) {
             ForEach(0..<8, id: \.self) { p in
-                key(.halfMute(p), "out.key.m.\(p + 1)", order: 4 * p)
+                key(.halfPlay(p), "out.key.p.\(p + 1)", order: 4 * p)
                 key(.halfSolo(p), "out.key.s.\(p + 1)", order: 4 * p + 1)
             }
             ForEach(0..<4, id: \.self) { o in
@@ -195,7 +195,7 @@ private struct OutGridSpoken: View, Equatable {
     private func key(_ k: OutKey, _ id: String, order: Int) -> some View {
         let r = f.key(k)
         return Color.clear.frame(width: r.width, height: r.height).allowsHitTesting(false).accessibilityElement()
-            .accessibilityLabel(OutGridAX.key(k) { s.drum[$0] }).accessibilityValue(OutGridAX.on(s.isLit(k))).accessibilityAddTraits(.isButton).ringToggleTrait().accessibilityIdentifier(id).accessibilityAction { keyTap(k) }
+            .accessibilityLabel(OutGridAX.key(k) { s.drum[$0] }).accessibilityValue(OutGridAX.value(k, s)).accessibilityAddTraits(.isButton).ringToggleTrait().accessibilityIdentifier(id).accessibilityAction { keyTap(k) }
             .accessibilitySortPriority(Double(1000 - order)).offset(x: r.minX, y: r.minY)
     }
     /// §7.3 — the letter.
@@ -371,7 +371,7 @@ private struct OutGridLights {
 // MARK: - amendment 1: the 24 keys
 
 /// §1, §2 — the OUT column's ground, the corner, and the M and S keys: over each lane's two halves a block of four in the lane's colour, beside each output a block of two with no colour. They stand still: only a tap, a finger or the
-/// session redraws them. §2.4: no key ever dims.
+/// session redraws them. ONE PLAY (Paul 2027-01-01): over a half is its lane's own PLAY, the triangle on the button's ground, in the looks that button has; while the half has nothing to play, it and its S are dim.
 private struct OutKeyCaps: View, Equatable {
     typealias S = OutGridStyle
     let f: OutGridFrames, s: OutGridState, accents: [Color]
@@ -380,9 +380,9 @@ private struct OutKeyCaps: View, Equatable {
         Canvas { ctx, _ in
             ctx.fill(rounded(f.ground, tl: OutGridFrames.groundRadius, tr: 0, bl: OutGridFrames.groundRadius, br: 0), with: .color(Color(tone: S.ground)))      // §1.7, §2.7
             corner(ctx)
-            for p in 0..<8 {      // §2.1: a lane's four keys read as one block: its four outer corners have radius 6, every other corner 2. The lane's colour is the band along the top of its Ms
+            for p in 0..<8 {      // §2.1: a lane's four keys read as one block: its four outer corners have radius 6, every other corner 2. The lane's colour is the band along the top of its PLAYs
                 let lane = p / 2, second = p % 2 == 1, o = S.blockRadius, i = S.innerRadius
-                cap(.halfMute(p), "M", S.laneKeySize, tl: second ? i : o, tr: second ? o : i, bl: i, br: i, band: accents[lane % accents.count], ctx)
+                play(p, tl: second ? i : o, tr: second ? o : i, accent: accents[lane % accents.count], ctx)
                 cap(.halfSolo(p), "S", S.laneKeySize, tl: i, tr: i, bl: second ? i : o, br: second ? o : i, band: nil, ctx)
             }
             for out in 0..<4 {    // §2.2: an output's two keys, the same with no lane colour anywhere
@@ -394,9 +394,18 @@ private struct OutKeyCaps: View, Equatable {
         .frame(width: f.size.width + f.trailing, height: f.size.height, alignment: .topLeading)
         .allowsHitTesting(false).accessibilityHidden(true)
     }
+    /// ONE PLAY — a half's PLAY: the lane button's ground ("lane 20 %" while it plays, held or not), its triangle (filled in the lane's colour, or an outline) and its fading (`euclideousHalfOpacity`). The band stays as it was.
+    private func play(_ p: Int, tl: CGFloat, tr: CGFloat, accent: Color, _ ctx: GraphicsContext) {
+        let show = s.shows[p], r = f.key(.halfPlay(p)), i = S.innerRadius, shape = rounded(r, tl: tl, tr: tr, bl: i, br: i), dim = euclideousHalfOpacity(show)
+        ctx.fill(shape, with: .color(Color(tone: S.mKey)))
+        if show.on { ctx.fill(shape, with: .color(accent.opacity(S.playFill * dim))) }
+        var c = ctx; c.clip(to: shape); c.fill(Path(CGRect(x: r.minX, y: r.minY, width: r.width, height: S.band)), with: .color(accent))
+        let z = S.playTriangle, t = EuclideousPartPlayLampShape().path(in: CGRect(x: r.midX - z.width / 2, y: r.midY + S.band / 2 - z.height / 2, width: z.width, height: z.height))
+        if show.on { ctx.fill(t, with: .color(accent.opacity(dim))) } else { ctx.stroke(t, with: .color(Color(tone: S.playOff).opacity(dim)), style: StrokeStyle(lineWidth: S.playStroke, lineJoin: .round)) }
+    }
     /// §2.1–§2.3 — one key. M is red and S is yellow (Paul 2026-12-30): at rest the letter, lit the key, with dark ink. Its band or highlight and its lip stay.
     private func cap(_ k: OutKey, _ letter: String, _ size: CGFloat, tl: CGFloat, tr: CGFloat, bl: CGFloat, br: CGFloat, band: Color?, _ ctx: GraphicsContext) {
-        let r = f.key(k), lit = s.isLit(k), shape = rounded(r, tl: tl, tr: tr, bl: bl, br: br), ink = Color(tone: k.isSolo ? S.solo : S.mute)
+        let r = f.key(k), lit = s.isLit(k), shape = rounded(r, tl: tl, tr: tr, bl: bl, br: br), dim = s.dims(key: k) ? euclideousHalfOpacity(.empty) : 1, ink = Color(tone: k.isSolo ? S.solo : S.mute).opacity(dim)
         ctx.fill(shape, with: .color(lit ? ink : Color(tone: S.mKey)))
         var c = ctx; c.clip(to: shape)
         if k.isSolo { c.fill(Path(CGRect(x: r.minX, y: r.maxY - OutGridFrames.lip, width: r.width, height: OutGridFrames.lip)), with: S.shade(S.lip)) }      // the raised-key lip the routing buttons have

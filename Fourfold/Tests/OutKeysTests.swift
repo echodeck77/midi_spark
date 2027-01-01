@@ -284,9 +284,9 @@ final class OutKeysTests: XCTestCase {
             var s = s0; fourfoldCaptureScene(2, in: &s)
             XCTAssertFalse(fourfoldSceneEdited(document: s), name)
             for k in OutKey.all {
-                // (an M on a lane whose own retired switch is off starts the lane, and that switch is no scene's: it stays the live lane's through every load, as it does when a PLAY button starts it)
-                if case let .halfMute(p) = k, !s.euclideousLinesResolved[p / 2].enabledResolved { continue }
-                var d = OutKeysDoc(s); d.tap(k)
+                // (a PLAY on a lane whose own retired switch is off starts the lane, and one under a stopped header starts that: neither is a scene's, and both stay as they are through every load)
+                var d = OutKeysDoc(s); if case let .halfPlay(p) = k, !s.euclideousLinesResolved[p / 2].enabledResolved || d.show(p) == .held || !d.masters.on(d.lines[p / 2], second: p % 2 == 1) { continue }
+                d.tap(k)
                 var e = Self.written(d, to: s)
                 XCTAssertTrue(fourfoldSceneEdited(document: e), "\(name) \(k)")
                 XCTAssertTrue(fourfoldLoadScene(2, in: &e)); XCTAssertFalse(fourfoldSceneEdited(document: e), "\(name) \(k): after the load")
@@ -428,7 +428,7 @@ final class OutKeysTests: XCTestCase {
         host.load(s); SessionHost.turn(); host.hold([48, 52, 55, 59, 60, 64, 67, 71])
         let saved = try Self.encoder.encode(host.au.uiSceneDocument())
         _ = host.run(to: 4, frames: 256)
-        host.au.setOutKeysHeld(OutKeysHeld(keys: [OutKeyHeld(key: .outMute(1), lit: true), OutKeyHeld(key: .halfMute(0), lit: true)]), compose: true); SessionHost.turn()
+        host.au.setOutKeysHeld(OutKeysHeld(keys: [OutKeyHeld(key: .outMute(1), lit: true), OutKeyHeld(key: .halfPlay(0), lit: false)]), compose: true); SessionHost.turn()
         let mark = host.events.count
         host.play(to: 12, frames: 256)
         let during = host.events[mark...].filter { $0.isNoteOn && Double($0.sample) > 4.5 * 24_000 }
@@ -448,21 +448,21 @@ final class OutKeysTests: XCTestCase {
         XCTAssertTrue(host.au.outKeysHeld.isEmpty, "a session loading ends every press")
         XCTAssertNil(host.au.uiSceneDocument().euclideousOutputSoloMask, "…and stores nothing")
     }
-    /// Tests 5 and 7, read from the source: an M on a half lifts into the lane's own edit with a new undo step, writing the half's switch alone (Paul 2026-12-30), an M on an output into the output mute's own funnel with a new step, an S into the page's latch, which records no undo step;
-    /// and the PLAY button itself runs the two functions the keys' arithmetic runs.
+    /// Tests 5 and 7, read from the source: a half's PLAY lifts into its lane's own PLAY tap (ONE PLAY, Paul 2027-01-01), an M on an output into the output mute's own funnel with a new step, an S into the page's latch, which
+    /// records no undo step; and that tap runs the functions the keys' arithmetic runs.
     func testTheTapsUseTheirOwnFunnels() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         let page = try String(contentsOf: root.appendingPathComponent("UI/EuclideousPage.swift"), encoding: .utf8), rootView = try String(contentsOf: root.appendingPathComponent("Shared/FourfoldRootView.swift"), encoding: .utf8)
         func body(_ src: String, from: String, to: String) throws -> String { let a = try XCTUnwrap(src.range(of: from)), b = try XCTUnwrap(src.range(of: to, range: a.upperBound..<src.endIndex)); return String(src[a.upperBound..<b.lowerBound]) }
         let up = try body(page, from: "private func outKeyUp(_ k: OutKey, keeps: Bool?) {", to: "\n    }\n")
-        XCTAssertTrue(up.contains("editStep(p / 2, true) { outHalfSetMuted(&$0, second: p % 2 == 1, muted: muted) }"))
-        XCTAssertTrue(up.contains("if p / 2 < lines.count, !lines[p / 2].enabledResolved { onEditUnrecorded { ls in if p / 2 < ls.count { outLaneStartMuted(&ls[p / 2]) } } }"), "a stopped lane is started muted first, with no undo step, so that undoing the tap is silent again")
-        XCTAssertFalse(up.contains("cardBackToggle"), "the half's M is no longer the PLAY button's tap: no master, no other lane, no note")
+        XCTAssertTrue(up.contains("case let .halfPlay(p): cardBackToggle(p / 2, p % 2 == 1 ? .notes : .riff, want: keeps)"))
         XCTAssertTrue(up.contains("case let .outMute(o): onEditOutputMute(true) { outLive.tapTile(&$0[o], output: o, shown:"))
         XCTAssertTrue(up.contains("onOutKeyUp(k, writes && k.isSolo ? keeps : nil)"))
-        let toggle = try body(page, from: "private func cardBackToggle(_ idx: Int, _ part: EuclideousCardPart) {", to: "\n    }\n")
-        XCTAssertTrue(toggle.contains("switch euclideousPartPlayTapKind(lines[idx], second: isNotes, masterOn: masterOn) {"))
-        XCTAssertTrue(toggle.contains("case .enableWithMaster: onEnableLanePartSolo(idx, isNotes)")); XCTAssertTrue(toggle.contains("case .lane: edit(idx) { euclideousPartPlayToggle(&$0, second: isNotes) }"), "the PLAY button is as it was before OUT's keys")
+        let toggle = try body(page, from: "private func cardBackToggle(_ idx: Int, _ part: EuclideousCardPart, want: Bool? = nil) {", to: "\n    }\n")
+        for line in ["if let want, (halfShow(idx, second: second) == .playing) == want { return }", "switch euclideousHalfTapKind(lines, lane: idx, second: second, masterOn: halfMasterOn(idx, second: second), riffEmpty: riffEmpty) {",
+                     "case .stop: editStep(idx, true) { euclideousHalfStop(&$0, second: second) }", "case .start: editStarting(idx) { euclideousHalfStart(&$0, second: second, hasHits: hasHits, ownsHits: ownsHits) }",
+                     "case .startWithMaster: startStoppedLane(idx); onEnableLanePartSolo(idx, second)"] { XCTAssertTrue(toggle.contains(line), line) }
+        XCTAssertTrue(page.contains("onEditUnrecorded { ls in if idx < ls.count { outLaneStartMuted(&ls[idx]) } }"), "a stopped lane is started silent first, with no undo step, so that undoing the tap is silent again")
         let down = try body(rootView, from: "func outKeyDown(_ k: OutKeyHeld) {", to: "\n    }\n"), lift = try body(rootView, from: "func outKeyUp(_ k: OutKey, latch: Bool?) {", to: "\n    }\n")
         for src in [down, lift] { XCTAssertFalse(src.contains("euclideousRecordUndo"), "neither a finger down nor an S's tap is an undo step"); XCTAssertFalse(src.contains("checkpoint")) }
         XCTAssertFalse(down.contains("editDocument"), "a finger down writes nothing")
@@ -477,70 +477,17 @@ final class OutKeysTests: XCTestCase {
         XCTAssertNil(d.euclideousPartSoloMask); XCTAssertEqual(d.euclideousOutputSoloMask, 0b1000); XCTAssertEqual(d.euclideousSolosBefore?.solos, OutSolos(part: 0b0100_0001))
     }
 
-    // MARK: test 7 — M is the half's own switch (the PLAY button's, wherever the half has something to play), S is MIX's S
+    // MARK: test 7 — the key over a half is its PLAY (ONE PLAY, Paul 2027-01-01; what it shows and does is `OnePlayTests`'), S is MIX's S
 
-    func testMIsTheHalfsOwnSwitch() {
-        var g = G.SplitMix(0x0A11_0007)
-        // Paul 2026-12-30 ("I'd prefer unmuted with an empty stack"): a new session opens with no M lit, in either mode
-        XCTAssertEqual(OutKey.all.filter { OutKeysDoc(PluginState.makeInit()).isLit($0) }, [], "a new session: nothing is muted, though its four stacks are empty and their PLAY buttons show off")
-        XCTAssertTrue(PluginState.makeInit().euclideousLinesResolved.prefix(4).allSatisfy { !euclideousPartPlayIsOn($0, second: true) }, "…which is why M was lit there until that day")
-        // the switch, case by case
-        var mel = G.melodic(); mel.riffOn = true; mel.notesOn = true; mel.enabled = false
-        var d = OutKeysDoc(lines: [mel, mel, mel, mel])
-        // review of 2026-12-31: a lane whose own retired switch is off (lane 4 of 41 factory presets, CHORD ARP among them) reads as both halves muted, and ONE tap on an M starts that half alone
-        XCTAssertTrue(d.isLit(.halfMute(0)) && d.isLit(.halfMute(1)), "a stopped lane: both Ms lit, which is why its buttons are dark")
-        XCTAssertFalse(outHalfNotMuted(mel, second: false, masters: OutGridMasters()))
-        d.tap(.halfMute(0))
-        XCTAssertEqual(d.lines[0].enabled, true); XCTAssertEqual(d.lines[0].riffOn, true); XCTAssertEqual(d.lines[0].notesOn, false, "the other half stays muted")
-        XCTAssertFalse(d.isLit(.halfMute(0))); XCTAssertTrue(d.isLit(.halfMute(1)), "one tap, one half")
-        var started = mel; outLaneStartMuted(&started)                                                 // the write the page makes first, with no undo step
+    /// The write the page makes before a stopped lane's first tap changes nothing in the sound, and a key reads the same through a save and a load.
+    func testAStoppedLaneStartedSilentSoundsTheSame() {
+        var mel = G.melodic(); mel.enabled = false
+        var started = mel; outLaneStartMuted(&started)
         XCTAssertEqual([started.enabled, started.riffOn, started.notesOn], [true, false, false]); XCTAssertTrue(outHalfIsMuted(started, second: false) && outHalfIsMuted(started, second: true))
-        XCTAssertEqual(Self.render(O.doc(drum: false, { l, i in if i == 0 { l.enabled = false } })).text, Self.render(O.doc(drum: false, { l, i in if i == 0 { l.enabled = false; outLaneStartMuted(&l) } })).text, "…and it changes nothing in the sound")
+        XCTAssertEqual(Self.render(O.doc(drum: false, { l, i in if i == 0 { l.enabled = false } })).text, Self.render(O.doc(drum: false, { l, i in if i == 0 { l.enabled = false; outLaneStartMuted(&l) } })).text, "it changes nothing in the sound")
         XCTAssertNotEqual(Self.render(O.doc(drum: false, { l, i in if i == 0 { l.enabled = false } })).text, Self.render(O.doc(drum: false)).text, "(the stopped lane was worth stopping)")
         var again = started; outLaneStartMuted(&again); XCTAssertEqual(again, started)
-        d.tap(.halfMute(0)); XCTAssertEqual(d.lines[0].riffOn, false); XCTAssertTrue(d.isLit(.halfMute(0)))
-        d.tap(.halfMute(0)); XCTAssertEqual(d.lines[0].riffOn, true); XCTAssertFalse(d.isLit(.halfMute(0)))
-        mel.enabled = true
-        var empty = G.melodic(); empty.litNotes = 0; empty.notesLitOrder = nil; empty.notesOn = nil
-        d = OutKeysDoc(lines: [empty, mel, mel, mel])
-        XCTAssertFalse(d.isLit(.halfMute(1)), "a stack with nothing lit is not muted: its switch is on")
-        d.tap(.halfMute(1)); XCTAssertEqual(d.lines[0].notesOn, false); XCTAssertEqual(d.lines[0].litNotesResolved, 0, "the tap flips the switch and lights no note"); XCTAssertTrue(d.isLit(.halfMute(1)))
-        d.tap(.halfMute(1)); XCTAssertEqual(d.lines[0].notesOn, true); XCTAssertEqual(d.lines[0].litNotesResolved, 0); XCTAssertFalse(d.isLit(.halfMute(1)))
-        var kit = G.drum(); kit.swapOn = false
-        d = OutKeysDoc(lines: [kit, kit, kit, kit])
-        XCTAssertFalse(d.isLit(.halfMute(3)), "a kit whose second drum is off is not muted either")
-        d.tap(.halfMute(3)); XCTAssertEqual(d.lines[1].notesOn, false); XCTAssertEqual(d.lines[1].swapOnResolved, false, "the tap leaves SWAP | LAYER as it is"); XCTAssertTrue(d.isLit(.halfMute(3)))
-        // a header master that is off lights no M, and a tap on M changes no master and no other lane
-        var off = mel; off.riffOn = false
-        d = OutKeysDoc(lines: [off, mel, mel, mel], masters: OutGridMasters(riff: false, stack: true, drum: true, kit: true))
-        XCTAssertEqual((0..<8).map { d.isLit(.halfMute($0)) }, [true, false, false, false, false, false, false, false], "the masters light no M")
-        d.tap(.halfMute(0)); XCTAssertFalse(d.masters.riff, "the master stays as it is"); XCTAssertEqual(d.lines.map { $0.riffOnResolved }, [true, true, true, true], "…and so do the other lanes")
-        // and always: lit is the switch's off, a tap flips it and nothing else of the 24 keys; where the half has something to play, M and the PLAY button say the same, whichever of the two is used
-        for i in 0..<400 {
-            let drum = i % 2 == 1
-            let lines = O.lanes(drum: drum) { l, _ in
-                if g.next() % 3 == 0 { l.riffOn = g.next() % 2 == 0 }; if g.next() % 3 == 0 { l.notesOn = g.next() % 2 == 0 }; if g.next() % 4 == 0 { l.enabled = false }
-                if drum { l.swapOn = g.next() % 2 == 0 } else if g.next() % 3 == 0 { l.litNotes = 0; l.notesLitOrder = nil }
-            }
-            var d = OutKeysDoc(lines: lines, masters: OutGridMasters(riff: g.next() % 4 != 0, stack: g.next() % 4 != 0, drum: g.next() % 4 != 0, kit: g.next() % 4 != 0))
-            for p in 0..<8 {
-                let second = p % 2 == 1, has = !second || euclideousLaneSecondPartHasSomething(d.lines[p / 2])
-                XCTAssertEqual(d.isLit(.halfMute(p)), !d.lines[p / 2].enabledResolved || (second ? !d.lines[p / 2].notesOnResolved : !d.lines[p / 2].riffOnResolved))
-                if has, d.lines[p / 2].enabledResolved { XCTAssertEqual(d.isLit(.halfMute(p)), !euclideousPartPlayIsOn(d.lines[p / 2], second: second), "document \(i), part \(p): with something to play, M is the PLAY button's off") }
-                let was = OutKey.all.map { d.isLit($0) }, masters = d.masters; d.tap(.halfMute(p))
-                XCTAssertEqual(zip(was, OutKey.all.map { d.isLit($0) }).enumerated().filter { $0.element.0 != $0.element.1 }.map { $0.offset }, [p], "document \(i), part \(p): a tap on M flips it and no other key")
-                XCTAssertEqual(d.masters, masters)
-                if has, d.lines[p / 2].enabledResolved {
-                    XCTAssertEqual(d.isLit(.halfMute(p)), !euclideousPartPlayIsOn(d.lines[p / 2], second: second))
-                    var l = d.lines[p / 2]; euclideousPartPlayToggle(&l, second: second)                          // the lane card's PLAY button, used instead
-                    XCTAssertEqual(outHalfIsMuted(l, second: second), !euclideousPartPlayIsOn(l, second: second), "document \(i), part \(p): …and after the button's own tap")
-                }
-            }
-            // through a save and a load the key still says what it said: it reads the session and nothing else
-            var s = O.doc(drum: drum); d.apply(to: &s)
-            let opened = PresetStore.decode(try! Self.encoder.encode(s))!
-            XCTAssertEqual(OutKey.all.map { OutKeysDoc(opened).isLit($0) }, OutKey.all.map { OutKeysDoc(s).isLit($0) })
-        }
+        for (name, s) in Self.docs() { let opened = PresetStore.decode(try! Self.encoder.encode(s))!; XCTAssertEqual(Self.lit(opened), Self.lit(s), name) }
     }
     /// Paul 2026-12-30: "an empty stack currently shows as darkened, but I want it lit, but with no visible ranks". In the keys' layout only a mute darkens a half's buttons; a half with nothing to play is lit and shows no
     /// ranks. The same evening: "I also want these changes on the mini versions", whose OUT is the headers' layout (Compact's too): the same there.
@@ -551,20 +498,20 @@ final class OutKeysTests: XCTestCase {
         let fresh = Array(PluginState.makeInit().euclideousLinesResolved.prefix(4))
         var keys = state(fresh, .keys)
         for lane in 0..<4 { let p = 2 * lane + 1, o = Int(fresh[lane].notesOutMaskResolved(lane: lane).trailingZeroBitCount)
-            XCTAssertEqual(outButtonKind(keys, part: p, output: o), .routed, "a new session, lane \(lane + 1)'s stack: lit"); XCTAssertEqual(keys.ranks[p], 0, "…with no ranks"); XCTAssertFalse(keys.isLit(.halfMute(p)))
+            XCTAssertEqual(outButtonKind(keys, part: p, output: o), .routed, "a new session, lane \(lane + 1)'s stack: lit"); XCTAssertEqual(keys.ranks[p], 0, "…with no ranks"); XCTAssertEqual(keys.shows[p], .empty, "…and its PLAY dim")
             let headers = state(fresh, .headers)
             XCTAssertEqual(outButtonKind(headers, part: p, output: o), .routed, "…and in the Minis' layout"); XCTAssertEqual(headers.ranks[p], 0); XCTAssertFalse(headers.laneMuted[lane]) }
         // the Minis' own mute is the lane's header: its tap darkens both halves, the empty one too, and a second tap lights them again
         let live = OutGridLive()
         if case let .lane(_, muted, plays)? = live.want(.header(1), lines: fresh, mutes: EuclideousOutputMutes(), masters: OutGridMasters()) { XCTAssertTrue(muted); XCTAssertEqual(plays, [false, false]) } else { XCTFail("the header's tap") }
-        // a mute still darkens: the half's own M, its header's master, its lane's retired switch
+        // a mute still darkens: the half's own switch, its header's master, its lane's retired switch
         var muted = fresh; muted[1].notesOn = false; keys = state(muted, .keys)
-        XCTAssertEqual(outButtonKind(keys, part: 3, output: Int(muted[1].notesOutMaskResolved(lane: 1).trailingZeroBitCount)), .cannotSound); XCTAssertTrue(keys.isLit(.halfMute(3)))
+        XCTAssertEqual(outButtonKind(keys, part: 3, output: Int(muted[1].notesOutMaskResolved(lane: 1).trailingZeroBitCount)), .cannotSound); XCTAssertFalse(keys.isLit(.halfPlay(3)))
         keys = state(fresh, .keys, masters: OutGridMasters(riff: true, stack: false, drum: true, kit: true))
-        XCTAssertEqual(outButtonKind(keys, part: 1, output: Int(fresh[0].notesOutMaskResolved(lane: 0).trailingZeroBitCount)), .cannotSound, "PLAY STACK off in the header"); XCTAssertFalse(keys.isLit(.halfMute(1)))
+        XCTAssertEqual(outButtonKind(keys, part: 1, output: Int(fresh[0].notesOutMaskResolved(lane: 0).trailingZeroBitCount)), .cannotSound, "PLAY STACK off in the header"); XCTAssertEqual(keys.shows[0], .playing)
         var stopped = fresh; stopped[2].enabled = false
         XCTAssertEqual(outButtonKind(state(stopped, .keys), part: 5, output: Int(fresh[2].notesOutMaskResolved(lane: 2).trailingZeroBitCount)), .cannotSound)
-        XCTAssertTrue(state(stopped, .keys).isLit(.halfMute(4)) && state(stopped, .keys).isLit(.halfMute(5)), "…and both its Ms are lit (review of 2026-12-31)")
+        XCTAssertFalse(state(stopped, .keys).isLit(.halfPlay(4)) || state(stopped, .keys).isLit(.halfPlay(5)), "…and neither half shows it plays")
         // the Minis' layout: a lane whose header reads muted is dark throughout, its empty half too (review of 2026-12-31: with PLAY RIFF off the header said muted beside a lit empty stack)
         var riffOff = fresh; riffOff[1].riffOn = false
         let mini = state(riffOff, .headers)
@@ -622,12 +569,12 @@ final class OutKeysTests: XCTestCase {
         var twoHalves = OutKeysDoc(s); twoHalves.tap(.halfSolo(0)); twoHalves.tap(.halfSolo(5)); XCTAssertEqual(twoHalves.soloedParts, 0b10_0001)
         // putting an S out changes no other key
         two.tap(.outSolo(0)); XCTAssertEqual(two.soloedOutputs, 0b0100); twoHalves.tap(.halfSolo(5)); XCTAssertEqual(twoHalves.soloedParts, 0b1)
-        // a half with M and S both lit is silent
-        var both = d; both.tap(.halfMute(1)); XCTAssertTrue(both.isLit(.halfMute(1)) && both.isLit(.halfSolo(1)))
-        XCTAssertEqual(Self.render(Self.written(both, to: s)).noteOns, 0, "M always beats S")
+        // a half that is stopped and soloed is silent
+        var both = d; both.tap(.halfPlay(1)); XCTAssertTrue(!both.isLit(.halfPlay(1)) && both.isLit(.halfSolo(1)))
+        XCTAssertEqual(Self.render(Self.written(both, to: s)).noteOns, 0, "a stop always beats S")
     }
-    /// Test 8: for each of the 24 keys, from 1,000 random states: an M changes no other key, and an S changes only Ss on the other edge (the ones its lighting puts out). The header's masters are on or off at random:
-    /// since 2026-12-30 an M on a half is the half's own switch and touches no master and no other lane (until then it was the PLAY button's tap, which did both under a master that was off).
+    /// Test 8: for each of the 24 keys, from 1,000 random states: an M changes no other key, an S changes only Ss on the other edge (the ones its lighting puts out), and a half's PLAY changes no M and no S. It changes another PLAY
+    /// only under a header that was stopped (ONE PLAY): in MELODIC the others stay silent, in DRUM the same halves of the other lanes come back.
     func testAnMChangesNoOtherKeyAndAnSOnlyTheOtherEdgesSs() {
         var g = SessionRNG(0x0E_D6E5)
         for n in 0..<1000 {
@@ -647,6 +594,7 @@ final class OutKeysTests: XCTestCase {
                 XCTAssertNotEqual(t.isLit(k), d.isLit(k), "\(n) \(k)")
                 if !crossed || (k.isSolo && t.isLit(k)) { XCTAssertFalse(t.soloedParts != 0 && t.soloedOutputs != 0, "\(n) \(k): at most one edge has an S lit") }
                 for other in OutKey.all where other != k && t.isLit(other) != d.isLit(other) {
+                    if case let .halfPlay(p) = k, case let .halfPlay(q) = other { XCTAssertTrue(drum && p % 2 == q % 2 && d.show(q) == .held && t.show(q) == .playing, "\(n): \(k) changed \(other)"); continue }
                     guard k.isSolo, other.isSolo, k.isOutput != other.isOutput, t.isLit(k), !t.isLit(other) else { XCTFail("\(n): \(k) changed \(other)"); continue }
                 }
                 if k.isSolo, t.isLit(k) { XCTAssertEqual(k.isOutput ? t.soloedParts : t.soloedOutputs, 0, "\(n) \(k): lighting it puts out every S on the other edge") }
@@ -680,25 +628,25 @@ final class OutKeysTests: XCTestCase {
             var s = O.doc(drum: drum); fourfoldCaptureScene(0, in: &s)
             s.euclideousLines?[0].riffOn = false; s.euclideousOutputMutes = O.cells([0, 0, 0, 0], [0xFFFF, 0, 0xFFFF, 0xFFFF]); fourfoldCaptureScene(1, in: &s)
             fourfoldLoadScene(0, in: &s)
-            let m = OutKeyHeld(key: .halfMute(0), lit: true), b = OutKeyHeld(key: .outMute(1), lit: true), held = OutKeysHeld(keys: [m, b])
-            XCTAssertTrue(OutKeysDoc(s).showing(held).isLit(.halfMute(0)))
+            let m = OutKeyHeld(key: .halfPlay(0), lit: false), b = OutKeyHeld(key: .outMute(1), lit: true), held = OutKeysHeld(keys: [m, b])
+            XCTAssertFalse(OutKeysDoc(s).showing(held).isLit(.halfPlay(0)))
             // the scene that has them on loads under the fingers: nothing to flip, and they still show lit
             var one = s; fourfoldLoadScene(1, in: &one)
             XCTAssertEqual(outKeysRenderDoc(one, held: held), one)
             // back to the scene that plays them (a load, or a REVERT): the keys stay as they show until the fingers lift…
             var zero = one; fourfoldLoadScene(0, in: &zero)
             let shown = OutKeysDoc(zero).showing(held)
-            XCTAssertTrue(shown.isLit(.halfMute(0)) && shown.isLit(.outMute(1)), "an M held across a scene load stays muted")
+            XCTAssertTrue(!shown.isLit(.halfPlay(0)) && shown.isLit(.outMute(1)), "a PLAY held silent and an M across a scene load stay as they show")
             let e = Self.render(outKeysRenderDoc(zero, held: held))
             XCTAssertFalse(e.ev.contains { $0.cable == 2 }, "output B stays silent under the finger")
             // …then they show what the scene holds, and nothing was stored
-            XCTAssertFalse(OutKeysDoc(zero).isLit(.halfMute(0))); XCTAssertFalse(OutKeysDoc(zero).isLit(.outMute(1)))
+            XCTAssertTrue(OutKeysDoc(zero).isLit(.halfPlay(0))); XCTAssertFalse(OutKeysDoc(zero).isLit(.outMute(1)))
             XCTAssertEqual(zero, s, "the session is the scene's, as if no finger had been down")
             XCTAssertFalse(fourfoldSceneEdited(document: zero), "a hold marks no scene edited")
-            // a key that shows unlit, held as the scene that mutes it loads, keeps playing
-            let open = OutKeysHeld(keys: [OutKeyHeld(key: .outMute(1), lit: false), OutKeyHeld(key: .halfMute(0), lit: false)])
+            // a key that shows its half or output playing, held as the scene that silences it loads, keeps it playing
+            let open = OutKeysHeld(keys: [OutKeyHeld(key: .outMute(1), lit: false), OutKeyHeld(key: .halfPlay(0), lit: true)])
             let through = OutKeysDoc(one).showing(open)
-            XCTAssertFalse(through.isLit(.outMute(1)) || through.isLit(.halfMute(0)))
+            XCTAssertTrue(!through.isLit(.outMute(1)) && through.isLit(.halfPlay(0)))
             XCTAssertTrue(Self.render(outKeysRenderDoc(one, held: open)).ev.contains { $0.cable == 2 })
         }
     }
@@ -736,19 +684,19 @@ final class OutKeysTests: XCTestCase {
         mutating func up(_ k: OutKey, tap: Bool) { guard let h = held.held(k) else { return }; held.keys.removeAll { $0.key == k }; if tap { stored.set(k, lit: h.lit) } }
         var bothEdges: Bool { shown.soloedParts != 0 && shown.soloedOutputs != 0 }
     }
-    /// Two Ms landing 10 ms apart both mute, and both come back when the holds end. Eight keys held at once settle one by one.
+    /// Two PLAYs landing 10 ms apart both stop, and both come back when the holds end. Eight keys held at once settle one by one.
     func testTwoMsAndEightKeysHeldTogether() {
         let s = O.doc(drum: true, { l, _ in l.swapOn = true }), start = OutKeysDoc(s)
         var p = Press(stored: start)
-        p.down(.halfMute(0)); p.down(.halfMute(1))
-        XCTAssertTrue(p.shown.isLit(.halfMute(0)) && p.shown.isLit(.halfMute(1)))
+        p.down(.halfPlay(0)); p.down(.halfPlay(1))
+        XCTAssertFalse(p.shown.isLit(.halfPlay(0)) || p.shown.isLit(.halfPlay(1)))
         var muted = s; muted.euclideousLines?[0].riffOn = false; muted.euclideousLines?[0].notesOn = false
-        XCTAssertEqual(Self.render(outKeysRenderDoc(s, held: p.held)).text, Self.render(muted).text, "two fingers on a lane's two Ms mute the lane")
-        p.up(.halfMute(0), tap: false)
-        XCTAssertFalse(p.shown.isLit(.halfMute(0))); XCTAssertTrue(p.shown.isLit(.halfMute(1)), "each is settled by its own finger")
-        p.up(.halfMute(1), tap: false)
+        XCTAssertEqual(Self.render(outKeysRenderDoc(s, held: p.held)).text, Self.render(muted).text, "two fingers on a lane's two PLAYs silence the lane")
+        p.up(.halfPlay(0), tap: false)
+        XCTAssertTrue(p.shown.isLit(.halfPlay(0))); XCTAssertFalse(p.shown.isLit(.halfPlay(1)), "each is settled by its own finger")
+        p.up(.halfPlay(1), tap: false)
         XCTAssertEqual(p.stored, start); XCTAssertEqual(p.shown, start, "both come back when the holds end")
-        let keys: [OutKey] = [.halfMute(2), .halfMute(5), .outMute(0), .outMute(3), .halfSolo(1), .halfSolo(6), .halfMute(7), .outMute(1)]
+        let keys: [OutKey] = [.halfPlay(2), .halfPlay(5), .outMute(0), .outMute(3), .halfSolo(1), .halfSolo(6), .halfPlay(7), .outMute(1)]
         var q = Press(stored: start); for k in keys { q.down(k) }
         for k in keys { XCTAssertNotEqual(q.shown.isLit(k), start.isLit(k), "\(k) shows flipped") }
         var want = start
@@ -896,7 +844,7 @@ final class OutKeysTests: XCTestCase {
     /// §3.11 — capture takes what is stored, never a key that is being held.
     func testCaptureTakesWhatIsStoredNotAHeldKey() {
         let host = SessionHost(); host.load(O.doc(drum: false)); SessionHost.turn()
-        host.au.setOutKeysHeld(OutKeysHeld(keys: [OutKeyHeld(key: .halfSolo(2), lit: true), OutKeyHeld(key: .outMute(1), lit: true), OutKeyHeld(key: .halfMute(0), lit: true)]), compose: true)
+        host.au.setOutKeysHeld(OutKeysHeld(keys: [OutKeyHeld(key: .halfSolo(2), lit: true), OutKeyHeld(key: .outMute(1), lit: true), OutKeyHeld(key: .halfPlay(0), lit: false)]), compose: true)
         host.au.editDocument { fourfoldCaptureScene(4, in: &$0) }
         let slot = host.au.uiScene(4)
         XCTAssertEqual(slot?.solos?.solos, OutSolos()); XCTAssertNil(slot?.outputMutes); XCTAssertEqual(slot?.lines[0].riffOnResolved, true)
@@ -1088,7 +1036,7 @@ final class OutKeysTests: XCTestCase {
         same(f.corner, CGRect(x: 311.5, y: 0, width: 53, height: 52.4), "§1.6: the corner, over the OUT column and as tall as the lane keys")
         same(f.ground, CGRect(x: 309, y: 0, width: 53 + 2.5 + 8, height: 279), "§1.7: from 2.5 before the column to the panel's trailing edge, from the top of the lane keys to the bottom of the last row")
         // §1.8: a key's touch area reaches halfway across each gap beside it; none overlaps another or a routing button
-        same(f.touch(.halfMute(1)), CGRect(x: 38.0625 - 1.25, y: 0, width: 35.5625 + 1.25 + 2, height: 25.7 + 0.5), "a second half's M"); same(f.touch(.halfSolo(2)), CGRect(x: 77.625 - 2, y: 26.2, width: 35.5625 + 2 + 1.25, height: 25.7 + 0.5 + 2.5), "a first half's S")
+        same(f.touch(.halfPlay(1)), CGRect(x: 38.0625 - 1.25, y: 0, width: 35.5625 + 1.25 + 2, height: 25.7 + 0.5), "a second half's M"); same(f.touch(.halfSolo(2)), CGRect(x: 77.625 - 2, y: 26.2, width: 35.5625 + 2 + 1.25, height: 25.7 + 0.5 + 2.5), "a first half's S")
         same(f.touch(.outMute(1)), CGRect(x: 311.5 - 2.5, y: f.rowY(1) - 2, width: 34 + 2.5 + 0.5, height: 25.7 + 2 + 0.5), "B's M"); XCTAssertEqual(f.touch(.outSolo(3)).maxY, 279, accuracy: e)
         // §2.8: inside a routing button
         let b = f.button(output: 0, lane: 0, second: false), pitch = (f.rowH - 19.25) / 8

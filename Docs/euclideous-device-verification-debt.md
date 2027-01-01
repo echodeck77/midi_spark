@@ -1712,7 +1712,11 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - (Amendment 1) Every slot's trace shows the bar that is playing and steps on at the bar line, also for a slot that was on before; stopped, it shows the first bar and nothing moves.
 
 ## OUT GRID, AMENDMENT 1: the M and S keys (2026-12-30, on main the same day on Paul's word, in no build; ferry `Docs/ferry-out-grid-amend-1.md` §11)
-- (OUT keys) Playing the eight lane Ms without looking, and without catching an S.
+- (ONE PLAY, 2027-01-01) The same triangle on the lane, on OUT and as the header's pip reads as one control; the four looks (filled, outline, dim, faded) are told apart at arm's length, in dark and light, in Fourfold and both Minis.
+- (ONE PLAY) CHORD ARP: lane 4 shows stopped; one tap on its PLAY, on the lane or on OUT, plays its riff alone. With RIFF off in the header, one tap on lane 2's PLAY leaves lane 2 alone playing.
+- (ONE PLAY) A new session: PLAY STACK on lane 1 lights the lowest rung and is heard; the first hit drawn on a stopped lane is heard; taking a rung off a stopped stack stays silent.
+- (ONE PLAY) Holding a PLAY on OUT drops that half out, or brings an empty stack's lowest rung in, for as long as the finger is down, with no stuck note.
+- (OUT keys) Playing the eight lane PLAYs without looking, and without catching an S.
 - (OUT keys) The keys beside A to D are easy enough to hit, and so are the lane keys, which are as tall since Paul's word of 30 December: 34 × 25.7 and 35.6 × 25.7 at the smallest panel. (On the glass they are smaller where the page is drawn scaled down: 23.3 tall on a 10.2-inch iPad on its side, 23.6 on an iPad mini upright.)
 - (OUT keys) A tap and a hold are told apart without thinking, on M and on S.
 - (OUT keys) Without headers: RIFF and STACK are told apart by someone new to the app, and so are the red and green lanes by someone who confuses those colours.

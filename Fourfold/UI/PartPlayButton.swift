@@ -53,7 +53,8 @@ struct EuclideousPartPlayButton: View {
     var tile = CGSize(width: EuclideousLaneCardMetrics.playButtonW, height: EuclideousLaneCardMetrics.cometRowH)
     var target: CGSize? = nil
     var axLabel: String = ""
-    var heldByHeader: Bool = false   // HEADER v2 §3.5: this part's master is off while the lane's own part is on — the on-look button fades to 40 % (still tappable; nothing sounds) and VoiceOver says ", held by header"
+    /// ONE PLAY (Paul 2027-01-01): what the half is doing. `held` by its header: the on look at 40 % (HEADER v2 §3.5); `empty`, nothing to play: the off look at 42 %. Both still take a tap. nil: `on` is all there is to say.
+    var show: EuclideousHalfShow? = nil
     var riffSourceTab: Int? = nil    // RIFF SOURCE ferry §5.1: on the RIFF button of a READER, the source lane (0-based) shown as a small tab after "RIFF". Own ⇒ nil ⇒ unchanged.
     var riffSourceTabColor: Color = .clear
     var nameOverride: String? = nil  // DRUM LANE STRIP (2026-12-01, §2): a drum lane names the buttons PLAY DRUM / PLAY SWAP|LAYER instead of RIFF / STACK. nil ⇒ RIFF / STACK as built.
@@ -114,11 +115,11 @@ struct EuclideousPartPlayButton: View {
                 Task { @MainActor in if press.down { finishPartPlay(ended: false, releaseIn: nil) } }
             }
             .onDisappear { if press.down { finishPartPlay(ended: false, releaseIn: nil) } }
-            .opacity(inert ? 0.42 : (heldByHeader ? 0.4 : 1))   // §2.2 inert (swapOn off) 42 %; HEADER v2 §3.5: a part-on button under an off master fades
+            .opacity(inert ? 0.42 : show.map(euclideousHalfOpacity) ?? 1)   // §2.2 inert (swapOn off) 42 %
             .transaction { $0.animation = nil }   // §A4.6 looks change at once, with no ease
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(axLabel)
-            .accessibilityValue((on ? "on" : "off") + (heldByHeader ? ", held by header" : "") + (riffSourceTab.map { ", reading lane \($0 + 1)" } ?? ""))   // §6.2 / §7.1 · HEADER v2 §10.4 · RIFF SOURCE §10.4
+            .accessibilityValue((show?.spoken ?? (on ? "on" : "off")) + (riffSourceTab.map { ", reading lane \($0 + 1)" } ?? ""))   // §6.2 / §7.1 · HEADER v2 §10.4 · RIFF SOURCE §10.4
             .accessibilityAddTraits(.isButton)
             .ringToggleTrait()
     }

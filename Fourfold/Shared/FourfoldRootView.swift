@@ -938,7 +938,12 @@ struct FourfoldRootView: View {
     /// Everything the keys read, from the page's mirrors.
     var outKeysDoc: OutKeysDoc {
         OutKeysDoc(lines: euclideousLines, masters: OutGridMasters(riff: riffMaster, stack: stackMaster, drum: drumMaster, kit: swapMaster), mutes: euclideousOutputMutes,
-                   laneSolo: euclideousSoloMask, partSolo: euclideousPartSoloMask, outSolo: euclideousOutputSoloMask)
+                   laneSolo: euclideousSoloMask, partSolo: euclideousPartSoloMask, outSolo: euclideousOutputSoloMask, riffEmpty: riffIsEmpty)
+    }
+    /// Has the session's riff no note (ONE PLAY): `PluginState.riffIsEmpty`, from the page's mirrors.
+    private var riffIsEmpty: Bool {
+        euclideousRiffPoly ? (euclideousPolyRiff ?? EuclideousPolyRiff()).isEmpty
+            : euclideousRiffIsEmpty(ranks: euclideousRiffs[max(0, min(euclideousRiffs.count - 1, euclideousActiveRiff))].ranksResolved(drum: euclideousSessionIsDrum(euclideousLines)))
     }
     /// The two solo words: what is latched, as OUT's S keys under fingers show it (a held S flips its part, whichever way it was), with what fingers hold elsewhere on top.
     var soloWords: (lane: UInt8, part: UInt8) {
@@ -1014,7 +1019,7 @@ struct FourfoldRootView: View {
     /// Compose the Fourfold cell from the live mirrors and hand it to the AU. Called after every document write (the engine reads these @State vars only through here).
     func publish() {
         applyLandedScene()   // SEQ ferry 1 §4.1: never compose the chain from mirrors a landing has already left behind
-        let keys = m.outKeysHeld                                                                     // OUT GRID amendment 1 §4: the lanes as OUT's keys under fingers show them (a held M); the masters and the output mutes follow in the audio unit (`setOutKeysHeld`)
+        let keys = m.outKeysHeld                                                                     // OUT GRID amendment 1 §4: the lanes as OUT's keys under fingers show them (a held PLAY); the masters and the output mutes follow in the audio unit (`setOutKeysHeld`)
         let words = soloWords                                                                        // (once: each reading lays the held keys over the session again)
         let input = FourfoldCompose.Input(lines: keys.isEmpty ? euclideousLines : outKeysDoc.showing(keys).lines, riff: euclideousRiff, riffs: euclideousRiffs, activeRiff: euclideousActiveRiff,
                                           soloMask: words.lane,   // LANE SOLO: latched | held — the render thread sees only the union

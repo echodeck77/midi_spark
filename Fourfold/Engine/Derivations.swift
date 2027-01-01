@@ -2792,6 +2792,7 @@ func euclideousSliderCommit(_ field: EuclideousSliderField, _ line: inout Euclid
         }
         line.pulses = target   // kept in sync regardless, so every OTHER reader of `pulses` needs no changes
         line.hitsRequested = target   // RESTART CHAINS ferry §2.5: what was actually asked for, surviving a later shorter STEPS
+        euclideousFirstHitStarts(&line, was: snapshot)   // ONE PLAY: judged from the touch-down, so a drag that only passes 0 starts nothing
     case .steps:
         let target = max(2, min(16, Int(newValue.rounded())))
         if target != line.steps {
@@ -2856,7 +2857,9 @@ func euclideousStripBoxCell(box: Int, n: Int, dir: EuclidDir, fractionalOffset: 
     return (dir == .bkw && fractionalOffset) ? (b - 1 + n) % n : b
 }
 /// Toggles the hit the strip shows in column `box` (0-based) and stores the lane's pattern as hand-edited. Out-of-range columns do nothing.
-func euclideousToggleStepHit(_ line: inout EuclidLine, box: Int) {
+/// `starts`: a lane's first hit starts it (`euclideousFirstHitStarts`); not when the tap is on a lane that only borrows this one's pattern.
+func euclideousToggleStepHit(_ line: inout EuclidLine, box: Int, starts: Bool = true) {
+    let was = line
     let n = max(2, min(16, line.steps))
     guard box >= 0, box < n else { return }
     var cells = [Bool](repeating: false, count: n), micro = [Double](repeating: 0, count: n)
@@ -2868,6 +2871,7 @@ func euclideousToggleStepHit(_ line: inout EuclidLine, box: Int) {
     line.customHits = cells
     line.pulses = cells.filter { $0 }.count
     line.hitsRequested = line.pulses
+    if starts { euclideousFirstHitStarts(&line, was: was) }
 }
 /// The strip column nearest to a touch at `x` (any of the columns' left edges `columnMinXs`, each `columnW` wide) — the 2–3 pt gaps and the strip's end margins belong to their neighbours, so a tap never lands in a dead zone.
 func euclideousStripStepAtX(_ x: CGFloat, columnMinXs: [CGFloat], columnW: CGFloat) -> Int? {
@@ -2892,7 +2896,9 @@ func euclideousSliderRevert(_ field: EuclideousSliderField, _ line: inout Euclid
     // too) were left at whatever the committed-then-aborted drag last wrote, so a long-press-cancel
     // could leave a stale requested value (or, for STEPS, a stale pulses/rotate pair inconsistent
     // with the restored step count) to resurface unexpectedly on a later edit.
-    case .hits: line.pulses = snapshot.pulses; line.customHits = snapshot.customHits; line.hitsRequested = snapshot.hitsRequested
+    case .hits:
+        line.pulses = snapshot.pulses; line.customHits = snapshot.customHits; line.hitsRequested = snapshot.hitsRequested
+        if snapshot.pulses == 0 { line.enabled = snapshot.enabled; line.riffOn = snapshot.riffOn; line.notesOn = snapshot.notesOn }   // what its first hit had started (`euclideousFirstHitStarts`)
     case .steps:
         line.steps = snapshot.steps; line.pulses = snapshot.pulses; line.rotate = snapshot.rotate; line.customHits = snapshot.customHits
         line.hitsRequested = snapshot.hitsRequested; line.offsetRequested = snapshot.offsetRequested
@@ -6392,8 +6398,8 @@ func euclideousTabAccessibilityLabel(tab: EuclideousTabKind, lines: [EuclidLine]
 /// the end. Positions 0-7 are ranks 1-8, 8 is TOP 2, 9 is TOP. One edit, so one undo step; and — as before — a tap on an off layer also turns it on.
 func euclideousToggleLitPosition(_ line: inout EuclidLine, position: Int) {
     guard (0...9).contains(position) else { return }
-    if !line.notesOnResolved { line.notesOn = true }
     var o = line.litOrderResolved
+    if !o.contains(position) { euclideousSecondHalfStarts(&line) }      // ONE PLAY (Paul 2027-01-01): lighting a key starts the stack, on a stopped lane too; taking one away doesn't
     o.toggle(position)
     line.setLitOrder(o)
 }
@@ -6476,8 +6482,8 @@ func euclideousDrumToggleLit(_ line: inout EuclidLine, lane: Int, template: Stri
     // here turns PLAY KIT on, as `euclideousToggleLitPosition` turns a melodic lane's PLAY STACK on. PLAY KIT reads on only while swapOn AND notesOn, so
     // write whichever is off (only that one — a lane already playing its kit is left untouched). Same edit ⇒ same undo step. Like the melodic tap, the
     // lane's `enabled` and the KIT master are not touched.
-    if !line.swapOnResolved { line.swapOn = true }
-    if !line.notesOnResolved { line.notesOn = true }
+    // ONE PLAY (Paul 2027-01-01): lighting one does, on a stopped lane too; taking one away starts nothing.
+    if lit[rank - 1] { euclideousSecondHalfStarts(&line) }
 }
 /// KIT GRID PLAY §3.3 / §4.2: set a DRUM lane's MAX (1…8, 8 = ALL; stored nil at the default, 3 — MAX SELECTOR 2026-12-12). Below the lit count, ranks turn off from the FRONT of `kitLitOrder` until
 /// the count equals MAX — in the same edit (one undo step). Raising it changes no lit state.
@@ -12040,35 +12046,20 @@ func euclideousLaneSoloTap(parts: UInt8, lane: Int) -> UInt8 {
 /// (runEuclidLine's `riffOn`/`notesOn` args and the TUTTI inclusion) — no second derivation anywhere.
 @inline(__always) func laneSounds(_ lanePlay: Bool, _ master: Bool) -> Bool { lanePlay && master }
 
-/// §3.4/§8.2: the look of each of a master's four lane pips. `parts[l]` = lane l's OWN part state (riff for PLAY RIFF,
-/// stack for PLAY STACK). A lit part → a FILLED pip in the lane's colour, 100 % while the master is on, 30 % while off
-/// (it shows the lane WILL return); an unlit part → an OUTLINE pip (1.2 pt inner border, lane colour at 45 %).
+/// §3.4/§8.2: the look of each of a master's four lane pips (`euclideousHalfPip`): FILLED in the lane's colour, 100 % or 30 %; an OUTLINE (1.2 pt inner border, lane colour at 45 %); or nothing.
 enum EuclideousMasterPip: Equatable { case filled(opacity: Double), outline, empty }
-@inline(__always) func euclideousMasterPips(master: Bool, parts: [Bool]) -> [EuclideousMasterPip] {
-    parts.map { $0 ? .filled(opacity: master ? 1.0 : 0.30) : .outline }
-}
-/// The PLAY STACK master's pips (Paul 2026-11-20): like `euclideousMasterPips`, but a lane with NO ranks selected shows EMPTY
-/// (no fill, no outline) rather than the off-outline — there is nothing for that lane's stack to play, so it must not read as
-/// enabled. A lane WITH ranks but its part off keeps the outline (available, just not sounding).
-func euclideousStackMasterPips(master: Bool, parts: [Bool], hasRanks: [Bool]) -> [EuclideousMasterPip] {
-    euclideousMasterPips(master: master, parts: parts).enumerated().map { i, p in
-        (i < hasRanks.count && !hasRanks[i]) ? .empty : p
-    }
-}
-/// The ONE read of "is this lane's part switched on" for a display that shows the lane's own PLAY state (the masters' pips, a scene's picture). RIFF: its PLAY. STACK: the notes layer (`euclideousNotesLayerIsOn`: its PLAY and a
-/// note selected). A drum lane: DRUM is its PLAY; KIT is its second drum on AND its PLAY (raw flags, no lit-note selection).
-func euclideousLanePartIsOn(_ l: EuclidLine, second: Bool) -> Bool {
-    if l.laneModeResolved == .drum { return second ? (l.swapOnResolved && l.notesOnResolved) : l.riffOnResolved }
-    return second ? euclideousNotesLayerIsOn(l) : l.riffOnResolved
-}
-/// …and "has its second part anything to play": a lit-note selection, or a drum lane's second drum on. Without it the part shows nothing at all (`EuclideousMasterPip.empty`), so that it never reads as enabled.
+/// "Has its second part anything to play", for the ranks OUT draws: a lit-note selection, or a drum lane's second drum on. Without it the part shows nothing at all (`EuclideousMasterPip.empty`), so that it never reads as enabled.
 func euclideousLaneSecondPartHasSomething(_ l: EuclidLine) -> Bool { l.laneModeResolved == .drum ? l.swapOnResolved : euclideousNotesHaveSelection(l) }
-/// One lane's two pips with no master in the way (a scene holds none): `[RIFF or DRUM, STACK or KIT]`. A pip is filled only when the lane will ACTUALLY play that part: the part is on and the lane produces output
-/// (`euclideousLaneRunsInEngine`), exactly as the header's masters light theirs.
-func euclideousLanePartPips(_ l: EuclidLine, silenced: (first: Bool, second: Bool) = (false, false)) -> [EuclideousMasterPip] {   // `silenced` (OUT GRID amendment 1 §3.14): a part its scene's Ms and Ss silence reads as one that is off
-    let runs = euclideousLaneRunsInEngine(l)
-    return [euclideousMasterPips(master: true, parts: [euclideousLanePartIsOn(l, second: false) && runs && !silenced.first])[0],
-            euclideousStackMasterPips(master: true, parts: [euclideousLanePartIsOn(l, second: true) && runs && !silenced.second], hasRanks: [euclideousLaneSecondPartHasSomething(l)])[0]]
+/// ONE PLAY (Paul 2027-01-01): a half's pip, from what its PLAY shows: filled while it plays (30 % while the header holds it), an outline while it is stopped, nothing at all while it has nothing to play.
+func euclideousHalfPip(_ show: EuclideousHalfShow) -> EuclideousMasterPip {
+    switch show { case .playing: return .filled(opacity: 1); case .held: return .filled(opacity: 0.30); case .stopped: return .outline; case .empty: return .empty }
+}
+/// One lane's two pips with no master in the way (a scene holds none): `[RIFF or DRUM, STACK or KIT]`, exactly as the header's masters light theirs. A scene's picture doesn't say whether its riff has notes: that is the session's.
+func euclideousLanePartPips(_ lines: [EuclidLine], lane: Int, silenced: (first: Bool, second: Bool) = (false, false)) -> [EuclideousMasterPip] {   // `silenced` (OUT GRID amendment 1 §3.14): a part its scene's Ms and Ss silence reads as one that is off
+    [false, true].map { second in
+        let show = euclideousHalfShow(lines, lane: lane, second: second, masterOn: true, riffEmpty: false)
+        return euclideousHalfPip(show == .playing && (second ? silenced.second : silenced.first) ? .stopped : show)
+    }
 }
 /// RE-ENABLE ON ENABLE (Paul 2026-11-20): turn lane `lane`'s part ON and every OTHER lane's same part OFF, so re-enabling a
 /// stopped PLAY RIFF / PLAY STACK master from a single lane's switch leaves ONLY that lane playing. For NOTES (the stack), it
@@ -12083,19 +12074,8 @@ func euclideousEnableLanePartSolo(_ lines: [EuclidLine], lane: Int, isNotes: Boo
     for i in out.indices {
         let isThis = (i == lane)
         guard solo || isThis else { continue }   // no-solo: only THIS lane changes; the others keep their part
-        if isNotes {
-            out[i].notesOn = isThis
-            if isThis {
-                out[i].enabled = true   // AUTO-ENABLE (Paul 2026-11-21): the lane's own PLAY/STOP starts too, so this path always sounds
-                // DRUM POOL (2026-12-05): a drum lane's KIT enabler turns the second drum on too (swapOn + notesOn, as `cardBackToggle` does) — MASTER FOLLOWS LANE 2026-12-10.
-                if out[i].laneModeResolved == .drum { out[i].swapOn = true }
-                // DRUM LANE STRIP review (Paul 2026-12-02): a drum lane's PLAY SWAP is the raw notesOn flag — never auto-light a stack note on it (its stack layer plays nothing).
-                if out[i].laneModeResolved != .drum, !euclideousNotesHaveSelection(out[i]) { var o = EuclideousLitOrder(); o.append(0); out[i].setLitOrder(o) }
-            }
-        } else {
-            out[i].riffOn = isThis
-            if isThis { out[i].enabled = true }   // AUTO-ENABLE (Paul 2026-11-21)
-        }
+        // ONE PLAY (Paul 2027-01-01): this lane starts as its PLAY starts it anywhere (`euclideousHalfStart`: the stopped lane, the lowest rung, the kit's drum, a first hit), the others' same half goes off
+        if isThis { euclideousHalfStart(&out[i], second: isNotes, hasHits: euclideousLaneHasHits(lines, lane), ownsHits: euclideousLaneOwnsHits(lines, lane)) } else { euclideousHalfStop(&out[i], second: isNotes) }
     }
     return out
 }
@@ -16843,13 +16823,13 @@ struct OutGridFrames: Equatable {
     var outKeyH: CGFloat { max(0, (rowH - Self.keyGap) / 2) }
     func outKey(output: Int, solo: Bool) -> CGRect { CGRect(x: outColumnX, y: rowY(output) + (solo ? outKeyH + Self.keyGap : 0), width: outKeyW, height: outKeyH) }
     func key(_ k: OutKey) -> CGRect {
-        switch k { case let .halfMute(p): return laneKey(part: p, solo: false); case let .halfSolo(p): return laneKey(part: p, solo: true); case let .outMute(o): return outKey(output: o, solo: false); case let .outSolo(o): return outKey(output: o, solo: true) }
+        switch k { case let .halfPlay(p): return laneKey(part: p, solo: false); case let .halfSolo(p): return laneKey(part: p, solo: true); case let .outMute(o): return outKey(output: o, solo: false); case let .outSolo(o): return outKey(output: o, solo: true) }
     }
     /// §1.8: a key's touch area reaches halfway across each gap beside it.
     func touch(_ k: OutKey) -> CGRect {
         let r = key(k)
         switch k {
-        case let .halfMute(p), let .halfSolo(p):
+        case let .halfPlay(p), let .halfSolo(p):
             let second = p % 2 == 1, lead = second ? Self.pairGap / 2 : (p == 0 ? 0 : Self.gap / 2), trail = second ? (p == 7 ? Self.gridToOut / 2 : Self.gap / 2) : Self.pairGap / 2
             let top: CGFloat = k.isSolo ? Self.keyGap / 2 : 0, bottom = k.isSolo ? Self.keysToRows / 2 : Self.keyGap / 2
             return CGRect(x: r.minX - lead, y: r.minY - top, width: r.width + lead + trail, height: r.height + top + bottom)

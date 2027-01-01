@@ -471,7 +471,7 @@ final class FourfoldScenesTests: XCTestCase {
         func look(_ edit: (inout EuclidLine) -> Void) -> FourfoldSceneLaneLook {
             var l = EuclidLine(); l.steps = 8; l.pulses = 3; edit(&l)
             let got = FourfoldSceneLaneLook(lane: 1, lines: [EuclidLine(), l, EuclidLine(), EuclidLine()])
-            XCTAssertEqual([got.first, got.second], euclideousLanePartPips(l)); XCTAssertEqual(got.drum, l.laneModeResolved == .drum)
+            XCTAssertEqual([got.first, got.second], euclideousLanePartPips([EuclidLine(), l, EuclidLine(), EuclidLine()], lane: 1)); XCTAssertEqual(got.drum, l.laneModeResolved == .drum)
             return got
         }
         // MELODIC: RIFF is its PLAY; STACK is its PLAY and a note selected, and without a note it has nothing to show
@@ -486,17 +486,11 @@ final class FourfoldScenesTests: XCTestCase {
         a = look { $0.laneMode = .drum; $0.riffOn = true; $0.swapOn = true; $0.notesOn = false }; XCTAssertEqual([a.first, a.second], [on, .outline])
         a = look { $0.laneMode = .drum; $0.riffOn = false; $0.swapOn = false; $0.notesOn = true }; XCTAssertEqual([a.first, a.second], [.outline, .empty]); XCTAssertTrue(a.silent)
         // a lane with no hits plays nothing, whatever its PLAY buttons say (as the header's masters show it)
-        a = look { $0.pulses = 0; $0.riffOn = true; $0.notesOn = true; $0.notesLitOrder = [0] }; XCTAssertEqual([a.first, a.second], [.outline, .outline]); XCTAssertEqual(a.boxes, [Bool](repeating: false, count: 8))
-        // the read the header makes, part by part
-        for drum in [false, true] { for first in [false, true] { for second in [false, true] { for has in [false, true] {
-            var l = EuclidLine(); l.laneMode = drum ? .drum : .melodic; l.riffOn = first; l.notesOn = second
-            if drum { l.swapOn = has } else if has { l.notesLitOrder = [1] }
-            XCTAssertEqual(euclideousLanePartIsOn(l, second: false), first); XCTAssertEqual(euclideousLanePartIsOn(l, second: true), second && has, "\(drum) \(second) \(has)"); XCTAssertEqual(euclideousLaneSecondPartHasSomething(l), has)
-        } } } }
+        a = look { $0.pulses = 0; $0.riffOn = true; $0.notesOn = true; $0.notesLitOrder = [0] }; XCTAssertEqual([a.first, a.second], [.empty, .empty]); XCTAssertEqual(a.boxes, [Bool](repeating: false, count: 8))
         // a stored scene: the retired lane switch is the live lane's, the header's masters are nobody's
         var d = Self.busy()
         d.euclideousSoloMask = nil; d.euclideousPartSoloMask = nil; d.euclideousOutputSoloMask = nil   // (what a scene's own solos do to its picture, OUT GRID amendment 1 §3.14: `OutKeysTests.testASlotsPictureLeavesOutWhatItsSceneSilences`)
-        var lines = d.euclideousLinesResolved; lines[0].notesOn = true; lines[0].notesLitOrder = [0, 4]; lines[2].laneMode = .drum; lines[2].swapOn = true; lines[2].notesOn = true; d.euclideousLines = lines
+        var lines = d.euclideousLinesResolved; lines[0].notesOn = true; lines[0].notesLitOrder = [0, 4]; lines[2].laneMode = .drum; lines[2].swapOn = true; lines[2].notesOn = true; lines[2].drumPoolLit = [true] + [Bool](repeating: false, count: 7); d.euclideousLines = lines
         fourfoldCaptureScene(6, in: &d)
         let slot = FourfoldSceneTabState(document: d).slots[6]
         XCTAssertTrue(slot.filled); XCTAssertEqual(slot.picture.count, 4)

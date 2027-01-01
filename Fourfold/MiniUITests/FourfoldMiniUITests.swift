@@ -230,33 +230,36 @@ final class FourfoldMiniUITests: XCTestCase {
         }
     }
 
-    /// OUT's M and S keys are in the Minis too (Paul 2026-12-31: "Why aren't the out grid changes on the mini versions?"): an M and an S over each half of a lane and beside each output, the outputs on the right, no lane headers.
-    /// A new session has nothing muted. An M on a half is the half's own switch, one undo step, and its PLAY button follows; an M on an output is one step; an S is none, and one on an edge puts out the other edge's; a hold
-    /// stores nothing. (The rules themselves: `OutKeysTests`; the sizes in every shape: `PhoneLayoutTests`.)
-    func testOutsMuteAndSoloKeys() {
+    /// OUT's keys are in the Minis too (Paul 2026-12-31: "Why aren't the out grid changes on the mini versions?"): a PLAY and an S over each half of a lane, an M and an S beside each output, the outputs on the right, no lane
+    /// headers. The PLAY is its lane's own button (ONE PLAY, Paul 2027-01-01): the same value, one undo step; an M on an output is one step; an S is none, and one on an edge puts out the other edge's; a hold stores nothing.
+    /// (The rules themselves: `OnePlayTests`, `OutKeysTests`; the sizes in every shape: `PhoneLayoutTests`.)
+    func testOutsPlayMuteAndSoloKeys() {
         let app = open(); boxTab(app, "Out")
         func key(_ id: String) -> Node { node(app, id) { $0.id == id } }
         func v(_ ids: String...) -> [String] { let all = look(app); return ids.map { id in all.first { $0.id == id }?.value ?? "missing" } }
         let all = look(app)
         XCTAssertFalse(all.contains { $0.id.hasPrefix("out.lane.") }, "no lane headers")
-        let halves = (1...8).flatMap { ["out.key.m.\($0)", "out.key.s.\($0)"] }, outs = (1...4).flatMap { ["out.out.m.\($0)", "out.out.s.\($0)"] }
+        let halves = (1...8).flatMap { ["out.key.p.\($0)", "out.key.s.\($0)"] }, outs = (1...4).flatMap { ["out.out.m.\($0)", "out.out.s.\($0)"] }
         for id in halves + outs {
             guard let k = all.first(where: { $0.id == id }) else { XCTFail("\(id) is missing"); continue }
-            XCTAssertEqual(k.value, "off", "\(id): a new session has nothing muted and nothing soloed")
+            if !id.contains(".key.p.") { XCTAssertEqual(k.value, "off", "\(id): a new session has nothing muted and nothing soloed") }
             XCTAssertGreaterThanOrEqual(k.frame.width, id.contains(".key.") ? 32 : 28, id); XCTAssertGreaterThanOrEqual(k.frame.height, 20, id)
             XCTAssertTrue(app.frame.contains(k.frame), "\(id) is on the screen")
         }
+        XCTAssertEqual(v("out.key.p.1", "out.key.p.2"), ["on", "off, nothing to play"], "a new session: lane 1 plays, its second half is empty")
         XCTAssertEqual((1...4).map { o in all.first { $0.id == "out.output.\(o)" }?.label ?? "missing" }, ["A", "B", "C", "D"].map { "Output \($0)" })
         shot("out-new-session")
-        // an M on a half
-        var n = steps(app); let play = "Play \(Self.first), lane 1"
-        XCTAssertEqual(named(app, play).value, "on")
-        tap(app, key("out.key.m.1")); n += 1
-        XCTAssertEqual(v("out.key.m.1", "out.key.m.2"), ["on", "off"]); XCTAssertEqual(steps(app), n, "one undo step"); XCTAssertEqual(named(app, play).value, "off", "its PLAY button follows")
-        shot("out-m-on-a-half")
-        tap(app, play); n += 1; XCTAssertEqual(v("out.key.m.1"), ["off"], "…and turns it back on"); XCTAssertEqual(steps(app), n)
-        let m = key("out.key.m.3").frame; point(app, m.midX, m.midY).press(forDuration: 1.2); Thread.sleep(forTimeInterval: 0.5)
-        XCTAssertEqual(v("out.key.m.3"), ["off"], "a hold stores nothing"); XCTAssertEqual(steps(app), n)
+        // a half's PLAY
+        var n = steps(app)
+        func button() -> Node { node(app, "the lane's PLAY") { $0.label == "Play \(Self.first), lane 1" && !$0.id.hasPrefix("out.") } }
+        XCTAssertEqual(button().value, "on")
+        tap(app, key("out.key.p.1")); n += 1
+        XCTAssertEqual(v("out.key.p.1", "out.key.p.2"), ["off", "off, nothing to play"]); XCTAssertEqual(steps(app), n, "one undo step"); XCTAssertEqual(button().value, "off", "its lane's button is the same")
+        shot("out-a-half-stopped")
+        tap(app, button()); n += 1; XCTAssertEqual(v("out.key.p.1"), ["on"], "…and turns it back on"); XCTAssertEqual(steps(app), n)
+        tap(app, key("out.key.p.2")); n += 1; XCTAssertEqual(v("out.key.p.1", "out.key.p.2"), ["on", "on"], "one tap on the empty half lights its lowest rung and plays it"); XCTAssertEqual(steps(app), n)
+        let m = key("out.key.p.1").frame; point(app, m.midX, m.midY).press(forDuration: 1.2); Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertEqual(v("out.key.p.1"), ["on"], "a hold stores nothing"); XCTAssertEqual(steps(app), n)
         // the Ss, one edge at a time
         tap(app, key("out.key.s.2")); XCTAssertEqual(v("out.key.s.2"), ["on"])
         shot("out-s-on-a-half")

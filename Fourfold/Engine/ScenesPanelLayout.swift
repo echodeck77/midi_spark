@@ -29,7 +29,7 @@ struct FourfoldSceneLaneLook: Equatable {
     /// The ONE read of a lane among its four (a lane's pattern can be another's: EUCLID FROM, a borrowed RHYTHM).
     init(lane: Int, lines: [EuclidLine], silenced: UInt8 = 0) {
         guard lane >= 0, lane < lines.count else { return }
-        let pips = euclideousLanePartPips(lines[lane], silenced: (silenced & (UInt8(1) << UInt8(2 * lane)) != 0, silenced & (UInt8(2) << UInt8(2 * lane)) != 0))
+        let pips = euclideousLanePartPips(lines, lane: lane, silenced: (silenced & (UInt8(1) << UInt8(2 * lane)) != 0, silenced & (UInt8(2) << UInt8(2 * lane)) != 0))
         boxes = euclideousLaneStripBoxes(lane: lane, lines: lines); first = pips[0]; second = pips[1]; drum = lines[lane].laneModeResolved == .drum
     }
     /// A stored scene's four lanes. `enabled` is the retired lane switch and stays the live lane's when a scene lands (`fourfoldSceneLineFieldsKeptLive`), so the live one is read. The header's PLAY masters are not in a scene and

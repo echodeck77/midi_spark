@@ -1,9 +1,9 @@
 //  OutKeys.swift — OUT GRID, AMENDMENT 1 (Docs/ferry-out-grid-amend-1.md, 2026-12-29): an M and an S for every lane half and every output. Findings: Docs/out-grid-amend-1-findings.md.
 //  The 24 keys as plain values: which is lit, what a tap writes, what a finger that is down makes the engine play, and the one function that says which outputs are heard. The views only paint and report touches.
 //
-//  §3.1  M on a half is the half's own SWITCH and nothing else (Paul 2026-12-30, "I'd prefer unmuted with an empty stack"; his pick 1 of three): lit when the switch is off (`outHalfIsMuted`), and a tap flips it
-//        (`outHalfSetMuted`). A half with nothing to play (an empty stack, a kit's second drum off) is NOT muted: its switch is on. Until that day M was the lane card's PLAY button turned round, which shows off
-//        for an empty stack too, so a new session opened with four Ms lit. The PLAY button itself is unchanged (`euclideousPartPlayTap…`); the two agree whenever the half has something to play.
+//  §3.1  The key over a half is the half's PLAY: the lane's own PLAY button, its triangle, its looks and its tap (ONE PLAY, Paul 2027-01-01: "mute on outs' top axis and play on the lanes have two languages for the same
+//        behaviour"). It is lit while the half plays. What a half shows is `euclideousHalfShow`, what a tap does is `euclideousHalfTapKind`; the lane's button, this key, the header's pips and the strip's rails all ask those two.
+//        (Until that day it was an M: first the PLAY button turned round, then, from 2026-12-30, the half's own switch.) An M is an output's alone.
 //  §3.2  S on a half is MIX's part solo: the same latched mask.
 //  §3.3  M on an output is the output mute.
 //  §3.4  S on an output is `PluginState.euclideousOutputSoloMask`, the one new stored field.
@@ -17,57 +17,107 @@
 
 import Foundation
 
-// MARK: - the PLAY button's tap (§3.1), shared with the lane card
+// MARK: - ONE PLAY (Paul 2027-01-01): what a half shows and what a tap on its PLAY does, in one place
 
-/// Which of its two roads a tap on a PLAY button takes. Turning a half on while its header master is off turns the master back on (`onEnableLanePartSolo`); every other tap edits the lane alone.
-enum EuclideousPartPlayTapKind: Equatable { case lane, enableWithMaster }
-func euclideousPartPlayTapKind(_ l: EuclidLine, second: Bool, masterOn: Bool) -> EuclideousPartPlayTapKind {
-    !euclideousPartPlayIsOn(l, second: second) && !masterOn ? .enableWithMaster : .lane
+/// What a lane half is doing, as every one of its controls shows it.
+/// `playing`: its switch is on, the header's is on and it has something to play. `stopped`: its own switch is off, or its lane's retired one is. `held`: it is on, and the header's master has stopped it.
+/// `empty`: it has nothing to play, whatever its switches say: no HITS, no rung lit, no drum in the kit, a riff with no note. (A solo and an output's mute are not its own doing, and are shown where they are.)
+enum EuclideousHalfShow: Equatable {
+    case playing, stopped, held, empty
+    /// Lit, or lit and faded: it would sound but for the header.
+    var on: Bool { self == .playing || self == .held }
+    /// What VoiceOver says of the button.
+    var spoken: String { switch self { case .playing: return "on"; case .stopped: return "off"; case .held: return "on, held by header"; case .empty: return "off, nothing to play" } }
 }
-/// The lane's own edit of a PLAY tap. Off → on also starts the lane (`enabled`); KIT on turns the second drum on; STACK on with no note lit lights the lowest, or there would be nothing to play. Off never touches `enabled`.
-func euclideousPartPlayToggle(_ l: inout EuclidLine, second: Bool) {
-    if l.laneModeResolved == .drum, second {
-        if l.swapOnResolved && l.notesOnResolved { l.notesOn = false } else { l.swapOn = true; l.notesOn = true; l.enabled = true }
-        return
+/// How strongly its PLAY is drawn: held by the header 40 % (HEADER v2 §3.5), with nothing to play 42 % (the page's one dim).
+func euclideousHalfOpacity(_ show: EuclideousHalfShow) -> Double { switch show { case .playing, .stopped: return 1; case .held: return 0.4; case .empty: return EuclideousLaneDimStyle.opacity } }
+/// Has the lane a hit to play: its own HITS, those of the lane it takes its EUCLID from, or an inverted pattern. The Router's own gate (`runEuclidLine`'s caller).
+func euclideousLaneHasHits(_ lines: [EuclidLine], _ lane: Int) -> Bool {
+    guard lane >= 0, lane < lines.count else { return false }
+    return lines[lane].patternMissResolved || lines[euclideousEuclidRoot(lines, lane).root].pulses > 0
+}
+/// A lane that takes another's EUCLID has no HITS of its own to give.
+func euclideousLaneOwnsHits(_ lines: [EuclidLine], _ lane: Int) -> Bool { euclideousEuclidRoot(lines, lane).root == lane }
+/// Has the kit a rank lit. Nothing stored is the default kit, which has one.
+func euclideousKitHasRanks(_ l: EuclidLine) -> Bool { l.drumPoolLit.map { $0.count != 8 || $0.contains(true) } ?? true }
+/// Has a half anything to play, its lane's HITS apart: a lit rung; a second drum with a rank lit; a riff with a note in it. A running FILL brings notes of its own to a riff and a kit, and a lane that SHADOWs or ECHOes another
+/// plays that one's: those are never called empty.
+func euclideousHalfHasNotes(_ l: EuclidLine, second: Bool, riffEmpty: Bool) -> Bool {
+    if l.laneModeResolved == .drum { return !second || l.swapOnResolved && (euclideousKitHasRanks(l) || l.fillRuns(isDrum: true)) }
+    if second { return euclideousNotesHaveSelection(l) }
+    return !riffEmpty || l.usesFill || l.listenPitchResolved == .shadow || l.listenPitchResolved == .echo
+}
+func euclideousHalfShow(_ lines: [EuclidLine], lane: Int, second: Bool, masterOn: Bool, riffEmpty: Bool) -> EuclideousHalfShow {
+    guard lane >= 0, lane < lines.count, euclideousLaneHasHits(lines, lane), euclideousHalfHasNotes(lines[lane], second: second, riffEmpty: riffEmpty) else { return .empty }
+    return outHalfIsMuted(lines[lane], second: second) ? .stopped : masterOn ? .playing : .held
+}
+/// Has the session's riff no note at all: MONO, every column a rest; POLY, no notes.
+func euclideousRiffIsEmpty(ranks: [Int]) -> Bool { !ranks.contains { $0 != 0 } }
+extension PluginState {
+    var riffIsEmpty: Bool {
+        riffPolyResolved ? polyRiffResolved.isEmpty : euclideousRiffIsEmpty(ranks: riffsResolved[activeRiffResolved].ranksResolved(drum: euclideousSessionIsDrum(euclideousLinesResolved)))
     }
-    if !second {
-        let newOn = !l.riffOnResolved
-        l.riffOn = newOn
-        if newOn { l.enabled = true }
-        return
-    }
-    if euclideousNotesLayerIsOn(l) { l.notesOn = false; return }
-    l.notesOn = true
-    l.enabled = true
-    if !euclideousNotesHaveSelection(l) { var order = EuclideousLitOrder(); order.append(0); l.setLitOrder(order) }
 }
 
-// MARK: - §3.1: M on a half is the half's own switch (Paul 2026-12-30)
+/// What a tap on a half's PLAY does. A half that plays stops. Any other starts, whatever had stopped it; with its header's master off the master comes back on with it, which in MELODIC leaves that lane's half playing alone
+/// (RE-ENABLE ON ENABLE, Paul 2026-11-20; `euclideousEnableLanePartSolo`). One that stays empty after the tap (a riff with no note, HITS taken from a lane that has none) turns on its own switch and no master: there is nothing to hear.
+enum EuclideousHalfTapKind: Equatable { case stop, start, startWithMaster }
+func euclideousHalfTapKind(_ lines: [EuclidLine], lane: Int, second: Bool, masterOn: Bool, riffEmpty: Bool) -> EuclideousHalfTapKind {
+    if euclideousHalfShow(lines, lane: lane, second: second, masterOn: masterOn, riffEmpty: riffEmpty) == .playing { return .stop }
+    guard !masterOn, lane >= 0, lane < lines.count else { return .start }
+    var after = lines
+    euclideousHalfStart(&after[lane], second: second, hasHits: euclideousLaneHasHits(lines, lane), ownsHits: euclideousLaneOwnsHits(lines, lane))
+    return euclideousHalfShow(after, lane: lane, second: second, masterOn: true, riffEmpty: riffEmpty) == .playing ? .startWithMaster : .start
+}
+/// Stops a half: its own switch, and nothing else of the lane.
+func euclideousHalfStop(_ l: inout EuclidLine, second: Bool) { if second { l.notesOn = false } else { l.riffOn = false } }
+/// Starts a half, and gives it what it needs to sound: a stack with no rung lit its lowest, a kit its second drum and its lowest rank, a lane with no HITS one. One tap, one half: on a lane that was stopped, or had no HITS, the other
+/// half doesn't start with it (on a lane with no HITS its switch is left alone if it has nothing to play anyway).
+func euclideousHalfStart(_ l: inout EuclidLine, second: Bool, hasHits: Bool, ownsHits: Bool) {
+    outLaneStartMuted(&l)
+    let needsHit = !hasHits && ownsHits, drum = l.laneModeResolved == .drum
+    if needsHit, euclideousHalfHasNotes(l, second: !second, riffEmpty: false), !outHalfIsMuted(l, second: !second) { euclideousHalfStop(&l, second: !second) }
+    if !second { if !l.riffOnResolved { l.riffOn = true } }
+    else {
+        if !l.notesOnResolved { l.notesOn = true }
+        if drum {
+            if !l.swapOnResolved { l.swapOn = true }
+            if !euclideousKitHasRanks(l) { euclideousDrumToggleLit(&l, lane: 0, template: nil, rank: 1) }      // (the lit ranks are stored here, so neither the lane nor the template is asked)
+        } else if !euclideousNotesHaveSelection(l) { var order = EuclideousLitOrder(); order.append(0); l.setLitOrder(order) }
+    }
+    if needsHit { let was = l; euclideousSliderCommit(.hits, &l, snapshot: was, newValue: 1) }
+}
+/// Lighting a rung (or a kit's rank) starts its half, on a stopped lane too; taking one away never does (Paul 2027-01-01). The header's master is left as it is: a stop there is a stop for all four lanes.
+func euclideousSecondHalfStarts(_ l: inout EuclidLine) {
+    outLaneStartMuted(&l)
+    if l.laneModeResolved == .drum, !l.swapOnResolved { l.swapOn = true }
+    if !l.notesOnResolved { l.notesOn = true }
+}
+/// A lane's first hit starts its riff or drum, when neither half would play it: a stopped lane, or both halves off or with nothing to play. `was`: the lane before the touch that brought the hit.
+func euclideousFirstHitStarts(_ l: inout EuclidLine, was: EuclidLine) {
+    guard was.pulses == 0, !was.patternMissResolved, l.pulses > 0, outLaneIsMuted(l) else { return }
+    outLaneStartMuted(&l)
+    if !l.riffOnResolved { l.riffOn = true }
+}
 
-/// Is a half muted: its own switch is off (RIFF or DRUM: `riffOn`; STACK or KIT: `notesOn`), or its lane's retired switch is (review of 2026-12-31: 41 factory presets ship lane 4 stopped; its halves were dark on
-/// OUT with no M lit to say why, and it took two taps on an M to start it). Nothing else lights the M: not an empty stack, not a kit whose second drum is off, not a header master.
+/// Is a half's own switch off: RIFF or DRUM `riffOn`, STACK or KIT `notesOn`, or its lane's retired switch (22 of the 63 factory presets ship lane 4 stopped, CHORD ARP among them). Having nothing to play is no switch.
 func outHalfIsMuted(_ l: EuclidLine, second: Bool) -> Bool { !l.enabledResolved || (second ? !l.notesOnResolved : !l.riffOnResolved) }
-/// A lane whose retired switch is off, turned into a started lane with both halves' switches off: it sounds the same (nothing) and reads the same (both Ms lit), and from here each M is its half's own switch.
+/// A lane whose retired switch is off, turned into a started lane with both halves' switches off: it sounds the same (nothing) and reads the same (both halves stopped), and from here each half has its own switch.
 /// The page makes this write with NO undo step before a tap's own (undo leaves the retired switch as it finds it, so the step that follows must go back to both halves off, not to both on).
 func outLaneStartMuted(_ l: inout EuclidLine) {
     guard !l.enabledResolved else { return }
     l.enabled = true; l.riffOn = false; l.notesOn = false
-}
-/// A tap's write: the half's switch, and no other lane, no master and no note. On a lane whose retired switch is off, unmuting one half starts the lane with the other half still muted: one tap, one half.
-func outHalfSetMuted(_ l: inout EuclidLine, second: Bool, muted: Bool) {
-    outLaneStartMuted(&l)
-    if second { l.notesOn = !muted } else { l.riffOn = !muted }
 }
 
 // MARK: - the keys
 
 /// One of the 24 keys. A part is 2 × lane + (the stack or kit ? 1 : 0), an output 0…3 = A…D.
 enum OutKey: Hashable {
-    case halfMute(Int), halfSolo(Int), outMute(Int), outSolo(Int)
-    /// 0…23: the halves' Ms, the halves' Ss, the outputs' Ms, the outputs' Ss.
-    var index: Int { switch self { case let .halfMute(p): return p; case let .halfSolo(p): return 8 + p; case let .outMute(o): return 16 + o; case let .outSolo(o): return 20 + o } }
+    case halfPlay(Int), halfSolo(Int), outMute(Int), outSolo(Int)
+    /// 0…23: the halves' PLAYs, the halves' Ss, the outputs' Ms, the outputs' Ss.
+    var index: Int { switch self { case let .halfPlay(p): return p; case let .halfSolo(p): return 8 + p; case let .outMute(o): return 16 + o; case let .outSolo(o): return 20 + o } }
     init?(index i: Int) {
-        switch i { case 0..<8: self = .halfMute(i); case 8..<16: self = .halfSolo(i - 8); case 16..<20: self = .outMute(i - 16); case 20..<24: self = .outSolo(i - 20); default: return nil }
+        switch i { case 0..<8: self = .halfPlay(i); case 8..<16: self = .halfSolo(i - 8); case 16..<20: self = .outMute(i - 16); case 20..<24: self = .outSolo(i - 20); default: return nil }
     }
     static let all: [OutKey] = (0..<24).compactMap { OutKey(index: $0) }
     var isSolo: Bool { switch self { case .halfSolo, .outSolo: return true; default: return false } }
@@ -168,16 +218,18 @@ struct OutKeysDoc: Equatable {
     var mutes = EuclideousOutputMutes()
     /// The latched solos: the older lane mask (folded into the parts by the first tap, as MIX's S does), the eight parts, the four outputs.
     var laneSolo: UInt8 = 0, partSolo: UInt8 = 0, outSolo: UInt8 = 0
+    /// The session's riff has no note (`euclideousRiffIsEmpty`): read, never written.
+    var riffEmpty = false
 
-    init(lines: [EuclidLine], masters: OutGridMasters = OutGridMasters(), mutes: EuclideousOutputMutes = EuclideousOutputMutes(), laneSolo: UInt8 = 0, partSolo: UInt8 = 0, outSolo: UInt8 = 0) {
-        self.lines = lines; self.masters = masters; self.mutes = mutes; self.laneSolo = laneSolo; self.partSolo = partSolo; self.outSolo = outSolo & 0x0F
+    init(lines: [EuclidLine], masters: OutGridMasters = OutGridMasters(), mutes: EuclideousOutputMutes = EuclideousOutputMutes(), laneSolo: UInt8 = 0, partSolo: UInt8 = 0, outSolo: UInt8 = 0, riffEmpty: Bool = false) {
+        self.riffEmpty = riffEmpty; self.lines = lines; self.masters = masters; self.mutes = mutes; self.laneSolo = laneSolo; self.partSolo = partSolo; self.outSolo = outSolo & 0x0F
     }
     init(_ s: PluginState) {
         self.init(lines: s.euclideousLinesResolved, masters: OutGridMasters(riff: s.riffMasterResolved, stack: s.stackMasterResolved, drum: s.drumMasterResolved, kit: s.swapMasterResolved),
-                  mutes: s.euclideousOutputMutesResolved, laneSolo: s.euclideousSoloMaskResolved, partSolo: s.euclideousPartSoloMaskResolved, outSolo: s.euclideousOutputSoloMask ?? 0)
+                  mutes: s.euclideousOutputMutesResolved, laneSolo: s.euclideousSoloMaskResolved, partSolo: s.euclideousPartSoloMaskResolved, outSolo: s.euclideousOutputSoloMask ?? 0, riffEmpty: s.riffIsEmpty)
     }
-    /// The same with no lanes in it, for a reader that wants the masks and the mutes alone (review of 2026-12-31: `showing` copies the doc, and a held M on a half then copied all four lanes, dozens of times in one
-    /// pass of the page). An M on a half does nothing to such a doc, and no mask or mute depends on a lane, so every solo and every output's mute reads the same as from the whole one.
+    /// The same with no lanes in it, for a reader that wants the masks and the mutes alone (review of 2026-12-31: `showing` copies the doc, and a held key over a half then copied all four lanes, dozens of times in one
+    /// pass of the page). A half's PLAY does nothing to such a doc, and no mask or mute depends on a lane, so every solo and every output's mute reads the same as from the whole one.
     init(masks s: PluginState) {
         self.init(lines: [], masters: OutGridMasters(riff: s.riffMasterResolved, stack: s.stackMasterResolved, drum: s.drumMasterResolved, kit: s.swapMasterResolved),
                   mutes: s.euclideousOutputMutesResolved, laneSolo: s.euclideousSoloMaskResolved, partSolo: s.euclideousPartSoloMaskResolved, outSolo: s.euclideousOutputSoloMask ?? 0)
@@ -206,10 +258,15 @@ struct OutKeysDoc: Equatable {
     /// The outputs soloed.
     var soloedOutputs: UInt8 { outSolo & 0x0F }
 
-    /// §3.1–§3.4 — is a key lit.
+    /// What a half shows (ONE PLAY). A doc of masks alone has no lanes: nothing plays in it.
+    func show(_ p: Int) -> EuclideousHalfShow {
+        guard p / 2 < lines.count else { return .empty }
+        return euclideousHalfShow(lines, lane: p / 2, second: p % 2 == 1, masterOn: masters.on(lines[p / 2], second: p % 2 == 1), riffEmpty: riffEmpty)
+    }
+    /// §3.1–§3.4 — is a key lit: a half's PLAY while it plays, an M while its output is muted, an S while it is soloed.
     func isLit(_ k: OutKey) -> Bool {
         switch k {
-        case let .halfMute(p): return p / 2 < lines.count && outHalfIsMuted(lines[p / 2], second: p % 2 == 1)
+        case let .halfPlay(p): return show(p) == .playing
         case let .halfSolo(p): return soloedParts & (UInt8(1) << UInt8(p)) != 0
         case let .outMute(o): return mutes[o].isFullyMuted
         case let .outSolo(o): return soloedOutputs & (UInt8(1) << UInt8(o)) != 0
@@ -218,10 +275,18 @@ struct OutKeysDoc: Equatable {
     /// §3.1–§3.5 — a tap on a key. An S that lights puts out every S on the other edge; no other key changes another. `cells`: the painted pattern OUT remembers for an output its M covers. Returns the pattern to remember, for an output's M that has just covered one.
     @discardableResult mutating func tap(_ k: OutKey, cells: UInt16? = nil) -> UInt16? {
         switch k {
-        case let .halfMute(p):
+        case let .halfPlay(p):
             let lane = p / 2, second = p % 2 == 1
             guard lane < lines.count else { return nil }
-            outHalfSetMuted(&lines[lane], second: second, muted: !outHalfIsMuted(lines[lane], second: second))
+            switch euclideousHalfTapKind(lines, lane: lane, second: second, masterOn: masters.on(lines[lane], second: second), riffEmpty: riffEmpty) {
+            case .stop: euclideousHalfStop(&lines[lane], second: second)
+            case .start:
+                let hasHits = euclideousLaneHasHits(lines, lane), ownsHits = euclideousLaneOwnsHits(lines, lane)
+                euclideousHalfStart(&lines[lane], second: second, hasHits: hasHits, ownsHits: ownsHits)
+            case .startWithMaster:
+                let drum = lines[lane].laneModeResolved == .drum
+                lines = euclideousEnableLanePartSolo(lines, lane: lane, isNotes: second, solo: !drum); masters.turnOn(drum: drum, second: second)
+            }
         case let .halfSolo(p): var s = solos; s.set(part: p, lit: !isLit(k)); solos = s
         case let .outMute(o): var m = mutes[o]; let was = outTileTap(&m, remembered: cells); mutes[o] = m; return was
         case let .outSolo(o): var s = solos; s.set(output: o, lit: !isLit(k)); solos = s
@@ -266,7 +331,7 @@ struct OutKeysSeen: Equatable {
 func outKeysRenderDoc(_ s: PluginState, held: OutKeysHeld) -> PluginState {
     guard !held.isEmpty else { return s }
     var out = s
-    let lanes = held.keys.contains { if case .halfMute = $0.key { return true }; return false }               // the lanes are read, compared and written only for a held M on a half
+    let lanes = held.keys.contains { if case .halfPlay = $0.key { return true }; return false }               // the lanes are read, compared and written only for a held PLAY of a half
     (lanes ? OutKeysDoc(s) : OutKeysDoc(masks: s)).showing(held).apply(to: &out)
     return out
 }

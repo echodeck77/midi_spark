@@ -271,7 +271,7 @@ final class FourfoldTapTests: XCTestCase {
     func testThePlayRiffAndPlayStackButtonsSwitchTheirPartsAndUndo() {
         let app = XCUIApplication.fresh()
         let riff = need(app.el("Play riff, lane 1"), "lane 1's PLAY RIFF button"), stack = need(app.el("Play stack, lane 1"), "lane 1's PLAY STACK button")
-        XCTAssertEqual(value(riff), "on"); XCTAssertEqual(value(stack), "off")
+        XCTAssertEqual(value(riff), "on"); XCTAssertEqual(value(stack), "off, nothing to play")
         XCTAssertEqual(riff.frame.height, stack.frame.height, accuracy: 0.5, "both buttons are the same height")
         riff.tap()
         XCTAssertEqual(value(app.el("Play riff, lane 1")), "off", "a tap switched the riff off")
@@ -280,7 +280,7 @@ final class FourfoldTapTests: XCTestCase {
         app.el("Play stack, lane 1").tap()
         XCTAssertEqual(value(app.el("Play stack, lane 1")), "on", "PLAY STACK turned the notes part on")
         app.buttons["Undo"].tap()
-        XCTAssertEqual(value(app.el("Play stack, lane 1")), "off", "one undo step")
+        XCTAssertEqual(value(app.el("Play stack, lane 1")), "off, nothing to play", "one undo step")
     }
 
     func testDraggingOffsetMovesThePattern() {

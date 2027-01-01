@@ -93,7 +93,7 @@ Partner-Claude inbox/outbox (`_dear_claude_code/`, `_dear_claude/`, gitignored, 
 - **Session mode:** DRUM | MELODIC, one header switch for all lanes.
 - **Page tabs (the lane strip):** POOL · EUCLID · RIFF · STACK · VELOCITY · GATE · RESETS · FILL · ALT; in DRUM
   POOL · EUCLID · KIT · VELOCITY · GATE · RATCH · RESETS · FILL (`EuclideousPageTab`; the one list is
-  `euclideousLaneStripOrder`). ANSWER, MIX and DRUM's ALT are hidden in every build. **Lower-right panel:** OUT (outputs A–D by lanes: routing, what is sent, and an M and an S for every lane half and every output, `Docs/ferry-out-grid-amend-1.md`) · RATCH · CC,
+  `euclideousLaneStripOrder`). ANSWER, MIX and DRUM's ALT are hidden in every build. **Lower-right panel:** OUT (outputs A–D by lanes: routing, what is sent, a PLAY and an S for every lane half, an M and an S for every output, `Docs/ferry-out-grid-amend-1.md`) · RATCH · CC,
   all per OUTPUT · SCENES. In DRUM, ratchet is per LANE (the RATCH lane tab: a drum and a kit ratchet each) and the panel shows RATCH only while an output's ratchet is on (`Docs/ferry-drum-ratch-lanes.md`). The MUTE, SEQ and DRUM-grid tabs are hidden in every build since 2026-12-24, not deleted (`Docs/ferry-out-grid.md`).
 
 ## Architecture invariants (violating these = bug, regardless of tests passing)
@@ -121,7 +121,7 @@ Partner-Claude inbox/outbox (`_dear_claude_code/`, `_dear_claude/`, gitignored, 
 ## Rules that bite (detail in `Docs/fourfold-architecture.md`)
 - **Engine fixes go in `Fourfold/Engine` only.** `AUExtension/` and `Tests/` are 8x8 State's, FROZEN.
 - **Walk and restart arithmetic** change in `euclideousLaneChainTick`/`Phase` and the restart
-  schedule only; solo rules in `euclideousPartAudible`/`euclideousLaneMayStrike` only; which OUTPUTS are heard (their mutes, their solos, a key under a finger) in `outOutputsHeard` only; lighting or putting out a latched solo in `OutSolos` only, and storing one that is no load through `writeSolos` only.
+  schedule only; solo rules in `euclideousPartAudible`/`euclideousLaneMayStrike` only; what a lane half's PLAY shows and does, on the lane, on OUT and in the header, in `euclideousHalfShow`/`euclideousHalfTapKind` only; which OUTPUTS are heard (their mutes, their solos, a key under a finger) in `outOutputsHeard` only; lighting or putting out a latched solo in `OutSolos` only, and storing one that is no load through `writeSolos` only.
 - **Page layout** comes from `euclideousPageLayout(size:headerKind:)` — never from screen/window size.
 - **The extension's main-thread stack is 1 MB and nearly full:** page state stays in ONE
   `ObservableObject`; new page leaves are `AnyView`-returning functions.

@@ -39,10 +39,12 @@ final class FourfoldOutGridUITests: XCTestCase {
         let app = XCUIApplication(); app.launchArguments = ["--fresh", "--undo-probe"] + (compact ? ["-fourfold.compactMode", "always"] : []) + extra; app.launch()
         if drum { mode(app, "Drum") }
         if compact { tap(app, named(app, "OUT")) }
-        _ = out(app, compact ? "out.lane.1" : "out.key.m.1"); return app
+        _ = out(app, compact ? "out.lane.1" : "out.key.p.1"); return app
     }
     private func key(_ app: XCUIApplication, _ id: String) -> Node { out(app, id) }
-    private func plays(_ app: XCUIApplication, _ lane: Int, drum: Bool = false) -> [String] { (drum ? ["Play drum", "Play kit"] : ["Play riff", "Play stack"]).map { named(app, "\($0), lane \(lane)").value } }
+    /// A PLAY button's value without its reason ("off, nothing to play").
+    private func onOff(_ v: String) -> String { v.hasPrefix("off") ? "off" : v }
+    private func plays(_ app: XCUIApplication, _ lane: Int, drum: Bool = false) -> [String] { (drum ? ["Play drum", "Play kit"] : ["Play riff", "Play stack"]).map { onOff(named(app, "\($0), lane \(lane)").value) } }
     private func mode(_ app: XCUIApplication, _ name: String) { tap(app, node(app, "the \(name) mode switch") { $0.label == name && !$0.id.hasPrefix("emitterTab") && $0.frame.minY < 260 }) }
     private func shot(_ name: String) {
         guard let dir = ProcessInfo.processInfo.environment["FF_OUT_SHOTS"], !dir.isEmpty else { return }
@@ -82,8 +84,8 @@ final class FourfoldOutGridUITests: XCTestCase {
     func testALaneHeaderAndAnOutputTileMute() {
         for drum in [false, true] {
             let app = open(drum: drum, compact: true)
-            func plays(_ lane: Int) -> [String] { (drum ? ["Play drum", "Play kit"] : ["Play riff", "Play stack"]).map { named(app, "\($0), lane \(lane)").value } }
-            for lane in 1...4 {
+            func plays(_ lane: Int) -> [String] { (drum ? ["Play drum", "Play kit"] : ["Play riff", "Play stack"]).map { onOff(named(app, "\($0), lane \(lane)").value) } }
+            for lane in 1...2 {      // (lanes 3 and 4 of a new session have no hits: not muted, with nothing to play)
                 let h = out(app, "out.lane.\(lane)"), before = plays(lane), steps = undo(app)
                 XCTAssertEqual(h.label, "Lane \(lane)"); XCTAssertEqual(h.value, before.contains("on") ? "not muted" : "muted")
                 tap(app, h)
@@ -106,7 +108,7 @@ final class FourfoldOutGridUITests: XCTestCase {
     /// Muted, un-muted and undone, a lane whose stack was off is muted again, and the next tap still brings back the riff alone. However often.
     func testUndoneToAMuteATapStillPutsBackWhatWasPlaying() {
         let app = open(compact: true)
-        func plays() -> [String] { ["Play riff, lane 1", "Play stack, lane 1"].map { named(app, $0).value } }
+        func plays() -> [String] { ["Play riff, lane 1", "Play stack, lane 1"].map { onOff(named(app, $0).value) } }
         func press(_ label: String) { tap(app, named(app, label)) }
         press("Play stack, lane 1"); press("Play stack, lane 1")                                                  // the stack has a lit note, and is off
         if plays()[0] == "off" { press("Play riff, lane 1") }
@@ -143,50 +145,53 @@ final class FourfoldOutGridUITests: XCTestCase {
 
     // MARK: - amendment 1: the M and S keys of the FULL page
 
-    /// §3.1 as Paul changed it on 2026-12-30, §4, tests 5 and 7 — M on a half is the half's own switch: a new session has none lit, a tap mutes with one undo step and the half's PLAY button shows off, the PLAY button turns
-    /// it back on and the M goes out; a hold stores nothing. In both modes.
-    func testAHalfsMKeyIsItsOwnSwitch() {
+    /// ONE PLAY (Paul 2027-01-01), §4, tests 5 and 7 — the key over a half is its lane's PLAY button: the same name and value, always; a tap on either flips both with one undo step, and starts a half with nothing to play (a new
+    /// session's stack and kit, a lane with no hits); a hold stores nothing. In both modes.
+    func testAHalfsPlayKeyIsItsLanesPlayButton() {
         for drum in [false, true] {
-            let app = open(drum: drum), names = drum ? ["Play drum", "Play kit"] : ["Play riff", "Play stack"], words = drum ? ["drum", "kit"] : ["riff", "stack"]
+            let app = open(drum: drum), names = drum ? ["Play drum", "Play kit"] : ["Play riff", "Play stack"]
             XCTAssertFalse(look(app).contains { $0.id.hasPrefix("out.lane.") }, "no lane headers")
-            XCTAssertEqual((1...8).map { key(app, "out.key.m.\($0)").value }, [String](repeating: "off", count: 8), "Paul 2026-12-30: a new session opens with nothing muted, though a melodic one's stacks are empty and their PLAY buttons show off")
+            func button(_ name: String) -> Node { node(app, "the lane's \(name)") { $0.label == name && !$0.id.hasPrefix("out.") } }
+            let opened = (1...8).map { key(app, "out.key.p.\($0)").value }, none = "off, nothing to play"
+            XCTAssertEqual(opened[0], "on", "a new session's lane 1 plays"); XCTAssertEqual([1, 3, 5, 7].map { opened[$0] }, [none, none, none, none], "…and its four \(drum ? "kits" : "stacks") are empty")
             for (lane, second) in [(1, false), (2, true), (4, false)] {
-                let p = (lane - 1) * 2 + (second ? 1 : 0) + 1, id = "out.key.m.\(p)", play = "\(names[second ? 1 : 0]), lane \(lane)"
-                let k = key(app, id), steps = undo(app)
-                XCTAssertEqual(k.label, "Mute lane \(lane) \(words[second ? 1 : 0])")
-                XCTAssertEqual(k.value, "off"); XCTAssertEqual(named(app, play).value, second && !drum ? "off" : "on", "the half's PLAY button: off for a new melodic session's empty stack, on for everything else (a new drum session's kit is on)")
+                let p = (lane - 1) * 2 + (second ? 1 : 0) + 1, id = "out.key.p.\(p)", play = "\(names[second ? 1 : 0]), lane \(lane)"
+                let k = key(app, id), steps = undo(app), flipped = k.value == "on" ? "off" : "on"
+                XCTAssertEqual(k.label, play); XCTAssertEqual(button(play).value, k.value, "the lane's own button says the same")
                 tap(app, k); Thread.sleep(forTimeInterval: 0.4)
-                XCTAssertEqual(key(app, id).value, "on", "a tap stays"); XCTAssertEqual(named(app, play).value, "off", "a muted half's PLAY button shows off"); XCTAssertEqual(undo(app), steps + 1, "\(id): one undo step")
-                tap(app, named(app, play)); Thread.sleep(forTimeInterval: 0.4)
-                XCTAssertEqual(key(app, id).value, "off", "the PLAY button turns the half on, and its M goes out"); XCTAssertEqual(named(app, play).value, "on"); XCTAssertEqual(undo(app), steps + 2)
+                XCTAssertEqual(key(app, id).value, flipped, "\(id): one tap"); XCTAssertEqual(button(play).value, flipped); XCTAssertEqual(undo(app), steps + 1, "\(id): one undo step")
+                tap(app, button(play)); Thread.sleep(forTimeInterval: 0.4)
+                let back = flipped == "on" ? "off" : "on"
+                XCTAssertEqual(key(app, id).value, back, "the lane's button flips it back"); XCTAssertEqual(button(play).value, back); XCTAssertEqual(undo(app), steps + 2)
                 // a hold lasts as long as the finger and stores nothing
                 at(app, k).press(forDuration: 1.2); Thread.sleep(forTimeInterval: 0.5)
-                XCTAssertEqual(key(app, id).value, k.value, "\(id): a hold goes back"); XCTAssertEqual(undo(app), steps + 2, "…with no undo step")
+                XCTAssertEqual(key(app, id).value, back, "\(id): a hold goes back"); XCTAssertEqual(undo(app), steps + 2, "…with no undo step")
                 // a finger that slides off still belongs to its key: lifted elsewhere after a while, it was a hold
                 at(app, k).press(forDuration: 0.5, thenDragTo: at(app, k).withOffset(CGVector(dx: 0, dy: 200))); Thread.sleep(forTimeInterval: 0.5)
-                XCTAssertEqual(key(app, id).value, k.value); XCTAssertEqual(undo(app), steps + 2)
+                XCTAssertEqual(key(app, id).value, back); XCTAssertEqual(undo(app), steps + 2)
                 tap(app, named(app, "Undo")); tap(app, named(app, "Undo")); XCTAssertEqual(undo(app), steps); XCTAssertEqual(key(app, id).value, k.value)
             }
             app.terminate()
         }
     }
-    /// Review of 2026-12-31 — a lane whose own old switch is off (lane 4 of CHORD ARP and of forty other factory presets) reads as both halves muted, one tap on an M starts that half alone, and undoing the tap mutes it again (the lane was
-    /// first started with both halves off, with no undo step, so that the step goes back to silence).
-    func testAStoppedLaneReadsMutedAndOneTapStartsOneHalf() {
-        let app = open()
-        app.buttons["Presets"].firstMatch.tap(); need(app.buttons["CHORD ARP, factory preset"].firstMatch, "the preset").tap(); Thread.sleep(forTimeInterval: 1.2)
-        tap(app, named(app, "OUT"))
-        func v(_ ids: String...) -> [String] { ids.map { key(app, $0).value } }
-        XCTAssertEqual(v("out.key.m.7", "out.key.m.8"), ["on", "on"], "the preset's stopped lane 4: both Ms lit")
-        XCTAssertEqual(v("out.key.m.1"), ["off"])
-        let steps = undo(app)
-        tap(app, key(app, "out.key.m.7"))
-        XCTAssertEqual(v("out.key.m.7", "out.key.m.8"), ["off", "on"], "one tap starts the riff alone"); XCTAssertEqual(undo(app), steps + 1, "one undo step")
-        XCTAssertEqual(named(app, "Play riff, lane 4").value, "on")
-        tap(app, named(app, "Undo"))
-        XCTAssertEqual(v("out.key.m.7", "out.key.m.8"), ["on", "on"], "undone: muted again, not both halves playing"); XCTAssertEqual(undo(app), steps)
-        XCTAssertEqual(named(app, "Play riff, lane 4").value, "off")
-        app.terminate()
+    /// A lane whose own old switch is off (lane 4 of CHORD ARP and of 21 other factory presets) shows both halves stopped, on OUT and on the lane (which said "on" until 2027-01-01). One tap starts that half alone, and undoing the
+    /// tap stops it again (the lane was first started with both halves off, with no undo step, so that the step goes back to silence). The same from the lane's own button.
+    func testAStoppedLaneReadsStoppedAndOneTapStartsOneHalf() {
+        for lanes in [false, true] {
+            let app = open()
+            app.buttons["Presets"].firstMatch.tap(); need(app.buttons["CHORD ARP, factory preset"].firstMatch, "the preset").tap(); Thread.sleep(forTimeInterval: 1.2)
+            tap(app, named(app, "OUT"))
+            func v(_ ids: String...) -> [String] { ids.map { key(app, $0).value } }
+            func riff() -> Node { node(app, "the lane's PLAY RIFF") { $0.label == "Play riff, lane 4" && !$0.id.hasPrefix("out.") } }
+            XCTAssertEqual(v("out.key.p.7"), ["off"], "the preset's stopped lane 4"); XCTAssertEqual(riff().value, "off"); XCTAssertEqual(v("out.key.p.1"), ["on"])
+            let steps = undo(app), other = v("out.key.p.8")[0]
+            XCTAssertTrue(other.hasPrefix("off"))
+            tap(app, lanes ? riff() : key(app, "out.key.p.7")); Thread.sleep(forTimeInterval: 0.4)
+            XCTAssertEqual(v("out.key.p.7", "out.key.p.8"), ["on", other], "one tap starts the riff alone"); XCTAssertEqual(undo(app), steps + 1, "one undo step"); XCTAssertEqual(riff().value, "on")
+            tap(app, named(app, "Undo")); Thread.sleep(forTimeInterval: 0.4)
+            XCTAssertEqual(v("out.key.p.7", "out.key.p.8"), ["off", other], "undone: stopped again, not both halves playing"); XCTAssertEqual(undo(app), steps); XCTAssertEqual(riff().value, "off")
+            app.terminate()
+        }
     }
     /// §3.2–§3.4, test 5 — the S keys and the outputs' M: a tap stays; an S makes no undo step, an output's M one; a hold stores nothing; an output's solo is kept through the session being hidden and shown.
     func testTheSoloKeysAndAnOutputsMuteKey() {
@@ -267,7 +272,7 @@ final class FourfoldOutGridUITests: XCTestCase {
     /// §4.5 — the host hides the page under a finger that is on a key: the press ends and nothing is stored; the next tap is a tap.
     func testAKeyUnderAFingerAsTheHostHidesThePageStoresNothing() {
         let app = open()
-        for id in ["out.key.m.1", "out.key.s.2", "out.out.m.3", "out.out.s.4"] {
+        for id in ["out.key.p.1", "out.key.s.2", "out.out.m.3", "out.out.s.4"] {
             let k = key(app, id), steps = undo(app)
             probe("hideSoon"); at(app, k).press(forDuration: 2); Thread.sleep(forTimeInterval: 0.6)
             XCTAssertEqual(key(app, id).value, k.value, "\(id): the page was hidden under the finger"); XCTAssertEqual(undo(app), steps)
@@ -294,15 +299,15 @@ final class FourfoldOutGridUITests: XCTestCase {
         tap(app, key(app, "out.out.m.2")); XCTAssertEqual(letter(2).label, "Output B, clear painted mutes", "the pattern came back with the output")
         app.terminate()
     }
-    /// §7.2 — what VoiceOver reads, in its order: the lane keys, lane by lane, each half's M then its S; then row by row the eight routing buttons, the output's M, its S and its letter. The corner says nothing.
+    /// §7.2 — what VoiceOver reads, in its order: the lane keys, lane by lane, each half's PLAY then its S; then row by row the eight routing buttons, the output's M, its S and its letter. The corner says nothing.
     func testWhatVoiceOverReadsOfTheKeys() {
         let app = open(drum: true)
         let all = look(app).filter { $0.id.hasPrefix("out.") }
-        XCTAssertEqual(all.filter { $0.id.hasPrefix("out.key.") }.map { $0.label }.prefix(6), ["Mute lane 1 drum", "Solo lane 1 drum", "Mute lane 1 kit", "Solo lane 1 kit", "Mute lane 2 drum", "Solo lane 2 drum"])
+        XCTAssertEqual(all.filter { $0.id.hasPrefix("out.key.") }.map { $0.label }.prefix(6), ["Play drum, lane 1", "Solo lane 1 drum", "Play kit, lane 1", "Solo lane 1 kit", "Play drum, lane 2", "Solo lane 2 drum"])
         XCTAssertEqual(all.count, 16 + 4 * 11, "16 lane keys, and for each output eight buttons, two keys and a letter")
         let row = all.filter { $0.id.hasSuffix(".1") && !$0.id.hasPrefix("out.key.") || $0.id == "out.output.1" || $0.id.hasPrefix("out.out.") && $0.id.hasSuffix(".1") }
         XCTAssertEqual(row.map { $0.label }, (1...4).flatMap { ["Lane \($0) drum to output A", "Lane \($0) kit to output A"] } + ["Mute output A", "Solo output A", "Output A"], "row A, in the order it is read")
-        XCTAssertTrue(all.allSatisfy { ["on", "off", ""].contains($0.value) }); XCTAssertFalse(look(app).contains { $0.label == "OUT" && $0.id.isEmpty && $0.frame.width < 60 && $0.frame.minY > 300 && !$0.button }, "the corner is hidden")
+        XCTAssertTrue(all.allSatisfy { ["on", "off", "off, nothing to play", ""].contains($0.value) }); XCTAssertFalse(look(app).contains { $0.label == "OUT" && $0.id.isEmpty && $0.frame.width < 60 && $0.frame.minY > 300 && !$0.button }, "the corner is hidden")
         app.terminate()
     }
 
@@ -333,7 +338,7 @@ final class FourfoldOutGridUITests: XCTestCase {
     /// …and a host may give the audio unit another session while the page is away. What OUT remembers of the old one goes with it: a lane saved muted there has nothing to put back, so a tap turns both of its parts on.
     func testAnotherSessionWhileThePageIsHiddenTakesTheMutesMemoryWithIt() {
         let app = open(compact: true)
-        func plays() -> [String] { ["Play riff, lane 1", "Play stack, lane 1"].map { named(app, $0).value } }
+        func plays() -> [String] { ["Play riff, lane 1", "Play stack, lane 1"].map { onOff(named(app, $0).value) } }
         func press(_ label: String) { tap(app, named(app, label)) }
         press("Play stack, lane 1"); press("Play stack, lane 1")                                                  // the stack has a lit note, and is off
         if plays()[0] == "on" { press("Play riff, lane 1") }
@@ -428,20 +433,20 @@ final class FourfoldOutGridUITests: XCTestCase {
                 snap("00-as-opened")
                 if drum { let kit = self.look(app).filter { $0.label.hasPrefix("Lane ") && $0.label.contains(", ") && $0.frame.width > 20 && $0.inside.count > 1 && $0.value.hasPrefix("off") }     // light some of the kit: a fresh drum session has none lit
                     for (i, n) in kit.enumerated() where i % 9 == 2 || i % 7 == 3 { tap(app, n) } }
-                for p in [2, 4, 6, 8] { if out(app, "out.key.m.\(p)").value == "on" { k("out.key.m.\(p)") } }          // every stack or kit plays
-                for p in [5, 7] { if out(app, "out.key.m.\(p)").value == "on" { k("out.key.m.\(p)") } }
+                for p in [2, 4, 6, 8] { if out(app, "out.key.p.\(p)").value != "on" { k("out.key.p.\(p)") } }          // every stack or kit plays
+                for p in [5, 7] { if out(app, "out.key.p.\(p)").value != "on" { k("out.key.p.\(p)") } }
                 let page = self.look(app), want: [[Int]] = [[0], [0, 1], [1], [1, 2], [2, 3], [0], [3], [1, 3]]     // each part's outputs on the "all four outputs" boards
                 for p in 0..<8 { for o in 0..<4 { if let b = page.first(where: { $0.id == "out.part.\(p + 1).\(o + 1)" }), (b.value == "on") != want[p].contains(o) { at(app, b).tap() } } }
                 Thread.sleep(forTimeInterval: 0.5); snap("01-at-rest")
                 tap(app, named(app, "Play"))
                 for (i, wait) in [3.0, 0.33, 0.41].enumerated() { Thread.sleep(forTimeInterval: wait); snap("02-playing-\(i)") }
-                k("out.key.m.3"); Thread.sleep(forTimeInterval: 1.2); snap("03-m-on-a-half"); k("out.key.m.4"); Thread.sleep(forTimeInterval: 1.2); snap("04-m-on-both-halves-of-a-lane"); k("out.key.m.3"); k("out.key.m.4")
+                k("out.key.p.3"); Thread.sleep(forTimeInterval: 1.2); snap("03-a-half-stopped"); k("out.key.p.4"); Thread.sleep(forTimeInterval: 1.2); snap("04-both-halves-of-a-lane-stopped"); k("out.key.p.3"); k("out.key.p.4")
                 // (revised 2026-12-30: test 13's list. An S on one edge puts out the other's, so no picture has both; each line leaves the keys as it found them.)
-                k("out.out.m.2"); Thread.sleep(forTimeInterval: 1.2); snap("05-m-on-an-output"); k("out.key.m.3"); Thread.sleep(forTimeInterval: 1.2); snap("06-m-on-a-half-and-an-output"); k("out.out.m.2"); k("out.key.m.3")
+                k("out.out.m.2"); Thread.sleep(forTimeInterval: 1.2); snap("05-m-on-an-output"); k("out.key.p.3"); Thread.sleep(forTimeInterval: 1.2); snap("06-a-half-stopped-and-m-on-an-output"); k("out.out.m.2"); k("out.key.p.3")
                 k("out.key.s.1"); Thread.sleep(forTimeInterval: 1.2); snap("07-s-on-a-half"); k("out.key.s.6"); Thread.sleep(forTimeInterval: 1.2); snap("08-s-on-two-halves"); k("out.key.s.1"); k("out.key.s.6")
-                k("out.out.s.3"); Thread.sleep(forTimeInterval: 1.2); snap("09-s-on-an-output"); k("out.key.m.5"); Thread.sleep(forTimeInterval: 1.2); snap("10-s-on-an-output-with-m-on-a-half"); k("out.key.m.5")
+                k("out.out.s.3"); Thread.sleep(forTimeInterval: 1.2); snap("09-s-on-an-output"); k("out.key.p.5"); Thread.sleep(forTimeInterval: 1.2); snap("10-s-on-an-output-with-a-half-stopped"); k("out.key.p.5")
                 k("out.key.s.4"); Thread.sleep(forTimeInterval: 1.2); snap("11-a-halfs-s-has-put-the-outputs-out"); k("out.key.s.4")
-                k("out.key.m.5"); k("out.key.s.5"); k("out.out.m.1"); Thread.sleep(forTimeInterval: 1.2); snap("12-m-and-s-together-on-a-half-and-m-on-an-output"); k("out.key.m.5"); k("out.key.s.5"); k("out.out.m.1")
+                k("out.key.p.5"); k("out.key.s.5"); k("out.out.m.1"); Thread.sleep(forTimeInterval: 1.2); snap("12-a-half-stopped-and-soloed-and-m-on-an-output"); k("out.key.p.5"); k("out.key.s.5"); k("out.out.m.1")
                 for p in [5, 7, 8] { let b = out(app, "out.part.\(p).4"); if b.value == "on" { at(app, b).tap() } }          // nothing leaves on D
                 Thread.sleep(forTimeInterval: 1.5); snap("13-an-output-with-nothing-routed")
                 tap(app, named(app, "Stop")); Thread.sleep(forTimeInterval: 2); snap("14-stopped")
