@@ -22,15 +22,15 @@ final class FourfoldProductTests: XCTestCase {
         // MINI MELODIC 2 §1.1: six more, which Mini Melodic alone turns off (Mini Drums keeps them), and the page with the grid bar, which it alone has
         // GRIDS OVER THE LANES (Paul 2026-12-30): a lane's tab shows its grid over the lanes: both Minis, never Fourfold
         // MINI SPLIT (ferry 2026-12-31) §1.1: the second fill, which only Fourfold has, and the split, which only Mini Melodic has (and with it no grids over the lanes: Mini Drums alone keeps those)
-        let second = ["chordsTab", "tilt", "euclidFrom", "flipHits", "letRing", "partRowsOnTabs"], page = "gridBar", overs = "gridsOverLanes", fill2 = "secondFill", split = "split", tabs = "resetsAndFill"      // (the last: Paul 2026-12-31, Mini Melodic alone has no RESETS and no FILL)
+        let second = ["chordsTab", "tilt", "euclidFrom", "flipHits", "letRing", "partRowsOnTabs"], page = "gridBar", overs = "gridsOverLanes", fill2 = "secondFill", split = "split", resets = "resets", fill = "fill"      // (the last two: Paul, no RESETS in either Mini (2026-12-31, 2027-01-01), and FILL in Mini Drums alone of the two)
         for f in Mirror(reflecting: FourfoldProduct.fourfold.features).children { XCTAssertEqual(f.value as? Bool, f.label != page && f.label != overs && f.label != split, f.label ?? "") }
         for (p, mode) in [(FourfoldProduct.miniMelodic, "melodicMode"), (.miniDrums, "drumMode")] {
             for f in Mirror(reflecting: p.features).children {
-                let label = f.label ?? "", on = label == mode || (p == .miniDrums && (second.contains(label) || label == overs || label == tabs)) || (p == .miniMelodic && (label == page || label == split))
+                let label = f.label ?? "", on = label == mode || (p == .miniDrums && (second.contains(label) || label == fill)) || label == page || label == split
                 XCTAssertEqual(f.value as? Bool, on, "\(p): \(label)")
             }
         }
-        XCTAssertEqual(Mirror(reflecting: FourfoldFeatures.fourfold).children.map { $0.label }, ["melodicMode", "drumMode", "mix", "alt", "ratch", "cc", "scenes", "reel", "harmony", "input", "randomAndLock"] + second + [page, overs, fill2, split, tabs])
+        XCTAssertEqual(Mirror(reflecting: FourfoldFeatures.fourfold).children.map { $0.label }, ["melodicMode", "drumMode", "mix", "alt", "ratch", "cc", "scenes", "reel", "harmony", "input", "randomAndLock"] + second + [page, overs, fill2, split, resets, fill])
         XCTAssertEqual(FourfoldProduct.current, .fourfold, "this target defines no product flag")
         XCTAssertEqual(FourfoldFeatures.current, .fourfold)
         XCTAssertEqual(FourfoldProduct.allCases.map { $0.isMini }, [false, true, true])
@@ -68,7 +68,7 @@ final class FourfoldProductTests: XCTestCase {
     func testTheMinisLaneTabs() {
         func words(_ drum: Bool, _ f: FourfoldFeatures) -> [String] { euclideousLaneStripOrder(answerVisible: false, drum: drum, mixVisible: true, drumAltVisible: true, features: f).map { $0.label(drum: drum) } }
         XCTAssertEqual(words(false, .miniMelodic), ["EUCLID", "RIFF", "STACK", "VELOCITY", "GATE"], "no RESETS and no FILL (Paul 2026-12-31)")
-        XCTAssertEqual(words(true, .miniDrums), ["POOL", "EUCLID", "KIT", "VELOCITY", "GATE", "RESETS", "FILL"])
+        XCTAssertEqual(words(true, .miniDrums), ["POOL", "EUCLID", "KIT", "VELOCITY", "GATE", "FILL"])
         XCTAssertEqual(words(false, .fourfold), ["POOL", "EUCLID", "RIFF", "STACK", "VELOCITY", "GATE", "RESETS", "FILL", "ALT", "MIX"]); XCTAssertTrue(words(true, .fourfold).contains("RATCH"), "Fourfold's are as built")
         // §6.5: the first lane tab shown is one the product has
         for p in FourfoldProduct.allCases { XCTAssertTrue(euclideousLaneStripOrder(drum: !p.features.melodicMode, features: p.features).contains(p.openingLaneTab)) }
@@ -94,7 +94,8 @@ final class FourfoldProductTests: XCTestCase {
         for p in drums { XCTAssertTrue(fourfoldOpens(p.make(), features: .miniDrums), p.name) }
         XCTAssertTrue(Set(melodic.map { $0.name }).isDisjoint(with: drums.map { $0.name }))
         for n in EuclideousPresets.notInAMini { XCTAssertTrue(all.contains { $0.name == n }, "\(n) is no preset"); XCTAssertFalse((melodic + drums).contains { $0.name == n }, n) }
-        for n in EuclideousPresets.onResetsOrFill { XCTAssertTrue(all.contains { $0.name == n } && !melodic.contains { $0.name == n }, n) }; XCTAssertEqual(melodic.count, 21); XCTAssertEqual(drums.count, 12)
+        for n in EuclideousPresets.onResets { XCTAssertTrue(all.contains { $0.name == n } && !(melodic + drums).contains { $0.name == n }, n) }
+        for n in EuclideousPresets.onFill { XCTAssertTrue(all.contains { $0.name == n } && !melodic.contains { $0.name == n }, n) }; XCTAssertEqual(melodic.count, 21); XCTAssertEqual(drums.count, 10)
         for (i, p) in all.enumerated() { XCTAssertEqual(EuclideousPresets.number(of: p.name), i, "a host's number names the same preset in every product") }
     }
 
@@ -109,7 +110,8 @@ final class FourfoldProductTests: XCTestCase {
             }
             for l in lanes {
                 XCTAssertTrue(l.midiMode == nil || l.midiMode == .add, "\(p.name): MIDI IN"); XCTAssertEqual(l.chordDelayResolved, 0, "\(p.name): the canon"); XCTAssertNotEqual(l.riffOnRestResolved, .tie, "\(p.name): held rests")
-                if !f.resetsAndFill { XCTAssertFalse(l.fillOnResolved && l.fillBarsResolved.contains(true), "\(p.name): FILL"); XCTAssertFalse(l.restartRhythmOnResolved || l.restartMelodyOnResolved, "\(p.name): RESETS") }
+                if !f.fill { XCTAssertFalse(l.fillOnResolved && l.fillBarsResolved.contains(true), "\(p.name): FILL") }
+                if !f.resets { XCTAssertFalse(l.restartRhythmOnResolved || l.restartMelodyOnResolved, "\(p.name): RESETS") }
                 XCTAssertTrue(l.altRiff == nil && l.altNotes == nil, "\(p.name): ALT")
             }
             XCTAssertTrue((d.euclideousOutputMutes ?? EuclideousOutputMutes()).asArray.allSatisfy { $0 == EuclideousOutputMute() }, "\(p.name): painted mutes")

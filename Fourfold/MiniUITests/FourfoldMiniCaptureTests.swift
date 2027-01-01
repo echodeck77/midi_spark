@@ -51,7 +51,7 @@ final class FourfoldMiniCaptureTests: XCTestCase {
         dir = d; try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         let only = ProcessInfo.processInfo.environment["FOURFOLD_MINI_CAPTURE_ONLY"] ?? ""
         if only == "shape" { shape(); print("MINICAPTURE missing: \(missing.isEmpty ? "none" : missing.joined(separator: " | "))"); return }
-        for (name, part) in [("grids", grids), ("lanes", lanes), ("cards", cards), ("pages", pages), ("music", music), ("rest", rest), ("held", held), ("over", over), ("split", { self.splitPart() })] where only.isEmpty || only == name { part(); app.terminate() }
+        for (name, part) in [("grids", grids), ("lanes", lanes), ("cards", cards), ("pages", pages), ("music", music), ("rest", rest), ("held", held), ("split", { self.splitPart() })] where only.isEmpty || only == name { part(); app.terminate() }
         print("MINICAPTURE missing: \(missing.isEmpty ? "none" : missing.joined(separator: " | ")) · never still: \(moving.isEmpty ? "none" : moving.joined(separator: " | "))")
     }
 
@@ -62,88 +62,30 @@ final class FourfoldMiniCaptureTests: XCTestCase {
         app = drums ? XCUIApplication(bundleIdentifier: "com.paulbarrett.FourfoldMiniDrums") : XCUIApplication()
         app.launchArguments = ["--fresh", "-fourfold.appearance", env["FOURFOLD_MINI_CAPTURE_APPEARANCE"] ?? "0"] + (env["FOURFOLD_MINI_ARGS"] ?? "").split(separator: " ").map(String.init)
         app.launch(); _ = app.buttons["Presets"].waitForExistence(timeout: 20); XCUIDevice.shared.orientation = side ? .landscapeLeft : .portrait; Thread.sleep(forTimeInterval: 2)
-        func file(_ s: String) -> String { s.lowercased().replacingOccurrences(of: " ", with: "-") }
-        if !drums { splitPart(running: true); return }
-        let grids = drums ? ["Kit", "Velocity and gate", "Out"] : ["Chords", "Riff", "Stack", "Velocity and gate", "Out"], tabs = drums ? ["Pool", "Euclid", "Kit", "Velocity", "Gate", "Resets", "Fill"] : ["Euclid", "Riff", "Stack", "Velocity", "Gate", "Resets", "Fill"]
-        shot("00-first-launch")
-        for (i, g) in grids.enumerated() where tap(g) { shot("1\(i)-grid-\(file(g))") }
-        if !drums {
-            tap("Chords"); if tap("Timing") { shot("20-chords-advance"); tap("Timing") }
-            if tap("Key") { shot("21-key"); tap("Key") }
-        }
-        for (i, t) in tabs.enumerated() {
-            let lane = i % 4 + 1; if !app.buttons[t].exists || i == 0 || i % 4 != (i - 1) % 4 { tap("Edit lane \(lane)") }
-            if tap(t) { shot("3\(i)-lane\(lane)-\(file(t))") }
-        }
-        if drums, tap("Fill pool", starts: true) { shot("37-fill-pool"); app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: env["FOURFOLD_MINI_SHAPE"] == "strip" ? 0.15 : 0.3)).tap(); Thread.sleep(forTimeInterval: 0.5) }
-        if tap("Resets"), tap("Reset rhythm", starts: true) { tap(drums ? "Reset kit" : "Reset melody", starts: true); shot("38-lane-resets-both") }
-        if !drums, tap("Key") { shot("39-key-over-a-lane"); tap("Key") }
-        if tap("Presets") {
-            shot("50-load"); let field = app.textFields.firstMatch; field.tap(); _ = app.keyboards.firstMatch.waitForExistence(timeout: 5); field.typeText("Night bus"); Thread.sleep(forTimeInterval: 0.8); shot("53-load-typing"); tap("Close presets")
-        }
-        if tap("Settings") { for (i, t) in ["PORTS", "CLOCK"].enumerated() where tap(t) { shot("5\(i + 1)-settings-\(t.lowercased())") }; tap("Close settings") }
-        let lane = (tabs.count - 1) % 4 + 1; tap("Edit lane \(lane)")
-        guard app.buttons["Play"].exists else { return }                                              // as a plug-in nothing plays without a host
-        tap("Play"); Thread.sleep(forTimeInterval: 2.3)
-        for (i, g) in grids.enumerated() where tap(g) { Thread.sleep(forTimeInterval: 0.6); shot("4\(i)-playing-\(file(g))", still: false) }
-        tap("Edit lane 2"); for (i, t) in tabs.enumerated() where tap(t) { Thread.sleep(forTimeInterval: 0.6); shot("6\(i)-playing-lane2-\(file(t))", still: false) }
-        tap("Stop"); tap("Undo"); Thread.sleep(forTimeInterval: 4); app.terminate()                    // the app writes its session every 3 s; then the same one with lanes of the other mode
-        do { try MiniSessionFile().makeOther(drums ? "MELODIC" : "DRUM") } catch { missing.append("a session of the other mode (\(error))"); return }
-        app.launchArguments.removeAll { $0 == "--fresh" }; app.launch(); if app.alerts.firstMatch.waitForExistence(timeout: 8) { shot("70-refused"); app.alerts.buttons.firstMatch.tap() } else { missing.append("the alert") }
+        splitPart(running: true)
     }
 
     /// MINI SPLIT (ferry 2026-12-31) test 15: every tab with the four lanes, and on the four grid tabs with a lane open; each walk's controls, the pop-ups, the key and the chords, LOAD and settings; stopped, then playing. `SHAPE=side`: on its side.
     private func splitPart(running: Bool = false) {      // `running`: `mini-tests.sh shapes` has launched it (STRIP is a plug-in's window on an iPad)
         func id(_ i: String) -> Bool { let e = app.descendants(matching: .any).matching(identifier: i).firstMatch; guard e.waitForExistence(timeout: 3), e.isHittable else { missing.append(i); return false }; e.tap(); Thread.sleep(forTimeInterval: 0.3); return true }
-        let side = ProcessInfo.processInfo.environment["FOURFOLD_MINI_SHAPE"] == "side", tabs = ["euclid", "riff", "stack", "vel", "gate", "out"], grids = ["riff", "stack", "vel", "gate"]
+        let env = ProcessInfo.processInfo.environment, side = env["FOURFOLD_MINI_SHAPE"] == "side", drums = env["FOURFOLD_MINI_PRODUCT"] == "drums", tabs = drums ? ["pool", "euclid", "kit", "vel", "gate", "fill", "out"] : ["euclid", "riff", "stack", "vel", "gate", "out"], grids = drums ? ["kit", "vel", "gate"] : ["riff", "stack", "vel", "gate"], one = grids[0]
         if !running { XCUIDevice.shared.orientation = side ? .landscapeLeft : .portrait; launch(); XCUIDevice.shared.orientation = side ? .landscapeLeft : .portrait; Thread.sleep(forTimeInterval: 1) }
         for (i, t) in tabs.enumerated() where id("tab-" + t) { shot("1\(i)-\(t)") }      // RIFF, STACK, VEL and GATE open on lane 1
-        if id("tab-riff"), id("tab-riff") { shot("16-riff-four-lanes") }; _ = id("tab-out")
+        if id("tab-" + one), id("tab-" + one) { shot("17-\(one)-four-lanes") }; _ = id("tab-out")
         for (i, t) in grids.enumerated() where id("tab-" + t) { if i == 0 { _ = id("number-2") }; shot("2\(i)-\(t)-lane2") }
-        if tap("Riff gate walk") { shot("24-gate-walk"); tap("Riff gate walk") }; if id("tab-vel"), tap("Stack walk") { shot("25-vel-walk"); tap("Stack walk") }
+        if drums {
+            if id("tab-vel"), tap("Drum walk") { shot("25-vel-walk"); tap("Drum walk") }; if id("tab-gate"), tap("Kit gate walk") { shot("24-gate-walk"); tap("Kit gate walk") }
+            if id("tab-kit"), tap("Layer") { shot("26-kit-layer"); tap("Swap") }; if id("tab-fill"), tap("Fill pool", starts: true) { shot("27-fill-pool"); app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: env["FOURFOLD_MINI_SHAPE"] == "strip" ? 0.15 : 0.4)).tap(); Thread.sleep(forTimeInterval: 0.5) }
+        } else if tap("Riff gate walk") { shot("24-gate-walk"); tap("Riff gate walk") }
+        if !drums { if id("tab-vel"), tap("Stack walk") { shot("25-vel-walk"); tap("Stack walk") }
         if id("tab-riff"), tap("Riff source") { shot("26-riff-source"); tap("Riff source") }; if id("tab-stack"), tap("Ranks") { shot("27-ranks") }; _ = id("tab-vel")
-        if tap("Key and chords") { shot("30-key-and-chords"); tap("Key and chords") }; if tap("Presets") { shot("31-load"); tap("Close presets") }; if tap("Settings") { shot("32-settings"); tap("Close settings") }
+        if tap("Key and chords") { shot("30-key-and-chords"); tap("Key and chords") } }
+        if tap("Presets") { shot("31-load"); tap("Close presets") }; if tap("Settings") { shot("32-settings"); tap("Close settings") }
         guard app.buttons["Play"].exists else { return }      // as a plug-in nothing plays without a host
-        _ = id("tab-riff"); tap("Play"); Thread.sleep(forTimeInterval: 2.3)
+        _ = id("tab-" + one); tap("Play"); Thread.sleep(forTimeInterval: 2.3)
         if !app.descendants(matching: .any).matching(identifier: "open-lane").firstMatch.exists { _ = id("number-2") }
         for (i, t) in grids.enumerated() where i == 0 || id("tab-" + t) { Thread.sleep(forTimeInterval: 0.4); shot("4\(i)-playing-\(t)-lane2", still: false) }
-        for (i, t) in ["euclid", "out"].enumerated() where id("tab-" + t) { Thread.sleep(forTimeInterval: 0.4); shot("5\(i)-playing-\(t)", still: false) }
-        tap("Stop")
-    }
-
-    /// GRIDS OVER THE LANES (Paul 2026-12-30): each lane tab's grid over the lanes, stopped and playing, and after a change of lane. Mini Melodic's, or with `PRODUCT=drums` Mini Drums' (`overDrums`); `SHAPE=side`: on its side.
-    private func over() {
-        func id(_ i: String) -> Bool {
-            let e = app.descendants(matching: .any).matching(identifier: i).firstMatch
-            guard e.waitForExistence(timeout: 3), e.isHittable else { missing.append(i); return false }
-            e.tap(); Thread.sleep(forTimeInterval: 0.4); return true
-        }
-        let env = ProcessInfo.processInfo.environment, side = env["FOURFOLD_MINI_SHAPE"] == "side"
-        XCUIDevice.shared.orientation = side ? .landscapeLeft : .portrait
-        if env["FOURFOLD_MINI_PRODUCT"] == "drums" {
-            app = XCUIApplication(bundleIdentifier: "com.paulbarrett.FourfoldMiniDrums"); app.launchArguments = ["--fresh", "-fourfold.appearance", env["FOURFOLD_MINI_CAPTURE_APPEARANCE"] ?? "0"] + (env["FOURFOLD_MINI_ARGS"] ?? "").split(separator: " ").map(String.init)
-            app.launch(); _ = app.buttons["Presets"].waitForExistence(timeout: 20); XCUIDevice.shared.orientation = side ? .landscapeLeft : .portrait; Thread.sleep(forTimeInterval: 1.5)
-            // Mini Drums: KIT (a lane opens on it), VELOCITY and GATE
-            guard tap("Edit lane 2") else { return }
-            shot("70-kit-tab"); if id("over-stack-button") { shot("71-over-kit"); if tap("Edit lane 3") { shot("72-over-kit-lane-3") } }
-            laneTab("Velocity"); shot("73-velocity-tab"); if tap("Drum walk") { shot("74-over-velocity") }
-            laneTab("Gate"); if tap("Kit gate walk") { shot("75-over-gate"); if tap("Edit lane 4") { shot("76-over-gate-lane-4") } }
-            tap("Edit lane 2"); tap("Play"); Thread.sleep(forTimeInterval: 2.3)
-            if tap("Drum gate walk") { shot("77-playing-over-gate", still: false) }
-            laneTab("Velocity"); if tap("Drum walk") { shot("78-playing-over-velocity", still: false) }
-            laneTab("Kit"); if id("over-stack-button") { shot("80-playing-over-kit", still: false) }
-            tap("Stop"); return
-        }
-        launch(); XCUIDevice.shared.orientation = side ? .landscapeLeft : .portrait; guard tap("Edit lane 2") else { return }
-        if id("lane-Riff") { shot("70-riff-tab"); if id("over-riff-button") { shot("71-over-riff") } }
-        if id("lane-Stack") { shot("72-stack-tab"); if id("over-stack-button") { shot("73-over-stack") } }
-        if id("lane-Velocity"), tap("Riff walk") { shot("74-over-velocity") }
-        if id("lane-Gate"), tap("Stack gate walk") { shot("75-over-gate"); if tap("Edit lane 4") { shot("76-over-gate-lane-4") } }
-        tap("Edit lane 2"); tap("Play"); Thread.sleep(forTimeInterval: 2.3)
-        if tap("Riff gate walk") { shot("77-playing-over-gate", still: false) }
-        if id("lane-Velocity"), tap("Riff walk") { shot("78-playing-over-velocity", still: false) }
-        if id("lane-Riff"), id("over-riff-button") { shot("79-playing-over-riff", still: false) }
-        if id("lane-Stack"), id("over-stack-button") { shot("80-playing-over-stack", still: false) }
+        for (i, t) in (drums ? ["pool", "euclid", "fill", "out"] : ["euclid", "out"]).enumerated() where id("tab-" + t) { Thread.sleep(forTimeInterval: 0.4); shot("5\(i)-playing-\(t)", still: false) }
         tap("Stop")
     }
 

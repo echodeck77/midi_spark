@@ -1570,13 +1570,12 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - VEL and GATE can be told apart at a glance.
 - A fill is easy to follow on the lane's strip, and the change back to the pattern isn't jumpy.
 
-### GRIDS OVER THE LANES, Mini Drums (2026-12-30; "Same in mini drums, please"; in no build)
-- KIT's grid button at the end of the SWAP | LAYER row is found, and SWAP | LAYER, about a quarter narrower, is still easy to hit (255 wide in AUM on the phone, was 348).
-- The button's picture (the grid bar's picture of the STACK grid: four lanes of eight lines) reads as the KIT grid. It shows each lane's lit ranks as the STACK grid's picture does: does it match what the KIT grid shows?
-- In AUM on the phone at full height (370 × 689) the strips are TALL and the block is 305 × 305: a KIT cell 61 × 31, a VEL or GATE cell 29 × 66. With AUM's bar taking 18 of the height the strips are SHORT and the block 325 × 209: a KIT cell 66 × 19, a VEL or GATE cell 31 × 43. Can a cell be hit in the short one?
-- In a TALL strip PLAY DRUM stays beside the grid and PLAY KIT is under it; in a SHORT strip both are under it. Is the difference odd in use?
-- The lit lane's own button still goes back to the grids, and takes the grid over the lanes with it: is that surprising while a grid is up (a slip of the thumb on the lit number closes both)?
-- On its side and as a strip the grid is over the lanes beside the box.
+### MINI SPLIT, Mini Drums (2027-01-01; Paul's pick "B"; in no build)
+- Seven tabs across a phone, about 51 × 50 in AUM, are easy to hit; EUCLID, the longest word, nearly fills its lit tile.
+- PLAY KIT at the end of the SWAP | LAYER row is found, and its triangle moves with the kit's notes; going to a tab with the four lanes for PLAY DRUM isn't a nuisance.
+- The triangles beside DRUM and KIT on VEL and GATE follow the same switches as the strips' PLAY buttons.
+- In a short wide AUM window (270 tall): a POOL cell's rank, note and name on one line read well, and its ‹ and › can be hit; EUCLID's − and + beside the numbers; FILL's rows 30 tall.
+- A saved session with resets sounds as it did.
 
 ### MINI MELODIC 2 (on main since 2026-12-29, step 7 too; in no uploaded build; ferry `Docs/ferry-mini-melodic-2.md` §13)
 - The rate on the edit buttons can be read at arm's length (8 pt at every length on the 34-wide button since LANE BUTTONS, 2026-12-30; "1/16." and "1/16T" were 7).

@@ -36,6 +36,11 @@ func melodicLaneTabsNotWhole(_ b: CGSize, grow: Bool = false) -> [String] {
     return out
 }
 
+/// Mini Drums' page as it was before MINI SPLIT (2027-01-01): the grids' tabs in the box, a lane's tabs in their place, and the grids over the lanes. No product has it now; its code and its tests stay.
+extension FourfoldFeatures {
+    static let drumsBeforeTheSplit: FourfoldFeatures = { var f = FourfoldFeatures.miniDrums; f.split = false; f.gridBar = false; f.gridsOverLanes = true; f.resets = true; return f }()
+}
+
 final class PhoneLayoutTests: XCTestCase {
     private typealias M = EuclideousPhoneMetrics
     private let eps: CGFloat = 0.001
@@ -303,7 +308,7 @@ final class PhoneLayoutTests: XCTestCase {
     func testTheTabs() {
         typealias T = EuclideousPhoneTabMetrics
         for c in cases() {
-            let L = euclideousPhoneLayout(c.room), f: FourfoldFeatures = c.room.key ? .miniMelodic : .miniDrums, drum = !c.room.key
+            let L = euclideousPhoneLayout(c.room), f: FourfoldFeatures = c.room.key ? .miniMelodic : .drumsBeforeTheSplit, drum = !c.room.key
             let grids = EuclideousPhoneGrid.list(drum: drum).map { $0.label(drum: drum) }, lanes = euclideousLaneStripOrder(drum: drum, features: f).map { $0.label(drum: drum) }
             for (words, lane) in [(grids, false), (lanes, true)] {
                 let cells = euclideousPhoneTabs(size: L.tabs.size, words: words, lane: lane, shape: L.shape), area = CGRect(origin: .zero, size: L.tabs.size), font = T.font(lane: lane, L.shape)
@@ -319,14 +324,14 @@ final class PhoneLayoutTests: XCTestCase {
         }
         XCTAssertEqual(EuclideousPhoneGrid.list(drum: false).map { $0.label() }, ["CHORDS", "RIFF", "STACK", "VEL/GATE", "OUT"]); XCTAssertEqual(EuclideousPhoneGrid.list(drum: true).map { $0.label(drum: true) }, ["KIT", "VEL/GATE", "OUT"])
         XCTAssertEqual(euclideousLaneStripOrder(drum: false, features: .miniMelodic).map { $0.label(drum: false) }, ["EUCLID", "RIFF", "STACK", "VELOCITY", "GATE"])
-        XCTAssertEqual(euclideousLaneStripOrder(drum: true, features: .miniDrums).map { $0.label(drum: true) }, ["POOL", "EUCLID", "KIT", "VELOCITY", "GATE", "RESETS", "FILL"])
+        XCTAssertEqual(euclideousLaneStripOrder(drum: true, features: .miniDrums).map { $0.label(drum: true) }, ["POOL", "EUCLID", "KIT", "VELOCITY", "GATE", "FILL"])
     }
 
     // MARK: test 10 — the box
 
     func testTheBox() {
-        XCTAssertEqual(EuclideousPhoneBox(product: .miniDrums).grid, .stack, "6.5: KIT")
-        var b = EuclideousPhoneBox(product: .miniDrums)      // (MINI MELODIC 2: Mini Melodic's box has the grids in a bar of their own, `MiniMelodic2LayoutTests`; this is the box Mini Drums keeps)
+        XCTAssertEqual(EuclideousPhoneBox(features: .drumsBeforeTheSplit, drums: true).grid, .stack, "6.5: KIT")
+        var b = EuclideousPhoneBox(features: .drumsBeforeTheSplit, drums: true)      // (MINI MELODIC 2: Mini Melodic's box has the grids in a bar of their own, `MiniMelodic2LayoutTests`; this is the box Mini Drums keeps)
         XCTAssertNil(b.lane); XCTAssertEqual(b.spoken, "Grids")
         b.tapGrid(.velocityGate); b.tapEdit(1); XCTAssertEqual(b.edited, 1); XCTAssertEqual(b.spoken, "Lane 2")
         b.tapEdit(3); XCTAssertEqual(b.edited, 3, "lane to lane"); b.tapEdit(3); XCTAssertNil(b.edited, "the one that is on goes back"); XCTAssertEqual(b.grid, .velocityGate, "to the grid it left")

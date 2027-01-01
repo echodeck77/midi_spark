@@ -38,7 +38,8 @@ final class KitTrimCardTests: XCTestCase {
         XCTAssertTrue(sw.contains("\"Kit notes\"") && sw.contains("\"Kit velocities\"") && sw.contains(".isSelected"), "§4.1")
         // §3.2 the VEL look
         let vel = Self.body(of: "kitTrimCellBody", in: src)
-        XCTAssertTrue(vel.contains("0x55565C") && vel.contains("shown == 0 ? 0x6E7480 : 0xF2F4F7") && vel.contains("0xA3A4AA"))
+        XCTAssertTrue(vel.contains("kitCellLines(slot, L: L)") && Self.body(of: "kitCellLines<V: View>", in: src).contains("0x55565C"), "the rank, drawn by the one helper both looks share (MINI SPLIT in Mini Drums)")
+        XCTAssertTrue(vel.contains("shown == 0 ? 0x6E7480 : 0xF2F4F7") && vel.contains("0xA3A4AA"))
         XCTAssertFalse(vel.contains("drumNoteStack"), "no off-template treatment in VEL")
         XCTAssertEqual(euclideousKitTrimText(0), "0"); XCTAssertEqual(euclideousKitTrimText(3), "+3"); XCTAssertEqual(euclideousKitTrimText(-2), "\u{2212}2")
         XCTAssertEqual(euclideousKitTrimNoteLine(49), "49 C♯3", "the app names 60 C4 (DRUM CARD V2 §2.1), so 49 is C♯3 — the spec's \"49 C♯2\" is reported as a difference")

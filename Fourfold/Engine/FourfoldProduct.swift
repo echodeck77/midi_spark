@@ -33,23 +33,25 @@ struct FourfoldFeatures: Equatable {
     var flipHits = true    // …FLIP HITS…
     var letRing = true     // …and LET RING
     var partRowsOnTabs = true   // the row with A to D and OCT on the RIFF tab, and EMIT and OCT on STACK. Off: both are on EUCLID (§7.6, §7.7)
-    /// §2: a Mini's page with the grids' buttons in a bar of their own, always on it. (Mini Drums can take it later.)
+    /// §2: a Mini's page with the grids' buttons in a bar of their own, always on it: SHORT strips, the lanes' numbers 34 wide over their rates. Both Minis, since both have the split (which needs it).
     var gridBar = false
-    /// GRIDS OVER THE LANES (Paul 2026-12-30): a lane's tab can show its grid over the lanes (`EuclideousPhoneOver`). Both Minis; Fourfold shows a lane's tab and the grids side by side, and has none.
+    /// GRIDS OVER THE LANES (Paul 2026-12-30): a lane's tab can show its grid over the lanes (`EuclideousPhoneOver`). No product since the split puts a lane beside its grid (Mini Drums until 2027-01-01); kept, not deleted.
     var gridsOverLanes = false
     // MINI SPLIT (ferry 2026-12-31, `Docs/ferry-mini-split.md`) §1.1
     /// A lane's second fill (FILL TWO). Fourfold alone: in a Mini each lane has one fill, and a second one saved in Fourfold is cleared as the document loads (§8, `fourfoldTakeIn`).
     var secondFill = true
-    /// §1.1, §2: the page with one row of tabs, where a lane's number puts its settings next to the grid they belong to (`euclideousPhoneSplitLayout`, `EuclideousPhoneSplit`). Mini Melodic alone. With it the
+    /// §1.1, §2: the page with one row of tabs, where a lane's number puts its settings next to the grid they belong to (`euclideousPhoneSplitLayout`, `EuclideousPhoneSplit`). Both Minis: Mini Drums since 2027-01-01 (Paul: "1, yes", and his pick B). With it the
     /// grid bar's own buttons and the lane tabs' row are not drawn, and neither are the grids over the lanes.
     var split = false
-    /// RESETS and FILL as tabs (Paul 2026-12-31: "Maybe we could lose fill and resets from mini?"). Off in Mini Melodic, whose six tabs are bigger for it: a session that has either plays it as saved and keeps it, with no control for it.
-    var resetsAndFill = true
+    /// RESETS as a tab, and FILL (Paul 2026-12-31: "Maybe we could lose fill and resets from mini?"). Mini Melodic has neither; Mini Drums has FILL (Paul 2027-01-01, pick B: seven tabs). A session that has one the product leaves out plays it as
+    /// saved and keeps it, with no control for it.
+    var resets = true, fill = true
 
     static let fourfold = FourfoldFeatures(melodicMode: true, drumMode: true, mix: true, alt: true, ratch: true, cc: true, scenes: true, reel: true, harmony: true, input: true, randomAndLock: true)
     static let miniMelodic = FourfoldFeatures(melodicMode: true, drumMode: false, mix: false, alt: false, ratch: false, cc: false, scenes: false, reel: false, harmony: false, input: false, randomAndLock: false,
-                                              chordsTab: false, tilt: false, euclidFrom: false, flipHits: false, letRing: false, partRowsOnTabs: false, gridBar: true, gridsOverLanes: false, secondFill: false, split: true, resetsAndFill: false)
-    static let miniDrums = FourfoldFeatures(melodicMode: false, drumMode: true, mix: false, alt: false, ratch: false, cc: false, scenes: false, reel: false, harmony: false, input: false, randomAndLock: false, gridsOverLanes: true, secondFill: false)
+                                              chordsTab: false, tilt: false, euclidFrom: false, flipHits: false, letRing: false, partRowsOnTabs: false, gridBar: true, gridsOverLanes: false, secondFill: false, split: true, resets: false, fill: false)
+    static let miniDrums = FourfoldFeatures(melodicMode: false, drumMode: true, mix: false, alt: false, ratch: false, cc: false, scenes: false, reel: false, harmony: false, input: false, randomAndLock: false,
+                                            gridBar: true, secondFill: false, split: true, resets: false)
     /// The running product's.
     static let current = FourfoldProduct.current.features
     /// §9.4: the mode a Mini hasn't got, as the header's switch writes it: DRUM in Mini Melodic, MELODIC in Mini Drums.

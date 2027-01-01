@@ -35,7 +35,7 @@ final class MiniGridOverLanesTests: XCTestCase {
         XCTAssertEqual(EuclideousPhoneOver.allCases.map(\.spoken), ["Riff grid", "Stack grid", "Velocity grid", "Gate grid"])
         XCTAssertEqual(EuclideousPhoneOver.allCases.map { $0.spoken(drum: true) }, ["Riff grid", "Kit grid", "Velocity grid", "Gate grid"], "in DRUM the STACK grid is the KIT grid")
         XCTAssertEqual(EuclideousPhoneOver.allCases.map { $0.tab(drum: false) }, [.riff, .notes, .velocity, .gate]); XCTAssertEqual(EuclideousPhoneOver.allCases.map { $0.tab(drum: true) }, [nil, .notes, .riff, .gate], "DRUM's VELOCITY is the tab MELODIC calls RIFF, and it has no riff grid")
-        let drumTabs = euclideousLaneStripOrder(drum: true, features: .miniDrums)
+        let drumTabs = euclideousLaneStripOrder(drum: true, features: .drumsBeforeTheSplit)
         XCTAssertEqual(drumTabs.map { $0.label(drum: true) }, ["POOL", "EUCLID", "KIT", "VELOCITY", "GATE", "RESETS", "FILL"]); XCTAssertEqual(drumTabs[2...4].map { $0 }, [.notes, .riff, .gate])
         XCTAssertEqual(Set(EuclideousPhoneOver.allCases.map(\.rawValue)).count, 4, "the views' identifiers")
     }
@@ -83,15 +83,15 @@ final class MiniGridOverLanesTests: XCTestCase {
         // Fourfold has none
         var d = EuclideousPhoneBox(product: .fourfold); d.tapEdit(0)
         for o in EuclideousPhoneOver.allCases { d.tapOver(o); XCTAssertNil(d.over); d.setOver(o); XCTAssertNil(d.over); XCTAssertNil(d.overShown(tab: o.tab)) }
-        XCTAssertFalse(FourfoldProduct.miniMelodic.features.gridsOverLanes, "MINI SPLIT: the split has taken their place"); XCTAssertTrue(FourfoldProduct.miniDrums.features.gridsOverLanes); XCTAssertFalse(FourfoldProduct.fourfold.features.gridsOverLanes)
-        XCTAssertFalse(d.overs); XCTAssertTrue(EuclideousPhoneBox(product: .miniDrums).overs); XCTAssertTrue(EuclideousPhoneBox(features: Self.barPage, drums: false).overs)
+        XCTAssertFalse(FourfoldProduct.miniMelodic.features.gridsOverLanes, "MINI SPLIT: the split has taken their place"); XCTAssertFalse(FourfoldProduct.miniDrums.features.gridsOverLanes, "and Mini Drums' (2027-01-01)"); XCTAssertFalse(FourfoldProduct.fourfold.features.gridsOverLanes)
+        XCTAssertFalse(d.overs); XCTAssertTrue(EuclideousPhoneBox(features: .drumsBeforeTheSplit, drums: true).overs); XCTAssertTrue(EuclideousPhoneBox(features: Self.barPage, drums: false).overs)
     }
 
     // MARK: Mini Drums ("Same in mini drums, please")
 
     /// Its page has no grid bar: the grids' tabs are in the box until a lane is, and the lit lane's own button goes back to them.
     func testMiniDrumsTheSameRulesOnItsOwnPage() {
-        var b = EuclideousPhoneBox(product: .miniDrums)
+        var b = EuclideousPhoneBox(features: .drumsBeforeTheSplit, drums: true)
         XCTAssertFalse(b.bar)
         b.tapOver(.stack); XCTAssertNil(b.over, "the box shows a grid: there is no lane tab")
         b.tapEdit(1)
@@ -113,7 +113,7 @@ final class MiniGridOverLanesTests: XCTestCase {
         // every state it can reach
         let moves: [(inout EuclideousPhoneBox) -> Void] = [{ $0.setOver(nil) }] + (0..<4).map { n in { $0.tapEdit(n) } } + EuclideousPhoneGrid.list(drum: true).map { g in { $0.tapGrid(g) } }
             + [EuclideousPhoneOver.stack, .vel, .gate].flatMap { o in [{ $0.tapOver(o) }, { $0.setOver(o) }] as [(inout EuclideousPhoneBox) -> Void] }
-        var states = [EuclideousPhoneBox(product: .miniDrums)], seen = states
+        var states = [EuclideousPhoneBox(features: .drumsBeforeTheSplit, drums: true)], seen = states
         while let s = states.popLast() { for move in moves { var t = s; move(&t); if !seen.contains(t) { seen.append(t); states.append(t) } } }
         XCTAssertEqual(seen.count, 3 * (1 + 4) + 3 * 4 * 3, "three grids and a lane or none, as before; with a lane one of three grids over the lanes")
         for s in seen { if s.over != nil { XCTAssertNotNil(s.lane) }; for t in EuclideousPageTab.allCases { XCTAssertEqual(s.overShown(tab: t, drum: true), s.over?.tab(drum: true) == t ? s.over : nil) } }
@@ -243,12 +243,12 @@ final class MiniGridOverLanesTests: XCTestCase {
         }
     }
 
-    func testBothMinisPagesHaveTheBlockAndOnlyMiniMelodicTheGridBar() {
+    func testBothPagesHaveTheBlock() {
         for bar in [true, false] {
             let L = euclideousPhoneLayout(room(402, 874, top: 62, bottom: 34, app: true, bar: bar))
             XCTAssertNotEqual(L.overPanel, .zero); XCTAssertEqual(L.overView, L.overPanel.insetBy(dx: 6, dy: 6)); XCTAssertEqual(L.bar == .zero, !bar)
         }
-        XCTAssertTrue(FourfoldProduct.miniMelodic.features.gridBar); XCTAssertFalse(FourfoldProduct.miniDrums.features.gridBar); XCTAssertFalse(FourfoldProduct.fourfold.features.gridBar)
+        XCTAssertTrue(FourfoldProduct.miniMelodic.features.gridBar); XCTAssertTrue(FourfoldProduct.miniDrums.features.gridBar, "since its split"); XCTAssertFalse(FourfoldProduct.fourfold.features.gridBar)
     }
 
     // MARK: STACK's grid button

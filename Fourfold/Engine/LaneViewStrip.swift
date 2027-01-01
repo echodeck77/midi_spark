@@ -65,7 +65,8 @@ func euclideousLaneStripOrder(answerVisible: Bool = euclideousAnswerTabVisible, 
         if t == .mix { return mixVisible && features.mix }
         if t == .alt { return features.alt && (!drum || drumAltVisible) }
         if t == .pool { return drum || features.input }   // FOURFOLD MINIS §2.3: without sources a MELODIC lane's POOL has nothing the RIFF and STACK tabs and OUT don't
-        if t == .resets || t == .fill { return features.resetsAndFill }   // Mini Melodic has neither (Paul 2026-12-31)
+        if t == .resets { return features.resets }   // neither Mini has it (Paul 2026-12-31, 2027-01-01)…
+        if t == .fill { return features.fill }       // …and Mini Melodic has no FILL
         if t == .ratch { return drum && features.ratch }   // DRUM RATCH ON THE LANES §4.1: MELODIC's strip is unchanged
         return !(drum && t == .velocity)
     }

@@ -59,3 +59,7 @@ Read from source on branch `feature/mini-split` at `4bab1bb7` (main `4370b532` p
 ## After the pictures: six tabs (Paul 2026-12-31)
 
 RESETS and FILL left Mini Melodic so that the tabs could be bigger. The bar is 50 tall (was 38), a tab 59.7 × 50 in AUM on a 370-wide page (was 44.75 × 38), words 13 heavy (12 on a page under about 354). The 12 came from the lanes panel (6) and the box (6) there. The smallest sizes grew by 12: UPRIGHT 343 × 630 (680 in the app), SIDE 666 × 330, so a plug-in window 318 to 329 tall is STRIP now. STRIP's own size is as it was.
+
+## Mini Drums (Paul 2027-01-01: yes, drawn first; his pick "B")
+
+Seven tabs, RESETS gone. On a phone in AUM (370 wide) a tab is 51.1 × 50 with words at 12; 11 under about 367, and 10 in the smallest plug-in windows, where EUCLID was 2 wider than its lit tile at 11. Found on the way: on a drum lane `euclideousMixLayerIsOff` reads KIT by a melodic lane's rule (a note lit in STACK) where PLAY KIT reads its switch and the second drum, so the split's triangles and its numbers' lights would have disagreed with the strips; all three ask `euclideousPartPlayIsOn` now. In STRIP the box's view is 202 tall where Mini Drums had 250: the pictures showed the first row of POOL's cells losing its note names under the second, and EARLY and LATE printed over TILT and its value. Both are cured for the Minis' page alone; the frame tests had passed, since the frames were right and the words were larger than they.

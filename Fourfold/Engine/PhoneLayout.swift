@@ -456,6 +456,14 @@ func euclideousPhoneStackGridButton(row: CGSize, used: CGFloat) -> CGRect {
     let w = max(44, min(96, row.width - used - 6))
     return CGRect(x: row.width - w, y: 1, width: w, height: max(1, row.height - 2))
 }
+/// MINI SPLIT in Mini Drums: EUCLID's HITS and STEPS with − and + beside the number: where the number's box would be under its 52 between them (STRIP's short box).
+func euclideousPhoneEuclidSideways(_ L: EuclideousEuclidTabLayout) -> Bool { L.floors.contains("valueBox") }
+/// MINI SPLIT in Mini Drums: EARLY and LATE are under TILT's own words, so a slider too short for both lines leaves them out.
+func euclideousPhoneTiltEnds(height h: CGFloat) -> Bool { h >= 44 }
+/// MINI SPLIT in Mini Drums: a POOL cell too short for its three lines (the rank, the note, its name: 1.2 of each size and 1 between them) has them on one. STRIP's alone.
+func euclideousPhonePoolCellShort(_ L: EuclideousDrumKitCardLayout) -> Bool { (L.cells.first?.height ?? .infinity) < 1.2 * (L.cellRankFont + L.cellNoteFont + L.cellNameFont) + 2 }
+/// MINI SPLIT: PLAY KIT in an open lane (Mini Drums' KIT), where that button was: as wide as PLAY STACK in Mini Melodic's, and the row's height.
+func euclideousPhoneKitPlayButton(row: CGRect) -> CGRect { CGRect(x: row.maxX - EuclideousSplitTabMetrics.playW, y: row.minY, width: EuclideousSplitTabMetrics.playW, height: row.height) }
 /// KIT's grid button (Mini Drums): at the end of the SWAP | LAYER row, a quarter of the row wide, no wider than 96 and no narrower than 44; 1 in at the top and the bottom. The switch gives up that and 6 more.
 func euclideousPhoneKitGridButton(row: CGRect) -> CGRect {
     let w = max(44, min(96, row.width / 4))
@@ -716,7 +724,7 @@ enum EuclideousPhoneSplitMetrics {
     /// §4.7: the least an open lane's view must be for a pop-up to open in it with its controls at their Fourfold sizes (RANKS: 214 of content and 12 of padding).
     static let popupMinH: CGFloat = 226
     /// §2.7 the tabs: a tile 1.5 in from its cell's sides and 2.5 from its top and bottom, radius 7 in a container of radius 9; labels 13 heavy, 12 where the longest word would not fit its tile at 13.
-    static let tileSide: CGFloat = 1.5, tileEnd: CGFloat = 2.5, radius: CGFloat = 9, tileRadius: CGFloat = 7, font: CGFloat = 13, tightFont: CGFloat = 12
+    static let tileSide: CGFloat = 1.5, tileEnd: CGFloat = 2.5, radius: CGFloat = 9, tileRadius: CGFloat = 7, font: CGFloat = 13, tightFont: CGFloat = 12, smallFont: CGFloat = 11, leastFont: CGFloat = 10
     static func panelH(strip h: CGFloat) -> CGFloat { EuclideousPhoneBarMetrics.panelH(strip: h) }
     /// BIG ROOMS: the room each shape is full at. UPRIGHT: the panel at 401 and the box at 600. SIDE: the panel at 401.
     static var fullUprightH: CGFloat { typealias M = EuclideousPhoneMetrics; let pad = M.pad(.upright); return 2 * pad + M.topH(app: false, .upright) + panelMaxH + pad + boxMaxH + pad + barH }      // 1125
@@ -796,7 +804,7 @@ private func euclideousPhoneSplitLayout(_ r: EuclideousPhoneRoom) -> EuclideousP
 }
 
 /// §2.7 the tab bar's equal cells, from the leading end. `fill` is the lit tile (1.5 in from the cell's sides, 2.5 from its top and bottom); `hit` the whole cell. Local to the bar.
-func euclideousPhoneSplitTabs(size: CGSize, count: Int = EuclideousPhoneTab.allCases.count) -> [EuclideousPhoneTabCell] {
+func euclideousPhoneSplitTabs(size: CGSize, count: Int = EuclideousPhoneTab.list().count) -> [EuclideousPhoneTabCell] {
     typealias S = EuclideousPhoneSplitMetrics
     let n = max(1, count), each = size.width / CGFloat(n)
     return (0..<n).map { i in
@@ -804,36 +812,42 @@ func euclideousPhoneSplitTabs(size: CGSize, count: Int = EuclideousPhoneTab.allC
         return EuclideousPhoneTabCell(fill: cell.insetBy(dx: S.tileSide, dy: S.tileEnd), hit: cell)
     }
 }
-/// §2.7: one size for every tab: 13 heavy, or 12 where the longest word (EUCLID) at 13 is wider than the lit tile (a page under about 354).
+/// §2.7: one size for every tab: 13 heavy, or 12 or 11 where the longest word (EUCLID, in both Minis) is wider than the lit tile. Mini Melodic's six: 13, and 12 on a page under about 354. Mini Drums' seven: 12 on a phone, 11 under about 367, 10 under about 354 (the smallest plug-in windows alone).
 func euclideousPhoneSplitTabFont(cellWidth w: CGFloat) -> CGFloat {
     typealias S = EuclideousPhoneSplitMetrics
     let longest = EuclideousPhoneTab.allCases.map(\.label.count).max() ?? 0
-    return EuclideousHeaderStatusMetrics.statusTextWidth(longest, size: S.font, tracking: EuclideousPhoneTabMetrics.tracking) <= w - 2 * S.tileSide ? S.font : S.tightFont
+    return [S.font, S.tightFont, S.smallFont].first { EuclideousHeaderStatusMetrics.statusTextWidth(longest, size: $0, tracking: EuclideousPhoneTabMetrics.tracking) <= w - 2 * S.tileSide } ?? S.leastFont
 }
 
-/// §2.7, §2.8 the six tabs, in the bar's order.
+/// §2.7, §2.8 the tabs of both Minis; `list` is the bar's order: Mini Melodic's six, and Mini Drums' seven (Paul 2027-01-01, his pick B).
 enum EuclideousPhoneTab: String, CaseIterable, Equatable {
-    case euclid, riff, stack, vel, gate, out
-    var label: String { switch self { case .euclid: return "EUCLID"; case .riff: return "RIFF"; case .stack: return "STACK"; case .vel: return "VEL"; case .gate: return "GATE"; case .out: return "OUT" } }
+    case pool, euclid, riff, stack, kit, vel, gate, fill, out
+    static func list(_ features: FourfoldFeatures = .current) -> [EuclideousPhoneTab] {
+        features.melodicMode ? [.euclid, .riff, .stack, .vel, .gate, .out] : [.pool, .euclid, .kit, .vel, .gate] + (features.fill ? [.fill] : []) + [.out]
+    }
+    /// The tab the page opens on, with lane 1 open: RIFF, or KIT.
+    static func opening(_ features: FourfoldFeatures = .current) -> EuclideousPhoneTab { features.melodicMode ? .riff : .kit }
+    var label: String { switch self { case .pool: return "POOL"; case .kit: return "KIT"; case .fill: return "FILL"; case .euclid: return "EUCLID"; case .riff: return "RIFF"; case .stack: return "STACK"; case .vel: return "VEL"; case .gate: return "GATE"; case .out: return "OUT" } }
     /// §9.3
-    var spoken: String { switch self { case .euclid: return "Euclid"; case .riff: return "Riff"; case .stack: return "Stack"; case .vel: return "Velocity"; case .gate: return "Gate"; case .out: return "Outputs" } }
-    /// §2.8: on RIFF, STACK, VEL and GATE the box is that grid, and a lane's number opens the lane in the lanes panel.
-    var grid: Bool { self == .riff || self == .stack || self == .vel || self == .gate }
-    /// The lane tab whose body this tab shows: in the box (EUCLID) or in an open lane (the four grid tabs). OUT has none.
-    var laneTab: EuclideousPageTab? { switch self { case .euclid: return .rhythm; case .riff: return .riff; case .stack: return .notes; case .vel: return .velocity; case .gate: return .gate; case .out: return nil } }
+    var spoken: String { switch self { case .pool: return "Pool"; case .kit: return "Kit"; case .fill: return "Fill"; case .euclid: return "Euclid"; case .riff: return "Riff"; case .stack: return "Stack"; case .vel: return "Velocity"; case .gate: return "Gate"; case .out: return "Outputs" } }
+    /// §2.8: on RIFF, STACK (KIT), VEL and GATE the box is that grid, and a lane's number opens the lane in the lanes panel.
+    var grid: Bool { self == .riff || self == .stack || self == .kit || self == .vel || self == .gate }
+    /// The lane tab whose body this tab shows: in the box (POOL, EUCLID, FILL) or in an open lane (the grid tabs). OUT has none. `drum`: a DRUM session's VELOCITY is the tab MELODIC calls RIFF (`euclideousLaneStripOrder`).
+    func laneTab(drum: Bool) -> EuclideousPageTab? { switch self { case .pool: return .pool; case .fill: return .fill; case .euclid: return .rhythm; case .riff: return .riff; case .stack, .kit: return .notes; case .vel: return drum ? .riff : .velocity; case .gate: return .gate; case .out: return nil } }
     /// The grid in the box on a grid tab, and on OUT.
-    var phoneGrid: EuclideousPhoneGrid? { switch self { case .riff: return .riff; case .stack: return .stack; case .vel, .gate: return .velocityGate; case .out: return .out; default: return nil } }
+    var phoneGrid: EuclideousPhoneGrid? { switch self { case .riff: return .riff; case .stack, .kit: return .stack; case .vel, .gate: return .velocityGate; case .out: return .out; default: return nil } }
     /// §2.9: VEL and GATE are the two halves of the velocity and gate grid, one on each tab.
     var half: EuclideousVelGateHalf? { self == .vel ? .vel : self == .gate ? .gate : nil }
 }
 
-/// §2.10–§2.12, §3, §7.2: what Mini Melodic's page shows. The tab, the chosen lane and whether it is open: VIEW STATE, never in the document, never in undo. LOAD and settings are the page's own (`covered`).
+/// §2.10–§2.12, §3, §7.2: what a Mini's page shows. The tab, the chosen lane and whether it is open: VIEW STATE, never in the document, never in undo. LOAD and settings are the page's own (`covered`).
 struct EuclideousPhoneSplit: Equatable {
-    /// §2.12, as Paul changed it (2026-12-31): first launch opens on RIFF with lane 1 open.
-    private(set) var tab = EuclideousPhoneTab.riff
+    /// §2.12, as Paul changed it (2026-12-31): first launch opens on RIFF (Mini Drums: KIT) with lane 1 open.
+    private(set) var tab: EuclideousPhoneTab
+    init(features: FourfoldFeatures = .current) { tab = .opening(features) }
     /// §3.1: one lane is the chosen one, and every tab uses it.
     private(set) var lane = 0
-    /// §3.3: one value for RIFF, STACK, VEL and GATE; EUCLID and OUT don't show it and don't change it.
+    /// §3.3: one value for the grid tabs (RIFF, STACK or KIT, VEL and GATE); the others don't show it and don't change it.
     private(set) var open = true
     /// §7: the key and the chords are over the lanes panel and the box.
     private(set) var key = false
@@ -849,7 +863,7 @@ struct EuclideousPhoneSplit: Equatable {
         guard (0..<4).contains(n), !key else { return }
         switch tab {
         case .out: break
-        case .euclid: lane = n
+        case .pool, .euclid, .fill: lane = n
         default: if open && lane == n { open = false } else { lane = n; open = true }
         }
     }

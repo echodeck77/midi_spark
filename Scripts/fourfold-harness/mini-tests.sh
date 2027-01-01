@@ -1,8 +1,8 @@
 #!/bin/bash
 # FOURFOLD MINI ferry (2026-12-25) §9: the Mini's own UI tests, on an iPhone simulator.
 #   SIM="<start of a simulator's name or id>" bash Scripts/fourfold-harness/mini-tests.sh                                  the tests (PRODUCT=drums: Mini Drums; SHAPE=side: on its side; ONLY="testTheBox testVoiceOver": only those)
-#   SIM="…" bash Scripts/fourfold-harness/mini-tests.sh pictures <out-dir> [dark|light]                                    the pictures of test 12 (PART=grids|lanes|cards|pages|music|rest|held|over: only those, into the same folder;
-#                                                                                                                          PART=over takes PRODUCT=drums and SHAPE=side too)
+#   SIM="…" bash Scripts/fourfold-harness/mini-tests.sh pictures <out-dir> [dark|light]                                    the pictures of test 12 (PART=grids|lanes|cards|pages|music|rest|held|split: only those, into the same folder;
+#                                                                                                                          PART=split takes SHAPE=side too)
 # 402 × 874 (iPhone 17) is TALL, 375 × 667 (iPhone SE) SHORT. NOBUILD=1 uses the build of the last run, so that two simulators can run at once; LOG=<file> is where the tests' log goes.
 #   bash Scripts/fourfold-harness/mini-tests.sh shapes <out-dir> [dark|light]        FOURFOLD MINIS: both Minis in all three shapes, every grid tab and lane tab: UPRIGHT and SIDE on an iPhone 17, STRIP as a 1194 × 270 plug-in window
 #                                                                                    (PRODUCTS="melodic drums", SHAPES="upright side strip": only those; PHONE="iPhone SE (3rd": another phone)
@@ -18,6 +18,7 @@ if [ "$1" = shapes ]; then
     if [ -z "$BUILT$NOBUILD" ]; then
       for T in FourfoldMiniDrums FourfoldMiniUITests; do xcodebuild $([ $T = FourfoldMiniUITests ] && echo build-for-testing || echo build) $X -scheme $T -destination "$D" > "$OUT/build-$T.log" 2>&1 || { grep -E "error:" "$OUT/build-$T.log" | sort -u | head; echo "BUILD FAILED: $T"; exit 1; }; done; BUILT=1
     fi
+    xcrun simctl uninstall "$U" com.paulbarrett.FourfoldMiniUITests.xctrunner 2>/dev/null      # (an old copy of the test app can stay on a simulator and run in place of the new one: 2027-01-01)
     xcrun simctl install "$U" build/mini-dd/Build/Products/Debug-iphonesimulator/FourfoldMiniDrums.app
     for P in ${PRODUCTS:-melodic drums}; do
       TEST_RUNNER_FOURFOLD_MINI_CAPTURE_DIR="$OUT/$P-$S" TEST_RUNNER_FOURFOLD_MINI_CAPTURE_APPEARANCE=$A TEST_RUNNER_FOURFOLD_MINI_CAPTURE_ONLY=shape TEST_RUNNER_FOURFOLD_MINI_PRODUCT=$P TEST_RUNNER_FOURFOLD_MINI_SHAPE=$S TEST_RUNNER_FOURFOLD_MINI_ARGS="$ARGS" \
@@ -45,6 +46,7 @@ else
   for t in $ONLY; do WHAT="$WHAT -only-testing:FourfoldMiniUITests/FourfoldMiniUITests/$t"; done
   export TEST_RUNNER_FOURFOLD_MINI_PRODUCT="${PRODUCT:-melodic}" TEST_RUNNER_FOURFOLD_MINI_SHAPE="${SHAPE:-upright}"
 fi
+xcrun simctl uninstall "$UDID" com.paulbarrett.FourfoldMiniUITests.xctrunner 2>/dev/null      # an old copy of the test app can run in place of the new one
 if [ "$PRODUCT" = drums ]; then
   mkdir -p build
   [ -n "$NOBUILD" ] || xcodebuild build -project MidiSpark.xcodeproj -scheme FourfoldMiniDrums -derivedDataPath build/mini-dd CODE_SIGNING_ALLOWED=NO -destination "platform=iOS Simulator,id=$UDID" > build/mini-drums.log 2>&1 || { grep "error:" build/mini-drums.log | head; exit 1; }

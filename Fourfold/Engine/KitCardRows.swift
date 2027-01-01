@@ -61,13 +61,15 @@ struct EuclideousKitCardLayout: Equatable {
     var orderLabelWithShift: CGRect = .zero // the ORDER label's slot while the SHIFT tag shows: the row's upper half
     var shiftBadge: CGRect = .zero          // the SHIFT tag's slot: under the ORDER label, in the label column (MAX SELECTOR 2026-12-12)
     var scale: CGFloat = 1                  // < 1 when the body is shorter than the natural 230 (one factor on every row)
+    var playButton: CGRect = .zero          // MINI SPLIT: PLAY KIT, at the end of the switch's row in Mini Drums' open lane; `.zero` elsewhere
     var gridButton: CGRect = .zero          // GRIDS OVER THE LANES: Mini Drums' grid button, at the end of the switch's row; `.zero` elsewhere
 }
 
 /// §3.1 — the rows' frames for a body `width × height`. `subOptions` = the selected ON unit shows sub-options (MISSES / PASSES).
 /// `grow` (FOURFOLD MINIS §6.8): a taller body scales every row up by one factor, type as it is. Fourfold's rows stay as built, the height left below them.
-/// `gridButton` (GRIDS OVER THE LANES, Mini Drums): the switch's row ends with the grid button (`euclideousPhoneKitGridButton`), and the switch is that and 6 narrower.
-func euclideousKitCardLayout(width W: CGFloat, height H: CGFloat, subOptions: Bool, grow: Bool = FourfoldProduct.current.isMini, gridButton: Bool = FourfoldFeatures.current.gridsOverLanes) -> EuclideousKitCardLayout {
+/// `split` (MINI SPLIT, Mini Drums' open lane): the switch's row ends with PLAY KIT (`euclideousPhoneKitPlayButton`), and the switch is that and 6 narrower.
+/// `gridButton` (GRIDS OVER THE LANES, no product now): the switch's row ends with the grid button (`euclideousPhoneKitGridButton`), and the switch is that and 6 narrower.
+func euclideousKitCardLayout(width W: CGFloat, height H: CGFloat, subOptions: Bool, grow: Bool = FourfoldProduct.current.isMini, gridButton: Bool = FourfoldFeatures.current.gridsOverLanes, split: Bool = FourfoldFeatures.current.split) -> EuclideousKitCardLayout {
     typealias M = EuclideousKitCardMetrics
     var L = EuclideousKitCardLayout()
     let k = H < M.naturalHeight || grow ? max(0, H) / M.naturalHeight : 1
@@ -78,7 +80,10 @@ func euclideousKitCardLayout(width W: CGFloat, height H: CGFloat, subOptions: Bo
     func centred(_ r: CGRect, _ h: CGFloat) -> CGRect { let hh = min(r.height, h); return CGRect(x: r.minX, y: r.midY - hh / 2, width: r.width, height: hh) }
     // §4.1 the switch: full width, the COUNT segments' height
     L.switchFrame = centred(L.rows[0], M.segH * k)
-    if gridButton {
+    if split {
+        L.playButton = euclideousPhoneKitPlayButton(row: L.rows[0])
+        L.switchFrame.size.width = max(1, L.playButton.minX - EuclideousSplitTabMetrics.stackPlayGap - L.switchFrame.minX)
+    } else if gridButton {
         L.gridButton = euclideousPhoneKitGridButton(row: L.rows[0])
         L.switchFrame.size.width = max(1, L.gridButton.minX - 6 - L.switchFrame.minX)
     }

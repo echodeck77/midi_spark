@@ -149,13 +149,13 @@ final class MiniMelodic2LayoutTests: XCTestCase {
         for (a, b) in [(0, 1), (2, 3)] { _ = euclideousPhoneLayout(rooms[b]); XCTAssertEqual(euclideousPhoneLayout(rooms[a]), fresh[a]); XCTAssertEqual(euclideousPhoneLayout(rooms[b]), fresh[b]) }
     }
 
-    /// Mini Melodic alone has this page; Mini Drums and Fourfold have what they had.
-    func testOnlyMiniMelodicHasTheGridBar() {
+    /// Both Minis have the bar (the split's tabs: Mini Drums since 2027-01-01); Fourfold has what it had.
+    func testBothMinisHaveTheBar() {
         let view = CGSize(width: 402, height: 812)
         let m = fourfoldPageSizing(view: view, bottomInset: 34, compactMode: .off, product: .miniMelodic, app: true).phone, d = fourfoldPageSizing(view: view, bottomInset: 34, compactMode: .off, product: .miniDrums, app: true).phone
-        XCTAssertNotEqual(m?.bar, .zero); XCTAssertEqual(d?.bar, .zero)
-        XCTAssertEqual(d, euclideousPhoneLayout(EuclideousPhoneRoom(size: CGSize(width: 402, height: 778), app: true, key: false)), "Mini Drums' page is the Minis ferry's")
-        XCTAssertEqual(d?.gridView, d?.view, "…where a grid's view is under the box's tabs")
+        XCTAssertNotEqual(m?.bar, .zero); XCTAssertEqual(d?.bar, m?.bar)
+        XCTAssertEqual(d, euclideousPhoneLayout(EuclideousPhoneRoom(size: CGSize(width: 402, height: 778), app: true, key: false, bar: true, split: true)), "Mini Drums' page is the split")
+        XCTAssertEqual(d?.gridView, d?.view, "…where a grid has the whole of the box's view")
         XCTAssertNil(fourfoldPageSizing(view: view, bottomInset: 34, compactMode: .off, product: .fourfold).phone)
         XCTAssertEqual(EuclideousPhoneGrid.list(drum: false, chords: false), [.riff, .stack, .velocityGate, .out]); XCTAssertEqual(EuclideousPhoneGrid.list(drum: true, chords: false), [.stack, .velocityGate, .out])
         XCTAssertEqual(EuclideousPhoneGrid.list(drum: false), [.chords, .riff, .stack, .velocityGate, .out])
@@ -186,8 +186,8 @@ final class MiniMelodic2LayoutTests: XCTestCase {
             for n in 0..<4 { var t = s; t.tapEdit(n); XCTAssertEqual(t.lit(covered: false, showing: t.grid), .lane(n)); XCTAssertEqual(t.grid, s.grid, "the grid it left is kept for the grid bar") }
         }
         b.tapGrid(.velocityGate); XCTAssertEqual(b.spoken(showing: .velocityGate), "Velocity and gate grid"); b.tapGrid(.out); XCTAssertEqual(b.spoken(showing: .out), "Out grid"); b.tapEdit(1); XCTAssertEqual(b.spoken(showing: .out), "Lane 2")
-        // Mini Drums' box is the Minis ferry's: a second tap goes back to the grids
-        var d = EuclideousPhoneBox(product: .miniDrums); d.tapEdit(2); d.tapEdit(2); XCTAssertNil(d.lane); XCTAssertEqual(d.spoken(showing: .stack), "Grids")
+        // Mini Drums' box before its split was the Minis ferry's: a second tap goes back to the grids
+        var d = EuclideousPhoneBox(features: .drumsBeforeTheSplit, drums: true); d.tapEdit(2); d.tapEdit(2); XCTAssertNil(d.lane); XCTAssertEqual(d.spoken(showing: .stack), "Grids")
     }
 
     // MARK: §3.2, §3.3, test 14 — the rate on the edit button

@@ -4527,10 +4527,10 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
 
     /// §2: the whole EUCLID tab's controls, each its own small `AnyView` leaf placed at its frame (the 1 MB stack discipline — the closures in between hold only 8-byte `AnyView`s). Frames come from the one pure `euclideousEuclidTabLayout`.
     private func euclidTabV2Body(_ idx: Int, _ line: EuclidLine, _ accent: Color, W: CGFloat, H: CGFloat) -> AnyView {
-        let L = euclideousEuclidTabLayout(W: W, H: H)
+        let L = euclideousEuclidTabLayout(W: W, H: H), side = phoneSplitOn && euclideousPhoneEuclidSideways(L)      // (MINI SPLIT in Mini Drums: in a short box − and + stand beside the numbers, as Mini Melodic's do)
         return AnyView(ZStack(alignment: .topLeading) {
-            euclidV2Place(euclidV2Hits(idx, line, accent, size: L.hitsCol.size), L.hitsCol)
-            euclidV2Place(euclidV2Steps(idx, line, accent, size: L.stepsCol.size), L.stepsCol)
+            euclidV2Place(euclidV2Hits(idx, line, accent, size: L.hitsCol.size, sideways: side), L.hitsCol)
+            euclidV2Place(euclidV2Steps(idx, line, accent, size: L.stepsCol.size, sideways: side), L.stepsCol)
             euclidV2Place(euclidV2Offset(idx, line, accent, size: L.offset.size), L.offset)
             euclidV2Place(euclidV2Tilt(idx, line, accent, size: L.tilt.size), L.tilt)
             euclidV2Place(euclidV2FromRow(idx, line, accent, size: L.from.size), L.from)   // EUCLID FROM §5
@@ -4747,7 +4747,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             onDoubleTap: { edit(idx) { euclideousSliderDoubleTapDefault(.tilt, &$0) } },
             onRevertToEuclid: { edit(idx) { $0.customHits = nil } },
             topAlignLabelRow: true,
-            endLabels: EuclideousRhythmGeometry.showsEndLabels(rowH: size.height) ? ("EARLY", "LATE") : nil,
+            endLabels: EuclideousRhythmGeometry.showsEndLabels(rowH: size.height) && (!phoneSplitOn || euclideousPhoneTiltEnds(height: size.height)) ? ("EARLY", "LATE") : nil,
             lockActive: lockLocked(idx), lockOutline: lockOn(idx, .tilt) ? accent : nil, onLockTouch: lockTouch(idx))
             .opacity(euclideousTiltIsInert(line) ? 0.42 : 1))
     }
@@ -7831,7 +7831,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             let gateText = live.off ? "OFF" : rings ? "RING" : hasMode ? (live.mode.map { euclideousGateModeText($0, live.value) } ?? "–") : (gs?.label ?? "–")
             HStack(alignment: .center, spacing: L.nameNoteGap) {
                 if phoneSplitOn {      // MINI SPLIT §4.5: the strip's play triangle, before the name; the touch is `splitVelPlay`'s
-                    let on = !euclideousMixLayerIsOff(line, notes: kit)
+                    let on = euclideousPartPlayIsOn(line, second: kit)
                     EuclideousPartPlayLampShape().fill(on ? accent : Color.clear)
                         .overlay(on ? nil : EuclideousPartPlayLampShape().stroke(Color(hex: euclideousPartPlayLook(on: false).lampStrokeHex), lineWidth: 1.2))
                         .frame(width: 9, height: 9).accessibilityHidden(true)
@@ -7855,10 +7855,10 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
 
     /// MINI SPLIT §4.5, §4.6: the triangle and the name are that part's PLAY: 26 tall and up to 90 wide to the touch. It writes what the strip's button writes, and held it solos the part, as there.
     private func splitVelPlay(_ idx: Int, kit: Bool, L: EuclideousVelTabV2Layout) -> some View {
-        let line = idx < lines.count ? lines[idx] : EuclidLine(noteSel: .all), on = !euclideousMixLayerIsOff(line, notes: kit), t = EuclideousSplitTabMetrics.velPlay, part = 2 * idx + (kit ? 1 : 0)
+        let line = idx < lines.count ? lines[idx] : EuclidLine(noteSel: .all), on = euclideousPartPlayIsOn(line, second: kit), t = EuclideousSplitTabMetrics.velPlay, part = 2 * idx + (kit ? 1 : 0)
         return Color.clear.frame(width: min(t.width, L.header.width + L.header.minX), height: t.height).contentShape(Rectangle())
             .modifier(EuclideousSplitPlayPress(onTap: { cardBackToggle(idx, kit ? .notes : .riff) }, onHold: { down in if down { onPartSoloDown(part) } else { onPartSoloUp(part, false) } }))
-            .accessibilityElement(children: .ignore).accessibilityLabel("Play \(kit ? "stack" : "riff"), lane \(idx + 1)").accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+            .accessibilityElement(children: .ignore).accessibilityLabel("Play \(velPartSpoken(line, kit: kit).lowercased()), lane \(idx + 1)").accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
     /// MINI SPLIT §4.7: in STRIP a walk's controls don't fit in their block, so they open in the box, covering the grid; the block keeps its sliders and its lit border.
     private var splitWalkInBox: Bool { phoneSplitOn && phoneLayout.shape == .strip }
@@ -11467,6 +11467,11 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             .opacity(dimmed ? 0.42 : 1)
             .contentShape(Rectangle())
     }
+    /// The rank over what a kit selector shows, as built; in a cell too short for that (`euclideousPhonePoolCellShort`, Mini Drums' short box) the rank stands before it on the same line.
+    @ViewBuilder private func kitCellLines<V: View>(_ slot: Int, L: EuclideousDrumKitCardLayout, @ViewBuilder _ shown: (Bool) -> V) -> some View {
+        let rank = Text("\(slot + 1)").font(.system(size: L.cellRankFont, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0x55565C)).lineLimit(1)
+        if phoneSplitOn && euclideousPhonePoolCellShort(L) { HStack(alignment: .firstTextBaseline, spacing: 6) { rank; shown(true) } } else { VStack(spacing: 1) { rank; shown(false) } }
+    }
     /// The kit selector with NOTE lit — as built, plus the hold.
     private func kitNoteCellBody(_ idx: Int, slot: Int, laneCol: Color, L: EuclideousDrumKitCardLayout) -> AnyView {
         let kit = laneKit(idx), set = laneKitTemplateSet(idx)
@@ -11501,10 +11506,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         }
         return AnyView(HStack(spacing: 0) {
             chevron(true)
-            VStack(spacing: 1) {
-                Text("\(slot + 1)").font(.system(size: L.cellRankFont, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0x55565C)).lineLimit(1)
-                drumNoteStack(shown, off: off, noteFont: L.cellNoteFont, nameFont: L.cellNameFont, line: 24 * L.k)
-            }
+            kitCellLines(slot, L: L) { short in drumNoteStack(shown, off: off, noteFont: L.cellNoteFont, nameFont: L.cellNameFont, line: 24 * L.k, inline: short) }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
             .modifier(EuclideousHoldDrag(
@@ -11563,9 +11565,10 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         return AnyView(HStack(spacing: 0) {
             chevron(true)
             VStack(spacing: 1) {
-                Text("\(slot + 1)").font(.system(size: L.cellRankFont, weight: .heavy, design: .monospaced)).foregroundColor(Color(hex: 0x55565C)).lineLimit(1)
-                Text(euclideousKitTrimText(shown)).font(.system(size: L.cellNoteFont, weight: .heavy, design: .monospaced))
-                    .foregroundColor(Color(hex: shown == 0 ? 0x6E7480 : 0xF2F4F7)).lineLimit(1)
+                kitCellLines(slot, L: L) { _ in
+                    Text(euclideousKitTrimText(shown)).font(.system(size: L.cellNoteFont, weight: .heavy, design: .monospaced))
+                        .foregroundColor(Color(hex: shown == 0 ? 0x6E7480 : 0xF2F4F7)).lineLimit(1)
+                }
                 Text(euclideousKitTrimNoteLine(note)).font(.system(size: L.cellNameFont, weight: .bold, design: .monospaced)).foregroundColor(Color(hex: 0xA3A4AA)).lineLimit(1)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -11728,6 +11731,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
         func pos(_ r: CGRect, _ v: AnyView) -> AnyView { AnyView(v.frame(width: r.width, height: r.height).position(x: r.midX, y: r.midY)) }
         return ZStack(alignment: .topLeading) {
             pos(L.switchFrame, kitSwitch(idx, line, height: max(EuclideousKitCardMetrics.segH, L.switchFrame.height)))
+            if L.playButton != .zero { pos(L.playButton, AnyView(partPlayButton(idx, isNotes: true, soloOnHold: true, tile: L.playButton.size, ground: LaneStripTidy.compactGround))) }   // MINI SPLIT: the strip's own PLAY KIT, which the open lane covers; it never dims
             if L.gridButton != .zero { pos(L.gridButton, stackGridButton(accent, drum: true)) }   // GRIDS OVER THE LANES: Mini Drums ("Same in mini drums, please", Paul 2026-12-30)
             pos(L.rows[1], kitOnRow(idx, line, L)).opacity(dim)
             pos(L.rows[2], kitBoxesRow(idx, line, L)).opacity(dim)
@@ -15634,7 +15638,7 @@ private extension EuclideousPage {
 
     /// §4.8: the lane the grid in the box picks out; nil draws every grid as built (no lane open; Fourfold and Mini Drums always).
     var gridOpenLane: Int? { phoneSplitOn && !(settingsOpen || presetsOpen) ? phoneSplit.openLane : nil }
-    /// This Mini's page is the split (`FourfoldFeatures.split`: Mini Melodic's).
+    /// This Mini's page is the split (`FourfoldFeatures.split`: both Minis').
     var phoneSplitOn: Bool { onPhone && FourfoldFeatures.current.split }
     /// §2.1, §2.8: the header, the lanes panel (the four lanes, or the open lane's settings beside the four numbers), the box (a grid, or the chosen lane's EUCLID) and the tab bar; the key and the chords
     /// take the panel's and the box's places (§7). Every frame is `euclideousPhoneSplitLayout`'s.
@@ -15666,7 +15670,7 @@ private extension EuclideousPage {
     }
     /// The page's one lane tab, the grid panel's tab and the lower-right panel's tab follow the split's tab: the lane's body and the grids are the page's own views, which read those.
     func splitSync() {
-        if let t = phoneSplit.tab.laneTab, pageTab != t { flipFrom = nil; cardFlipStart = nil; pageTab = t }
+        if let t = phoneSplit.tab.laneTab(drum: sessionDrum), pageTab != t { flipFrom = nil; cardFlipStart = nil; pageTab = t }
         if let g = phoneSplit.tab.phoneGrid { if let p = g.panelTab { if riffPanelTab != p { riffPanelTab = p } } else if sequencerTab != .out { sequencerTab = .out } }
     }
     /// §2.10: a tap on a tab shows it, on the chosen lane; on the lit tab it closes the open lane, or opens it again. §2.11, §7.2: over LOAD, settings or the key and the chords it closes them and shows that tab.
@@ -15680,7 +15684,7 @@ private extension EuclideousPage {
     /// §2.7: one container, equal cells; the lit one a tile in its cell. No pictures. The whole cell takes the tap.
     func splitTabBar(_ L: EuclideousPhoneLayout) -> some View {
         typealias S = EuclideousPhoneSplitMetrics
-        let tabs = EuclideousPhoneTab.allCases, cells = euclideousPhoneSplitTabs(size: L.bar.size, count: tabs.count), lit = phoneSplit.litTab(covered: settingsOpen || presetsOpen)
+        let tabs = EuclideousPhoneTab.list(), cells = euclideousPhoneSplitTabs(size: L.bar.size, count: tabs.count), lit = phoneSplit.litTab(covered: settingsOpen || presetsOpen)
         return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: S.radius).fill(Color(hex: FourfoldStyle.control)).fourfoldLip().frame(width: L.bar.width, height: L.bar.height)
             ForEach(0..<min(tabs.count, cells.count), id: \.self) { i in splitTabButton(tabs[i], cells[i], on: lit == tabs[i]) }
@@ -15750,7 +15754,7 @@ private extension EuclideousPage {
         guard clock.playing, idx < lines.count else { return false }
         return (0..<2).contains { part in
             let i = 2 * idx + part, notes = i < rollLive.model.parts.count ? rollLive.model.parts[i] : []
-            return !euclideousMixLayerIsOff(lines[idx], notes: part == 1) && !partSoloSilenced(idx, part: part) && euclideousPartPlaySounds(notes, at: beat, playing: true, secondDrum: nil)
+            return euclideousPartPlayIsOn(lines[idx], second: part == 1) && !partSoloSilenced(idx, part: part) && euclideousPartPlaySounds(notes, at: beat, playing: true, secondDrum: lines[idx].laneModeResolved == .drum ? part == 1 : nil)
         }
     }
     /// §4.1, §4.2: the open lane, drawn as the chosen strip is (its wash and its line), holding that lane's own tab for the grid in the box. It takes every touch on it. It opens and closes at once.
@@ -15884,7 +15888,7 @@ private extension EuclideousPage {
         .accessibilityElement(children: .contain)
     }
 
-    /// Mini Melodic on OUT: the numbers are dimmed and take no tap (Paul 2026-12-31).
+    /// On OUT the numbers are dimmed and take no tap (Paul 2026-12-31).
     var phoneNumbersOff: Bool { phoneSplitOn && phoneSplit.numbersOff }
     /// §5.5: the lane's number on a button of its own.
     func phoneEditLook(_ idx: Int, size: CGSize) -> some View {

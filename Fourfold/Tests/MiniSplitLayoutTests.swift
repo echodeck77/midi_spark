@@ -77,11 +77,11 @@ final class MiniSplitLayoutTests: XCTestCase {
             if L.shape == .side { XCTAssertLessThanOrEqual(L.box.height + 6 + L.bar.height, L.lanesPanel.maxY - (L.transport == .zero ? L.settings.minY : L.transport.minY) + eps, "\(n): the box and the tab bar are never taller than the leading column") }
             print("SPLIT big \(n)\(app ? " app" : ""): \(L.shape.rawValue.uppercased()) at \(f(L.scale)), page \(f(L.size.width)) × \(f(L.size.height)), panel \(f(L.lanesPanel.height)), box \(f(L.box.width)) × \(f(L.box.height)), a strip \(f(L.strips[0].height))")
         }
-        // Mini Drums' page and the grid bar's page are as they were: the split is its own function
+        // the pages before it are as they were: the split is its own function
         var drums = room(402, 874, top: 62, bottom: 34, app: true); drums.split = false; drums.bar = false; drums.key = false
         XCTAssertFalse(euclideousPhoneLayout(drums).split); XCTAssertEqual(euclideousPhoneLayout(drums).openLane, .zero)
-        XCTAssertTrue(FourfoldProduct.miniMelodic.features.split); XCTAssertFalse(FourfoldProduct.miniDrums.features.split); XCTAssertFalse(FourfoldProduct.fourfold.features.split)
-        XCTAssertFalse(FourfoldProduct.miniMelodic.features.gridsOverLanes, "the split puts a lane beside its grid: Mini Melodic's grids over the lanes go"); XCTAssertTrue(FourfoldProduct.miniDrums.features.gridsOverLanes)
+        XCTAssertTrue(FourfoldProduct.miniMelodic.features.split); XCTAssertTrue(FourfoldProduct.miniDrums.features.split, "Paul 2027-01-01"); XCTAssertFalse(FourfoldProduct.fourfold.features.split)
+        XCTAssertFalse(FourfoldProduct.miniMelodic.features.gridsOverLanes, "the split puts a lane beside its grid: Mini Melodic's grids over the lanes go"); XCTAssertFalse(FourfoldProduct.miniDrums.features.gridsOverLanes)
     }
 
     // MARK: 2.10 to 2.12, 3.2, 3.3, 7.2 every way in and out
@@ -91,9 +91,9 @@ final class MiniSplitLayoutTests: XCTestCase {
         var s = EuclideousPhoneSplit()
         XCTAssertEqual(s.tab, .riff); XCTAssertEqual(s.lane, 0); XCTAssertEqual(s.openLane, 0); XCTAssertEqual(s.spoken, "Lane 1, riff", "first launch opens on RIFF with lane 1 open")
         s.tapTab(.riff); XCTAssertNil(s.openLane, "the lit tab: the four lanes"); XCTAssertEqual(s.spoken, "Riff grid"); s.tapTab(.stack); XCTAssertEqual(s.openLane, 0, "another tab opens on a lane, whatever the last one showed"); s.tapTab(.riff)
-        XCTAssertEqual(T.allCases.map(\.label), ["EUCLID", "RIFF", "STACK", "VEL", "GATE", "OUT"]); XCTAssertEqual(T.allCases.map(\.spoken), ["Euclid", "Riff", "Stack", "Velocity", "Gate", "Outputs"])
-        XCTAssertEqual(T.allCases.filter(\.grid), [.riff, .stack, .vel, .gate]); XCTAssertEqual(T.allCases.map(\.laneTab), [.rhythm, .riff, .notes, .velocity, .gate, nil])
-        XCTAssertEqual(T.allCases.map(\.phoneGrid), [nil, .riff, .stack, .velocityGate, .velocityGate, .out]); XCTAssertEqual(T.allCases.map(\.half), [nil, nil, nil, .vel, .gate, nil])
+        XCTAssertEqual(T.list(.miniMelodic).map(\.label), ["EUCLID", "RIFF", "STACK", "VEL", "GATE", "OUT"]); XCTAssertEqual(T.list(.miniMelodic).map(\.spoken), ["Euclid", "Riff", "Stack", "Velocity", "Gate", "Outputs"])
+        XCTAssertEqual(T.list(.miniMelodic).filter(\.grid), [.riff, .stack, .vel, .gate]); XCTAssertEqual(T.list(.miniMelodic).map { $0.laneTab(drum: false) }, [.rhythm, .riff, .notes, .velocity, .gate, nil])
+        XCTAssertEqual(T.list(.miniMelodic).map(\.phoneGrid), [nil, .riff, .stack, .velocityGate, .velocityGate, .out]); XCTAssertEqual(T.list(.miniMelodic).map(\.half), [nil, nil, nil, .vel, .gate, nil])
         // 3.2 on a grid tab a number opens that lane; the open lane's own number closes it
         s.tapNumber(1); XCTAssertEqual(s.openLane, 1); XCTAssertEqual(s.lane, 1); XCTAssertEqual(s.spoken, "Lane 2, riff"); XCTAssertEqual(s.litNumber(covered: false), 1)
         s.tapNumber(3); XCTAssertEqual(s.openLane, 3, "another number: that lane"); s.tapNumber(3); XCTAssertNil(s.openLane); XCTAssertEqual(s.lane, 3, "closed, it is still the chosen one"); XCTAssertNil(s.litNumber(covered: false))
@@ -121,7 +121,7 @@ final class MiniSplitLayoutTests: XCTestCase {
 
     /// Test 9: from every state, every tap ends where the rules say, and the state is always one the page can draw.
     func testFromEveryState() {
-        let moves: [(String, (inout EuclideousPhoneSplit) -> Void)] = EuclideousPhoneTab.allCases.map { t in ("tab \(t)", { $0.tapTab(t) }) } + (0..<4).map { n in ("number \(n + 1)", { $0.tapNumber(n) }) } + [("key", { $0.tapKey() }), ("close key", { $0.closeKey() })]
+        let moves: [(String, (inout EuclideousPhoneSplit) -> Void)] = EuclideousPhoneTab.list(.miniMelodic).map { t in ("tab \(t)", { $0.tapTab(t) }) } + (0..<4).map { n in ("number \(n + 1)", { $0.tapNumber(n) }) } + [("key", { $0.tapKey() }), ("close key", { $0.closeKey() })]
         var states = [EuclideousPhoneSplit()], seen = states
         while let s = states.popLast() { for (_, move) in moves { var t = s; move(&t); if !seen.contains(t) { seen.append(t); states.append(t) } } }
         XCTAssertEqual(seen.count, 6 * 4 * 2 * 2, "six tabs, four lanes, open or not, the key and the chords or not")
@@ -130,7 +130,7 @@ final class MiniSplitLayoutTests: XCTestCase {
             if let o = s.openLane { XCTAssertTrue(s.tab.grid && !s.key); XCTAssertEqual(o, s.lane); XCTAssertNil(s.chosenLane) }
             if s.chosenLane != nil { XCTAssertEqual(s.tab, .euclid) }
             XCTAssertEqual(s.bodyLane != nil, !s.key && (s.openLane != nil || s.tab == .euclid))
-            for t in EuclideousPhoneTab.allCases {
+            for t in EuclideousPhoneTab.list(.miniMelodic) {
                 var a = s; a.tapTab(t)
                 XCTAssertEqual(a.tab, t); XCTAssertFalse(a.key); XCTAssertEqual(a.lane, s.lane, "a tab never changes the chosen lane")
                 XCTAssertEqual(a.open, !t.grid ? s.open : !s.key && t == s.tab ? !s.open : true, "a grid tab opens on a lane; the lit one closes it, or opens it again")
@@ -245,4 +245,70 @@ final class MiniSplitLayoutTests: XCTestCase {
         XCTAssertEqual(euclideousRepeatPopupLayout(bodyW: 340, bodyH: 150), euclideousRepeatPopupLayout(bodyW: 340, bodyH: 300), "Fourfold's never shrinks")
     }
 
+
+    // MARK: Mini Drums (Paul 2027-01-01, his pick "B": POOL, EUCLID, KIT, VEL, GATE, FILL, OUT)
+
+    private func drumRoom(_ w: CGFloat, _ h: CGFloat, top: CGFloat = 0, bottom: CGFloat = 0, side: CGFloat = 0, app: Bool) -> EuclideousPhoneRoom { var r = room(w, h, top: top, bottom: bottom, side: side, app: app); r.key = false; return r }
+    private var drumRooms: [(String, EuclideousPhoneRoom)] {
+        [("AUM 370 × 689", drumRoom(370, 689, bottom: 18, app: false)), ("app 402 × 874", drumRoom(402, 874, top: 62, bottom: 34, app: true)), ("app 375 × 667", drumRoom(375, 667, top: 20, app: true)), ("SIDE 874 × 402", drumRoom(874, 402, top: 20, bottom: 20, side: 62, app: true)),
+         ("STRIP 1194 × 270", drumRoom(1194, 270, app: false)), ("smallest UPRIGHT", drumRoom(343, 630, app: false)), ("smallest SIDE", drumRoom(666, 330, app: false)), ("smallest STRIP", drumRoom(716, 249, app: false)), ("AUM on an iPad 834 × 1100", drumRoom(834, 1100, app: false))]
+    }
+
+    func testMiniDrumsTabs() {
+        typealias T = EuclideousPhoneTab
+        let list = T.list(.miniDrums)
+        XCTAssertEqual(list.map(\.label), ["POOL", "EUCLID", "KIT", "VEL", "GATE", "FILL", "OUT"]); XCTAssertEqual(list.map(\.spoken), ["Pool", "Euclid", "Kit", "Velocity", "Gate", "Fill", "Outputs"])
+        XCTAssertEqual(list.filter(\.grid), [.kit, .vel, .gate]); XCTAssertEqual(list.map(\.phoneGrid), [nil, nil, .stack, .velocityGate, .velocityGate, nil, .out], "the KIT grid is the STACK grid")
+        XCTAssertEqual(list.map { $0.laneTab(drum: true)?.label(drum: true) }, ["POOL", "EUCLID", "KIT", "VELOCITY", "GATE", "FILL", nil], "each shows the lane's tab of its own name")
+        for (n, r) in drumRooms {
+            let L = euclideousPhoneLayout(r), cells = euclideousPhoneSplitTabs(size: L.bar.size, count: 7), font = euclideousPhoneSplitTabFont(cellWidth: cells[0].hit.width)
+            XCTAssertTrue(L.split, n); XCTAssertEqual(L.key, .zero, "\(n): no key button"); XCTAssertEqual(L.bar, { var k = r; k.key = true; return euclideousPhoneLayout(k).bar }(), "\(n): the tabs stand where Mini Melodic's do")
+            XCTAssertEqual(cells.count, 7); XCTAssertEqual(cells.last!.hit.maxX, L.bar.width, accuracy: eps, n); XCTAssertGreaterThanOrEqual(cells[0].hit.width, 44, n); XCTAssertGreaterThanOrEqual(cells[0].hit.height, 44, n); XCTAssertGreaterThanOrEqual(font, n.hasPrefix("smallest") ? 10 : 11, n)
+            for t in list { XCTAssertGreaterThanOrEqual(cells[0].fill.width - EuclideousPhoneTabMetrics.word(t.label, font), 0, "\(n): \(t.label) is whole at \(font)") }
+            print("SPLIT drums \(n): \(L.shape.rawValue.uppercased()) a tab \(f(cells[0].hit.width)) × \(f(cells[0].hit.height)) in \(f(font)) pt, the box's view \(f(L.view.width)) × \(f(L.view.height)), an open lane's \(f(L.openView.width)) × \(f(L.openView.height))")
+        }
+    }
+
+    func testMiniDrumsEveryWayInAndOut() {
+        typealias T = EuclideousPhoneTab
+        let list = T.list(.miniDrums); var s = EuclideousPhoneSplit(features: .miniDrums)
+        XCTAssertEqual(s.tab, .kit); XCTAssertEqual(s.openLane, 0); XCTAssertEqual(s.spoken, "Lane 1, kit", "first launch: KIT with lane 1 open")
+        s.tapTab(.kit); XCTAssertNil(s.openLane); XCTAssertEqual(s.spoken, "Kit grid"); s.tapNumber(2); XCTAssertEqual(s.openLane, 2)
+        for t in [T.pool, .euclid, .fill] { s.tapTab(t); XCTAssertNil(s.openLane); XCTAssertEqual(s.chosenLane, 2, "the lane last opened"); XCTAssertEqual(s.spoken, "Lane 3, \(t.spoken)"); s.tapTab(t); XCTAssertEqual(s.tab, t) }
+        s.tapNumber(0); XCTAssertEqual(s.chosenLane, 0); s.tapTab(.gate); XCTAssertEqual(s.openLane, 0); s.tapTab(.out); XCTAssertTrue(s.numbersOff); s.tapNumber(3); s.tapTab(.vel); XCTAssertEqual(s.openLane, 0, "the numbers are dead on OUT")
+        // from every state (there is no key button)
+        let moves: [(inout EuclideousPhoneSplit) -> Void] = list.map { t in { $0.tapTab(t) } } + (0..<4).map { n in { $0.tapNumber(n) } }
+        var states = [EuclideousPhoneSplit(features: .miniDrums)], seen = states
+        while let s = states.popLast() { for move in moves { var t = s; move(&t); if !seen.contains(t) { seen.append(t); states.append(t) } } }
+        XCTAssertEqual(seen.count, 7 * 4 * 2, "seven tabs, four lanes, open or not")
+        for s in seen {
+            XCTAssertEqual(s.openLane != nil, s.open && s.tab.grid); XCTAssertEqual(s.chosenLane != nil, [.pool, .euclid, .fill].contains(s.tab)); XCTAssertEqual(s.bodyLane != nil, s.openLane != nil || s.chosenLane != nil)
+            for t in list { var a = s; a.tapTab(t); XCTAssertEqual(a.tab, t); XCTAssertEqual(a.lane, s.lane); XCTAssertEqual(a.open, !t.grid ? s.open : t == s.tab ? !s.open : true) }
+        }
+    }
+
+    /// Every lane tab whole in the room it has now, and PLAY KIT where the grid button was.
+    func testMiniDrumsTabsAreWhole() {
+        for (n, r) in drumRooms {
+            let L = euclideousPhoneLayout(r), v = L.view.size, area = CGRect(origin: .zero, size: v).insetBy(dx: -0.01, dy: -0.01), o = L.openView.size, smallest = n == "smallest STRIP"
+            let p = euclideousDrumKitCardLayout(width: v.width, height: v.height, grow: true)
+            XCTAssertTrue(area.contains(p.out) && p.cells.allSatisfy { area.contains($0) }, "\(n): POOL"); XCTAssertGreaterThanOrEqual(min(p.cells[0].height, p.drum.height), smallest ? 27 : 31.5, "\(n): POOL's rows"); XCTAssertFalse(p.floors.contains { $0.hasPrefix("outputs clip") }, n); XCTAssertEqual(euclideousPhonePoolCellShort(p), L.shape == .strip, "\(n): a cell's three lines are on one in STRIP alone")
+            let e = euclideousEuclidTabLayout(W: v.width, H: v.height), side = euclideousPhoneEuclidSideways(e)
+            XCTAssertTrue(area.contains(e.groupTile(2, y: e.rowCY)), "\(n): EUCLID"); XCTAssertEqual(side, L.shape == .strip, "\(n): − and + beside the number in STRIP alone"); XCTAssertGreaterThanOrEqual(side ? e.hitsCol.height : e.stepperValue(e.hitsCol).height, 52, "\(n): HITS and STEPS"); XCTAssertGreaterThanOrEqual(e.offset.height, smallest ? 26 : 36, "\(n): OFFSET and TILT")
+            for loop in [1, 2, 4, 8, 16] { let F = euclideousFillTabV2Layout(box: v, loop: loop, drum: true, grow: true, one: true); XCTAssertTrue([F.swell, F.roll, F.chance, F.brk, F.pool, F.poolLand, F.cellsStrip].allSatisfy { area.contains($0) }, "\(n): FILL"); XCTAssertGreaterThanOrEqual(F.rowH, smallest ? 25 : 30, "\(n): FILL's rows") }
+            for subs in [false, true] {
+                let k = euclideousKitCardLayout(width: o.width, height: o.height, subOptions: subs, grow: true, gridButton: false, split: true), was = euclideousKitCardLayout(width: o.width, height: o.height, subOptions: subs, grow: true, gridButton: false, split: false)
+                XCTAssertEqual(k.playButton, euclideousPhoneKitPlayButton(row: k.rows[0]), n); XCTAssertEqual(k.playButton.width, 44); XCTAssertEqual(k.playButton.maxX, o.width, accuracy: eps, n); XCTAssertEqual(k.switchFrame.maxX, k.playButton.minX - 6, accuracy: eps, n)
+                XCTAssertLessThanOrEqual(k.rows.last!.maxY, o.height + 0.01, "\(n): KIT"); XCTAssertEqual(k.gridButton, .zero)
+                var same = k; same.playButton = .zero; same.switchFrame = was.switchFrame; XCTAssertEqual(same, was, "\(n): nothing else on the card moves"); XCTAssertEqual(was.playButton, .zero)
+            }
+        }
+    }
+
+    /// The lamp beside a part's name, a number's light and the PLAY button follow one rule on a drum lane: KIT is on with its switch and a second drum, whatever notes a melodic lane would need lit.
+    func testADrumLanesPartsAreOnByPlaysOwnRule() {
+        var l = EuclidLine(noteSel: .all); l.laneMode = .drum
+        for swap in [false, true] { for notes in [false, true] { l.swapOn = swap; l.notesOn = notes; XCTAssertEqual(euclideousPartPlayIsOn(l, second: true), swap && notes) } }
+        var m = EuclidLine(noteSel: .all); for on in [false, true] { m.notesOn = on; m.riffOn = on; for second in [false, true] { XCTAssertEqual(euclideousPartPlayIsOn(m, second: second), !euclideousMixLayerIsOff(m, notes: second), "a melodic lane: as it was") } }
+    }
 }
