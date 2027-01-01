@@ -16812,3 +16812,15 @@ Paul: "I want the tabs moved from the bottom to the top. In portrait this will s
 - No suite was run for this: the build commit changes a number, and `c982fab2` under it (ONE PLAY) has its own entry. Symbols: `midi_spark-outms/build/device-release`.
 
 **Not proven.** Nothing was opened or heard on either device.
+
+## 2027-01-01, 18:34 — THE REEL IN RELEASE BUILDS, and build 1.1.0 (27) on EchoPad (Paul: "Please put reel into the release build")
+
+**Built.** `euclideousReelVisible` is the product's own feature in every configuration; it was `false` outside Debug since 2026-11-19. Nothing else hung on the configuration: the tape and the wire already ran in Release builds, and the header with the reel's button is the one every Debug picture and UI test has had.
+
+**Proven.** On a RELEASE build in the iPad Pro 11-inch (M5) simulator: the reel's five tests (opens and closes; picked, resized, nudged, scrubbed, kept and exported; FOLLOW and reopening; the tape across a force quit; the empty tape) and its two accessibility audits, 7 passed. Unit: the classes that read the switch or test the reel, 386 passed. The whole suite was not run: it is built in Debug, where this line says what it said before. The Release device build succeeded; installed with `devicectl` at 18:34, the iPad reports 1.1.0 (27). AUM was not running.
+
+**Not proven.** Not opened on the iPad. In AUM: the reel in a Release build, its share sheet, and the device-debt list's two reel sections.
+
+**My readings, unconfirmed.** "The release build" is every Release build from here on, the App Store's too; the Minis still have no reel; build 27 went on the iPad without a word of its own about installing.
+
+Symbols: `midi_spark-outms/build/device-release`; build 26's in `build/symbols-26`.

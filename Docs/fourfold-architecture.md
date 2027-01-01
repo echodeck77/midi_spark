@@ -333,7 +333,7 @@ Detail and history: the archive and the status log.
   message on a 960-tick clock; the render thread only appends (never allocates), the main thread drains.
   Bump the file magic if a recorded field's meaning changes. Run `--alloc` after touching it. A run of the
   transport lies on the tape at its host position plus whole BARS, so bar lines match (`TapeRecorder.placeRun`).
-- **The reel** (spec `Docs/reel-loops.md`; Debug builds only): `SessionTape.loopContent` is the ONE answer to
+- **The reel** (spec `Docs/reel-loops.md`; every build of Fourfold since 2027-01-01, `euclideousReelVisible`; not the Minis): `SessionTape.loopContent` is the ONE answer to
   what is in a loop (rolls, playback and MIDI files all read it); `ReelLooper` counts it in and plays it;
   `ReelWire`, the last stop before the host, knows which keys the host has down and where its controllers stand;
   `ReelHearing` is the ONE rule for how much of the live engine is heard: the wire sends by it and `TapeRecorder`
