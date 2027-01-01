@@ -37,17 +37,9 @@ let euclideousPageTabOrder: [EuclideousPageTab] = [.pool, .rhythm, .riff, .notes
 /// ANSWER tab REMOVED from the strip (Paul 2026-11-25): the ANSWER (`.listen`) tab no longer shows in ANY build (it was dev-only since 2026-11-16, hidden in release). The engine is untouched, so a saved document's ANSWER
 /// (CYCLE / TRADE / COPY / FILL) settings still PLAY; only the editing tab is gone. The `.listen` case stays in all three coupled enums (rawValue coupling + saved-document playback); `euclideousPageTabOrder` keeps it (the raw order) and `euclideousLaneStripOrder` filters it out. Flip to `true` to bring the editor back.
 let euclideousAnswerTabVisible = false
-/// REEL = DEV-only (Paul 2026-11-19): shown in the DEBUG dev build, hidden in release — the same convention as the ANSWER
-/// tab above. The reel's pass-browser / recorder icon (and its popup) leave the shipping UI; all their code — the browser and
-/// the `SessionTape` recorder — stays compiled and runs. The macOS test target is DEBUG, so the header-width tests still see
-/// it (and the dedicated tests check the hidden state via the explicit parameters). Flip to a plain `true` / `false` to force
-/// it on / off in both builds. (The emitter VEL sequencer tab that shared this switch was REMOVED 2026-12-17.)
-/// FOURFOLD MINI §2.1: a product without the reel shows it in no build; its recording goes on (the kernel records in every render window).
-#if DEBUG
+/// REEL: in every build of a product that has one (Paul 2027-01-01: "Please put reel into the release build"; until then, from 2026-11-19, in Debug builds alone). The header's tape button, the page it opens, and the header's width
+/// all read this. The Minis have no reel (FOURFOLD MINI §2.1) and show it in no build; the recording goes on there too (the kernel records in every render window).
 let euclideousReelVisible = FourfoldFeatures.current.reel
-#else
-let euclideousReelVisible = false
-#endif
 /// The strip's left-to-right tabs with ANSWER dropped when it is hidden (release) — the ONE list the layout's segment count, the painter's per-segment tab and the tap mapping all read, so they can never disagree. `answerVisible` is a parameter only so the tests can check both builds.
 /// VELOCITY GRID §3.2: a DRUM session drops `.velocity` (its VELOCITY is `.riff`, the DRUM VELOCITY TAB).
 /// RELEASE TABS (Paul 2026-12-09), in every build since 2026-12-24 (Paul, once OUT routes and mutes): MIX has no tab in either mode, ALT none in a DRUM session. Hidden, not deleted: the MIX panel and the ALT engine stay

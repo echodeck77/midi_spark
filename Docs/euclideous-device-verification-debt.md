@@ -1468,14 +1468,14 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 ### Held key across STOP, standalone app (2026-12-22)
 - A lane on MIDI IN: hold a chord, press STOP, wait a few seconds, let go, press PLAY: that lane is silent. Again, but keep the chord down through STOP and PLAY: it plays.
 - (HANGING NOTES, 2026-12-22) On the iPad in AUM: lane 1 with only its MIDI chip lit, lane 2 with only KEY; play keys, let go — lane 1's last note stops at its next hit and lane 2 plays on.
-### Reel page (2026-12-24; Debug build, branch `feature/reel-page`, `Docs/ferry-reel-page.md` §10)
+### Reel page (2026-12-24; in the Release build since 1.1.0 (27), `Docs/ferry-reel-page.md` §10)
 - Page turns in FOLLOW land with the sound and aren't distracting.
 - The strip's window is easy to grab on a tape of several hundred bars.
 - The share sheet still presents from the AUv3 in AUM.
 - The status tile reads clearly in light and dark.
 - With the reel open in AUM, STOP then PLAY: the reel starts at once, with no bars of live first (a host that resets its plug-ins at PLAY used to get two). The same after plugging headphones in while the app is stopped.
 
-### Reel loops (2026-12-23, amended 2026-12-24; Debug build, `Docs/reel-loops.md`)
+### Reel loops (2026-12-23, amended 2026-12-24; in the Release build since 1.1.0 (27), `Docs/reel-loops.md`)
 - Open the reel while playing: the live music goes on, the count runs down on the beat, and bars 1–8 start on the bar line with no click, gap or doubled downbeat.
 - While a loop plays the strip does not grow. Close the reel, play on, open it again: what you played live is there, and nothing of the loop.
 - The rolls: the music before and after the loop helps, and the loop still reads as the main thing, in bright light too. On the session's first loop the left side is empty.

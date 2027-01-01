@@ -886,7 +886,7 @@ struct FourfoldRootView: View {
 
     @_optimize(speed)
     @ViewBuilder func overlays(_ size: CGSize) -> some View {
-        if euclideousReelVisible, reelShowPopup {      // the REEL pass browser, above the page (FOURFOLD REEL LINK 2026-10-23); framed to the root geo like the page. DEV-only since Paul 2026-11-19 — hidden in release (the icon is gone, so it can't open, but gate the mount too)
+        if euclideousReelVisible, reelShowPopup {      // the REEL pass browser, above the page (FOURFOLD REEL LINK 2026-10-23); framed to the root geo like the page. In every build of Fourfold since 2027-01-01 (Paul); a Mini has no reel.
             FourfoldReelBrowser(au: au, size: size, playing: d.playing, tempo: d.tempo, onClose: { reelShowPopup = false })
                 .frame(width: size.width, height: size.height, alignment: .topLeading)
         }

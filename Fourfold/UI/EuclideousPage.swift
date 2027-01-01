@@ -3188,7 +3188,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             headerPresetsButton(target: target)
             // SWING REMOVED (HEADER v2 §6.4, Paul 2026-11-19): the "metronome"-glyph swing button + its popover are gone;
             // the `swing` document field and its engine path are untouched (old sessions keep their swing).
-            // REEL (2026-10-23): the pass browser / MIDI recorder. DEV-only (`euclideousReelVisible`): hidden in release.
+            // REEL (2026-10-23): the pass browser / MIDI recorder. In every build but the Minis' (`euclideousReelVisible`).
             if euclideousReelVisible { reelHeaderButton(target: target) }
             // HELP (2026-12-03): a ? icon opening the bundled help page in a web-view overlay (one overlay at a time).
             Image(systemName: "questionmark.circle").font(.system(size: 18, weight: .medium)).foregroundColor(helpOpen ? Color(hex: 0x0D0F14) : headerDim)

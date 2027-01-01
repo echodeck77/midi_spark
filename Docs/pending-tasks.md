@@ -297,10 +297,11 @@ Steps 1 to 9 are done (2026-12-28). A build waits for Paul's word.
 - [ ] Limit: where the stack's count has to be walked, the first time in a block costs up to 1024 steps on the render thread: 1.7 to 3 ms on this Mac in the worst session found (three lanes, each on the riff of the one before it, at 1/32). It comes with PLAY far into a song, or an edit that changes the count itself (HITS on the lane that lends its riff).
 - [ ] Not reviewed: the stack's count on FILL, ANSWER and DELAY lanes and after a scene's start point.
 
-## ★ REEL LOOPS (2026-12-23; branch `feature/reel-loop-export`; spec `Docs/reel-loops.md`; Debug builds only)
+## ★ REEL LOOPS (2026-12-23; branch `feature/reel-loop-export`; spec `Docs/reel-loops.md`; in release builds since 1.1.0 (27), 2027-01-01)
 - [x] The loop page, five export toggles, bar-aligned tape, one content function, the new player. Closes most of the 2026-10-24 usability review and the open slices of phases 2–4 (each marked below).
 - [ ] **An occasional fault, or a test that is too quick (seen 27 and 31 December 2026):** `FourfoldTapTests.testTheReelKeepsItsTapeAcrossAForceQuitAndRelaunch` once found "bars 1 to 4" where "1 to 2" was right, in two sessions' runs; five runs after that passed. Not looked into.
-- [ ] DECIDE (Paul), after trying it on the iPad: turn the reel on in release builds (`euclideousReelVisible`)?
+- [x] (Paul, 2027-01-01: "Please put reel into the release build") The reel is in every build of Fourfold, from 1.1.0 (27). The Minis have none, as their ferry says.
+- [ ] Before the upload that first has the reel: the App Review notes, the store description and the built-in guide (?) say nothing of it. Words for Paul to see.
 - [x] (Paul, 2026-12-24, amendment 1) The tape stands still while a loop plays; it opens on the session's first loop, counted in; the rolls show what is around the loop; no LIVE | TAPE button.
 - [x] (2026-12-24, my reading of "the beginning of the session") A session is one sitting: from the first PLAY after the app was opened or the plug-in loaded. The strip and the bar numbers are about that one.
 - [ ] DECIDE (Paul): a way back to earlier sessions in the standalone app. They are still on the tape, but once something new is played only a keep reaches them. And a "new session" button, for a plug-in that has been loaded for hours?

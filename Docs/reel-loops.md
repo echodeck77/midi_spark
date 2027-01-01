@@ -33,8 +33,8 @@ reopens where it was left (§1.6) · LOOP | FOLLOW (§1.7) · a status tile says
 choices, outputs neutral, notes in their lane's colour, no sentences on the page (§5, §6). It replaces "it opens on the session's first
 loop, every time", the count over the rolls and the outputs' colours.
 
-**The reel stays in Debug builds only** (`euclideousReelVisible`) until Paul has tried it. The TAPE records
-in release builds too, so everything in §2 ships.
+**The reel is in every build of Fourfold since 2027-01-01** (`euclideousReelVisible`; Paul: "Please put reel into the
+release build"); until then it was in Debug builds only. The Minis have none. The TAPE records in all of them.
 
 ## §1 The loop
 

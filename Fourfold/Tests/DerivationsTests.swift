@@ -1960,7 +1960,7 @@ final class DerivationsTests: XCTestCase {
         XCTAssertEqual(f.notes, 306, "Sources panel v2: the SOURCES button (192) + sp8 + HOLD/LATCH (106); it was 426 (source control 184 + key pill 120 + HOLD/LATCH)")
         // HEADER v2 (2026-11-19) + HELP (2026-12-03): UTILITIES LEADS with the two 124 pt masters (= 268), then the icons. DEBUG (REEL visible) = 268 + 4×44 = 444 (presets · REEL · HELP · settings).
         XCTAssertEqual(f.utilities, 444, "masters (2×124 + 6 + 14 = 268) + 4 icons × 44 (presets · REEL · HELP · settings)")
-        // REEL DEV-only (Paul 2026-11-19): the macOS test target is DEBUG, so `euclideousReelVisible` is true. In release the REEL icon is dropped — UTILITIES is masters + 3 icons (presets · HELP · settings).
+        // REEL: in every build of Fourfold since 2027-01-01 (Paul). A product without it (the Minis) drops the icon — UTILITIES is masters + 3 icons (presets · HELP · settings).
         XCTAssertEqual(euclideousHeaderGroupWidths(compact: false, reelVisible: false).utilities, 400, "REEL hidden: 268 + 3 icons × 44 (presets · HELP · settings)")
         XCTAssertEqual(euclideousHeaderGroupWidths(compact: true, reelVisible: false).utilities, 376, "REEL hidden, compact: 268 + 3 × 36 (the masters are a fixed 124, not compact-scaled)")
         XCTAssertEqual(HM.segmentedWidth, 184)

@@ -24,7 +24,10 @@ tests, docs or refactors.
 - The notes for App Review describe the version's new features (Apple's guideline 2.3.1(a)); a new version starts with a copy
   of the last one's. Edit `Design/AppStore/review-notes.txt`, show Paul, then `ruby Scripts/appstore/listing.rb notes <version> --yes`.
 
-## Not yet in a build (on main after 1.1.0 (26))
+## Not yet in a build (on main after 1.1.0 (27))
+
+## 1.1.0 (27) — 2027-01-01, cut from `main`; a Release build for Paul's iPad Pro 11 (EchoPad) the same day, installed from the iMac (Paul: "Please put reel into the release build"). Not uploaded. The Minis are not in it: they have no reel.
+- (Fourfold only; Paul 2027-01-01.) New in a Release build: THE REEL. The tape button in the header opens it. It shows what the outputs played since PLAY: pick a loop of 1 to 64 bars on the strip, hear it, let it FOLLOW through the session, keep sections, and export MIDI files, one for the master and one for each output A to D. Sessions are recorded as before. (device check owed)
 
 ## 1.1.0 (26) — 2027-01-01, cut from `main`; a Release build for Paul's iPad Pro 11 (EchoPad) the same day, installed from the iMac (Paul: "Yes please" to my question whether to build and install). Not uploaded. Both Minis were built from the same main.
 (The Minis' MINI SPLIT lines were already in the Release builds of both Minis put on EchoPad and the iPhone earlier on 2027-01-01, cut from main `049eda9e`, except those marked "not in those builds". All of them are in the Minis built with this one.)
