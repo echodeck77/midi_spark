@@ -2131,6 +2131,7 @@ struct EuclideousPage: View {
                         .overlay(alignment: .top) { if n < lines.count, euclideousLaneHasNoInput(lines[n]) { noInputFlag(top: 2) } }
                         .id(100 * n + tab.rawValue)                                                   // another lane or tab: its own steppers and sliders, not the last one's in mid-turn
                     if let p = alonePopup(n) { EuclideousStackBreak { AnyView(alonePopupCard(p, n, size: L.cardSize)) } }
+                    laneHoldCount(size: L.cardSize)
                 }
                 .frame(width: L.cardSize.width, height: L.cardSize.height, alignment: .topLeading)
                 .scaleEffect(L.scale, anchor: .topLeading).offset(x: f.minX, y: f.minY)
@@ -2672,6 +2673,7 @@ struct EuclideousPage: View {
         let tabDimContent = soloSilenced(idx) || (laneTabPart(tab).map { partOnlySilenced(idx, part: $0) } ?? false)
         return EuclideousStackBreak { AnyView(tabContent(idx, line, tab, accent, contentAreaH: contentAreaH, fullWidth: innerWidth)) }
             .opacity(tabDimContent ? EuclideousLaneDimStyle.opacity : 1)
+            .overlay(alignment: .topLeading) { laneHoldCount(size: CGSize(width: innerWidth, height: contentAreaH)) }
             .padding(cardInset)
             .frame(width: L.card.width, height: L.card.height, alignment: .topLeading)
             .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: FourfoldStyle.card)))
@@ -3930,6 +3932,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             EuclideousStackBreak { AnyView(tabContent(idx, line, tab, accent, contentAreaH: contentAreaH, fullWidth: innerWidth)) }
                 .opacity(tabDimContent ? EuclideousLaneDimStyle.opacity : 1)
                 .animation(.easeInOut(duration: EuclideousLaneDimStyle.easeSeconds), value: tabDimContent)
+                .overlay(alignment: .topLeading) { laneHoldCount([idx], size: CGSize(width: innerWidth, height: contentAreaH)) }
         }
         .padding(cardInset)
         .frame(width: width, height: height)
@@ -3943,6 +3946,19 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
             if euclideousLaneHasNoInput(line) { noInputFlag(top: 60) }   // below the comet row (inset 10 + comet 44 + gap 8 ≈ 62)
         }
         }
+    }
+    /// LANE HOLD COUNT (Paul 2027-01-02): "8 of 16" over the settings under a strip that a finger holds, from when the strip has grown (`euclidStripTouchHold`: never for a tap) until the finger is lifted. `lanes`: whose strips
+    /// stand over this place: a card's own; all four over the one card or box of the small window, the Minis and the Controller.
+    private func laneHoldCount(_ lanes: [Int] = [0, 1, 2, 3], size: CGSize, radius: CGFloat = EuclideousLaneHoldCountMetrics.radius) -> AnyView {
+        typealias M = EuclideousLaneHoldCountMetrics
+        let held = lanes.first { singleTouchedLanes.contains($0) && $0 < lines.count }
+        return AnyView(ZStack {
+            if let n = held {
+                let c = euclideousLaneHoldCount(lane: n, lines: phaseLines)
+                EuclideousLaneHoldCount(hits: c.hits, steps: c.steps, tint: lane100(laneAccents[c.from % laneAccents.count]), size: size, radius: radius)
+                    .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: M.fadeIn).delay(M.delay)), removal: .opacity.animation(.easeOut(duration: M.fadeOut))))
+            }
+        })
     }
     private func noInputFlag(top: CGFloat) -> some View {
         Text("NO INPUT")
@@ -15769,6 +15785,7 @@ private extension EuclideousPage {
             }
         }
         .frame(width: L.box.width, height: L.box.height, alignment: .topLeading)
+        .overlay(alignment: .topLeading) { laneHoldCount(size: L.box.size, radius: PM.boxRadius) }
         .clipShape(ground)
         .accessibilityElement(children: .contain).accessibilityLabel(s.openLane != nil ? "\(s.tab.spoken) grid" : s.spoken).accessibilityIdentifier("box")
     }
@@ -15946,6 +15963,7 @@ private extension EuclideousPage {
         }
         .frame(width: L.box.width, height: L.box.height, alignment: .topLeading)
         .overlay(alignment: .top) { if let n = lane, n < lines.count, euclideousLaneHasNoInput(lines[n]) { noInputFlag(top: v.minY - o.y + 2) } }
+        .overlay(alignment: .topLeading) { laneHoldCount(size: L.box.size, radius: PM.boxRadius) }
         .clipShape(ground)
         .accessibilityElement(children: .contain).accessibilityLabel(phoneBox.spoken(showing: phoneGrid))   // §11.2
     }

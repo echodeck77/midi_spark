@@ -22,7 +22,7 @@ final class FourfoldMiniCaptureTests: XCTestCase {
     }
     /// `fresh: false`: on the session the app wrote last.
     private func launch(_ extra: [String] = [], fresh: Bool = true) {
-        app = XCUIApplication()
+        app = ProcessInfo.processInfo.environment["FOURFOLD_MINI_PRODUCT"] == "drums" ? XCUIApplication(bundleIdentifier: "com.paulbarrett.FourfoldMiniDrums") : XCUIApplication()
         // (`FOURFOLD_MINI_ARGS`, e.g. "--as-plug-in --window-size=834x1100": any part's pictures in a host's window of that size, as `shape()` always could. BIG ROOMS, 2026-12-30.)
         app.launchArguments = (fresh ? ["--fresh"] : []) + ["-fourfold.appearance", ProcessInfo.processInfo.environment["FOURFOLD_MINI_CAPTURE_APPEARANCE"] ?? "0"] + extra + (ProcessInfo.processInfo.environment["FOURFOLD_MINI_ARGS"] ?? "").split(separator: " ").map(String.init)
         app.launch(); if fresh { _ = app.buttons["Presets"].waitForExistence(timeout: 20) }; Thread.sleep(forTimeInterval: 1)
@@ -179,6 +179,9 @@ final class FourfoldMiniCaptureTests: XCTestCase {
         hold("Rank 8", "70-held-ribbon"); hold("Rank 1", "70-held-rails", below: 34)
         if tap("Stack") { hold("Lane 1, rank 1,", "71-held-stack-cell", starts: true) }
         hold("Play riff, lane 2", "72-solo-lane-2-riff"); hold("Play stack, all lanes", "73-solo-all-stacks")
+        // LANE HOLD COUNT: "8 of 16" over the box, on EUCLID and over a grid whose lane is closed
+        func tab(_ t: String) { let e = app.descendants(matching: .any).matching(identifier: "tab-" + t).firstMatch; if e.waitForExistence(timeout: 2) { e.tap(); Thread.sleep(forTimeInterval: 0.4) } }
+        tab("euclid"); hold("Lane 1 step strip", "75-held-lane"); tab("vel"); if !app.descendants(matching: .any)["Lane 2 step strip"].exists { tab("vel") }; hold("Lane 2 step strip", "76-held-lane-over-a-grid")
         app.terminate(); launch(["-fourfold.touchMarks", "YES"]); hold("Out", "74-touch-marks")
     }
 

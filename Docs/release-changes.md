@@ -25,6 +25,7 @@ tests, docs or refactors.
   of the last one's. Edit `Design/AppStore/review-notes.txt`, show Paul, then `ruby Scripts/appstore/listing.rb notes <version> --yes`.
 
 ## Not yet in a build (on main after 1.2.0 (28))
+- (Fourfold and both Minis; Paul 2027-01-02.) New: hold, drag or pinch a lane and its hits and steps show large over the settings below it ("8 of 16"), changing as you change them. It comes a moment after the lane has grown, never for a tap, and goes when the finger is lifted. (device check owed)
 
 ## 1.2.0 (28) — 2027-01-01, cut from `main`; Ableton Link off (Paul: "Please upload with ableton link off"; Apple's multicast approval is asked for and not given yet); uploaded 2027-01-01 (22:02), and on EchoPad the same evening. The first upload since 1.1.0 (18), so TestFlight and the App Store get everything from (19) on with it, the Fourfold Controller plug-in (`Frfc`) included. The Minis are not in it.
 - (Fourfold and both Minis; STACK LIGHTS, Paul 2027-01-01.) Fixed: on the STACK grid a lit cell flashed when only the riff played its rank, so two cells could flash for one stack note. A cell now flashes only for a note the stack plays; the riff shows as its arrow alone. A stack note that is the same as the riff's lights the stack's own cell, also with the two at different octaves, where it stayed dark. The RANKS tiles follow the same rule. The sound is unchanged. (device check owed)

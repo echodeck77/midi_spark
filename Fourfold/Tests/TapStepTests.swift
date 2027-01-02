@@ -117,4 +117,19 @@ final class TapStepTests: XCTestCase {
         euclideousRandomCommitPendingRoll(EuclideousPendingRoll(tab: .riff, landingBeat: 8), into: &m)
         XCTAssertNotNil(m.customHits)
     }
+
+    // MARK: LANE HOLD COUNT (Paul 2027-01-02): "8 of 16" over a held lane's settings
+    func testTheHoldCountSaysWhatTheEuclidTabCounts() {
+        var lines = [line(8, 16), line(3, 8), line(5, 7), line(0, 2)]
+        for i in 0..<4 { let c = euclideousLaneHoldCount(lane: i, lines: lines); XCTAssertEqual(c.hits, lines[i].pulses); XCTAssertEqual(c.steps, lines[i].steps); XCTAssertEqual(c.from, i) }
+        euclideousSliderCommit(.hits, &lines[0], snapshot: lines[0], newValue: 9); XCTAssertEqual(euclideousLaneHoldCount(lane: 0, lines: lines).hits, 9, "a stroke up")
+        euclideousSliderCommit(.steps, &lines[0], snapshot: lines[0], newValue: 6); let c = euclideousLaneHoldCount(lane: 0, lines: lines); XCTAssertEqual(c.steps, 6, "a pinch"); XCTAssertEqual(c.hits, lines[0].pulses); XCTAssertLessThanOrEqual(c.hits, 6)
+        lines[1].euclidFrom = 2; let f = euclideousLaneHoldCount(lane: 1, lines: lines); XCTAssertEqual([f.hits, f.steps, f.from], [5, 7, 2], "a lane that follows another shows that one's, in its colour")
+    }
+    func testTheHoldCountFitsItsTile() {
+        typealias M = EuclideousLaneHoldCountMetrics
+        for w in stride(from: CGFloat(150), through: 900, by: 10) { for h in stride(from: CGFloat(60), through: 700, by: 20) {
+            let n = M.number(in: CGSize(width: w, height: h)); XCTAssertLessThan(M.widest(number: n), w, "\(w) x \(h)"); XCTAssertLessThan(n, h); XCTAssertGreaterThan(n, 34, "larger than the EUCLID tab's own")
+        } }
+    }
 }

@@ -822,6 +822,30 @@ struct EuclidCometBar: View {
     }
 }
 
+/// LANE HOLD COUNT (Paul 2027-01-02): "8 of 16", large, over a lane's settings while a finger holds, drags or pinches its strip. The EUCLID tab's two numbers in their own colours (the hits the lane's, the steps white), on
+/// that tab's tile. It takes every touch on it, so that none reaches a control nobody can see.
+struct EuclideousLaneHoldCount: View {
+    let hits: Int, steps: Int
+    let tint: Color
+    let size: CGSize
+    var radius: CGFloat = EuclideousLaneHoldCountMetrics.radius
+    private typealias M = EuclideousLaneHoldCountMetrics
+    var body: some View {
+        let n = M.number(in: size)
+        HStack(spacing: M.gap(number: n)) {
+            number(hits, n).foregroundColor(tint)
+            Text("of").font(.system(size: M.of(number: n), weight: .bold, design: .monospaced)).foregroundColor(Color(hex: 0x8A909A))
+            number(steps, n).foregroundColor(Color(hex: 0xF2F4F7))
+        }
+        .lineLimit(1).fixedSize()
+        .frame(width: size.width, height: size.height)
+        .background(RoundedRectangle(cornerRadius: radius).fill(Color(hex: 0x22252C)).fourfoldLip())
+        .contentShape(Rectangle()).onTapGesture { }
+        .accessibilityElement(children: .ignore).accessibilityLabel("\(hits) of \(steps)").accessibilityIdentifier("lane-hold-count")
+    }
+    private func number(_ v: Int, _ size: CGFloat) -> Text { Text("\(v)").font(.system(size: size, weight: .heavy, design: .monospaced)).monospacedDigit() }
+}
+
 /// A UIKit pan+pinch bridge — SwiftUI's own `DragGesture` doesn't distinguish touch COUNT, only
 /// position, and the EUCLID bar needs a genuine 1-vs-2-finger distinction (1 finger = this lane,
 /// 2 fingers = every lane). Touch count is LATCHED at `.began`, not re-read every `.changed`, so

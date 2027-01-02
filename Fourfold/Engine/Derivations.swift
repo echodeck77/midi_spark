@@ -6329,6 +6329,24 @@ func euclideousRhythmTabCounts(lane: Int, lines: [EuclidLine]) -> (hits: String,
     let line = lane >= 0 && lane < lines.count ? lines[lane] : EuclidLine()
     return (euclideousSliderValueText(.hits, line), euclideousSliderValueText(.steps, line))
 }
+/// LANE HOLD COUNT (Paul 2027-01-02): what the large "8 of 16" over a held lane's settings says: the HITS and STEPS of the pattern the lane plays, as the EUCLID tab's two steppers count them (a lane that
+/// follows or borrows: of the lane it takes them from), and `from`, the lane whose colour the hits wear, as the strip's cells do.
+func euclideousLaneHoldCount(lane: Int, lines: [EuclidLine]) -> (hits: Int, steps: Int, from: Int) {
+    if let partner = euclideousRhythmBorrowPartner(lane: lane, lines: lines), let e = euclideousEffectivePattern(lane: lane, lines: lines) { return (e.buf.prefix(e.n).filter { $0 }.count, e.n, partner) }
+    let e = euclideousEffectiveEuclid(lines, lane)
+    return (e.pulses, e.steps, e.root)
+}
+/// Its sizes, all from the tile's own, so that "16 of 16" fits every card and box it lies over, and its times.
+enum EuclideousLaneHoldCountMetrics {
+    /// It comes when the strip has finished growing (`EuclidLaneBox`: 0.12 s after `EuclideousRingPress.holdSeconds`), and goes with the finger.
+    static let delay: Double = 0.12, fadeIn: Double = 0.15, fadeOut: Double = 0.1
+    static let radius: CGFloat = 9
+    static func number(in size: CGSize) -> CGFloat { max(20, min(140, size.width * 0.27, size.height * 0.6)) }
+    static func of(number: CGFloat) -> CGFloat { max(11, number * 0.28) }
+    static func gap(number: CGFloat) -> CGFloat { number * 0.13 }
+    /// "16 of 16" as wide as it gets: a digit of the heavy monospaced face is under 0.63 of its size.
+    static func widest(number: CGFloat) -> CGFloat { (4 * number + 2 * of(number: number)) * 0.63 + 2 * gap(number: number) }
+}
 /// §7.1 (LISTEN REBUILT, 2026-10-23): a borrowing lane's RHYTHM header shows the LINK instead of a count —
 /// "← n" (the source lane, 1-based) — since §7's "a tab is either fully the lane's own or fully paused"
 /// means the hits/steps number isn't the thing to show any more (`euclideousRhythmTabCounts`, above, still

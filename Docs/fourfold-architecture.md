@@ -355,6 +355,9 @@ Detail and history: the archive and the status log.
 - **Page wiring** is `Fourfold/Shared/FourfoldRootView.swift` — state in ONE `ObservableObject` on
   purpose (a big @State struct copied into 60 closures blew the extension's 1 MB main-thread stack).
   Keep new page leaves `AnyView`-returning functions; `Scripts/debug-frame-sizes.py` measures frames.
+- **LANE HOLD COUNT (2027-01-02).** "8 of 16" over the settings under a strip that a finger holds, drags or pinches: `EuclideousPage.laneHoldCount` (a card's own lane; all four strips over the small window's card, the Minis' box and the Controller's
+  card), on the same state that makes the strip grow (`singleTouchedLanes`, set by `euclidStripTouchHold` after 0.3 s), faded in 0.12 s later. What it says: `euclideousLaneHoldCount` only (the EUCLID tab's numbers; a follower's are its root's); its sizes and times:
+  `EuclideousLaneHoldCountMetrics`. Proofs: `TapStepTests` (two), `FourfoldLaneHoldCountUITests`.
 - **What takes the finger is never inside what grows under it** (2026-12-27). Before iPadOS 18 a UIKit pan goes deaf when a `.scaleEffect` round it changes during the touch. A lane's strip grows 7 % after 0.3 s, so `EuclidLaneBox` lays the bar's pad (`EuclidCometBar.gesturePad`) over the box after the scale. Proof: `HeldDragTests`,
   `FourfoldShortDragUITests.testTheLaneStripAfterARest` (on 17.5).
 - **A KIT box is written by `EuclidLine.setSwapBox` alone** (PICK, its count, OFFSET, DELAY), and not when it shows that value already: an unset field and its default look the same but are two documents, and two documents are an undo step.
