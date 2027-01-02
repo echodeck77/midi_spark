@@ -1296,7 +1296,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         guard fourfoldScenesEnabled, sceneTimer == nil, !sceneClockManual else { return }
         let t = DispatchSource.makeTimerSource(queue: .main)
         t.schedule(deadline: .now() + 0.1, repeating: 1.0 / 30, leeway: .milliseconds(4))
-        t.setEventHandler { [weak self] in self?.sceneClockTick() }
+        t.setEventHandler { [weak self] in if let self { self.sceneClockTick(); FourfoldEmitterDesk.shared.tick(self) } }      // (…and EMITTER TOGGLES §3.7: a cue lands, window open or not)
         t.resume()
         sceneTimer = t
     }
@@ -1932,12 +1932,29 @@ public class FourfoldAudioUnit: AUAudioUnit {
     private func takeInstanceID(from state: [String: Any]?) {
         let saved = FourfoldInstanceID.valid(state?[Self.instanceKey])
         guard joinsInstances, saved != nil || state?[Self.stateKey] != nil else { return }
-        onMain { [weak self] in if let self { FourfoldInstanceList.shared.given(self, saved) } }
+        if let saved { broughtID.set(saved); idOnItsWay.set(true); lookUpEmitters() }
+        onMain { [weak self] in if let self { FourfoldInstanceList.shared.given(self, saved); self.idOnItsWay.set(false); self.emittersClaimed() } }
+    }
+
+    // MARK: EMITTER TOGGLES ON THE CONTROLLER (Docs/ferry-controller-toggles.md): this instance's four toggles. Nothing of them is in the document or in what this instance saves (§1.3)
+    let emitters = FourfoldEmitters()
+    private let broughtID = FourfoldLocked<String?>(nil), emittersLookedUp = FourfoldLocked(false), idOnItsWay = FourfoldLocked(false)
+    /// §3.5: on the thread its host is on, before it can make a sound: a Controller's session says that these are out.
+    private func lookUpEmitters() {
+        guard let id = broughtID.get() else { return }
+        let out = FourfoldEmitterStore.shared.get(id)
+        if out != 0 { emittersLookedUp.set(true); kernel.setEmitterWord(.init(out: out, after: out, serial: 255)) }
+    }
+    /// …and a moment later, on the main thread: the Controller has found it on the list and said so itself (`FourfoldEmitterDesk.hold`), or nobody has it, and every emitter is in: a copy its host has made, say, with an ID of its own.
+    private func emittersClaimed() {
+        guard emittersLookedUp.get(), membership.prepared, !idOnItsWay.get() else { return }      // (not before the list knows whose ID it is)
+        emittersLookedUp.set(false); FourfoldEmitterDesk.shared.say(self)
     }
     private func instancePrepared() {
         let list = FourfoldInstanceList.shared, was = instanceDrum, there = list.live.contains { $0 === self }
         membership.unit = self; membership.prepared = true; instanceDrum = isDrumSession
         list.join(self)
+        emittersClaimed()
         if there, was != instanceDrum { list.changed(self) }                                          // its host stopped it, gave it a session of the other mode and started it again, all within the second
     }
     private func instanceModeMayHaveChanged() {
@@ -1966,7 +1983,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
         kernel.reset()
         attachSpillTapeIfNeeded()
         startTapeDrain()
-        if joinsInstances { onMain { [weak self] in self?.instancePrepared() } }
+        if joinsInstances { lookUpEmitters(); onMain { [weak self] in self?.instancePrepared() } }
     }
 
     /// LOADED LANES PLAY (ferry 2026-12-24) §2.5: a line for every session load and every transport start — each lane's PLAY in the document and in the snapshot the engine is using.
@@ -2023,6 +2040,26 @@ public class FourfoldAudioUnit: AUAudioUnit {
             }
             return noErr
         }
+    }
+}
+
+extension FourfoldAudioUnit: FourfoldEmitterUnit {
+    var emitterClock: FourfoldEmitterClock {
+        let nd = kernelDiagnostics()
+        return .init(running: nd.playing, beat: nd.beat, tempo: nd.tempo, barBeats: nd.beatsPerBar > 0 ? nd.beatsPerBar : 4, buffer: emitterBuffer, run: sceneRun)
+    }
+    var emitterSeen: FourfoldEmitterSeen { kernel.emitterSeen() }
+    func sendEmitters(_ w: FourfoldEmitterWord) { kernel.setEmitterWord(w) }
+    private var emitterBuffer: Double { let sr = outputBusses[0].format.sampleRate; return sr > 0 ? Double(kernel.lastFrames) / sr : 0 }
+    /// §2.4. FEEL and NUDGE are a drum lane's; while a scene is queued, which may land on the same line, as early as they go.
+    var emitterEarly: Double {
+        guard isDrumSession else { return 0 }
+        let tempo = max(1, emitterClock.tempo), ms = tempo / 60_000
+        if sceneQueued != nil { return 3 * euclideousDrumFeelBeats(step: 4) + 20 * ms }
+        return document.euclideousLinesResolved.map { l in
+            let feel = l.drumPadXParamResolved.param == .feel ? euclideousDrumFeelBeats(step: l.drumPadXStepResolved) : 0
+            return max(0, -(feel + Double(min(l.riffNudgeResolved, l.stackNudgeResolved)) * ms))
+        }.max() ?? 0
     }
 }
 

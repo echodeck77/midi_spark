@@ -163,6 +163,12 @@ final class Kernel {
     private var sceneLive: UInt64 = 0
     func setSceneLive(held: Bool, rev: UInt32) { sceneLive = FourfoldSceneLive.word(held: held, rev: rev) }
     func sceneLandedToken() -> UInt64 { router.sceneLandedToken }
+    /// EMITTER TOGGLES (Docs/ferry-controller-toggles.md §2.1): the outputs a Controller has put out, and the line they change on (`FourfoldEmitterWord`). 0 = none, nothing waiting: what there is with no Controller. And what the render
+    /// thread says back (`FourfoldEmitterSeen`).
+    private var emitterWord: UInt64 = 0
+    func setEmitterWord(_ w: FourfoldEmitterWord) { emitterWord = w.packed }
+    private(set) var lastFrames = 0      // the last buffer's length: how far ahead a line must be to be cued for (§3.1)
+    func emitterSeen() -> FourfoldEmitterSeen { FourfoldEmitterSeen(router.gateSeen) }
     func sceneLandedBeat() -> Double { router.sceneLandedBeat }
     func sceneRun() -> UInt32 { router.sceneRun }
     func sceneStartDeadToken() -> UInt64 { router.sceneStartDeadToken }
@@ -564,7 +570,7 @@ final class Kernel {
         let reelWinBeats = Double(frameCount) * reelBps
         let run = tapeRecorder.follow(playing: playing, beatPos: beatPos, windowBeats: reelWinBeats, barBeats: beatsPerBar)
         let loopWindow = ReelLooper.Window(playing: playing, beat: beatPos, beats: reelWinBeats, barBeats: beatsPerBar, sample: reelWinStart, frames: Int64(frameCount), beatsPerSample: reelBps, run: run, running: playing || freeRunActive)
-        looper.begin(loopWindow, wire: wire)
+        looper.begin(loopWindow, wire: wire, shut: emitterSeen().out)
         tapeRecorder.beginWindow(run, playing: playing, beatPos: beatPos, windowBeats: reelWinBeats, tempo: tempo, cycleBeats: reelCycleBeats, sampleStart: reelWinStart, beatsPerSample: reelBps, barBeats: beatsPerBar, hearing: wire.hearing)
         if tapeRecorder.resumed { wire.eachStanding { tapeRecorder.stand(cable: $0, $1, $2, $3) } }      // the tape picks up after a loop: what the live engine holds, and where it has its controllers
         if looper.isLooping, panicRequested || euclideousAllNotesOffRequested {      // the Router's own PANIC and ALL NOTES OFF are not heard while a loop has the output: the host must get them all the same
@@ -625,6 +631,7 @@ final class Kernel {
         // the Router can date each note-on for the page's "HIT lane step t" line. Debug builds only; two scalar writes.
         router.debugWindowHostSeconds = timestamp.pointee.mFlags.contains(.hostTimeValid) ? debugHostSeconds(timestamp.pointee.mHostTime) : 0
         #endif
+        lastFrames = Int(frameCount)
         router.processScenes(staged: store?.acquireStaged(), sceneLive: sceneLive, box: box, pool: pool,
                         playing: rPlaying, beatPos: rBeat, tempo: tempo, beatsPerBar: beatsPerBar,
                         sampleRate: sampleRate,
@@ -647,7 +654,7 @@ final class Kernel {
                         euclideousRiffRankHold: euclideousRiffRankHold,
                         euclideousStackRankHold: euclideousStackRankHold,
                         euclideousLoopLo: euclideousLoopLo, euclideousLoopHi: euclideousLoopHi,
-                        sceneFlush: flushRequested, hostPlaying: playing,
+                        sceneFlush: flushRequested, hostPlaying: playing, emitterWord: emitterWord,
                         out: replayingLoop ? reelSilentTap : reelTap, diag: &diag)   // → reelTap (reel + session tape) → wire → liveEmitter; or, while a PASS replays, the silent tap (session tape only)
         }
         looper.play(loopWindow, wire: wire)      // REEL LOOPS §4: after the Router, so the window the loop starts in goes out in time order

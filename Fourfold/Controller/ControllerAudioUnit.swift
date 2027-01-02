@@ -6,7 +6,7 @@ import AVFoundation
 import AudioToolbox
 
 final class FourfoldControllerAudioUnit: AUAudioUnit {
-    /// §1.2. **PROVISIONAL until Paul confirms it, and for ever once a build with it is released.** Type and maker are Fourfold's. Keep in step with the second entry in `Fourfold/AU/Info.plist`.
+    /// §1.2. **FINAL (Paul 2027-01-02): never change it.** Type and maker are Fourfold's. Keep in step with the second entry in `Fourfold/AU/Info.plist`.
     static let subType = "Frfc".utf8.reduce(OSType(0)) { $0 << 8 | OSType($1) }
 
     private var inBusses: AUAudioUnitBusArray!, outBusses: AUAudioUnitBusArray!
@@ -28,7 +28,7 @@ final class FourfoldControllerAudioUnit: AUAudioUnit {
         return s
     }
 
-    // MARK: §3.5 what its host saves: the two chosen IDs, and nothing else of its own
+    // MARK: §3.5 what its host saves: the two chosen IDs, and the outputs of each that are out (EMITTER TOGGLES §3.5)
     private static let stateKey = "com.paulbarrett.fourfold.controller"
     /// The host reads it on its own thread, as it saves.
     private final class Saved {
@@ -43,6 +43,7 @@ final class FourfoldControllerAudioUnit: AUAudioUnit {
         set {
             guard let ids = newValue?[Self.stateKey] as? [String: Any] else { return }
             saved.set(ids)                                                 // (asked for again at once, on this thread, it is what was given)
+            FourfoldControllerState.brought(ids)
             if Thread.isMainThread { state.restore(ids) } else { DispatchQueue.main.async { [weak self] in self?.state.restore(ids) } }
         }
     }

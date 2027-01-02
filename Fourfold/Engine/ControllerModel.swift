@@ -30,6 +30,9 @@ enum FourfoldControllerSide: Int, CaseIterable { case left = 0, right; var other
 /// §3.3 to §3.6: the two sides and what each has chosen. A choice is an ID; the instance it belongs to may not be there yet, or may have gone.
 struct FourfoldControllerChoice: Equatable {
     private(set) var ids: [String?] = [nil, nil]                                                   // nil: this side has never had a choice
+    /// EMITTER TOGGLES (2027-01-02) §3.5: the outputs of each side's instance that are out (bit 0 = A), as saved. They go with the ID. `brings`: read from a session, and the instance has not been told yet.
+    private(set) var outs: [UInt8] = [0, 0]
+    private(set) var brings = [false, false]
     private var keys: [ObjectIdentifier?] = [nil, nil]                                             // the instance each is connected to; nil as soon as it is off the list, for a new one can be made in memory just where it was
     private var filled: [Double?] = [nil, nil]                                                     // when a side last filled itself; nil: it was chosen
 
@@ -37,9 +40,17 @@ struct FourfoldControllerChoice: Equatable {
     init(saved: [String: Any]? = nil) {
         ids = ["left", "right"].map { FourfoldInstanceID.valid(saved?[$0]) }
         if ids[0] != nil, ids[0] == ids[1] { ids[1] = nil }                                        // (one instance is never on both sides)
+        outs = ["leftOut", "rightOut"].enumerated().map { i, k in ids[i] == nil ? 0 : ((saved?[k] as? NSNumber)?.intValue).map { UInt8(truncatingIfNeeded: $0) & 0x0F } ?? 0 }
+        brings = ids.map { $0 != nil }
     }
-    /// §1, §3.5: all that a Controller saves.
-    var saved: [String: Any] { var s: [String: Any] = [:]; if let l = ids[0] { s["left"] = l }; if let r = ids[1] { s["right"] = r }; return s }
+    /// §1, §3.5: all that a Controller saves. With every emitter in, what 1.2.0 saved; 1.2.0 passes over the two keys it does not know.
+    var saved: [String: Any] {
+        var s: [String: Any] = [:]
+        for (i, k) in ["left", "right"].enumerated() { if let id = ids[i] { s[k] = id; if outs[i] != 0 { s[k + "Out"] = Int(outs[i]) } } }
+        return s
+    }
+    /// What the session brought an instance has been given to it; from here on a side saves what the instance has.
+    mutating func has(_ out: UInt8, _ s: FourfoldControllerSide) { outs[s.rawValue] = out; brings[s.rawValue] = false }
 
     func id(_ s: FourfoldControllerSide) -> String? { ids[s.rawValue] }
     /// The instance on a side, if it is there: nil reads "–".
@@ -52,6 +63,7 @@ struct FourfoldControllerChoice: Equatable {
             guard let id = ids[i], !list.contains(where: { $0.id == id }) else { continue }
             if let k = keys[i], let there = list.first(where: { $0.key == k }) { ids[i] = ids.contains(there.id) ? nil : there.id }
             else if let f = filled[i], now - f < FourfoldInstanceList.justStopped, !asleep(id) { ids[i] = nil }
+            if ids[i] == nil { outs[i] = 0; brings[i] = false }
         }
         // §3.4: the left takes the first MELODIC instance, the right the first DRUM one; if only one mode is there, the first two, left then right. (An instance is on one side only: where the rule names the other side's, the first that is free.)
         let oneMode = Set(list.map { $0.drum }).count < 2
@@ -65,7 +77,7 @@ struct FourfoldControllerChoice: Equatable {
     mutating func choose(_ id: String, _ s: FourfoldControllerSide, in list: [FourfoldControllerInstance]) {
         guard list.contains(where: { $0.id == id }) else { return }
         let me = s.rawValue, other = s.other.rawValue
-        if ids[other] == id { ids.swapAt(0, 1); keys.swapAt(0, 1); filled = [nil, nil] } else { ids[me] = id; keys[me] = nil; filled[me] = nil }
+        if ids[other] == id { ids.swapAt(0, 1); keys.swapAt(0, 1); outs.swapAt(0, 1); brings.swapAt(0, 1); filled = [nil, nil] } else { if ids[me] != id { outs[me] = 0; brings[me] = false }; ids[me] = id; keys[me] = nil; filled[me] = nil }
         update(list)
     }
 }
