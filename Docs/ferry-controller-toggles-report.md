@@ -83,5 +83,16 @@ If "on" costs clearly more than "off", the lights go. If table A is bad, step 2 
 - **5.1.** An output that is out also stands still on OUT: its cells don't flash.
 - **Found, older, left alone:** two overlapping ratchet strikes of one key may end at each other's time.
 
-**Existing tests changed, and why:** `FourfoldControllerTests` (the frames' expected numbers: the card is 52 lower; the toggles are in the sweep); `HardeningCorpus.box`, a helper, can take a session load's stamp. The Controller's UI-test stage gives it 52 more height, so its tests see the page they saw before.
+- **Fixed on the way, mine:** the row kept a Fourfold alive after its host had removed it, for as long as the Controller showed it. Found by the harness's grid check.
+
+## 6. What ran
+
+- **Unit tests (macOS, `-O`), every class, 4,193 passed, 9 skipped, 0 failed.** One class failed in that run (two of my scratch values were not reset at a session load; nobody could hear it); mended, and it passes, with test 1, the gate, the toggles, the row, the scenes' router, the CCs and the outputs' fuzz run again after it. Run as one bundle built by `swiftc`, one process per class, **not by Xcode**: the iMac's disk had no room for an Xcode build.
+- **Golden:** identical, octaves kept too. **`--alloc`:** 0 over 118 documents, two of them new: toggles going out and in every 50 windows with mutes and ratchets, and with scenes landing. **`--instances`** 50, **`--grids`** 76, **`--history`** 61: all pass.
+- **The Controller's finger tests, 27, two of them new:** all have passed. 22 on iPadOS 27.3; the other five on 26.5: two need a scene captured by a long press, which that 27.3 simulator can't do on main either, and three failed while the iMac was busy with the unit tests.
+- **Type-checked for iOS 15:** Fourfold and both Minis. **Not run:** an Xcode build of the app, the Minis' own UI tests, VoiceOver by ear, anything on a device.
+
+**Existing tests changed, and why:** `FourfoldControllerTests` (the frames' expected numbers: the card is 52 lower; the toggles are in the sweep); `HardeningCorpus.box`, a helper, can take a session load's stamp. The Controller's UI-test stage gives it 52 more height, so its tests see the page they saw before; the memory audit has two documents more.
+
+**The branch's last commit:** the one that holds this text (`git log -1 origin/feature/controller-toggles`); its hash is in the reply.
 
