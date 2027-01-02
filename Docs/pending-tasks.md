@@ -42,6 +42,15 @@ Main with MINI MELODIC 2 (steps 1 to 6) and CC PARTS merged (29 December, evenin
 - [x] The website's privacy page said MIDI is only stored in recordings "you choose to save"; the session tape is kept by itself. Corrected and live (site `283cacb`).
 - [ ] Fourfold Controller comes back with `sh Scripts/controller-switch.sh on`, on Paul's word. Sessions saved while it is out hold no ID for it, so it will not find its two Fourfolds again by itself.
 
+## ★ EMITTER TOGGLES ON THE CONTROLLER (2027-01-02; four decks, step 1; **branch `feature/controller-toggles`, NOT on main: waits for Paul's word**; ferry `Docs/ferry-controller-toggles.md`, report `Docs/ferry-controller-toggles-report.md`; log of the same day)
+- [ ] Paul: merge it or not. Before a merge: `git rebase origin/main`, then Xcode's own full suite, the Controller's UI tests by `controller-ui.sh` and the Minis' (`mini-tests.sh`): see the report for which ran.
+- [ ] Owed from the iPad: the table (§8: TIME, and BUSY with the lights on and off; the steps are in the report, 4a), on a development build. If the lights cost too much, they go; if TIME is bad, step 2 waits.
+- [ ] Owed from Paul's ears in AUM: §9's eight points (report, 4b).
+- [ ] CONFIRM (Claude desktop's choices, built): a cue lands on the next bar line by itself (a GO button may come); a note of an emitter that goes out always ends at the line; the toggles work with nothing routed and in random and lock mode; what is out stays out when the Controller goes, until the transport stops; the looks.
+- [ ] CONFIRM (mine): the end is 1 ms before the line, sooner only by how early the incoming notes can be; saved is what has landed, not what waits; chosen again while still out, an instance keeps what is out; the lights stand still when stopped; an output that is out also stands still on OUT.
+- [ ] DECIDE (Paul), small: LANES on a stacked Controller as small as 480 × 760 is at 56 % of its size now that the row is there. Leave it, or have small stacked windows give way in some other manner.
+- [ ] Later steps, none given yet: presets on a deck, four decks, the sequence. Reply 2's question 1 (shared or separate channels) can wait, says the ferry.
+
 ## ★ THE SWEEP ON OUT (2027-01-02; Paul: "On the output grid, I want dragging to be supported, but only horizontally or vertically along the same row or column. If it's being turned on, then the subsequent cells will be enabled, or vice versa.")
 - [x] Built for Fourfold and both Minis: a drag over the routing buttons, one undo step.
 - [ ] CONFIRM (Paul), mine: the grid shows every button at once, but the sound changes when the finger lifts, as with a tap. A row takes riffs and stacks (drums and kits) alike. Buttons passed stay changed if the finger turns back. PLAY, M and S are not swept.

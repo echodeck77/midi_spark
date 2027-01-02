@@ -1744,3 +1744,11 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - **Reel, long windows (2027-01-02):** with ten minutes or more recorded, ×2 up to 256 and on: the reel plays on with no click at each tap, also with −1 or +1 held near the end of the window, in AUM with a small buffer and in Low Power Mode; the rolls follow without a stutter; EXPORT of a long window opens in a DAW at its full length. Hold ‹ › −1 +1: they go on moving and stop with the finger.
 - **Reel, an output's filter (2027-01-02):** with a CC on an output that rests in the looped bars and plays in the next ones: press ×2 or +1, or FOLLOW. Its first notes have the filter they were recorded with, not the one the live session has now.
 - **Reel, the split strip (2027-01-02):** after nine minutes or more at 120 BPM the reel's strip is in two. Each part is easy to hit with a finger and never takes the other's touch; a drag below picks out a few bars, a drag above goes anywhere in the session, and neither stutters in a session of an hour or more; the times and bar numbers can be read; light mode too. In AUM, in a small window, all of it has room.
+
+### EMITTER TOGGLES ON THE CONTROLLER (2027-01-02; branch `feature/controller-toggles`, in no build; steps in `Docs/ferry-controller-toggles-report.md`, 4a and 4b)
+- Two Fourfolds on two synths, one emitter cued out and one in for the same bar: they swap on the line with no gap; the same on one synth and one channel: nothing cut short after it, nothing hanging.
+- A long chord cued out stops at the bar; a drum kit on A comes in on one tap; a scene change moves no toggle.
+- Controller removed: no sound appears; the grey output's M lets it in and stays unlit. And the Fourfold that a Controller showed, removed from AUM, really goes.
+- Saved, AUM force-quit and reopened: the same emitters are out, with no blip from them at the start.
+- The table: TIME, and BUSY with the lights on and off, SCENES and LANES, with AUM's DSP figure.
+- The row by eye and by finger on the iPad: the letters read at arm's length, the lights follow the sound, a cued toggle is plainly waiting, light mode.
