@@ -16874,3 +16874,10 @@ Symbols: `midi_spark-outms/build/device-release`; build 26's in `build/symbols-2
 ### 2027-01-02 — BUILD 1.2.0 (31): EchoPad (`fix/reel-position-and-outputs`)
 - **Asked (Paul):** "Yes" to building 1.2.0 (31) with the reel fixes and installing it on EchoPad, over whatever was running.
 - **Done:** a Release build of main `f4856dab` with the build number raised, Link off, signature valid; installed at 04:02. AUM was open with no Fourfold running in it. Fourfold only: the Minis have no reel. Nothing opened by me. Not uploaded.
+
+### 2027-01-02 — 1.2.0 (31) ON TESTFLIGHT, and `release/1.2.0-31`
+- **Asked (Paul):** "Upload the latest main to TestFlight and I'm the latest release branch." Read as: and make it the latest release branch (the one before is `release/1.1.0-18`).
+- **Done:** main `19eadd5e` archived in Release as it stood, build number kept (TestFlight had 28), Link off; "Upload succeeded" at 07:42, Apple still processing it then. `release/1.2.0-31` cut from that commit and pushed; it ends with this record.
+- **Checked on the archive:** 1.2.0 (31) on the app and the plug-in, both signatures valid, iPad only, iOS 15, both privacy files, `Frfd` and `Frfc`, no Link, the reel's new texts in both. No tests rerun: only the build number and docs differ from the tested `f4856dab`.
+- **Found:** with the iMac's screen LOCKED the upload fails at once ("Failed to Use Accounts"; under it "missing Xcode-Username" and -25308 "User interaction is not allowed"). It went through once the screen was unlocked, without a new sign-in. Archiving works while locked.
+- Archive with symbols: `midi_spark-reel/build/Fourfold-31.xcarchive`; keep it until the next public build.
