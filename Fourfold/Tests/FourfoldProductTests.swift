@@ -237,7 +237,7 @@ final class FourfoldProductTests: XCTestCase {
             return try XCTUnwrap(((p["NSExtension"] as? [String: Any])?["NSExtensionAttributes"] as? [String: Any])?["AudioComponents"] as? [[String: Any]])
         }
         let fourfolds = try components("Fourfold/AU/Info.plist"), a = try XCTUnwrap(fourfolds.first)
-        XCTAssertEqual(a["subtype"] as? String, full.audioUnitSubtype); XCTAssertEqual(a["name"] as? String, "Paul Barrett: Fourfold Euclidean Sequencer"); XCTAssertTrue(full.hasController); XCTAssertEqual(fourfolds.count, 2)
+        XCTAssertEqual(a["subtype"] as? String, full.audioUnitSubtype); XCTAssertEqual(a["name"] as? String, "Paul Barrett: Fourfold Euclidean Sequencer"); XCTAssertEqual(full.hasController, fourfoldControllerShips); XCTAssertEqual(fourfolds.count, fourfoldControllerShips ? 2 : 1, "the plist and the switch agree (Scripts/controller-switch.sh)")
         for (mini, path, name) in plist {
             let its = try components(path), b = try XCTUnwrap(its.first)
             XCTAssertEqual(its.count, 1, "§1.5: one plug-in, no Controller entry"); XCTAssertFalse(mini.hasController, "…and none of its instances joins a list for one")

@@ -36,6 +36,7 @@ PICS = {
     "lanestrip":           ("m-tab-riff", STRIP[1], 760),
     "lanestrip-drum":      ("d-tab-kit-layer", STRIP[1], 760),   # any drum shot holds lane 1's strip: use one with a hit sounding and a kit drum's chip in it (2026-12-27: this one)
     "harmony":             ("m-harmony", PAGE, 1300),
+    "reel":                ("m-reel", PAGE, 1300),
     # MELODIC lane tabs (EUCLID is the same card in both modes)
     "card-pool-melodic":   ("m-tab-pool", CARD[1], 760),
     "card-euclid":         ("m-tab-euclid", CARD[1], 760),

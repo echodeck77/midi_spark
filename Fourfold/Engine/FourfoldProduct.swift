@@ -60,6 +60,10 @@ struct FourfoldFeatures: Equatable {
 
 // MARK: - §1 the product
 
+/// Whether a host lists Fourfold Controller beside Fourfold (Paul, 2027-01-02: "Fourfold controller should be removed from this release"). Never edit it by hand: `Scripts/controller-switch.sh on|off` changes it together with the
+/// extension's `Info.plist`. Off, no Fourfold joins the Controller's list or saves an ID for it, as in the Minis; a session that has an ID opens as ever.
+let fourfoldControllerShips = false
+
 enum FourfoldProduct: CaseIterable {
     case fourfold, miniMelodic, miniDrums
 
@@ -84,7 +88,8 @@ enum FourfoldProduct: CaseIterable {
     /// The first of the app's fixed CoreMIDI ids (+0…4 the sources, +10 Fourfold's destination): another app remembers a connection by them, and an iPad can run all three apps at once, so the ranges never touch.
     var midiUniqueIDBase: Int32 { switch self { case .fourfold: return 0x4652_4644; case .miniMelodic: return 0x4652_4D00; case .miniDrums: return 0x4652_4B00 } }   // "FRFD" · "FRM\0" · "FRK\0"
     /// §1.5: Fourfold's extension holds a second plug-in, the Controller. A Mini's holds one and has nothing for a Controller to find: its instances join no list and save no ID (FOURFOLD CONTROLLER §2).
-    var hasController: Bool { self == .fourfold }
+    /// Out of every build since 2027-01-02 (Paul): see `fourfoldControllerShips`.
+    var hasController: Bool { self == .fourfold && fourfoldControllerShips }
     /// The plug-in view's size when the host asks for one. The host has the last word (§1.5). The Minis': the width the first ferry is drawn at, and tall enough for the TALL strips with 4 to spare.
     var plugInSize: CGSize { self == .fourfold ? CGSize(width: 760, height: 480) : CGSize(width: 402, height: 712) }
     /// The lane tab shown first: POOL (Fourfold, OPENING VIEW); EUCLID, or KIT in Mini Drums (§6.5).

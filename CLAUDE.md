@@ -130,7 +130,7 @@ Partner-Claude inbox/outbox (`_dear_claude_code/`, `_dear_claude/`, gitignored, 
 - **A write the page makes without the user** must run inside `au.stabiliseDocument { }`.
 - **Factory presets are APPEND ONLY** (a host stores a preset by number).
 - **Retired fields still decode and round-trip** — don't read them, don't delete their decode.
-- **Ableton Link is compiled OUT until after release**; never commit `link-switch.sh on`.
+- **Ableton Link is compiled OUT until after release**; never commit `link-switch.sh on`. **Fourfold Controller is out of the extension too** (Paul 2027-01-02); never commit `controller-switch.sh on` without his word.
 - **Trust a passing suite for the engine; the SwiftUI views have no unit-test reach** — layout,
   gesture feel and legibility need UI tests or the device, and go in the device-debt list.
 

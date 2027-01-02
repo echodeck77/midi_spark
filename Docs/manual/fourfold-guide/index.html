@@ -76,6 +76,7 @@
   <a href="#modes">Melodic &amp; drum</a>
   <a href="#tour">Around the screen</a>
   <a href="#scenes">Scenes</a>
+  <a href="#reel">The reel</a>
   <a href="#start">Getting started</a>
   <a href="#live">Playing live</a>
   <a href="#drum">Drum mode</a>
@@ -114,7 +115,7 @@
 <h3>Header and tabs</h3>
 <figure class="wide">
   <img src="img/header.jpg" alt="Header bar in a melodic session">
-  <figcaption><b>Header</b>Undo and redo, then the MELODIC | DRUM switch. Next come the key and the chord that's playing: tap them to open the Harmony page, where you set the key and chord progressions. HOLD and LATCH keep notes you've played going after you let go. RIFF and STACK switch that part on or off for all four lanes. The folder holds presets, ? opens this guide, and the gear holds settings.</figcaption>
+  <figcaption><b>Header</b>Undo and redo, then the MELODIC | DRUM switch. Next comes the key, with the chord that's playing where there's room for it: tap it to open the Harmony page, where you set the key and chord progressions. HOLD and LATCH keep notes you've played going after you let go. RIFF and STACK switch that part on or off for all four lanes. The folder holds presets, the tape button opens <a href="#reel">the reel</a>, ? opens this guide, and the gear holds settings.</figcaption>
 </figure>
 <figure class="wide">
   <img src="img/tabs.jpg" alt="Lane tab strip in a melodic session">
@@ -133,7 +134,7 @@
   <li><strong>Which lanes follow which grid:</strong> the coloured dots next to each grid's number show the lanes using it. Each lane picks 1 or 2 under SOURCES on the POOL tab.</li>
   <li><strong>MIDI IN:</strong> shows the notes you're holding. With OCTAVES set to IGNORE, played notes are folded into each lane's range. KEEP plays them in the octave you played them.</li>
 </ul>
-<p class="prose">The header shows each grid's current chord, followed by the next one.</p>
+<p class="prose">Where there's room, the header shows each grid's current chord, followed by the next one.</p>
 
 <h3>Lane tabs</h3>
 <div class="figs">
@@ -196,7 +197,7 @@
 <div class="figs">
   <figure>
     <img src="img/out-grid.jpg" alt="OUT panel">
-    <figcaption><b>OUT</b>What each output is sending. Outputs A–D run down the side and the lanes across the top, with two buttons where they meet: the lane's riff and its stack. A coloured button is playing to that output, and a grey one is routed there but switched off. Tap a button to route it or to take it away. The bars in a button light as its notes sound, and the name under them is the last note it sent. Tap an output's letter or a lane's number to mute it.</figcaption>
+    <figcaption><b>OUT</b>What each output is sending. Outputs A–D are the rows, with their letters at the right, and the lanes are the columns. Two buttons sit where they meet: the lane's riff and its stack. Tap a button to route that part to the output or to take it away, or drag along a row or a column to set several at once. The bars in a button light as its notes sound, and the name under them is the last note it sent. Over each part are its PLAY button and an S for solo. Beside each output are an M for mute and an S.</figcaption>
   </figure>
   <figure>
     <img src="img/out-ratch.jpg" alt="RATCH panel">
@@ -208,7 +209,7 @@
   </figure>
   <figure>
     <img src="img/out-cc-edit.jpg" alt="CC slot editor">
-    <figcaption><b>CC editor</b>Long-press a slot to set its CC number, the lane that drives it, and how the value moves between hits.</figcaption>
+    <figcaption><b>CC editor</b>Long-press a slot to set its CC number, the lane and part it follows, and how the value moves between hits.</figcaption>
   </figure>
 </div>
 
@@ -229,7 +230,7 @@
   <li><strong><span class="ctl">RESTART | CARRY</span>:</strong> what the lanes do when a scene arrives. <span class="ctl">RESTART</span> lines them up with the host's four-bar phrase, so a scene that comes in on bar 3 plays its own bar 3. <span class="ctl">CARRY</span> leaves each lane where it was in its pattern. The chords play on either way.</li>
 </ul>
 <h3>What a scene holds</h3>
-<p>All four lanes with everything on their tabs, the grids, the key and both chord progressions, and the mutes, ratchets and CCs. <span class="ctl">HOLD</span> and <span class="ctl">LATCH</span>, the <span class="ctl">RIFF</span> and <span class="ctl">STACK</span> switches in the header, the tempo and your MIDI channels aren't part of a scene, so they stay as they are when scenes change.</p>
+<p>All four lanes with everything on their tabs, the grids, the key and both chord progressions, and the mutes, solos, ratchets and CCs. <span class="ctl">HOLD</span> and <span class="ctl">LATCH</span>, the <span class="ctl">RIFF</span> and <span class="ctl">STACK</span> switches in the header, the tempo and your MIDI channels aren't part of a scene, so they stay as they are when scenes change.</p>
 <h3>REVERT</h3>
 <p>A dot on the playing slot means you've changed something since it was captured. Tap the slot to take the changes back, or hold it to keep them.</p>
 <p><span class="ctl">REVERT</span> takes them back for you. Tap it to step through 1, 2, 4 and 8 bars. Each time that many bars go by, whatever you've changed snaps back to the scene, so you can pull a pattern apart and it's whole again on the next phrase. A thin line fills along the bottom of the button and the playing slot as the time runs out.</p>
@@ -238,6 +239,23 @@
   <li>To keep a change, hold a slot before the time is up: the same slot to update its scene, or an empty one to make a new scene.</li>
   <li>Undo doesn't bring back what a revert took away.</li>
 </ul>
+</div>
+
+<h2 id="reel">The reel</h2>
+<p class="prose">Fourfold records the notes it plays while the music runs, so you don't have to plan for a good moment. Tap the tape button in the header to open the reel, find the bars you liked, and save them as MIDI files. It records MIDI, not sound.</p>
+<figure class="wide">
+  <img src="img/reel.jpg" alt="The reel">
+  <figcaption><b>The reel</b>The strip along the top is the whole session, and the bright window on it is your loop. Below it, each output's notes have a row of their own, in their lane's colour.</figcaption>
+</figure>
+<div class="prose">
+<ul>
+  <li><strong>Pick the bars:</strong> drag the window along the strip, or step with ‹ and ›. <span class="ctl">−1</span> and <span class="ctl">+1</span> move it by a bar. Hold any of the four to keep it moving. <span class="ctl">÷2</span> and <span class="ctl">×2</span> change its length, from 1 bar up to 1,024 or the end of the session.</li>
+  <li><strong>Hear them:</strong> while the reel is open and the transport runs, the loop plays in place of the lanes. <span class="ctl">LOOP</span> repeats it, and <span class="ctl">FOLLOW</span> plays on through the session. Close the reel with × to go back to the lanes.</li>
+  <li><strong>Leave an output out:</strong> tap its letter, A–D. It falls silent in the reel and stays out of the MASTER file.</li>
+  <li><strong><span class="ctl">KEEP</span>:</strong> marks the loop, so you can come back to it with a tap.</li>
+  <li><strong><span class="ctl">EXPORT</span>:</strong> makes MIDI files exactly as long as the loop. Light the upload icon beside each output you want a file for, and <span class="ctl">MASTER</span> for one file with everything. The number on EXPORT is how many files you'll get.</li>
+</ul>
+<p>In the standalone app, the recording is still there the next time you open Fourfold, and exported files are in the Files app, in <span class="ctl">On My iPad › Fourfold › Reel exports</span>. In a host, the recording lasts until the host closes Fourfold, so export what you want to keep.</p>
 </div>
 
 <div class="prose">
@@ -262,13 +280,13 @@
   <li><strong>Capture it.</strong> On the <span class="ctl">SCENES</span> tab, hold a slot. Now you can change anything and tap the slot to come back.</li>
   <li><strong>Save.</strong> Open the folder, type a name and tap <span class="ctl">SAVE</span>.</li>
 </ol>
-<div class="note"><strong>No sound?</strong> Check that the lane's part is switched on, that the part has an output (A–D), and that the output reaches a synth. <span class="ctl">OUT</span> shows the first two at a glance: a coloured button is routed and will sound, and a grey one is routed but muted or switched off. A lane that listens only to MIDI IN stays silent until you hold some notes. Use <span class="ctl">HOLD</span> to keep them going after you let go.</div>
+<div class="note"><strong>No sound?</strong> Check that the lane's part is switched on, that the part has an output (A–D), and that the output reaches a synth. <span class="ctl">OUT</span> shows the first two at a glance: a coloured button is routed there, a darkened one is routed but its part is stopped, and an output with its M lit is silent. An S that's lit silences everything that isn't soloed. A lane that listens only to MIDI IN stays silent until you hold some notes. Use <span class="ctl">HOLD</span> to keep them going after you let go.</div>
 
 <h2 id="live">Playing live</h2>
 <ul>
-  <li><strong>Lane strips:</strong> drag, pinch and tap while the music plays.</li>
+  <li><strong>Lane strips:</strong> drag, pinch and tap while the music plays. Keep your finger down, and the lane's hits and steps show large below it.</li>
   <li><strong>RIFF and STACK in the header:</strong> tap to drop a part out of all four lanes, or press and hold to hear that part on its own.</li>
-  <li><strong>OUT:</strong> tap a lane's number or an output's letter to mute it, and tap it again to bring back exactly what was playing.</li>
+  <li><strong>OUT:</strong> tap a part's PLAY or S, or an output's M or S. A tap stays on. Press and hold instead, and it lasts only until you lift your finger.</li>
   <li><strong>HOLD and LATCH:</strong> <span class="ctl">HOLD</span> freezes the notes you're playing. With <span class="ctl">LATCH</span>, each key press adds or removes a note, so you can build up a chord one note at a time.</li>
   <li><strong>Scrub:</strong> hold a spot under the riff grid, or on the rank numbers at its left edge, to pin every lane to that column or rank. Slide to sweep through them, then let go to release.</li>
   <li><strong>VEL/GATE grid:</strong> redraw the accents or note lengths and every lane follows.</li>
@@ -474,7 +492,8 @@
 <section>
 <h4>OUT and RATCH</h4>
 <ul>
-  <li>Tap a lane's number on OUT to drop the lane out, and tap it again to bring it back as it was.</li>
+  <li>Hold an output's S to hear that synth on its own for a moment. Lift your finger and everything comes back.</li>
+  <li>Drag along a row on OUT to send several parts to one synth in a single move. One undo takes the whole drag back.</li>
   <li>Light a part's button in a second output's row to double it on another synth.</li>
   <li>Give the ratchet just 1 or 2 hits out of 8 for an occasional roll rather than a constant one.</li>
   <li>In the full ratchet editor, VEL FADE makes each re-strike quieter, like a bouncing ball.</li>
@@ -485,6 +504,7 @@
 <ul>
   <li>Set VALUE to RIFF on CC 74, and the filter follows the melody's shape.</li>
   <li>Drive a CC from a different lane than the one that's playing. For example, a hat lane can pump the filter on a pad.</li>
+  <li>Set VALUE to VEL and the CC follows the part's velocities, so an accent can open the filter too.</li>
   <li>HOLD, RAMP and TO NEXT turn steps into smooth sweeps, and EXP makes the sweeps curve.</li>
 </ul>
 </section>
@@ -583,6 +603,7 @@
   <dt>▶ STACK</dt><dd>The same for the stack part. In a drum session this is <b>▶ KIT</b>.</dd>
   <dt>MELODIC | DRUM</dt><dd>Sets the whole session's mode. A session is melodic unless you switch it. All four lanes change together, and each keeps its rhythm. Switching puts the page on the POOL tab and the mode's own grid: RIFF for melodic, KIT for drum.</dd>
   <dt>Presets (folder)</dt><dd>Opens the presets browser.</dd>
+  <dt>Reel (tape)</dt><dd>Opens the reel, to hear and export what Fourfold has played.</dd>
   <dt>Help (?)</dt><dd>Opens this guide.</dd>
   <dt>Settings (gear)</dt><dd>Opens or closes the settings sheet.</dd>
 </dl>
@@ -846,13 +867,14 @@
 <p class="sum">The panel at the bottom right. OUT, RATCH and CC work on the four outputs rather than the lanes, and SCENES keeps and brings back everything at once.</p>
 <h4>OUT</h4>
 <dl class="ref">
-  <dt>Buttons</dt><dd>A row for each output, A–D, and a column for each lane, with two buttons where they meet: the lane's riff and its stack, or its drum and its kit. A button in the lane's colour plays to that output. Tap one to route the part there or to take it away. This is the same routing as A–D on the lane tabs.</dd>
+  <dt>Buttons</dt><dd>A row for each output, A–D, and a column for each lane, with two buttons where they meet: the lane's riff and its stack, or its drum and its kit. A button in the lane's colour plays to that output, and it darkens while its part is stopped. Tap one to route the part there or to take it away. Drag along a row or a column and every button you pass goes the same way as the first. This is the same routing as A–D on the lane tabs.</dd>
   <dt>Bars</dt><dd>A routed button has a bar for each rank its part can play, with rank 8 at the top. The main drum has one tall bar. A bar lights while its note sounds on that output, and fills further for a louder note.</dd>
   <dt>Note and line</dt><dd>Under the bars, the last note the part sent there: a note name, or a drum's note number. The line under it shows how long that note lasted.</dd>
-  <dt>Output letter</dt><dd>Tap to mute everything that output sends. Tap it again to bring it back.</dd>
-  <dt>Lane number</dt><dd>Tap to mute the lane, which switches both its parts off. Tap it again to switch back on the parts that were playing.</dd>
-  <dt>Grey buttons</dt><dd>A routed button turns grey when it can't sound: its output is muted, or its part is switched off. Notes that a mute holds back light their bars in grey.</dd>
-  <dt>Painted mutes</dt><dd>Step mutes painted on the MUTE tab of an earlier version still play. The output shows their pattern under its letter. Tap the pattern to clear it.</dd>
+  <dt>PLAY</dt><dd>Over each part, the same button as on its lane. It's dim while the part has nothing to play. One tap starts it, adding a hit or a rank if it needs one.</dd>
+  <dt>S over a part</dt><dd>Solos that part. You can light several.</dd>
+  <dt>M and S beside an output</dt><dd>M mutes everything that output sends, and S solos it. Lighting an S here puts out the ones over the parts, and the other way round.</dd>
+  <dt>Tap or hold</dt><dd>On PLAY, M and S, a tap stays on. A press and hold lasts as long as your finger is down.</dd>
+  <dt>Painted mutes</dt><dd>Step mutes painted on the MUTE tab of an earlier version still play. The output shows their pattern by its letter. Tap the pattern to clear it.</dd>
 </dl>
 <h4>RATCH</h4>
 <p class="sum">Melodic sessions. A drum session has its ratchets on the lanes' RATCH tab, and shows this one only if it was saved with an output's ratchet on.</p>
@@ -865,7 +887,7 @@
 <h4>CC</h4>
 <dl class="ref">
   <dt>CC slots</dt><dd>Four per output, each a CC number over one bar of its curve. Tap to switch a slot on or off, or long-press to edit it.</dd>
-  <dt>Edit page</dt><dd>Power, the CC number, its output (ON) and the lane that drives it (FROM). VALUE sets where the value comes from (HITS, RIFF, PING or CLIMB). HIGH, LOW, HOLD, RAMP, TO (REST/NEXT) and CURVE (LIN/EXP) set its shape between hits.</dd>
+  <dt>Edit page</dt><dd>Power, the CC number, its output (ON), and the lane and part it follows (FROM). VALUE sets where the value comes from: HITS, the part's own notes (RIFF or STACK), VEL, GATE, PING or CLIMB. HIGH, LOW, HOLD, RAMP, TO (REST/NEXT) and CURVE (LIN/EXP) set its shape between hits.</dd>
 </dl>
 <h4>SCENES</h4>
 <dl class="ref">

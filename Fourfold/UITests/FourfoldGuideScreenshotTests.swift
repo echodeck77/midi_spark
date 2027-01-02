@@ -84,6 +84,7 @@ final class FourfoldGuideScreenshotTests: XCTestCase {
         let slot = find("label BEGINSWITH 'Output A, CC 74'")
         if slot.exists { slot.press(forDuration: 1.0); Thread.sleep(forTimeInterval: 1.4); shot("m-out-cc-edit", tree: true) }
         if tap("label == 'Harmony'", settle: 1.5) { shot("m-harmony") }
+        if tap("label == 'Close harmony'", settle: 1), tap("label BEGINSWITH 'Reel'", settle: 7) { shot("m-reel", tree: true) }      // the tour has played for a minute or two by now; 7 s: the loop's count and a bar or more of it
         flushLog("m-log")
         XCUIDevice.shared.orientation = .portrait
     }

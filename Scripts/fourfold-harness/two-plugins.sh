@@ -5,6 +5,7 @@
 # Prints the TWO lines and exits 1 on any failure. A picture of both windows: build/two-plugins/windows.png. It takes the simulator's Fourfold away again at the end.
 set -e
 cd "$(dirname "$0")/../.."
+sh Scripts/controller-switch.sh | grep -q "is ON" || { echo "Fourfold Controller is out of the extension: sh Scripts/controller-switch.sh on, and off again afterwards"; exit 1; }
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 OUT="$PWD/build/two-plugins"; mkdir -p "$OUT"
 UDID=$(xcrun simctl list devices available | grep -m1 -F "${SIM:-iPad (A16)}" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')

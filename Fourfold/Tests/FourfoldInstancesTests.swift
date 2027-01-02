@@ -139,9 +139,9 @@ final class FourfoldInstancesTests: XCTestCase {
         let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let plist = try PropertyListSerialization.propertyList(from: Data(contentsOf: repo.appendingPathComponent("Fourfold/AU/Info.plist")), format: nil) as? [String: Any]
         let ext = plist?["NSExtension"] as? [String: Any], list = (ext?["NSExtensionAttributes"] as? [String: Any])?["AudioComponents"] as? [[String: Any]] ?? []
-        XCTAssertEqual(list.count, 2); XCTAssertEqual(ext?["NSExtensionPrincipalClass"] as? String, "$(PRODUCT_MODULE_NAME).AudioUnitViewController")
+        XCTAssertEqual(list.count, fourfoldControllerShips ? 2 : 1, "Scripts/controller-switch.sh changes the two together"); XCTAssertEqual(ext?["NSExtensionPrincipalClass"] as? String, "$(PRODUCT_MODULE_NAME).AudioUnitViewController")
         XCTAssertEqual(list.first as NSDictionary?, ["type": "aumi", "subtype": "Frfd", "manufacturer": "PBrt", "name": "Paul Barrett: Fourfold Euclidean Sequencer", "description": "Four Euclidean lanes of notes", "version": 65536, "sandboxSafe": true, "tags": ["MIDI"]])
-        XCTAssertEqual(list.last.map { [$0["type"], $0["subtype"], $0["manufacturer"], $0["name"]].map { $0 as? String } }, ["aumi", "Frfc", "PBrt", "Paul Barrett: Fourfold Controller"])
+        if fourfoldControllerShips { XCTAssertEqual(list.last.map { [$0["type"], $0["subtype"], $0["manufacturer"], $0["name"]].map { $0 as? String } }, ["aumi", "Frfc", "PBrt", "Paul Barrett: Fourfold Controller"]) }
         let source = try String(contentsOf: repo.appendingPathComponent("Fourfold/Controller/ControllerAudioUnit.swift"), encoding: .utf8); XCTAssertTrue(source.contains("subType = \"Frfc\""), "the code and the plist name the same one")
         let yml = try String(contentsOf: repo.appendingPathComponent("project.yml"), encoding: .utf8); let app = yml.components(separatedBy: "\n  Fourfold:\n").dropFirst().first?.components(separatedBy: "\n  FourfoldAU:\n") ?? []      // (the targets; the schemes further down have the same names)
         XCTAssertEqual(app.count, 2); XCTAssertFalse(app[0].contains("Fourfold/Controller"), "the app has none of it"); XCTAssertTrue(app[1].contains("path: Fourfold/Controller "), "the extension has it")

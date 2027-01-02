@@ -241,6 +241,7 @@ Detail and history: the archive and the status log.
 - **Random mode** (`EuclideousRandom.swift`, `RandomModePainter.swift`): THROW/TWEAK queue an
   apply-at-a-beat roll (`EuclideousPendingRollSlots`, tuple-backed — never an Array, see invariant 1);
   the AU's main-thread loop commits landed rolls. Only the dice (or a strip tab) ends the mode.
+- **The Controller is OUT of every build since 2027-01-02 (Paul).** `Scripts/controller-switch.sh on|off` changes the two places together: its entry in `Fourfold/AU/Info.plist` and `fourfoldControllerShips` (`FourfoldProduct.swift`, read by `hasController`). Its code is still compiled, and its checks still run in the harness, except `two-plugins.sh`, which needs it on.
 - **Two plug-ins in one extension (FOURFOLD CONTROLLER, 2026-12-24).** `Fourfold/AU/Info.plist` lists Fourfold (`Frfd`)
   and the Controller (`Frfc`, provisional); `AudioUnitViewController` makes the one it is asked for, and the page is chosen once the unit is there (a host may load the
   view first). `Fourfold/Controller/` is in the extension only. All the plug-ins one host loads share a process, so `FourfoldInstanceList.shared`

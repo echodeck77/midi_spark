@@ -1,5 +1,4 @@
-• THE REEL: Fourfold records what it plays. Tap the tape button in the header, pick a loop of 1 to 64 bars, hear it, and export MIDI files: one for the full mix and one for each output. Tap A, B, C or D to leave an output out.
-• FOURFOLD CONTROLLER: a second plug-in in your host's MIDI list. It shows two Fourfolds from the same host side by side, with their scenes, lanes, grids and outputs.
+• THE REEL: Fourfold records what it plays. Tap the tape button in the header, pick a loop of 1 to 1,024 bars, hear it, and export MIDI files: one for the full mix and one for each output. Tap A, B, C or D to leave an output out.
 • OUT replaces MUTE. See and change where every part goes on one grid, drag to set several buttons at once, and watch the notes leave. Each output has M and S, and each part has PLAY and S: tap to keep it, hold for as long as your finger is down. Mutes you saved still play.
 • Scenes remember mutes and solos, and their pictures show the four lanes.
 • RATCH in drum mode: each lane has a ratchet for its drum and one for its kit.

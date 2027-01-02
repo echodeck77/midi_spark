@@ -33,7 +33,7 @@ SCENES
 
 THE REEL
 • Fourfold records what it plays, so a good moment isn't lost
-• Pick a loop of 1 to 64 bars from the session, hear it, and keep the sections you like
+• Pick a loop of 1 to 1,024 bars from the session, hear it, and keep the sections you like
 • Export it as MIDI files: one for the full mix, and one for each output
 
 OUTPUTS
@@ -42,9 +42,6 @@ OUTPUTS
 • Four CC slots on every output, each following the hits, velocity or gate of any lane's part
 • A ratchet pattern on every output in melodic mode
 • Velocity and gate settings for every lane, and alternating settings in melodic mode
-
-FOURFOLD CONTROLLER
-• A second plug-in, included: it shows two Fourfolds from the same host side by side, with their scenes, lanes, grids and outputs
 
 Factory presets get you started, and a guide is built in: tap ? in the header. Unless you add chance, a pattern plays back the same way every time.
 

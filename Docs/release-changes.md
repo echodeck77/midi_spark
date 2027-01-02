@@ -19,6 +19,7 @@ tests, docs or refactors.
 
 ## Check before upload
 - Ableton Link must be off (`sh Scripts/link-switch.sh` says which state it is in).
+- Fourfold Controller must be out until Paul says otherwise (`sh Scripts/controller-switch.sh` says which state it is in).
 - Factory presets are stored by hosts as a number: add, drop or reorder them only BEFORE the build
   that first ships them.
 - The notes for App Review describe the version's new features (Apple's guideline 2.3.1(a)); a new version starts with a copy
@@ -28,6 +29,8 @@ tests, docs or refactors.
 - (Fourfold only; Paul 2027-01-02.) Reel: a window can be up to 1024 bars long now, to loop, to follow by and to export; it was 64. That is 34 minutes at 120 BPM. ×2 stops when the window holds the end of the session. (device check owed)
 - (Fourfold only; Paul 2027-01-02.) Reel: hold ‹ › −1 or +1 and it goes on moving. (device check owed)
 - (Fourfold only.) Fixed: past bar 999 the numbers over the reel's rolls had a comma ("2,158") and the one between −1 and +1 had none.
+- (Fourfold; Paul 2027-01-02: "Fourfold controller should be removed from this release".) Removed: Fourfold Controller, the second plug-in, which builds (28) and (31) had on TestFlight. 1.1.0 never had it. A host session with it loaded shows it as missing; the Fourfolds in that session are as they were. (device check owed)
+- (Fourfold; the built-in guide, ?.) A new chapter on the reel, with a picture. OUT is described as it is now: PLAY, M and S, tap or hold, and dragging along a row or column. CC's FROM and VALUE, and the large hits and steps under a held lane. Its pictures show the page as it is now.
 
 ## 1.2.0 (31) — 2027-01-02, cut from `main`; a Release build of Fourfold for Paul's iPad Pro 11 (EchoPad), installed from the iMac at 04:02 (Paul: "Yes" to my question whether to build and install). Ableton Link off. Uploaded 2027-01-02 (07:42; Paul: "Upload the latest main to TestFlight"), release branch `release/1.2.0-31`. The first upload since (28), so TestFlight gets (29) and (30) with it. The Minis are not in it: they have no reel.
 - (Fourfold only; Paul 2027-01-02.) Reel: the numbers over the piano rolls are now the bars' real places in the session (bar 10, 11, 12 …), not 1 to the loop's length. (device check owed)

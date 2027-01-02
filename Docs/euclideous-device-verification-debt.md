@@ -1531,6 +1531,7 @@ paging groove, random-mode landing feel, the live-MIDI-canon timbre, and the iPa
 - In a DRUM session saved before this build with an output's ratchet on: the bottom-right RATCH tab is there, works, and stays after the last one is turned off until another session is loaded.
 
 ### FOURFOLD CONTROLLER (2026-12-24; on main since 2026-12-25)
+- **It is out of every build since 2027-01-02 (`Scripts/controller-switch.sh`); what is owed below waits until it is back.** Owed now: AUM lists Fourfold alone (restart AUM if the old list shows), and a project that had the Controller in it opens with its Fourfolds as they were.
 Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successful"; build `449a7fcf`). On EchoPad since 25 December: without the tabs from 06:41 (build `1e949352`), with them from 08:41 (`8934f1f8`; not yet with the fix for pages that are away, `1da4fe96`, nor anything of 26 December: capture, ↶ ↷, LANES, VEL/GATE and what the reviews found). AUM calls an instance by its place: "m1:1", "m5:1". Still to be seen on the iPad:
 - The selectors in AUM: both sides find the same two again after AUM was force-quit and the session opened.
 - **…and without force-quitting: open the saved session again, or another one saved from it, while AUM is running. Both sides show their instances, not "–".** (They used to lose them; the new rule is proven with the real extension under a host of my own, `two-plugins.sh`; in what order AUM closes and opens is not known.)
