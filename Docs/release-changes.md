@@ -25,7 +25,9 @@ tests, docs or refactors.
 - The notes for App Review describe the version's new features (Apple's guideline 2.3.1(a)); a new version starts with a copy
   of the last one's. Edit `Design/AppStore/review-notes.txt`, show Paul, then `ruby Scripts/appstore/listing.rb notes <version> --yes`.
 
-## Not yet in a build (on main after 1.2.0 (31))
+## Not yet in a build (on main after 1.2.0 (32))
+
+## 1.2.0 (32) — 2027-01-02, cut from `main` `c85d83b6`; the first without Fourfold Controller (Paul: "Fourfold controller should be removed from this release"). Ableton Link off. Archived on the iMac; NOT uploaded and on no device yet: both wait for Paul's word. The Minis are not in it.
 - (Fourfold only; Paul 2027-01-02.) Reel: a window can be up to 1024 bars long now, to loop, to follow by and to export; it was 64. That is 34 minutes at 120 BPM. ×2 stops when the window holds the end of the session. (device check owed)
 - (Fourfold only; Paul 2027-01-02.) Reel: hold ‹ › −1 or +1 and it goes on moving. (device check owed)
 - (Fourfold only.) Fixed: past bar 999 the numbers over the reel's rolls had a comma ("2,158") and the one between −1 and +1 had none.

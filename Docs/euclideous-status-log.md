@@ -16897,3 +16897,7 @@ Symbols: `midi_spark-outms/build/device-release`; build 26's in `build/symbols-2
 - **The website:** the privacy page said MIDI is only stored in recordings "you choose to save"; the session's notes are kept by themselves. Corrected and live (site `283cacb`).
 - **Found, not changed:** with the iPad on its side and both chord grids in use, the reel's button pushes the playing chord out of the header (`euclideousHeaderNotesTrim`; by the metrics about 7 to 17 points short for "C MINOR" on the 13-inch and the Air 11). In `pending-tasks.md`.
 - **Tests:** the full suite on the merged code: 4180 passed, 0 failed, 9 skipped. `check-listing.py` passes. No Chrome was connected and no ASC key is set, so nothing was read from or written to App Store Connect itself.
+
+### 2027-01-02 — BUILD 1.2.0 (32), archived
+- Main `c85d83b6` with the build number raised; Release archive, Link off. Checked on it: 1.2.0 (32) on the app and the plug-in, both signatures valid, iOS 15, both privacy files, one extension, `Frfd` alone, the new guide in both. Not uploaded, not installed.
+- Picture 01 with the OUT panel (`Design/AppStore/candidates`), pasted from a real page with the same lanes playing, for Paul to approve.

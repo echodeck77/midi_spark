@@ -1,4 +1,4 @@
-1.2.0 (BUILD). Thank you for testing. The most useful things to try:
+1.2.0 (32). Thank you for testing. The most useful things to try:
 
 1. THE REEL (tape button in the header). Play for a while, open it, step through the session, change the loop's length, tap A to D to leave outputs out, and export. Do the MIDI files open correctly in your DAW?
 2. OUT (bottom right, in place of MUTE). Route parts, drag along a row or column, and try M, S and PLAY. Tap to keep it, hold for as long as your finger is down.
@@ -8,6 +8,6 @@
 6. Performance: your host's DSP meter with several Fourfolds loaded, and with Low Power Mode on.
 7. The built-in guide (?): it now covers the reel and the new OUT. Is anything wrong or missing?
 
-Changed since 1.2.0 (28) and (31): Fourfold Controller is no longer included. A host session that has it loaded will show it as missing; your Fourfolds in that session aren't affected.
+Changed since 1.2.0 (28) and (31): reel loops can be up to 1,024 bars long, and Fourfold Controller is no longer included. A host session that has it loaded will show it as missing; your Fourfolds in that session aren't affected.
 
 When you report something, please say which host you use, your iPad model and your iPadOS version.
