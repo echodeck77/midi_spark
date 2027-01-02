@@ -317,8 +317,9 @@ final class ReelLooper {
     }
 
     /// Once a window, before the live engine runs: take what was asked for, follow the transport, and say how much of the live engine is heard.
-    func begin(_ w: Window, wire: ReelWire) {
-        let on = UInt8(truncatingIfNeeded: heardWord.load(ordering: .relaxed))
+    /// `shut`: the outputs a Controller has put out (EMITTER TOGGLES, 2027-01-02): a loop is not heard on them either.
+    func begin(_ w: Window, wire: ReelWire, shut: UInt8 = 0) {
+        let on = UInt8(truncatingIfNeeded: heardWord.load(ordering: .relaxed)) & ~shut
         if on != heard {                                                                                 // one switched off ends at once; one switched on comes in with its next strike
             if state == .looping, heard & ~on != 0 { wire.release(outputs: heard & ~on, on: on, atSample: renderSampleImmediate) }
             heard = on

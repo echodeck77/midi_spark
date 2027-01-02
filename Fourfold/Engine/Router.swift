@@ -84,6 +84,7 @@ final class Router {
         // When the roll expects this note to end, so that `closeVoice` can tell it otherwise (review 2026-12-24). A note can close on time by its own `offSample` and still end before its record says: that off was brought forward after the record.
         var rollPlan: Int64 = .min   // the end its START record gave it (.max: a NEXT hold or a legato, which has none)
         var rollCell: Int64 = .min   // …or the painted cell of its output that ends it, when that comes first (GATE TAB: a NEXT hold too). An ABS or REL note whose pitch comes back, and a NEXT hold an OFF step ends in a later window, end sooner still
+        var gateOut: Int8 = -1       // EMITTER TOGGLES §2.3: the output (0–3) this note was sent on, on its ALL copy too (−1: none)
         var kitAudition = false      // DRUM HOLD AND KIT TRIM §2.5: a one-shot audition note — the lane's next audition ends it first
         var endsOnNext = false       // GATE TAB §2.4 (2026-12-09): a plain Euclideous note — its PART's next note-on ends it (`euclideousEndPartHolds`). POLY / TIE / RING / RUN notes are not.
         var euclideousLegato = false // GATE FOLLOWS THE RHYTHM (2026-10-13 ferry): an IMMORTAL legato-held voice owned
@@ -235,14 +236,14 @@ final class Router {
                        euclideousSoloHeld: UInt16 = 0, euclideousPendingRolls: EuclideousPendingRollSlots = EuclideousPendingRollSlots(), euclideousHoldOverrides: EuclideousPendingRollSlots = EuclideousPendingRollSlots(),
                        euclideousLockLive: UInt64 = 0, euclideousTestLive: UInt16 = 0, euclideousKitAudWord: UInt32 = 0, euclideousCCPreviewWord: UInt32 = 0, euclideousNotesAuditionLive: UInt16 = 0, euclideousDrumHoldLive: UInt64 = 0,
                        euclideousDrumAuditionLive: UInt16 = 0, euclideousRiffColumnHold: UInt8 = 0, euclideousRiffRankHold: UInt8 = 0, euclideousStackRankHold: UInt8 = 0, euclideousLoopLo: UInt8 = 0, euclideousLoopHi: UInt8 = 0,
-                       sceneFlush: Bool = false, hostPlaying: Bool = true, out: MIDIEmitter?, diag: inout KernelDiag) {
+                       sceneFlush: Bool = false, hostPlaying: Bool = true, emitterWord: UInt64 = 0, out: MIDIEmitter?, diag: inout KernelDiag) {
         func run(_ box: SnapshotBox, from frame: UInt32, frames: UInt32, first: Bool, solo: UInt16, part: UInt16, _ diag: inout KernelDiag) {
             process(box: box, pool: pool, playing: playing, beatPos: frame == 0 ? beatPos : beatPos + Double(frame) * (tempo / 60.0 / sampleRate), tempo: tempo, beatsPerBar: beatsPerBar, sampleRate: sampleRate,
                     timestampSample: timestampSample + Double(frame), frameCount: frames, laneMask: laneMask, panic: first && panic, euclideousAllNotesOff: first && euclideousAllNotesOff,
                     euclideousSoloLive: solo, euclideousPartSoloLive: part, euclideousPendingRolls: euclideousPendingRolls, euclideousHoldOverrides: euclideousHoldOverrides,
                     euclideousLockLive: euclideousLockLive, euclideousTestLive: euclideousTestLive, euclideousKitAudWord: euclideousKitAudWord, euclideousCCPreviewWord: euclideousCCPreviewWord, euclideousNotesAuditionLive: euclideousNotesAuditionLive,
                     euclideousDrumHoldLive: euclideousDrumHoldLive, euclideousDrumAuditionLive: euclideousDrumAuditionLive, euclideousRiffColumnHold: euclideousRiffColumnHold, euclideousRiffRankHold: euclideousRiffRankHold,
-                    euclideousStackRankHold: euclideousStackRankHold, euclideousLoopLo: euclideousLoopLo, euclideousLoopHi: euclideousLoopHi, sceneFlush: first && sceneFlush, out: out, diag: &diag)
+                    euclideousStackRankHold: euclideousStackRankHold, euclideousLoopLo: euclideousLoopLo, euclideousLoopHi: euclideousLoopHi, sceneFlush: first && sceneFlush, emitterWord: emitterWord, out: out, diag: &diag)
         }
         if let l = sceneLanded, liveBox.sceneToken >= l._withUnsafeGuaranteedRef({ $0.token }) { sceneLanded = nil }   // the page has written it down: the live box is the truth again
         let box = sceneLanded?._withUnsafeGuaranteedRef { $0.box } ?? liveBox
@@ -287,6 +288,121 @@ final class Router {
                                               part: $0.partSoloWord != 0 ? $0.partSoloWord | ((euclideousSoloHeld >> 4) & 0xFF) : euclideousPartSoloLive, &diag) }
         sceneTickFrom = -.infinity; sceneFreshLanes = 0
     }
+
+    // MARK: - EMITTER TOGGLES ON THE CONTROLLER (Docs/ferry-controller-toggles.md §2): the outputs a Controller has put out, and the line they change on
+    // `gateOn` false (no Controller, or every output in and nothing waiting) ⇒ nothing below is reached. A note, and a CC hit, belongs to the side of the line its own beat is on (FEEL and NUDGE not counted); an output going out also starts
+    // nothing whose sample is not before the line. No buffer is split. Plain scalars: the render thread's own.
+    private var gateOn = false
+    private var gateOut: UInt8 = 0                      // the outputs that are out (bit 0 = A)
+    private var gateTo: UInt8 = 0                       // …from the line on. The same as `gateOut` while nothing waits
+    private var gateSerial: UInt8 = 0                   // the last cue that landed
+    private var gateWaiting: UInt8 = 0                  // …and the one whose line is ahead
+    private var gateLine = Double.infinity              // the line that waits, in beats (+∞: none)
+    private var gateLineSample = Int64.max              // …the sample it is on
+    private var gateEndSample = Int64.max               // …just before it: where what an output going out holds ends (§2.3)
+    private var gateCutSample = Int64.max               // …or sooner, by the lead (§2.4)
+    private var gateCutting: UInt8 = 0                  // the outputs going out whose notes end in this window
+    private var gateSince = SIMD4<Double>(repeating: -.infinity)   // the line each output came in on: a strike of a beat before it, late through FEEL or a ratchet, is not its to play
+    private var gateSinceRun: UInt32 = 0                // …in this run of the transport; a loop back to before it plays everything
+    private var gateFrames: Int64 = 0                   // the last window's length
+    private var euclideousStrikeGateBeat = 0.0          // the beat of the strike in flight
+    private var gateCCBeat = 0.0                        // …and of the CC hit
+    /// For the main thread (`FourfoldEmitterSeen`).
+    private(set) var gateSeen: UInt32 = 0
+    private static let gateEps = 1e-6
+
+    /// Does output `o` send what belongs to `beat` and would go out at `sample`? `before`: the sample an output going out stops at (its notes' end for a note, the line for a CC).
+    @inline(__always) private func gateHears(_ o: Int, beat: Double, at sample: Int64, before: Int64) -> Bool {
+        let bit = UInt8(1) << UInt8(o)
+        if gateOut & bit != 0 { return gateTo & bit == 0 && beat >= gateLine - Self.gateEps }
+        if gateTo & bit != 0 { return beat < gateLine - Self.gateEps && sample < before }
+        return beat >= gateSince[o] - Self.gateEps
+    }
+    /// The top of a window: what has landed, what lands in it, and where.
+    private func gateBegin(_ word: UInt64, playing: Bool, beatPos: Double, beatsPerSample: Double, windowStart: Int64, frames: Int64, sampleRate: Double, out: MIDIEmitter?) {
+        if gateSinceRun != sceneRun { gateSinceRun = sceneRun; gateSince = SIMD4(repeating: -.infinity) }
+        gateLine = .infinity; gateLineSample = .max; gateEndSample = .max; gateCutSample = .max; gateCutting = 0
+        let w = FourfoldEmitterWord(word), widest = max(frames, gateFrames)
+        gateFrames = frames
+        gateOn = word != 0
+        defer { gateSeen = FourfoldEmitterSeen(out: gateOut, serial: gateSerial).packed }
+        guard let line = w.line, w.serial != gateSerial else {                     // nothing waits: what the word says holds now
+            gateSerial = w.serial
+            if gateOut != w.after || gateTo != w.after { gateLand(w.after, since: -.infinity, at: windowStart, out: out) }
+            return
+        }
+        if gateOut != w.out { gateLand(w.out, since: -.infinity, at: windowStart, out: out) }
+        let away = (line - beatPos) / beatsPerSample, sameRun = UInt8(truncatingIfNeeded: sceneRun) == w.run
+        guard playing, sameRun, away > 1e-3 else {                                 // §3.3: a stop, a loop or a jump came first, or the line is here (or was missed)
+            gateSerial = w.serial
+            gateLand(w.after, since: playing && sameRun ? line : -.infinity, at: windowStart, out: out)
+            return
+        }
+        gateTo = w.after; gateLine = line; gateWaiting = w.serial
+        guard away < 1e12 else { return }
+        gateLineSample = windowStart + Int64(away)
+        gateEndSample = gateLineSample - max(1, Int64(sampleRate * EmitterGateTiming.beforeLine))
+        gateCutSample = gateEndSample - min(Int64((w.lead / beatsPerSample).rounded(.up)), widest)
+        let windowEnd = windowStart + frames
+        if gateCutSample < windowEnd { gateCutting = gateTo & ~gateOut; gateCutSample = max(gateCutSample, windowStart); gateEndSample = max(gateEndSample, windowStart) }
+        if gateLineSample < windowEnd { for o in 0..<4 where gateOut & ~gateTo & (UInt8(1) << UInt8(o)) != 0 { gateComesIn(o) } }
+    }
+    /// The outputs in `to` are out from now on, and no others.
+    private func gateLand(_ to: UInt8, since: Double, at t: Int64, out: MIDIEmitter?) {
+        for o in 0..<4 {
+            let bit = UInt8(1) << UInt8(o)
+            if gateOut & bit != 0, to & bit == 0 { gateSince[o] = since; gateComesIn(o) }
+            if to & bit != 0, gateOut & bit == 0 { for i in voices.indices where voices[i].active && voices[i].gateOut == Int8(o) { closeVoice(i, atSample: max(t, voices[i].onSample), out: out) } }
+        }
+        gateOut = to; gateTo = to
+    }
+    /// §2.5: an output that comes in has no CC standing that it knows of (another deck may have moved it): its next hit sets it, as after a mute.
+    private func gateComesIn(_ o: Int) {
+        let ch = (busChannels[o] &- 1) & 15
+        for k in (o * Self.ccSlotsPer)..<((o + 1) * Self.ccSlotsPer) {
+            let bit = UInt16(1) << UInt16(k)
+            ccArmedMask &= ~bit; ccRecValid &= ~bit; ccLastSentVal[k] = -1
+            let cc = emitterCCs[k].ccNumber
+            if cc >= 0, cc < 128 { modLastVal[Int(ch) * 128 + cc] = -1; modLastVal[(o + 1) * 2048 + Int(ch) * 128 + cc] = -1 }
+        }
+    }
+    /// The end `t` of a held note, or its cut if its output goes out in this window and that is sooner.
+    @inline(__always) private func gateEndOf(_ i: Int, _ t: Int64) -> Int64 {
+        guard voices[i].gateOut >= 0, gateCutting & (UInt8(1) << UInt8(voices[i].gateOut)) != 0 else { return t }
+        return min(t, max(voices[i].onSample, voices[i].onSample < gateCutSample ? gateCutSample : gateEndSample))
+    }
+    /// Before the notes that are due end: what an output going out holds, and would hold past the cut, but not past this window, ends at the cut. (What is longer waits for `gateSweep`, so that the part's next hit can still end it.)
+    private func gateEndDue(windowEnd: Int64, out: MIDIEmitter?) {
+        for i in voices.indices where voices[i].active && voices[i].gateOut >= 0 && gateCutting & (UInt8(1) << UInt8(voices[i].gateOut)) != 0 && voices[i].offSample <= windowEnd {
+            let end = voices[i].onSample < gateCutSample ? gateCutSample : gateEndSample
+            guard voices[i].offSample > end else { continue }
+            if i >= Router.voiceModeBase { voices[i].offSample = end } else { closeVoice(i, atSample: end, out: out) }   // (an ABS or REL note ends after the window's strikes: `drainModeVoices`)
+        }
+    }
+    /// §2.3: a note about to sound at `t`, or the window's end: whatever an output going out still holds past a cut that is before `t` ends there, on its own cable and on ALL.
+    private func gateSweep(upTo t: Int64, out: MIDIEmitter?) {
+        guard t >= gateCutSample else { return }
+        for i in voices.indices where voices[i].active && voices[i].gateOut >= 0 && gateCutting & (UInt8(1) << UInt8(voices[i].gateOut)) != 0 {
+            let end = voices[i].onSample < gateCutSample ? gateCutSample : gateEndSample
+            if end <= t, voices[i].offSample > end { closeVoice(i, atSample: max(end, voices[i].onSample), out: out) }
+        }
+    }
+    /// The end of a window: the cuts that no note asked for, and the line that has passed.
+    private func gateEnd(windowEnd: Int64, out: MIDIEmitter?) {
+        if gateCutting != 0 { gateSweep(upTo: windowEnd - 1, out: out); gateCutting = 0 }
+        guard gateLineSample < windowEnd else { return }
+        for o in 0..<4 where gateOut & ~gateTo & (UInt8(1) << UInt8(o)) != 0 { gateSince[o] = gateLine }
+        gateOut = gateTo; gateSerial = gateWaiting
+        gateLine = .infinity; gateLineSample = .max; gateEndSample = .max; gateCutSample = .max
+        gateSeen = FourfoldEmitterSeen(out: gateOut, serial: gateSerial).packed
+    }
+    /// Does output `o` send any CC of its own in this window, from where (an output coming in: from the line), and up to where (one going out: the line)?
+    @inline(__always) private func gateSendsCC(_ o: Int, windowEnd: Int64) -> Bool {
+        guard gateOn, gateOut & (UInt8(1) << UInt8(o)) != 0 else { return true }
+        return gateTo & (UInt8(1) << UInt8(o)) == 0 && gateLineSample < windowEnd
+    }
+    @inline(__always) private func gateCCFrom(_ o: Int, _ windowStart: Int64) -> Int64 { gateOn && gateOut & (UInt8(1) << UInt8(o)) != 0 && gateLineSample != .max ? max(windowStart, gateLineSample) : windowStart }
+    @inline(__always) private func gateCCTo(_ o: Int, _ windowEnd: Int64) -> Int64 { gateOn && gateTo & ~gateOut & (UInt8(1) << UInt8(o)) != 0 ? min(windowEnd, gateLineSample) : windowEnd }
 
     // ANSWER ferry (2026-11-02): per-lane CYCLE phase and TRADE. ENGINE state (spec 9.5) — never saved, never an undo step; the latches reset at a transport edge (a run starts at unit 0, phase A). `answerEngaged` false (no lane
     // has a cycle or a TRADE — the whole of today's documents) means nothing below is read and the lane loop is the old one, byte for byte.
@@ -806,7 +922,7 @@ final class Router {
     private(set) var ccFirstLanes: UInt8 = 0     // the lanes that drive a new-order slot this window: only their ticks ask anything (readable: its test)
     private let ccStage = CCFirstStage()
     /// A new-order hit whose note FEEL / NUDGE put in a later window: taken when that window comes, as the note is (`drainEchoTails`). Fixed 64 (sixteen slots, and more than one hit of each can wait where the buffer is long), mutated in place.
-    private struct CCPending { var active = false; var k = 0; var beat = 0.0; var gapBeats = 0.0; var spanLo = 1, spanHi = 8; var cur = CCHitIn(), next = CCHitIn(); var drum = false }
+    private struct CCPending { var active = false; var k = 0; var beat = 0.0; var gapBeats = 0.0; var spanLo = 1, spanHi = 8; var cur = CCHitIn(), next = CCHitIn(); var drum = false; var gateBeat = 0.0 }
     private var ccPending = [CCPending](repeating: CCPending(), count: 64)
     private var ccPendingAny = false
     /// §5: the page's last HIGH / LOW drag while stopped (`Kernel.setEuclideousCCPreview`), the word last seen, the value waiting for its 10 ms, and when the last one went out.
@@ -877,6 +993,7 @@ final class Router {
     private func ccOnHit(_ k: Int, output o: Int, cfg: EmitterCCCfg, hitSample s: Int64, cur: CCHitIn, next: CCHitIn, span: EmitterCCRiffSpan, nextGapBeats: Double, beatsPerSample: Double, windowStart: Int64, out: MIDIEmitter?,
                          part: Bool = false, drum: Bool = false) {
         let bit = UInt16(1) << UInt16(k)
+        if gateOn, !gateHears(o, beat: gateCCBeat, at: s, before: gateLineSample) { return }   // EMITTER TOGGLES §2.5
         guard !ccOutputFullyMuted(o) else { return }   // §3.6 / amendment 1: a fully-muted output sends only its LOW, once (the ramp pass does it) — not the hits
         guard s >= ccLastHitSample[k] else { return }
         guard let v = ccValue(cfg, cur, span: span, part: part, drum: drum) else { return }   // a RIFF rest: no new value
@@ -916,7 +1033,7 @@ final class Router {
         let s = sampleOf(musical: beat, beatPos: beatPos, beatsPerSample: beatsPerSample, windowStart: windowStart, S: S, a: a)
         if shifted, s >= windowEnd {
             for i in ccPending.indices where !ccPending[i].active {
-                ccPending[i] = CCPending(active: true, k: k, beat: beat, gapBeats: gapBeats, spanLo: span.lo, spanHi: span.hi, cur: cur, next: next, drum: drum); ccPendingAny = true; return
+                ccPending[i] = CCPending(active: true, k: k, beat: beat, gapBeats: gapBeats, spanLo: span.lo, spanHi: span.hi, cur: cur, next: next, drum: drum, gateBeat: gateCCBeat); ccPendingAny = true; return
             }
             return                                                                   // (sixty-four waiting already: this one is let go, and the slot takes its next hit)
         }
@@ -931,6 +1048,7 @@ final class Router {
             guard pick >= 0 else { break }
             let e = ccPending[pick]; ccPending[pick].active = false
             guard e.beat >= lo - 1e-6, e.k >= 0, e.k < Self.ccSlots, emitterCCs[e.k].on, emitterCCs[e.k].newOrder else { continue }   // (one a window never reached, or whose slot was switched off or put back since: dropped)
+            gateCCBeat = e.gateBeat
             ccOnHit(e.k, output: e.k / Self.ccSlotsPer, cfg: emitterCCs[e.k], hitSample: sampleOf(musical: e.beat, beatPos: beatPos, beatsPerSample: beatsPerSample, windowStart: windowStart, S: S, a: a), cur: e.cur, next: e.next,
                     span: EmitterCCRiffSpan(lo: e.spanLo, hi: e.spanHi), nextGapBeats: e.gapBeats, beatsPerSample: beatsPerSample, windowStart: windowStart, out: out, part: true, drum: e.drum)
         }
@@ -942,27 +1060,30 @@ final class Router {
     /// Once per window, after the lane loop: for each ON slot, either send its LOW once (its output is fully muted — amendment 1) or walk the ramp from the last emission to the window end. The LOW goes out no earlier than the last message sent.
     private func ccRampPass(windowStart: Int64, windowEnd: Int64, endBeat: Double, beatsPerSample: Double, out: MIDIEmitter?) {
         if ccPendingReset != 0 {   // a slot was just switched OFF with a value standing on the wire: restore the controller once so the synth isn't left stuck at the slot's last value.
+            var kept: UInt16 = 0
             for k in 0..<Self.ccSlots where ccPendingReset & (UInt16(1) << UInt16(k)) != 0 {
                 let o = k / Self.ccSlotsPer, cc = emitterCCs[k].ccNumber
+                guard gateSendsCC(o, windowEnd: windowEnd) else { kept |= UInt16(1) << UInt16(k); continue }   // EMITTER TOGGLES §2.5: an output that is out sends none; this one waits until it is in
                 // CC RESTORE (Paul 2026-11-25): restore the LAST value we forwarded IN for this cc on this output — how it sounded before the slot drove it — else the slot's LOW (amendment 1: LOW is the CC's resting value) when no incoming value was ever seen.
                 let w = (cc >= 0 && cc < 128) ? ccWitnessed[o * 128 + cc] : -1
                 let restore = w >= 0 ? Int(w) : emitterCCs[k].low
-                ccSend(k, output: o, cc: cc, value: restore, atSample: max(windowStart, ccLastSentSample[k]), out: out)
+                ccSend(k, output: o, cc: cc, value: restore, atSample: max(gateCCFrom(o, windowStart), ccLastSentSample[k]), out: out)
                 let bit = UInt16(1) << UInt16(k); ccArmedMask &= ~bit; ccRecValid &= ~bit; ccMuteSentMask &= ~bit
             }
-            ccPendingReset = 0
+            ccPendingReset = kept
         }
         guard emitterCCAny else { return }
         let rate = ccRateLimitSamples(beatsPerSample)
         for k in 0..<Self.ccSlots where emitterCCs[k].on {
             let cfg = emitterCCs[k], o = k / Self.ccSlotsPer, bit = UInt16(1) << UInt16(k)
+            guard gateSendsCC(o, windowEnd: windowEnd) else { continue }   // EMITTER TOGGLES §2.5: nothing at all from an output that is out, LOW included
             if ccOutputFullyMuted(o) {   // amendment 1: a full output mute parks each ON slot at its LOW once (its resting value — inverted LOW>HIGH still sends LOW), then nothing
-                if ccMuteSentMask & bit == 0 { ccSend(k, output: o, cc: cfg.ccNumber, value: cfg.low, atSample: max(windowStart, ccLastSentSample[k]), out: out); ccMuteSentMask |= bit }
+                if ccMuteSentMask & bit == 0 { ccSend(k, output: o, cc: cfg.ccNumber, value: cfg.low, atSample: max(gateCCFrom(o, windowStart), ccLastSentSample[k]), out: out); ccMuteSentMask |= bit }
                 continue
             }
             if ccMuteSentMask & bit != 0 { ccMuteSentMask &= ~bit; ccArmedMask &= ~bit }   // just un-muted: wait for the next hit (§3.6 "on unmute, resume at its next hit")
             if ccArmedMask & bit == 0 { continue }   // on but no hit yet → nothing
-            ccWalk(k, output: o, cc: cfg.ccNumber, toSample: windowEnd, windowStart: windowStart, rateSamples: rate, out: out)
+            ccWalk(k, output: o, cc: cfg.ccNumber, toSample: gateCCTo(o, windowEnd), windowStart: windowStart, rateSamples: rate, out: out)   // (a ramp stops at the line of an output going out, where it is)
         }
     }
     /// The reference lanes' rhythms for this window, captured by the clock pre-pass — [lane × 2 + segment] (segment 1 = the part of a lock-split window after the snap line). Built at init so no render-time allocation.
@@ -1867,6 +1988,7 @@ final class Router {
         var emitterOut: Int8 = -1
         var emitterHitBeat: Double = 0   // the beat of the HIT that pushed it — the choke cancels only tails from an EARLIER hit, so two lanes hitting one output at the same beat never cancel each other's strikes
         var endsOnNext = true            // GATE TAB §2.4: the strike in flight's `euclideousStrikeEndsOnNext` when the tail was pushed
+        var shift: Double = 0            // EMITTER TOGGLES §2.2: how much of `onset` is FEEL and NUDGE — a strike belongs to the side of the line its own beat is on
         var hitBeat: Double = 0          // STRIP OUTPUT: the beat of the hit that pushed this tail — its strikes' roll records carry their lag from it
         var kitRank: UInt8 = 0           // KIT GRID PLAY §5.1: the second drum's kit rank for this tail's strikes (0 = none)
         var secondDrum = false           // DRUM SWAP VISUAL §1: this tail's strikes are the second drum's (a swap/layer note's deferred flam-main / roll / ratchet strikes) — the drain marks the roll record
@@ -1915,7 +2037,7 @@ final class Router {
     private func clearEchoTails() { for i in echoTails.indices { echoTails[i].active = false }; echoPrevMEnd = .nan
         if ccPendingAny { for i in ccPending.indices { ccPending[i].active = false }; ccPendingAny = false } }   // CC PARTS: a deferred hit goes with the deferred note it belongs to
     private func pushEchoTail(onset: Double, note: UInt8, vel: UInt8, rank: UInt8 = 0, busMask: UInt8, outsOverride: UInt8? = nil, outsExclude: UInt8 = 0, outsOnly: UInt8 = 0x0F, timeBeats: Double, repeats: Int,
-                              feedDelay: Double, decay: Double, offset: Double, pitch: Int, gateBeats: Double, emitterOut: Int8 = -1, emitterHitBeat: Double = 0) {
+                              feedDelay: Double, decay: Double, offset: Double, pitch: Int, gateBeats: Double, emitterOut: Int8 = -1, emitterHitBeat: Double = 0, shifted: Double = 0) {
         guard repeats > 0, timeBeats > 0, busMask != 0 else { return }
         var slot = -1
         for i in echoTails.indices where !echoTails[i].active { slot = i; break }
@@ -1932,6 +2054,7 @@ final class Router {
                                    lane: euclideousStrikeLane,
                                    emitterOut: emitterOut, emitterHitBeat: emitterHitBeat, hitBeat: euclideousStrikeHitBeat, secondDrum: secondDrum)   // RATCH LENGTH: tag an emitter-ratchet strike tail with its output + hit beat (for the per-output choke)
         echoTails[slot].endsOnNext = euclideousStrikeEndsOnNext   // GATE TAB §2.4
+        echoTails[slot].shift = shifted + euclideousStrikeFeelBeats + euclideousNudgeForBus(busMask)   // EMITTER TOGGLES §2.2 (`shifted`: what the caller had put into `onset` already)
         echoTails[slot].kitRank = secondDrum ? euclideousHitKitRank : 0   // KIT GRID PLAY §5.1: a deferred strike of the second drum keeps its pass entry's rank
         // GATE TAB (review 2026-12-09): a deferred NEXT strike keeps its ∞ — `drainEchoTails` opens it with `offSample .max`, so the part's next note, a lane mute / disable sweep
         // (`euclideousEndNextHolds`, which looks for `.max`) and the edges end it. (A finite stand-in once slipped past those sweeps and rang until the transport stopped.)
@@ -2341,8 +2464,9 @@ final class Router {
     }
 
     /// `cut` (GATE ABS | REL AND OFF §2.5): the note ends before a later one of the same key that is already on the wire — its off goes out though that one still counts.
-    private func closeVoice(_ i: Int, atSample timeIn: Int64, out: MIDIEmitter?, cut: Bool = false) {
+    private func closeVoice(_ i: Int, atSample asked: Int64, out: MIDIEmitter?, cut: Bool = false) {
         guard voices[i].active else { return }
+        let timeIn = gateCutting == 0 || asked < 0 ? asked : gateEndOf(i, asked)   // EMITTER TOGGLES §2.3: whatever ends it, a note of an output going out never ends later than just before the line
         if i >= Router.voiceModeBase { modeVoicesActive -= 1 }
         // An ABS or REL note never ends before it began: a sweep that ends the lane's notes at the window's start can meet one struck later in the window (R8 — AS SAVED notes keep the built stamp). An immediate flush stays immediate.
         let time = i >= Router.voiceModeBase && timeIn >= 0 ? max(timeIn, voices[i].onSample) : timeIn
@@ -2568,6 +2692,7 @@ final class Router {
                             onSample: Int64, outsOverride: UInt8? = nil, offSample: Int64, windowEnd: Int64, out: MIDIEmitter?,
                             onVoiceOpened: (Int) -> Void = { _ in }, euclideousLegato: Bool = false) -> Int {
         guard bit(busEnabledMask, bus) else { return -1 }
+        if gateCutting != 0 { gateSweep(upTo: onSample, out: out) }   // EMITTER TOGGLES §2.3: what an emitter going out holds has ended before this note is sent
         if euclideousStrikeEndsPart, euclideousStrikeLane >= 0, euclideousStrikeLane < 4 { euclideousEndPartHolds(bus: bus, lane: Int(euclideousStrikeLane), at: onSample, out: out) }   // GATE TAB §2.4: the part's next note ends its last
         var outs = (outsOverride ?? (bus < 8 ? partOut[bus] : 0x0F)) & 0x0F
         let routed = outs
@@ -2592,6 +2717,8 @@ final class Router {
                                onSample: Int64, offSample: Int64, windowEnd: Int64, out: MIDIEmitter?,
                                onVoiceOpened: (Int) -> Void, euclideousLegato: Bool) -> Int {
         let euclideous = euclideousStrikeLane >= 0
+        // EMITTER TOGGLES §2.2, §2.6: an output a Controller has put out starts nothing, a held pad's note and an audition included. The roll is told it was held back, as of one a mute held back.
+        if gateOn, !gateHears(o, beat: euclideousStrikeGateBeat, at: onSample, before: gateEndSample) { rollMutedOuts |= UInt8(1) << UInt8(o); return -1 }
         // MUTE TAB (output mute, 2026-11-02): a note never STARTS on an output whose own 16-cell mute grid is CLEAR at this strike's MUSICAL onset beat (`euclideousStrikeMuteBeat`, set per strike in `strikeChord` / the echo-tail
         // drain — NOT the swing-warped sample beat, so it agrees with the drawn grid and the per-lane mute; adversarial review 2026-11-02). A deferred ratchet / echo-tail / hocket-passed strike is judged at ITS own musical onset
         // (they all funnel through here). Offs are never gated ⇒ no stuck note. `euclideousOutputMuteAny` false (the default) makes this a no-op, bit for bit.
@@ -2639,15 +2766,18 @@ final class Router {
         }
         let mode = euclideous && partHasMode(bus)   // GATE ABS | REL AND OFF: this part's notes live in the upper half of the table and end after the window's strikes
         let rollCell = effOff
+        if gateCutting & (UInt8(1) << UInt8(o)) != 0, effOff != .max { effOff = min(effOff, onSample < gateCutSample ? gateCutSample : gateEndSample) }   // EMITTER TOGGLES §2.3: it ends just before the line, however long it was meant to be (an endless one: `gateSweep`)
         if mode { effOff = modeRepeatEnd(bus: bus, cable: UInt8(o + 1), note: note, on: onSample, off: effOff) }
         euclideousStrikeMode = mode; defer { euclideousStrikeMode = false }
         let own = openVoice(note: note, chan: ch, cable: UInt8(o + 1), bus: UInt8(bus),
                             onSample: onSample, offSample: effOff, velocity: velOn, out: out, euclideousLegato: euclideousLegato)
+        if own >= 0 { voices[own].gateOut = Int8(o) }
         if own >= 0 { onVoiceOpened(own); rollStruckOuts |= UInt8(1) << UInt8(o); voices[own].rollOnBeat = rollBeat(onSample); voices[own].rollPlan = offSample; voices[own].rollCell = rollCell; voices[own].rollRank = euclideousStrikeRank & 0x0F; voices[own].endsOnNext = euclideous && euclideousStrikeEndsOnNext && !euclideousLegato }
         if own >= 0, openVoiceLater != .max { closeVoice(own, atSample: max(voices[own].onSample, min(voices[own].offSample, openVoiceLater - 1)), out: out, cut: true) }
         else if own >= 0 && voices[own].offSample <= windowEnd && !mode { closeVoice(own, atSample: voices[own].offSample, out: out) }
         let all = openVoice(note: note, chan: ch, cable: 0, bus: UInt8(bus),
                             onSample: onSample, offSample: effOff, velocity: velOn, out: out, euclideousLegato: euclideousLegato)
+        if all >= 0 { voices[all].gateOut = Int8(o) }
         if all >= 0 { onVoiceOpened(all); voices[all].endsOnNext = euclideous && euclideousStrikeEndsOnNext && !euclideousLegato }
         if all >= 0, openVoiceLater != .max { closeVoice(all, atSample: max(voices[all].onSample, min(voices[all].offSample, openVoiceLater - 1)), out: out, cut: true) }
         else if all >= 0 && voices[all].offSample <= windowEnd && !mode { closeVoice(all, atSample: voices[all].offSample, out: out) }
@@ -2781,6 +2911,7 @@ final class Router {
         while mReset != 0 { let o = Int(mReset.trailingZeroBitCount); mReset &= mReset &- 1; euclideousOnsThisBeat[o] = 0 }
         let saveLane = euclideousStrikeLane
         euclideousStrikeLane = Int8(lane)
+        euclideousStrikeGateBeat = fBeatPos
         euclideousStrikeMuteBeat = fBeatPos   // the output-mute gate reads a musical beat; use the (frozen) beat — a muted output simply does not audition
         euclideousStrikeRank = 0
         let kitLane = euclideousKit.kitOn(lane)   // KIT SOURCE §5.5: a KIT lane's audition rides the per-rank velocity — the pool's cursor index IS the rank (the kit pool is kitNotes in stored order, count 8), so set the strike rank and emitOneOutput scales by kitVel
@@ -2817,7 +2948,7 @@ final class Router {
         euclideousStrikeIsKitAudition = true
         euclideousStrikeEndsOnNext = false   // an audition is never ended by the part's next note (was the stale value of the last strike)
         euclideousStrikeRank = 0           // the UI passes the final velocity — do not re-scale by kitVel
-        euclideousStrikeMuteBeat = fBeatPos
+        euclideousStrikeMuteBeat = fBeatPos; euclideousStrikeGateBeat = fBeatPos
         let onS = windowStart, offS = onS &+ gate
         euclideousKitAuditionOffSample = offS   // KIT SOURCE §4.8: until this sample a preview voice is legitimately ringing — the Kernel's stopped silence-invariant net must NOT treat it as a stuck note
         var m = mask
@@ -2900,6 +3031,7 @@ final class Router {
                 guard n >= 0 && n <= 127 else { continue }
                 let onT = sampleOf(musical: tau, beatPos: beatPos, beatsPerSample: beatsPerSample,
                                    windowStart: windowStart, S: S, a: a)
+                euclideousStrikeGateBeat = tau - e.shift   // EMITTER TOGGLES §2.2
                 euclideousStrikeMuteBeat = tau   // MUTE TAB: a deferred strike is judged at ITS own musical onset (adversarial review 2026-11-02)
                 let offT = e.gateBeats.isInfinite ? Int64.max : sampleOf(musical: tau + e.gateBeats, beatPos: beatPos, beatsPerSample: beatsPerSample,
                                     windowStart: windowStart, S: S, a: a)
@@ -3203,6 +3335,7 @@ final class Router {
                  euclideousStackRankHold: UInt8 = 0,
                  euclideousLoopLo: UInt8 = 0, euclideousLoopHi: UInt8 = 0,   // RIBBON SETTINGS §9: the GLOBAL loop span (columns lo…hi, 1…8; 0 = no loop) — an included lane's riff reads a loop walk over it
                  sceneFlush: Bool = false,
+                 emitterWord: UInt64 = 0,   // EMITTER TOGGLES §2.1 (`FourfoldEmitterWord`): 0 = no Controller has put an output out
                  out hostOut: MIDIEmitter?,
                  diag: inout KernelDiag) {
         // CC PARTS §4.1: while a new-order slot is on (or one of its hits waits for a later window), this window's messages pass through the stage, which puts such a slot's hit value ahead of the notes of its sample.
@@ -3242,7 +3375,11 @@ final class Router {
         // so every output at a given unit sweeps at the SAME speed — unlike the old `passes × homePass / 16`, which was each output's HOME lane's pass and made faster lanes' rows race. Read once per window;
         // `anyMuted` false (the default) ⇒ `euclideousOutputMuteAny` stays false and `emitOneOutput` never runs the gate or the §2.3 off-clamp (byte-identical). Element-mutated, so no render-path allocation.
         do {
-            if let om = box.euclideousParams?.value.outputMutes, om.anyMuted {
+            // EMITTER TOGGLES §2.1: what a Controller has put out is laid over the mutes HERE, the one place they are read (an output on its way out or in this window keeps its own cells: `gateHears` has the line)
+            if emitterWord != 0 || gateOn { gateBegin(emitterWord, playing: playing, beatPos: beatPos, beatsPerSample: tempo / 60.0 / sampleRate, windowStart: Int64(timestampSample), frames: Int64(frameCount), sampleRate: sampleRate, out: out) }
+            let shut = gateOn ? gateOut & gateTo : 0
+            if let own = box.euclideousParams?.value.outputMutes, own.anyMuted || shut != 0 {
+                let om = outOutputsIn(own, out: shut)
                 euclideousOutputMuteAny = true
                 for o in 0..<FourfoldPorts.outputCount {
                     euclideousOutputMuteCells[o] = om[o].cells16
@@ -3288,7 +3425,7 @@ final class Router {
             if playing { ccPreviewWaiting = 0 }                                       // §5.2: nothing changes while the transport runs
             else if ccPreviewLastSample == Int64.min || windowStart < ccPreviewLastSample || windowStart - ccPreviewLastSample >= Int64(0.010 * sampleRate) {
                 let k = Int((ccPreviewWaiting >> 8) & 0x0F), v = Int(ccPreviewWaiting & 0x7F), o = k / Self.ccSlotsPer
-                if let cfg = box.euclideousParams?.value.emitterCCs[k], cfg.on, !ccOutputFullyMuted(o), let out {
+                if let cfg = box.euclideousParams?.value.emitterCCs[k], cfg.on, !ccOutputFullyMuted(o), !gateOn || gateOut & (UInt8(1) << UInt8(o)) == 0, let out {
                     let ch = (busChannels[o] &- 1) & 15
                     emitModCCWire(cable: UInt8(o + 1), ch: ch, cc: cfg.ccNumber, value: v, atSample: windowStart, out: out, force: true)
                     emitModCCWire(cable: 0, ch: ch, cc: cfg.ccNumber, value: v, atSample: windowStart, out: out, force: true)
@@ -3306,8 +3443,10 @@ final class Router {
 
         // ---- drain scheduled gate-offs that have come due (survive across renders → no stuck note
         //      when a voice's off falls beyond its opening window). Runs regardless of transport. ----
+        if gateCutting != 0 { gateEndDue(windowEnd: windowEnd, out: out) }   // EMITTER TOGGLES §2.3
         drainDue(windowStart: windowStart, windowEnd: windowEnd, out: out)
         defer { drainModeVoices(windowStart: windowStart, windowEnd: windowEnd, out: out) }   // GATE ABS | REL AND OFF §2.5: on every way out of this window
+        defer { if gateOn { gateEnd(windowEnd: windowEnd, out: out) } }   // EMITTER TOGGLES: …and a line in this window has landed
         // LANE SOLO (2026-10-21): the UI's live solo word, and — BEFORE the echo ring drains and any lane strikes — the solo-silenced lanes' sounding notes end now (the live word if the page has spoken, else the snapshot's mask
         // as the last Euclideous sweep saw it). The sweep inside the Euclideous row repeats this with the authoritative mask, so the snapshot-only path (no UI) is covered too.
         soloLiveWord = euclideousSoloLive
@@ -3752,6 +3891,7 @@ final class Router {
             let onMusical = tau + shift
             let onT = sampleOf(musical: onMusical, beatPos: beatPos, beatsPerSample: beatsPerSample, windowStart: windowStart, S: S, a: a)
             let deferFeel = shift != 0 && !(gateBeats.isInfinite && euclideousLegato) && onT >= windowEnd   // GATE TAB (review): a NEXT hold defers like any note (the drain keeps its ∞); only a legato hold — closed by its own reconcile — never defers
+            euclideousStrikeGateBeat = tau   // EMITTER TOGGLES §2.2: the strike's own beat, FEEL and NUDGE not in it
             euclideousStrikeMuteBeat = tau   // MUTE TAB: the output-mute gate reads the MUSICAL onset, not the warped sample beat (adversarial review 2026-11-02)
             euclideousStrikeRank = rank      // MIX ROWS: the roll record and the voice's END record name the pool rank this strike came from (0 outside the Euclideous hit paths)
             defer { euclideousStrikeRank = 0 }
@@ -3772,7 +3912,7 @@ final class Router {
                         let sf = euclideousStrikeFeelBeats, sr = euclideousStrikeNudgeRiffBeats, sn = euclideousStrikeNudgeNotesBeats, sb = euclideousStrikeNudgeNotesBus
                         euclideousStrikeFeelBeats = 0; euclideousStrikeNudgeRiffBeats = 0; euclideousStrikeNudgeNotesBeats = 0; euclideousStrikeNudgeNotesBus = 0
                         pushEchoTail(onset: onMusical, note: UInt8(n), vel: UInt8(clamping: vel), rank: rank, busMask: busOverride ?? bm, outsOverride: outsOverride,
-                                     timeBeats: 1, repeats: 1, feedDelay: 1, decay: 1, offset: -1, pitch: 0, gateBeats: gateBeats)   // offset −1 ⇒ fires exactly at `onMusical` (onset + (1−1)·timeBeats)
+                                     timeBeats: 1, repeats: 1, feedDelay: 1, decay: 1, offset: -1, pitch: 0, gateBeats: gateBeats, shifted: shift)   // offset −1 ⇒ fires exactly at `onMusical` (onset + (1−1)·timeBeats)
                         euclideousStrikeFeelBeats = sf; euclideousStrikeNudgeRiffBeats = sr; euclideousStrikeNudgeNotesBeats = sn; euclideousStrikeNudgeNotesBus = sb
                     }
                     return
@@ -5020,6 +5160,7 @@ final class Router {
                                 let n = levelsAhead(false, beat: mTickBeat + nextHitGapBeats, hitOrd: velWalkHitOrd &+ 1, hitOrdRhythm: velWalkHitOrdRhythm &+ 1)
                                 let cur = CCHitIn(rank: riffRank, passHits: cycleHits, count: 1, routed: 1, ord: advOrd, velLevel: l.vel, gateLevel: l.gate)
                                 let next = CCHitIn(rank: nextRiffRank, passHits: cycleHits, count: 1, routed: 1, ord: advOrd &+ 1, velLevel: n.vel, gateLevel: n.gate)
+                                gateCCBeat = mTickBeat
                                 ccPartHit(k, output: o, cfg: cfg, beat: mTickBeat + shift, shifted: shift != 0, cur: cur, next: next, span: span, gapBeats: nextHitGapBeats, drum: kitLane,
                                           beatPos: beatPos, beatsPerSample: beatsPerSample, windowStart: windowStart, windowEnd: windowEnd, S: S, a: a, out: out)
                                 continue
@@ -5091,6 +5232,7 @@ final class Router {
                                 }
                                 cur.passHits = sPassHits; next.passHits = sNextPassHits
                             }
+                            gateCCBeat = mTickBeat
                             ccPartHit(k, output: o, cfg: cfg, beat: mTickBeat + shift, shifted: shift != 0, cur: cur, next: next, span: .full, gapBeats: sGap, drum: kitLane,
                                       beatPos: beatPos, beatsPerSample: beatsPerSample, windowStart: windowStart, windowEnd: windowEnd, S: S, a: a, out: out)
                         } }
@@ -5523,6 +5665,7 @@ final class Router {
                             if isEuclideousRow, emitterCCAny, isHit {
                                 let ccCur = (playedStep >= 0 && playedStep < ranks.count) ? ranks[playedStep] : 0
                                 let ccSpan = emitterCCRiffSpan(ranks: ranks, count: riffColumns)   // the riff's own lowest…highest note is LOW…HIGH
+                                gateCCBeat = mTickBeat
                                 let ccHitSample = Int64(sampleOf(musical: mTickBeat, beatPos: beatPos, beatsPerSample: beatsPerSample, windowStart: windowStart, S: S, a: a))
                                 let ccNextStep = euclideousRiffColumn(ordinal: advOrd &+ 1, every: riffAdvanceEvery, direction: riffDir, length: riffLength, stride: riffStride, shift: riffRotate, seed: seed, columns: riffColumns)
                                 let ccNextRank = (ccNextStep >= 0 && ccNextStep < ranks.count) ? ranks[ccNextStep] : 0

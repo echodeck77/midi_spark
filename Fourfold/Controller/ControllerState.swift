@@ -20,10 +20,11 @@ final class FourfoldControllerState: ObservableObject {
     var changed: () -> Void = { }
     /// After anything that can change which instance is on a side: each side looks again (`FourfoldControllerScenes`).
     let moved = PassthroughSubject<Void, Never>()
-    private let live: FourfoldInstanceList
+    private let live: FourfoldInstanceList, desk: FourfoldEmitterDesk
 
-    init(saved: [String: Any]? = nil, live: FourfoldInstanceList = .shared) {
-        self.live = live; choice = FourfoldControllerChoice(saved: saved)
+    init(saved: [String: Any]? = nil, live: FourfoldInstanceList = .shared, desk: FourfoldEmitterDesk = .shared) {
+        self.live = live; self.desk = desk; choice = FourfoldControllerChoice(saved: saved)
+        desk.watch(self) { [weak self] in self?.emittersChanged() }
         live.watch(self) { [weak self] in self?.look() }
         look()
     }
@@ -35,8 +36,41 @@ final class FourfoldControllerState: ObservableObject {
     private func take(_ change: (inout FourfoldControllerChoice) -> Void) {
         defer { moved.send() }
         var c = choice; change(&c)
+        holdThem(&c)
         guard c != choice else { return }
         choice = c; changed()
+    }
+
+    // MARK: EMITTER TOGGLES (2027-01-02): the instance's, and this Controller has a hand on them while it is on a side
+
+    private struct Held { weak var unit: FourfoldEmitterUnit? }
+    private var held: [Held] = []
+    /// The instances on the two sides are this Controller's to put emitters out on; one that has left both is let go (§3.6). One that its host has only stopped is still waited for, and kept.
+    private func holdThem(_ c: inout FourfoldControllerChoice) {
+        for h in held { if let u = h.unit, !c.ids.contains(u.instanceID) { desk.letGo(u, by: self) } }
+        held.removeAll { h in h.unit.map { !c.ids.contains($0.instanceID) } ?? true }
+        for s in FourfoldControllerSide.allCases {
+            guard let u = c.id(s).flatMap({ live.unit(withID: $0) }) as? FourfoldEmitterUnit else { continue }
+            if !held.contains(where: { $0.unit === u }) { held.append(Held(unit: u)) }
+            let brings = c.brings[s.rawValue]
+            if brings, let id = c.id(s) { FourfoldEmitterStore.shared.put(id, 0) }                       // (said here, once: a copy its host makes of it later starts with all four in)
+            desk.hold(u, by: self, bringing: brings ? c.outs[s.rawValue] : nil)
+            c.has(u.emitters.out, s)
+        }
+    }
+    /// A toggle has changed or waits, here or under another Controller: what is saved follows, and the window draws it.
+    private func emittersChanged() {
+        var c = choice
+        for s in FourfoldControllerSide.allCases { if let u = emitters(s), !c.brings[s.rawValue] { c.has(u.emitters.out, s) } }
+        if c != choice { choice = c; changed() } else { objectWillChange.send() }
+    }
+    func emitters(_ s: FourfoldControllerSide) -> FourfoldEmitterUnit? { unit(s) as? FourfoldEmitterUnit }
+    func tapEmitter(_ o: Int, _ s: FourfoldControllerSide) { if let u = emitters(s) { desk.tap(u, o) } }
+
+    /// EMITTER TOGGLES §3.5, on the host's own thread, as it opens the session: what is out is there for the Fourfolds it starts after this, before they make a sound.
+    static func brought(_ saved: [String: Any]) {
+        let c = FourfoldControllerChoice(saved: saved)
+        for s in FourfoldControllerSide.allCases { if let id = c.id(s) { FourfoldEmitterStore.shared.put(id, c.outs[s.rawValue]) } }
     }
     /// §3.5: its host has opened a session.
     func restore(_ saved: [String: Any]) {

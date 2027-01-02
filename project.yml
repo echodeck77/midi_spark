@@ -478,6 +478,8 @@ targets:
       - path: Fourfold/Engine/KitTemplates.swift   # KIT TEMPLATES ferry (2026-11-25): the static drum-machine template table + its lookups (Foundation only)
       - path: Fourfold/Engine/ScenesPanelLayout.swift   # SCENES capture tab (2026-12-17): the tab's frames, press, looks and VoiceOver words (Foundation + CoreGraphics only)
       - path: Fourfold/Engine/FourfoldScenes.swift   # SCENES capture tab (2026-12-17): the scene fields, slots, edited, undo rewrite and the landing director (Foundation only)
+      - path: Fourfold/Engine/EmitterGate.swift   # EMITTER TOGGLES (2027-01-02): the outputs a Controller has put out — the word the engine reads, the one function (Foundation only)
+      - path: Fourfold/Engine/EmitterToggles.swift   # …and the main thread's half: taps, lines, who has the instance (Foundation only)
       - path: Fourfold/Engine/FourfoldInstances.swift   # FOURFOLD CONTROLLER §2: the list of live instances (Foundation only)
       - path: Fourfold/Engine/ControllerModel.swift   # FOURFOLD CONTROLLER §3: names, the two choices, the window's frames (Foundation + CoreGraphics only)
       - path: Fourfold/Controller/ControllerState.swift   # …and what holds them, for the audio unit (Foundation only)
