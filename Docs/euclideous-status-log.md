@@ -16846,3 +16846,8 @@ Symbols: `midi_spark-outms/build/device-release`; build 26's in `build/symbols-2
   the small window's card, the Minis' box and the Controller's card for whichever of the four lanes is held. `euclideousLaneHoldCount` says the numbers (a follower's are its root's, in that lane's colour). The tile takes touches, so nothing unseen is hit.
 - **Tests:** `TapStepTests` (two new: the numbers, and "16 of 16" fits every tile); `FourfoldLaneHoldCountUITests` on an iPad Air 11 (M4) simulator looks at the screen during each gesture: nothing for a tap, there for a hold no sooner than 0.4 s, for a drag (3 to 5 hits) and a pinch (8 to 12 steps), gone after the lift. Pictures of both Minis
   on an iPhone 17 simulator, on EUCLID and over VEL's grid (`mini-tests.sh pictures`, PART=held, which now opens Mini Drums when asked: it had always opened Mini Melodic). Not looked at: the small window and the Controller's card. Full suite: 4,164 passed, 9 skipped, 0 failed.
+
+### 2027-01-02 — BUILD 1.2.0 (29) and both Minis: EchoPad (`feature/lane-hold-label`)
+- **Asked (Paul):** "Yes" to building 1.2.0 (29) and both Minis and installing them on the iPad and the iPhone; "It's fine to close fourfold".
+- **Done:** Release builds of `42ef39dd` with the build number raised, Link off, signatures valid; installed on EchoPad at 02:19 (neither AUM nor Fourfold was open by then). The iPhone could not be reached: its Minis wait. Not uploaded. Nothing opened by me.
+- Symbols: `midi_spark-outms/build/device-release`.
