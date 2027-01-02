@@ -2135,6 +2135,7 @@ final class Router {
         for i in 0..<4 { euclideousDrumRateApplied[i] = 1 }; euclideousDrumRatePrevBeat = Int.min   // DRUM GRID §3.3: a run re-adopts the pad's RATE on its first window
         clearEchoTails()                             // ECHO: transport start/stop kills tails (spec v1)
         flushEuclideousLegato()   // MOD: reset the CC on transport edges
+        euclideousStrikeGateBeat = 0; gateCCBeat = 0      // EMITTER TOGGLES: each strike and each CC hit sets its own; nothing of a run is kept
     }
 
     private func performReset() {
