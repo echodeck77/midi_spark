@@ -42,6 +42,9 @@ final class FourfoldEmitters {
     fileprivate var serial: UInt8 = 0, lastLine: (line: Double, run: UInt32)?, lead = 0.0, orphan = false
     fileprivate final class Holder { weak var it: AnyObject?; init(_ o: AnyObject) { it = o } }
     fileprivate var holders: [Holder] = []
+    /// The last Controller to have had it, where that chose another instance in its place: what is out stays out, over a stop too, for as long as that Controller is loaded (Paul 2027-01-02: "I want to prepare two fourfolds"). nil: none, or it has gone (`kept` tells which).
+    fileprivate weak var keeper: AnyObject?
+    fileprivate var kept = false
     /// A Controller has this instance on a side.
     var isHeld: Bool { holders.contains { $0.it != nil } }
     /// §5.3: out, and no Controller has it any more.
@@ -126,10 +129,10 @@ final class FourfoldEmitterDesk {
     /// Every instance's own 30 Hz clock asks, whether any window is open or not (§3.7).
     func tick(_ u: FourfoldEmitterUnit) {
         let e = u.emitters
-        guard e.out != 0 || e.cue != nil || e.held != 0 || e.lastLine != nil || e.orphan || !e.holders.isEmpty else { return }
+        guard e.out != 0 || e.cue != nil || e.held != 0 || e.lastLine != nil || e.orphan || e.kept || !e.holders.isEmpty else { return }
         let was = (e.out, e.cue, e.held)
         look(u)
-        if !e.holders.isEmpty, !e.isHeld { gone(u) }                                                // a Controller's host has removed it
+        if (!e.holders.isEmpty && !e.isHeld) || (e.kept && e.keeper == nil) { gone(u) }              // a Controller's host has removed it
         let c = u.emitterClock
         if e.orphan, !e.isHeld, !c.running { e.orphan = false; settle(u, out: 0) }                   // §3.6: they come back in when the transport stops
         if let q = e.cue, c.isAhead(q.line), lead(u, cuedFor(q.line)) != e.lead { write(q.line) }          // (FEEL or NUDGE was moved, or a scene queued, since the tap)
@@ -152,23 +155,24 @@ final class FourfoldEmitterDesk {
     func hold(_ u: FourfoldEmitterUnit, by c: AnyObject, bringing out: UInt8? = nil) {
         dispatchPrecondition(condition: .onQueue(.main))
         let e = u.emitters
-        know(u); e.holders.removeAll { $0.it == nil }; e.orphan = false
+        know(u); e.holders.removeAll { $0.it == nil }; e.orphan = false; e.kept = false; e.keeper = nil
         if !e.holders.contains(where: { $0.it === c }) { e.holders.append(.init(c)) }
         if let out { look(u); if e.out != out || e.cue != nil { settle(u, out: out); tell() } }
     }
-    func letGo(_ u: FourfoldEmitterUnit, by c: AnyObject) {
+    /// `chosenAway`: the user has put another instance in its place. What waits is dropped as ever, and what is out is kept out by that Controller, playing or stopped, until it is let in (§5.3), is chosen again, or the Controller goes.
+    func letGo(_ u: FourfoldEmitterUnit, by c: AnyObject, chosenAway: Bool = false) {
         dispatchPrecondition(condition: .onQueue(.main))
         let e = u.emitters
         guard e.holders.contains(where: { $0.it === c }) else { return }
         e.holders.removeAll { $0.it == nil || $0.it === c }
-        if !e.isHeld { look(u); gone(u); tell() }
+        if !e.isHeld { look(u); gone(u, keeper: chosenAway ? c : nil); tell() }
     }
-    /// §3.6: the last Controller has let go. What waits is dropped (in its last 60 ms the landing stands), and what is out stays out until the transport stops.
-    private func gone(_ u: FourfoldEmitterUnit) {
+    /// §3.6: the last Controller has let go (`keeper`: it is still loaded, and keeps them out). What waits is dropped (in its last 60 ms the landing stands), and what is out stays out until the transport stops.
+    private func gone(_ u: FourfoldEmitterUnit, keeper: AnyObject? = nil) {
         let e = u.emitters, c = u.emitterClock
-        e.holders = []; e.held = 0; e.orphan = true
+        e.holders = []; e.held = 0; e.keeper = keeper; e.kept = keeper != nil; e.orphan = !e.kept
         if let q = e.cue, c.running, c.isAhead(q.line) { settle(u, out: e.out) }
-        if !c.running { e.orphan = false; settle(u, out: 0) }
+        if !c.running { if e.kept { settle(u, out: e.cue?.after ?? e.out) } else { e.orphan = false; settle(u, out: 0) } }
     }
     /// §5.3: on the instance's own OUT, a tap lets one in that no Controller has any more: at once. false: it is not one of those, and the tap means what it always does.
     @discardableResult func letIn(_ u: FourfoldEmitterUnit, _ o: Int) -> Bool {
@@ -176,7 +180,7 @@ final class FourfoldEmitterDesk {
         look(u)
         let e = u.emitters, bit = UInt8(1) << UInt8(o)
         guard e.isLeftOut, e.out & bit != 0 else { return false }
-        settle(u, out: e.out & ~bit); if e.out == 0 { e.orphan = false }
+        settle(u, out: e.out & ~bit); if e.out == 0 { e.orphan = false; e.kept = false; e.keeper = nil }
         tell(); return true
     }
 }

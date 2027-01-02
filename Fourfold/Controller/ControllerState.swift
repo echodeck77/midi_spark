@@ -33,10 +33,11 @@ final class FourfoldControllerState: ObservableObject {
         if now != list { list = now }
         take { c in c.update(now) { self.live.asleep($0) } }
     }
-    private func take(_ change: (inout FourfoldControllerChoice) -> Void) {
+    /// `chosen`: by the user, on a side.
+    private func take(chosen: Bool = false, _ change: (inout FourfoldControllerChoice) -> Void) {
         defer { moved.send() }
         var c = choice; change(&c)
-        holdThem(&c)
+        holdThem(&c, chosen: chosen)
         guard c != choice else { return }
         choice = c; changed()
     }
@@ -49,9 +50,9 @@ final class FourfoldControllerState: ObservableObject {
     /// was out. (Review 2027-01-02: it came up with every emitter in, and that was saved.)
     private var last: [String: Held] = [:]
     private func isNew(_ u: FourfoldEmitterUnit, _ id: String) -> Bool { last[id].map { $0.unit !== u } ?? false }
-    /// The instances on the two sides are this Controller's to put emitters out on; one that has left both is let go (§3.6). One that its host has only stopped is still waited for, and kept.
-    private func holdThem(_ c: inout FourfoldControllerChoice) {
-        for h in held { if let u = h.unit, !c.ids.contains(u.instanceID) { desk.letGo(u, by: self) } }
+    /// The instances on the two sides are this Controller's to put emitters out on; one that has left both is let go (§3.6), with what is out still out where the user chose another in its place (Paul 2027-01-02). One that its host has only stopped is still waited for, and kept.
+    private func holdThem(_ c: inout FourfoldControllerChoice, chosen: Bool) {
+        for h in held { if let u = h.unit, !c.ids.contains(u.instanceID) { desk.letGo(u, by: self, chosenAway: chosen) } }
         held.removeAll { h in h.unit.map { !c.ids.contains($0.instanceID) } ?? true }
         for s in FourfoldControllerSide.allCases {
             guard let u = c.id(s).flatMap({ live.unit(withID: $0) }) as? FourfoldEmitterUnit else { continue }
@@ -88,7 +89,7 @@ final class FourfoldControllerState: ObservableObject {
     func choose(_ id: String, _ side: FourfoldControllerSide) {
         let l = list, swap = choice.id(side.other) == id && l.contains { $0.id == id }
         if swap { tabs.swapAt(0, 1); lanes.swapAt(0, 1); laneTabs.swapAt(0, 1); panelTabs.swapAt(0, 1) }
-        take { $0.choose(id, side, in: l) }
+        take(chosen: true) { $0.choose(id, side, in: l) }
     }
     /// The tab a side shows. With nothing connected: the scenes, empty (§4.11).
     func tab(_ side: FourfoldControllerSide) -> FourfoldControllerTab { connected(side).map { tabs[side.rawValue].resolved(drum: $0.drum) } ?? .scenes }

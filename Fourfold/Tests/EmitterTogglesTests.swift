@@ -169,6 +169,20 @@ final class EmitterTogglesTests: XCTestCase {
         c.choose(a.instanceID!, .left); c.tapEmitter(1, .left); s.play(to: 13); c.choose(x.instanceID!, .left); XCTAssertTrue(a.emitters.isLeftOut); c.choose(a.instanceID!, .right); XCTAssertEqual(a.emitters.out, 2); XCTAssertEqual(c.choice.outs, [0, 2]); XCTAssertFalse(s.desk.letIn(a, 1), "a Controller has it: M is the ordinary mute")
         s.stop(); XCTAssertEqual(a.emitters.out, 2, "held, it stays out over a stop")
     }
+    /// Paul 2027-01-02, "I want to prepare two fourfolds": stopped, outs are put out on one and then, from the same side, on another. Both start so, both stay so over a stop, and the first is let in by its own M, by being chosen again and tapped, or by the Controller going.
+    func testTwoArePreparedFromOneSide() {
+        let a = Deck("a"), b = Deck("b"), x = Deck("x"), s = Stage([a, b, x]); var c: FourfoldControllerState? = s.controller(); s.decks.forEach { $0.rig.playing = false }; s.window()
+        func heard(_ n: String, _ outs: [(Deck, UInt8)]) { s.start(); s.play(to: 4); for (d, out) in outs { for o in 0..<4 { XCTAssertEqual(d.heard(o, 0, 4), out & 1 << UInt8(o) != 0 ? 0 : 16, "\(n): \(d.hostName!) \(o)") } }; s.stop(); s.decks.forEach { $0.rig.rec.ev = [] } }
+        c!.tapEmitter(0, .left); c!.tapEmitter(2, .left); c!.choose(x.instanceID!, .left); c!.tapEmitter(1, .left); for _ in 0..<40 { s.window() }
+        XCTAssertEqual([a.emitters.out, x.emitters.out], [5, 2]); XCTAssertTrue(a.emitters.isLeftOut, "its own M lets it in"); XCTAssertEqual(c!.choice.outs, [2, 0])
+        for n in ["first", "after a stop"] { heard(n, [(a, 5), (x, 2), (b, 0)]); XCTAssertEqual([a.emitters.out, x.emitters.out], [5, 2], n) }
+        c!.choose(a.instanceID!, .left); XCTAssertEqual(c!.choice.outs, [5, 0]); XCTAssertFalse(a.emitters.isLeftOut); c!.tapEmitter(0, .left); heard("chosen again", [(a, 4), (x, 2)])
+        XCTAssertTrue(s.desk.letIn(x, 1)); heard("its own M", [(x, 0)]); c!.choose(x.instanceID!, .left); XCTAssertEqual(a.emitters.out, 4)
+        // the Controller goes. Stopped, all are in at once; playing, no sound appears until the stop
+        s.start(); s.play(to: 2); c = nil; s.play(to: 6); XCTAssertEqual(a.emitters.out, 4); XCTAssertEqual(a.heard(2, 0, 6), 0); s.stop(); XCTAssertEqual(a.emitters.out, 0, "back in at the stop")
+        let d = s.controller(); d.choose(a.instanceID!, .left); d.tapEmitter(3, .left); d.choose(x.instanceID!, .left); XCTAssertEqual(a.emitters.out, 8); d.restore(["left": b.instanceID!, "right": x.instanceID!]); XCTAssertFalse(a.emitters.isHeld); XCTAssertEqual(a.emitters.out, 8, "another session in the Controller: this one was let go before it")
+        d.choose(a.instanceID!, .left); d.restore(["left": b.instanceID!, "right": x.instanceID!]); XCTAssertEqual(a.emitters.out, 0, "its host opens another session in it: not the user's choice, and all are in")
+    }
     /// A cue in its last 60 ms lands though the Controller goes; an instance its host stops and starts again is the same one still.
     func testTheLandingStandsAndAStoppedInstanceIsWaitedFor() {
         let a = Deck("a"), s = Stage([a]); var c: FourfoldControllerState? = s.controller(); s.play(to: 5); c!.tapEmitter(0, .left); s.play(to: 8 - 50 * Self.ms); c = nil; s.play(to: 9); XCTAssertEqual(a.emitters.out, 1); XCTAssertEqual(a.heard(0, 8, 9), 0); XCTAssertTrue(a.emitters.isLeftOut)
@@ -194,7 +208,7 @@ final class EmitterTogglesTests: XCTestCase {
             XCTAssertEqual(new.instanceID, id); XCTAssertEqual(new.emitters.out, 5, "Controller \(controllerFirst ? "first" : "last")"); XCTAssertEqual(c.choice.saved["leftOut"] as? Int, 5); XCTAssertTrue(new.emitters.isHeld)
         }
         // chosen by hand it is another matter: an instance keeps what it has
-        let a = Deck("a"), b = Deck("b"), x = Deck("x"), s = Stage([a, b, x]), c = s.controller(); for d in s.decks { d.rig.playing = false }; s.window(); c.tapEmitter(0, .left); c.choose(x.instanceID!, .left); XCTAssertEqual(x.emitters.out, 0); c.choose(a.instanceID!, .left); XCTAssertEqual(a.emitters.out, 0, "stopped, it was let in as it was let go")
+        let a = Deck("a"), b = Deck("b"), x = Deck("x"), s = Stage([a, b, x]), c = s.controller(); for d in s.decks { d.rig.playing = false }; s.window(); c.tapEmitter(0, .left); c.choose(x.instanceID!, .left); XCTAssertEqual(x.emitters.out, 0); c.choose(a.instanceID!, .left); XCTAssertEqual(a.emitters.out, 1, "and one that had another chosen in its place kept what was out")
     }
     /// One that has landed by a loop is not cued again by a tap on the other side before its own clock has looked.
     func testALandingIsNotTakenBackByATapOnTheOtherSide() {
