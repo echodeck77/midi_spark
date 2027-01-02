@@ -105,6 +105,11 @@ def like_overview():
         l.update(pulses=hits, riffOn=True, riffDir=way, riffStride=stride, riffOctave=octave, notesOn=lit != 0, litNotes=lit or 1,
                  notesOrderChain=[dict(value='UP', hits=8)], notesVoicesChain=[dict(value='1', hits=8)], notesSpreadChain=[dict(value='TOGETHER', hits=8)])
     return d
+def overview():
+    """Picture 01 (Paul 2027-01-02): the riff a rising diagonal; lanes 1 and 4 forwards, lane 2 ping-pong, lane 3 backwards over the first four columns."""
+    d = like_overview(); d['euclideousKeyRoot'] = 0; d['euclideousRiff'] = {'steps': 8, 'ranks': [1, 2, 3, 4, 5, 6, 7, 8]}
+    for l, (way, length) in zip(d['euclideousLines'], [('FWD', 8), ('PONG', 8), ('REV', 4), ('FWD', 8)]): l.update(riffDir=way, riffLength=length, riffStride=1)
+    return d
 def like_riff():
     d = plain(); L = d['euclideousLines']
     for l in L: l.update(riffOn=True, notesOn=False, pulses=5)
@@ -132,4 +137,4 @@ def reel(): return like_outputs()                  # a full tape: melody, chords
 def outputs(): return harmony()                     # the OUT grid with every part routed
 
 def gestures(): return copy.deepcopy(BASE)          # a new session as it opens, for steps/gestures.txt
-for f in (gestures, reel, outputs, harmony, drum, euclid, velocity, like_overview, like_riff, like_lanes, like_chords, like_drums, like_outputs): json.dump(f(), open('%s/%s.json' % (sys.argv[2], f.__name__), 'w'))
+for f in (gestures, reel, outputs, harmony, drum, euclid, velocity, overview, like_overview, like_riff, like_lanes, like_chords, like_drums, like_outputs): json.dump(f(), open('%s/%s.json' % (sys.argv[2], f.__name__), 'w'))

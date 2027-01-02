@@ -1,0 +1,7 @@
+# the page at the width it has in picture 01 and with its margins (46 pixels at the sides, 24 below); Scripts/appstore/picture01.swift puts it in the picture
+launch --autoplay --window-size=1195x726
+tap label BEGINSWITH 'Riff, '
+tap label == 'Out'
+wait 6
+burst overview 40 0.1
+tree overview

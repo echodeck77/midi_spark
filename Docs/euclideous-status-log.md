@@ -16906,3 +16906,8 @@ Symbols: `midi_spark-outms/build/device-release`; build 26's in `build/symbols-2
 - **Asked (Paul):** of the two pictures in `Docs/reel-split-strip/`: "B please".
 - **Built:** `reel-loops.md` §6. In the strip's place for sessions over 256 bars; a shorter one's strip is drawn and dragged as before. One set of arithmetic for both (`ReelSpan` says what part of the session a strip shows); what is played on it is drawn again only when other bars come into view (`ReelSpanPicture`), the window and the numbers each time (`ReelSplitMarks`).
 - **Seen** on the iPad Pro 11 (M5) simulator with the made-up three-hour recording: 19 pt along the lower part moved a 4-bar window by one window, where on the whole session 19 pt are 87 bars; tap, drag to the end, ×2 to 1024, portrait, light.
+
+### 2027-01-02 — PICTURE 01 WITH THE APP'S REAL PAGE, candidate
+- **Asked (Paul):** "For picture 01, could you have the selected riff ranks as a diagonal line, with top left Euclid lane showing forwards, along with bottom right. Top right should show ping-pong. Bottom left should show reverse with a length of 4."
+- There is no source file of his design here, so the page inside its device is now the app's own, pixel for pixel: `capture.sh … overview` (the page at 1195 x 726 points, the design's own margins) and `Scripts/appstore/picture01.swift` (headline, background and device untouched). The header so has the reel's button, OUT is the real panel, and the next chord is gone, as in the app. Lane 3's STRIDE went from 3 to 1. My reading: "Euclid lane" is the lane's card, so the RIFF tab stays.
+- Seen in the shots, not looked into: a few specks of one or two pixels in the riff grid's empty cells and beside its % key while it plays.
