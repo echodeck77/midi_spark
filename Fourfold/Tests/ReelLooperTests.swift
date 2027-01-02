@@ -107,6 +107,46 @@ final class ReelLooperTests: XCTestCase {
         XCTAssertGreaterThan(r.heardAt.count, n / 2, "…then the start of the next turn")
     }
 
+    // MARK: outputs switched off in the reel (Paul 2027-01-02)
+
+    /// A note on output `o` and on ALL, tagged as the tape's reader tags it.
+    private func both(_ beat: Double, _ key: UInt8, for length: Double = 0.5, o: Int = 0, channel: UInt8? = nil) -> [Ev] {
+        let ch = channel ?? UInt8(o)
+        return [Ev(beat: beat, cable: UInt8(o + 1), b0: 0x90 | ch, b1: key, b2: 100, length: Float(length)), Ev(beat: beat, cable: 0, b0: 0x90 | ch, b1: key, b2: 100, length: Float(length), outputs: 1 << UInt8(o)),
+                Ev(beat: beat + length, cable: UInt8(o + 1), b0: 0x80 | ch, b1: key), Ev(beat: beat + length, cable: 0, b0: 0x80 | ch, b1: key)]
+    }
+    private func ordered(_ e: [Ev]) -> [Ev] { e.enumerated().sorted { ($0.element.beat, $0.element.b0 & 0xF0, $0.offset) < ($1.element.beat, $1.element.b0 & 0xF0, $1.offset) }.map { $0.element } }
+    func testAnOutputSwitchedOffIsSilentOnItsOwnCableAndOnAllAndTheRestPlaysOn() {
+        let r = Rig(), ev = ordered((0..<16).flatMap { both(Double($0), 40, o: 0) + both(Double($0), 50, o: 1) } + [Ev(beat: 2, cable: 1, b0: 0xB0, b1: 74, b2: 9)])
+        r.ask(.show, ev); r.looper.setHeard(0b1110); r.play(to: 3.9); XCTAssertEqual(Set(r.host.out.filter { $0.on }.map { $0.b1 }), [50]); XCTAssertEqual(r.host.out.filter { $0.on && $0.cable == 0 }.count, 4)
+        XCTAssertTrue(r.host.out.contains { $0.b0 == 0xB0 && $0.b2 == 9 }, "its controllers go on, so they stand right when it comes back")
+        r.looper.setHeard(0x0F); r.play(to: 5.9); XCTAssertEqual(struck(r, 40), [4, 4, 5, 5], "back with its next strike"); XCTAssertEqual(struck(r, 50).count, 12)
+        r.ask(.leave); r.window(); XCTAssertEqual(r.host.faults, [])
+    }
+    func testSwitchingAnOutputOffEndsWhatItHoldsAtOnceAndNothingElse() {
+        let r = Rig(); r.ask(.show, ordered(both(0, 40, for: 12, o: 0) + both(0, 41, for: 12, o: 1) + both(0, 60, for: 12, o: 2, channel: 5) + both(1, 60, for: 11, o: 3, channel: 5).filter { $0.cable != 0 }))
+        r.play(to: 4); r.host.out = []; r.looper.setHeard(0b1010); r.window()
+        XCTAssertEqual(Set(r.host.out.map { [Int($0.cable), Int($0.b0), Int($0.b1)] }), [[1, 0x80, 40], [3, 0x85, 60], [0, 0x80, 40]], "A and C let go; the key D holds too stays down on ALL")
+        r.host.out = []; r.play(to: 11); XCTAssertEqual(r.host.out, [], "and nothing is struck, or let go again"); r.looper.setHeard(0x0F); r.play(to: 11.9); XCTAssertEqual(r.host.out, []); r.play(to: 16.5); XCTAssertEqual(r.heardAt.filter { $0.beat > 15 }.map { $0.key }.sorted(), [40, 40, 41, 41, 60, 60])
+    }
+    func testNothingIsStruckForAnOutputThatIsOffHoweverTheLoopIsEnteredAndLiveIsNotTouched() {
+        let r = Rig(); r.live = [(0.5, 0x90, 70), (40, 0x80, 70), (9, 0x90, 71), (9.5, 0x80, 71)]; r.looper.setHeard(0b1110); r.play(to: 1); XCTAssertEqual(struck(r, 70), [0.5], "live is heard whatever is switched off in the reel")
+        r.ask(.show, ordered(both(0, 40, for: 15, o: 0) + both(0, 41, for: 15, o: 1))); r.play(to: 10); r.stop(); r.start(at: 3); r.play(to: 6); r.ask(.show, ordered(both(0, 44, for: 15, o: 0) + both(0, 45, for: 15, o: 1)), start: 16); r.play(to: 7)
+        XCTAssertEqual(struck(r, 40), []); XCTAssertEqual(struck(r, 44), []); XCTAssertFalse(struck(r, 41).isEmpty); XCTAssertFalse(struck(r, 45).isEmpty); r.ask(.leave); r.play(to: 9.4); XCTAssertEqual(struck(r, 71), [9], "and is heard again once the page closes")
+    }
+    func testNoWalkThroughTheSwitchesLeavesANoteDownOrSoundsAnOutputThatIsOff() {
+        var g = SeededRNG(seed: 0x0FF); let notes = ordered((0..<64).flatMap { i in (0..<4).flatMap { o in both(Double(i) / 4, UInt8(40 + o), for: i % 5 == 0 ? 0.25 : 0.2, o: o, channel: UInt8(o / 2)) } })
+        for _ in 0..<40 {
+            let r = Rig(); var on: UInt8 = 0x0F; r.ask(.show, notes); r.play(to: 1)
+            for _ in 0..<60 {
+                switch Int.random(in: 0..<8, using: &g) { case 0...4: on = UInt8.random(in: 0...15, using: &g); r.looper.setHeard(on); case 5: r.ask(.show, notes, start: 16 * Double(Int.random(in: 0..<4, using: &g))); case 6: r.stop(); r.start(at: r.beat); default: break }
+                let first = r.host.out.count; for _ in 0..<Int.random(in: 1...20, using: &g) { r.window() }
+                for e in r.host.out[first...] where e.on { XCTAssertNotEqual(on & 1 << (e.b1 - 40), 0, "output \(e.b1 - 40) on cable \(e.cable) with \(on)") }
+            }
+            r.ask(.leave); r.window(); XCTAssertEqual(r.host.faults, [])
+        }
+    }
+
     // MARK: the count-in
 
     func testALoopIsCountedInToTheFirstBarLineAWholeBarAwayAndStartsFromItsTop() {

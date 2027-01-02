@@ -72,12 +72,13 @@ struct ReelRemembered: Codable, Equatable {
     var follow: Bool?
     var master: Bool?
     var outputs: UInt8?                         // bit 0 = A … bit 3 = D
+    var silent: UInt8?                          // the outputs switched off in the reel, the same bits; nil: none
     init() {}
     init(from decoder: Decoder) throws {
         guard let c = try? decoder.container(keyedBy: CodingKeys.self) else { return }
         func read<T: Decodable>(_ k: CodingKeys) -> T? { (try? c.decodeIfPresent(T.self, forKey: k)) ?? nil }
         start = read(.start).flatMap { $0 >= 0 && $0 <= reelLastBeat ? $0 : nil }
-        tape = read(.tape); sitting = read(.sitting); bars = read(.bars); wanted = read(.wanted); follow = read(.follow); master = read(.master); outputs = read(.outputs)
+        tape = read(.tape); sitting = read(.sitting); bars = read(.bars); wanted = read(.wanted); follow = read(.follow); master = read(.master); outputs = read(.outputs); silent = read(.silent)
     }
 }
 /// §1.4: the window left at `startBar`, in a session of `recorded` bars: that very window while its first bar is there; if it is gone, the nearest bars that are, as many of them as there are to be had.
@@ -221,7 +222,7 @@ enum ReelPageMetrics {                            // GEOMETRY IS DEVICE-OWED: na
     static let margin: CGFloat = 16, gap: CGFloat = 8, laneGap: CGFloat = 4
     static let stripH: CGFloat = 48, stripSmallH: CGFloat = 36, smallHeight: CGFloat = 420     // a short plug-in window gets a shorter strip
     static let rulerH: CGFloat = 24                 // the bar numbers, and level with them the status tile (REEL PAGE §5.2)
-    static let headerW: CGFloat = 58                // the output's letter and its export toggle, left of its roll: side by side in a low row, and the letter no smaller for it (REEL PAGE §6.7: no text under 9 pt)
+    static let headerW: CGFloat = 98                // left of each roll: the output's letter, which switches it on and off, and its export toggle beside it, 44 each (Paul 2027-01-02)
     static let quietH: CGFloat = 40                 // an output that has played nothing all session
     static let touch: CGFloat = 44                  // REEL PAGE §4.4: the least a toggle can be hit on, either way
     static let keepsH: CGFloat = 36, keepsGap: CGFloat = 6
@@ -273,8 +274,9 @@ struct ReelPageLayout: Equatable {
     var status: CGRect { CGRect(x: strip.minX, y: ruler.minY, width: ReelPageMetrics.headerW - 6, height: ruler.height) }
     var plotX: CGFloat { ruler.minX }
     var plotW: CGFloat { ruler.width }
-    /// Where a finger finds output `o`'s export toggle: all of its column beside the roll, and never less than 44 × 44.
-    func toggle(_ o: Int) -> CGRect { let l = lanes[o], h = max(ReelPageMetrics.touch, l.height); return CGRect(x: l.minX, y: l.midY - h / 2, width: ReelPageMetrics.headerW - 6, height: h) }
+    /// Where a finger finds output `o`'s letter (on and off), and beside it its export toggle: all of the row's height, and never less than 44 × 44.
+    func onOff(_ o: Int) -> CGRect { let l = lanes[o], h = max(ReelPageMetrics.touch, l.height); return CGRect(x: l.minX, y: l.midY - h / 2, width: ReelPageMetrics.touch, height: h) }
+    func toggle(_ o: Int) -> CGRect { onOff(o).offsetBy(dx: ReelPageMetrics.touch + ReelPageMetrics.inner, dy: 0) }
     /// …and the kept sections: their row, and as much of the gaps above and below it as makes 44.
     var keepsTouch: CGRect? { keeps.map { $0.insetBy(dx: 0, dy: min(0, ($0.height - ReelPageMetrics.touch) / 2)) } }
 }
@@ -336,10 +338,10 @@ func reelRulerEvery(bars: Int, width: CGFloat) -> Int {
     return n
 }
 struct ReelRulerMark: Equatable { var number: Int, x: CGFloat }
-/// The ruler's numbers (REEL PAGE §6.2): the window's own bars, 1 to its length, the first always and then every so many. What is around it has none; where the window is on the tape is `reelStartLabel`'s to say.
+/// The ruler's numbers: where the window's bars are on the tape, counted as `reelStartLabel` and the strip count them (Paul 2027-01-02; until then 1 to the window's length). Its first bar always, then every so many; what is around it has none.
 func reelRuler(_ l: ReelLoop, barBeats: Double, width: CGFloat) -> [ReelRulerMark] {
     let view = ReelView(span: l.spanBeats(barBeats)), every = reelRulerEvery(bars: l.bars, width: view.loop(width).w)
-    return stride(from: 0, to: l.bars, by: every).map { ReelRulerMark(number: $0 + 1, x: view.x(Double($0) * barBeats, width)) }
+    return stride(from: 0, to: l.bars, by: every).map { ReelRulerMark(number: l.startBar + $0 + 1, x: view.x(Double($0) * barBeats, width)) }
 }
 
 // MARK: - §5 what to export
@@ -349,18 +351,23 @@ enum ReelExportFile: Equatable {
     /// The word in the file's name.
     var label: String { switch self { case .master: return "Master"; case .output(let o): return FourfoldPorts.shortName(cable: o + 1) } }
 }
-/// Five independent toggles. Every one that is on makes a file.
+/// Five independent toggles, every one that is on makes a file; and apart from them which outputs the reel is heard on. Switching one off silences it and leaves it out of the master. Its own file is its own toggle's business.
 struct ReelExportChoice: Equatable {
     var master = true
     var outputs = [Bool](repeating: false, count: FourfoldPorts.outputCount)
-    init(master: Bool = true, outputs: [Bool] = [Bool](repeating: false, count: FourfoldPorts.outputCount)) { self.master = master; self.outputs = outputs }
-    /// §1.5: as they were left; with nothing remembered the master alone.
-    init(_ r: ReelRemembered) { self.init(master: r.master ?? true, outputs: (0..<FourfoldPorts.outputCount).map { (r.outputs ?? 0) >> UInt8($0) & 1 != 0 }) }
-    var outputMask: UInt8 { outputs.enumerated().reduce(0) { $0 | ($1.element ? 1 << UInt8($1.offset) : 0) } }
-    /// The files this makes for a loop where output o has notes ⇔ `sounding[o]`: the master, then A…D. An output with nothing in the loop makes none.
+    var heard = [Bool](repeating: true, count: FourfoldPorts.outputCount)
+    init(master: Bool = true, outputs: [Bool] = [Bool](repeating: false, count: FourfoldPorts.outputCount), heard: [Bool] = [Bool](repeating: true, count: FourfoldPorts.outputCount)) { self.master = master; self.outputs = outputs; self.heard = heard }
+    /// §1.5: as they were left; with nothing remembered the master alone, and every output heard.
+    init(_ r: ReelRemembered) {
+        func bits(_ m: UInt8?) -> [Bool] { (0..<FourfoldPorts.outputCount).map { (m ?? 0) >> UInt8($0) & 1 != 0 } }
+        self.init(master: r.master ?? true, outputs: bits(r.outputs), heard: bits(r.silent).map { !$0 })
+    }
+    private static func mask(_ b: [Bool]) -> UInt8 { b.enumerated().reduce(0) { $0 | ($1.element ? 1 << UInt8($1.offset) : 0) } }
+    var outputMask: UInt8 { ReelExportChoice.mask(outputs) }
+    var heardMask: UInt8 { ReelExportChoice.mask(heard) }
+    /// The files this makes for a loop where output o has notes ⇔ `sounding[o]`: the master, then A…D. An output with nothing in the loop makes none, and the master none when nothing of it is heard.
     func files(sounding: [Bool]) -> [ReelExportFile] {
-        guard sounding.contains(true) else { return [] }
-        return (master ? [.master] : []) + outputs.indices.filter { outputs[$0] && $0 < sounding.count && sounding[$0] }.map { .output($0) }
+        return (master && zip(sounding, heard).contains { $0 && $1 } ? [.master] : []) + outputs.indices.filter { outputs[$0] && $0 < sounding.count && sounding[$0] }.map { .output($0) }
     }
 }
 
@@ -393,6 +400,7 @@ func reelRollSpoken(output o: Int, notes: Int) -> String { "Output \(FourfoldPor
 func reelExportButtonLabel(_ n: Int) -> String { "EXPORT \(n)" }
 func reelExportSpoken(_ n: Int) -> String { "Export, \(n) file\(n == 1 ? "" : "s")" }
 /// REEL PAGE §7.1: a toggle's name; its value is "on" or "off".
+func reelOutputSpoken(_ o: Int) -> String { "Reel output \(FourfoldPorts.shortName(cable: o + 1))" }
 func reelToggleSpoken(_ f: ReelExportFile) -> String { switch f { case .master: return "Export master"; case .output: return "Export output \(f.label)" } }
 
 // MARK: - §1.8 what is being heard (REEL PAGE §5)
@@ -587,7 +595,7 @@ struct ReelPageModel: Equatable {
     func remembered(_ c: ReelExportChoice) -> ReelRemembered {
         var r = left
         if seated { r.start = pickedStart; r.tape = tape; r.sitting = Double(engine.session.firstBar) * barBeats; r.bars = pickedBars; r.wanted = wished }
-        r.follow = follow; r.master = c.master; r.outputs = c.outputMask
+        r.follow = follow; r.master = c.master; r.outputs = c.outputMask; r.silent = c.heard.contains(false) ? c.heardMask ^ 0x0F : nil
         return r
     }
     /// A tap or a drag: take in a fresh report without deciding anything, so the move is judged on how things are now.

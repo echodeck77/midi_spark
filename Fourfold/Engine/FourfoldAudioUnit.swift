@@ -194,6 +194,8 @@ public class FourfoldAudioUnit: AUAudioUnit {
         for _ in 0..<8 { if kernel.looper.ask(c, f.stream, entry: f.entry, start: r.start, span: r.span, top: r.top, page: r.page) { return true }; usleep(200) }   // the render thread holds the hand-over for well under a microsecond, or for one buffer when a move in FOLLOW lands
         return false
     }
+    /// The outputs the reel is heard on (bit 0 = A).
+    func reelSetHeard(_ outputs: UInt8) { kernel.looper.setHeard(outputs) }
     /// §6: note-ons per beat for outputs A…D and their lanes over a session, for the strip (`SessionTape.activity`; a list with nothing in it is empty).
     func reelActivity(_ s: ReelSession, barBeats: Double) -> [[UInt16]] {
         let from = Int((Double(s.firstBar) * barBeats).rounded(.down)), n = Int((Double(s.bars) * barBeats).rounded(.up))

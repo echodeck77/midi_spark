@@ -25,8 +25,11 @@ tests, docs or refactors.
   of the last one's. Edit `Design/AppStore/review-notes.txt`, show Paul, then `ruby Scripts/appstore/listing.rb notes <version> --yes`.
 
 ## Not yet in a build (on main after 1.2.0 (30))
+- (Fourfold only; Paul 2027-01-02.) Reel: the numbers over the piano rolls are now the bars' real places in the session (bar 10, 11, 12 …), not 1 to the loop's length. (device check owed)
+- (Fourfold only; Paul 2027-01-02.) Reel: tapping A, B, C or D now switches that output on or off in the reel. An output that is off goes silent at once, its letter dashed and its roll dim, and it is left out of the MASTER file. Which are off is remembered with the session. (device check owed)
+- (Fourfold only; Paul 2027-01-02.) Reel: the upload icons are back. Each output has its own beside its letter, and MASTER has one; lit means its file is made when you tap EXPORT.
 
-## 1.2.0 (30) — 2027-01-02, cut from `main`; a Release build for Paul's iPad Pro 11 (EchoPad), to be installed from the iMac (Paul: "Push to iPad"). Ableton Link off. Not uploaded. Both Minis, 1.0.0 (1), from the same commit.
+## 1.2.0 (30) — 2027-01-02, cut from `main`; a Release build for Paul's iPad Pro 11 (EchoPad), installed from the iMac at 03:33 (Paul: "Push to iPad"). Ableton Link off. Not uploaded. Both Minis, 1.0.0 (1), from the same commit.
 - (Fourfold and both Minis; Paul 2027-01-02.) New: on the OUT grid you can drag along a row or a column to set several buttons at once. They all go on, or all off, as the first one does, and one UNDO takes the whole drag back. The drag keeps to the row or column it started along. A finger that slides onto another button of its row or column used to cancel the tap; now it is a drag. (device check owed)
 
 ## 1.2.0 (29) — 2027-01-02, cut from `main`; a Release build for Paul's iPad Pro 11 (EchoPad), installed from the iMac (Paul: "Yes" to my question whether to build and install). Ableton Link off. Not uploaded. Both Minis, 1.0.0 (1), from the same commit, with the line marked "both Minis".

@@ -52,10 +52,13 @@ final class ReelPageState: ObservableObject {
     /// The page as it was left: what the session says, or the start of the tape.
     private func takeUp(_ r: ReelRemembered?) {
         written = r
-        choice = ReelExportChoice(r ?? ReelRemembered()); page = ReelPageModel(left: r ?? ReelRemembered(), tape: au?.reelTape ?? 0)
+        choice = ReelExportChoice(r ?? ReelRemembered()); page = ReelPageModel(left: r ?? ReelRemembered(), tape: au?.reelTape ?? 0); au?.reelSetHeard(choice.heardMask)
     }
     private func remember() { let r = page.remembered(choice); if r != written { written = r; au?.reelRemember(r) } }
     func toggle(_ f: ReelExportFile) { switch f { case .master: choice.master.toggle(); case .output(let o): choice.outputs[o].toggle() }; remember() }
+
+    /// An output's letter: heard from the reel or not. The live engine and OUT's own M are not touched.
+    func switchOutput(_ o: Int) { choice.heard[o].toggle(); au?.reelSetHeard(choice.heardMask); remember() }
 
     private func poll() {
         guard let au else { return }
@@ -362,7 +365,7 @@ struct FourfoldReelBrowser: View {
         let r = CGRect(x: L.plotX, y: L.lanes[o].minY, width: L.plotW, height: L.lanes[o].height), p = s.page
         return placed(
             ReelRollPicture(notes: s.rolls[o], around: s.around[o], output: o, startBar: p.loop.startBar, bars: p.loop.bars, sessionBars: p.session.bars, barBeats: p.barBeats).equatable()
-                .opacity(L.quiet[o] ? 0.5 : 1)
+                .opacity(!s.choice.heard[o] ? 0.3 : L.quiet[o] ? 0.5 : 1)
                 .frame(width: r.width, height: r.height)
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 24).onEnded { g in                      // a sideways swipe steps, like the buttons
@@ -372,29 +375,26 @@ struct FourfoldReelBrowser: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(reelRollSpoken(output: o, notes: s.rolls[o].count)), r)
     }
-    /// The output's token, live when it has notes in the window, and its export toggle: one button over the whole column. The mark is dim when there is nothing in the window for a file.
+    /// The output's token, which switches it on and off in the reel (dashed: off; bright: it has notes in the window), and beside it its export toggle, dim when there is nothing in the window for a file.
     private func header(_ o: Int, _ L: ReelPageLayout) -> AnyView {
-        let r = L.toggle(o), name = FourfoldPorts.shortName(cable: o + 1), on = s.choice.outputs[o], tall = r.height >= 66
-        let letter = EuclideousEmitterTokenView(size: .d28, letter: name, state: s.sounding[o] ? .live : .unused)
-        let side: CGFloat = tall ? 28 : 22, mark = toggleGlyph(on, size: tall ? 15 : 13).foregroundColor(Color(hex: FourfoldSelect.switchInk(on))).frame(width: side, height: side)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldSelect.switchFill(on))))
-        return placed(
-            Button { s.toggle(.output(o)) } label: {
-                Group { if tall { VStack(spacing: 6) { letter; mark.opacity(s.sounding[o] ? 1 : 0.42) } } else { HStack(spacing: 2) { letter; mark.opacity(s.sounding[o] ? 1 : 0.42) } } }
-                    .frame(width: r.width, height: r.height).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(reelToggleSpoken(.output(o)))
-            .accessibilityValue(on ? "on" : "off")
-            .accessibilityHint("Its own MIDI file. Does not change what you hear"), r)
+        let on = L.onOff(o), up = L.toggle(o), name = FourfoldPorts.shortName(cable: o + 1), heard = s.choice.heard[o], sends = s.choice.outputs[o]
+        return AnyView(ZStack(alignment: .topLeading) {
+            placed(Button { s.switchOutput(o) } label: {
+                EuclideousEmitterTokenView(size: .d28, letter: name, state: !heard ? .muted : s.sounding[o] ? .live : .unused).frame(width: on.width, height: on.height).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel(reelOutputSpoken(o)).accessibilityValue(heard ? "on" : "off").accessibilityHint("Switches it on and off in the reel"), on)
+            placed(Button { s.toggle(.output(o)) } label: {
+                exportGlyph(sends).frame(width: 30, height: 30).background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: FourfoldSelect.switchFill(sends))))
+                    .opacity(s.sounding[o] ? 1 : 0.42).frame(width: up.width, height: up.height).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel(reelToggleSpoken(.output(o))).accessibilityValue(sends ? "on" : "off").accessibilityHint("Its own MIDI file. Does not change what you hear"), up)
+        })
     }
-    /// REEL PAGE §4.1: the one mark of every export toggle, a ring, with a tick in it when it is on. A choice, not an action: only EXPORT wears an arrow.
-    private func toggleGlyph(_ on: Bool, size: CGFloat) -> AnyView { AnyView(Image(systemName: on ? "checkmark.circle" : "circle").font(.system(size: size, weight: .bold))) }
+    /// The one mark of every export toggle, A–D and MASTER (Paul 2027-01-02: "Previously it showed as upload icons. I want these back"; from 2026-12-24 until then a ring with a tick).
+    private func exportGlyph(_ on: Bool) -> AnyView { AnyView(Image(systemName: "square.and.arrow.up").font(.system(size: 13, weight: .bold)).foregroundColor(Color(hex: FourfoldSelect.switchInk(on)))) }
     private func line(_ L: ReelPageLayout) -> AnyView {
         let r = CGRect(x: L.plotX, y: L.lanes[0].minY, width: L.plotW, height: L.lanes[L.lanes.count - 1].maxY - L.lanes[0].minY)
         return placed(
             TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !playing || !onScreen)) { t in
-                ReelLinePicture(rolls: s.rolls, around: s.around, lanes: L.lanes, quiet: L.quiet, span: s.page.span, now: s.now(t.date, playing: playing, tempo: tempo))
+                ReelLinePicture(rolls: s.rolls, around: s.around, lanes: L.lanes, quiet: zip(L.quiet, s.choice.heard).map { $0 || !$1 }, span: s.page.span, now: s.now(t.date, playing: playing, tempo: tempo))
                     .onChange(of: s.pageBar(t.date, playing: playing, tempo: tempo)) { _ in s.turn(Date(), tempo: tempo) }
             }
             .frame(width: r.width, height: r.height).allowsHitTesting(false).accessibilityHidden(true), r)
@@ -476,12 +476,12 @@ struct FourfoldReelBrowser: View {
         let on = s.choice.master
         return AnyView(Button { s.toggle(.master) } label: {
             HStack(spacing: 6) {
-                toggleGlyph(on, size: 15)
+                exportGlyph(on)
                 Text("MASTER").font(ReelInk.mono(11))
             }
             .foregroundColor(Color(hex: FourfoldSelect.switchInk(on))).frame(width: M.masterW, height: M.controlH)
             .background(RoundedRectangle(cornerRadius: 8).fill(Color(hex: FourfoldSelect.switchFill(on)))).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel(reelToggleSpoken(.master)).accessibilityValue(on ? "on" : "off").accessibilityHint("All outputs in one MIDI file. Does not change what you hear"))
+        }.buttonStyle(.plain).accessibilityLabel(reelToggleSpoken(.master)).accessibilityValue(on ? "on" : "off").accessibilityHint("The outputs that are on, in one MIDI file. Does not change what you hear"))
     }
     private var export: AnyView {
         let n = s.choice.files(sounding: s.sounding).count

@@ -791,6 +791,11 @@ final class FourfoldTapTests: XCTestCase {
         need(app.buttons["Export output C"], "an output that has not played").tap()
         need(app.buttons["Export, 2 files"], "…makes no file, chosen or not")
         for o in ["A", "B", "C", "D"] { let f = app.buttons["Export output \(o)"].frame; XCTAssertGreaterThanOrEqual(min(f.width, f.height), 43.9, "\(o): \(f)") }
+        for o in ["A", "B", "C", "D"] {                  // Paul 2027-01-02: the letter switches the output, the icon beside it chooses the file, and neither moves the other
+            let b = app.buttons["Reel output \(o)"], up = app.buttons["Export output \(o)"], file = value(up); XCTAssertEqual(value(b), "on"); XCTAssertGreaterThanOrEqual(min(b.frame.width, b.frame.height), 43.9); XCTAssertFalse(b.frame.intersects(up.frame))
+            b.tap(); XCTAssertEqual(value(b), "off"); XCTAssertEqual(value(up), file)
+        }
+        app.buttons["Export master"].tap(); need(app.buttons["Export, 2 files"], "no master with every output off: A and B alone"); for o in ["A", "B", "C", "D"] { app.buttons["Reel output \(o)"].tap(); XCTAssertEqual(value(app.buttons["Reel output \(o)"]), "on") }; need(app.buttons["Export, 3 files"], "and with them on again"); app.buttons["Export master"].tap()
         app.buttons["Keep bars 1 to 8"].tap(); XCTAssertTrue(app.buttons["Keep bars 1 to 8"].isSelected, "kept: its star is filled"); app.buttons["Next loop"].tap(); XCTAssertFalse(app.buttons["Keep bars 9 to 16"].isSelected)
         for b in ["Previous loop", "Next loop", "Halve the loop", "Double the loop", "Nudge the loop back one bar", "Nudge the loop on one bar", "Keep bars 9 to 16", "Export master", "Export, 2 files", "Close the reel", "Keep, bars 1\u{2013}8", "Remove keep, bars 1\u{2013}8"] { XCTAssertGreaterThanOrEqual(app.buttons[b].frame.height, 43.9, b) }
         app.buttons["Keep, bars 1\u{2013}8"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 1)).tap()       // (just above the chip as it is drawn)
@@ -824,11 +829,11 @@ final class FourfoldTapTests: XCTestCase {
         let pages = [1, 5, 9] + (seen.contains(13) ? [13] : []); XCTAssertEqual(Set(seen), Set(pages), "every page, by itself, whole windows from bar 1: \(seen)"); XCTAssertGreaterThan(seen.count, 4)
         for (a, b) in zip(seen, seen.dropFirst()) { XCTAssertEqual(pages.firstIndex(of: b), (pages.firstIndex(of: a)! + 1) % pages.count, "in order, and round after the last bar: \(seen)") }
         app.buttons["Stop"].tap(); Thread.sleep(forTimeInterval: 0.6); while app.buttons["Previous loop"].isEnabled { app.buttons["Previous loop"].tap() }; app.buttons["Next loop"].tap(); XCTAssertEqual(value(strip), "bars 5 to 8, stopped")
-        app.buttons["Export output B"].tap(); app.buttons["Close the reel"].tap()
+        app.buttons["Export output B"].tap(); app.buttons["Reel output A"].tap(); app.buttons["Close the reel"].tap()
         need(app.buttons["Presets"], "the page").tap()
         need(app.buttons.matching(NSPredicate(format: "label ENDSWITH ', factory preset'")).firstMatch, "a preset").tap(); Thread.sleep(forTimeInterval: 1); if app.buttons["Close presets"].exists { app.buttons["Close presets"].tap(); Thread.sleep(forTimeInterval: 0.5) }
         openReel(app)
-        XCTAssertEqual(value(need(app.el("Loop position"), "opened again")), "bars 5 to 8, stopped"); XCTAssertTrue(app.buttons["Follow"].isSelected); XCTAssertEqual(value(app.buttons["Export output B"]), "on"); XCTAssertEqual(value(app.buttons["Export master"]), "on")
+        XCTAssertEqual(value(need(app.el("Loop position"), "opened again")), "bars 5 to 8, stopped"); XCTAssertTrue(app.buttons["Follow"].isSelected); XCTAssertEqual(value(app.buttons["Export output B"]), "on"); XCTAssertEqual(value(app.buttons["Export master"]), "on"); XCTAssertEqual(value(app.buttons["Reel output A"]), "off"); XCTAssertEqual(value(app.buttons["Reel output B"]), "on")
         app.buttons["Play"].tap(); becomes("bars 9 to 12, following", "and it plays on from there")
         let beside = app.buttons["Nudge the loop on one bar"]; beside.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.buttons["Loop"].frame.midX - beside.frame.minX, dy: 1)).tap()      // LOOP, on the control's very rim: all 44 pt of it
         let page = value(strip); XCTAssertTrue(page.hasSuffix(", looping"), page); Thread.sleep(forTimeInterval: 10); XCTAssertEqual(value(strip), page, "LOOP stays on the page it was on")

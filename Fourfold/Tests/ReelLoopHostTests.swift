@@ -54,6 +54,14 @@ final class ReelLoopHostTests: XCTestCase {
         var n = 0
         while beat(h) < b - 1e-9 { h.render(frames); n += frames; if n >= 12_000 { n = 0; reel?.poll() } }
     }
+    func testAnOutputSwitchedOffIsSilentInTheReelInLoopAndInFollowAndNotInLive() {       // Paul 2027-01-02
+        let h = host(); play(h, to: 70); let reel = Reel(h); reel.open(); play(h, to: 90, reel: reel); XCTAssertEqual(reel.page.phase, .looping)
+        func cables(_ a: Double) -> Set<Int> { let n = h.events.count; play(h, to: beat(h) + a, reel: reel); return Set(h.events[n...].filter { $0.isNoteOn }.map { Int($0.cable) }) }
+        let all = cables(40); XCTAssertTrue(all.contains(0)); let out = all.filter { $0 > 0 }.min()!, mask = UInt8(0x0F) ^ (1 << UInt8(out - 1))
+        h.kernel.looper.setHeard(mask); XCTAssertEqual(cables(40), all.count == 2 ? [] : all.subtracting([out]), "LOOP")
+        reel.act { $0.set(follow: true) }; XCTAssertEqual(cables(60), all.count == 2 ? [] : all.subtracting([out]), "FOLLOW")
+        h.kernel.looper.setHeard(0); XCTAssertEqual(cables(20), [], "all four off: nothing on ALL either"); reel.close(); XCTAssertEqual(cables(40), all, "live has them all"); stop(h); assertClean(h, "outputs switched on and off")
+    }
     private func stop(_ h: Host) { h.playing = false; h.render(512) }
     /// PLAY, from the top as the app does, or from `b`.
     private func start(_ h: Host, at b: Double = 0) { h.playing = true; h.baseSample = h.sampleTime - b / (h.tempo / 60 / h.sr) }

@@ -207,9 +207,10 @@ final class ReelLoopTests: XCTestCase {
     }
     func testEveryExportToggleIsFortyFourEitherWayAndClearOfTheNotesAndOfTheNext() {        // REEL PAGE §4.4
         for w in stride(from: CGFloat(300), through: 1400, by: 110) { for h in stride(from: CGFloat(200), through: 1100, by: 45) { for silent in [[false, false, false, false], [true, true, false, true], [false, false, false, true]] {
-            let L = reelPageLayout(size: CGSize(width: w, height: h), silent: silent, hasKeeps: true), t = (0..<4).map { L.toggle($0) }
+            let L = reelPageLayout(size: CGSize(width: w, height: h), silent: silent, hasKeeps: true); for t in [(0..<4).map { L.toggle($0) }, (0..<4).map { L.onOff($0) }] {
             for (o, r) in t.enumerated() { XCTAssertGreaterThanOrEqual(r.width, 44); XCTAssertGreaterThanOrEqual(r.height, 44, "\(w)×\(h) \(o)"); XCTAssertLessThan(r.maxX, L.plotX); XCTAssertTrue(r.insetBy(dx: 0, dy: -0.001).contains(CGRect(x: r.minX, y: L.lanes[o].minY, width: 1, height: L.lanes[o].height))) }
-            for (a, b) in zip(t, t.dropFirst()) { XCTAssertLessThanOrEqual(a.maxY, b.minY + 0.001, "\(w)×\(h)") }; XCTAssertLessThanOrEqual(t[3].maxY, L.keepsTouch!.minY); XCTAssertGreaterThanOrEqual(L.keepsTouch!.height, 44); XCTAssertLessThanOrEqual(L.keepsTouch!.maxY, L.controls[0].minY)
+            for (a, b) in zip(t, t.dropFirst()) { XCTAssertLessThanOrEqual(a.maxY, b.minY + 0.001, "\(w)×\(h)") }; XCTAssertLessThanOrEqual(t[3].maxY, L.keepsTouch!.minY); XCTAssertGreaterThanOrEqual(L.keepsTouch!.height, 44); XCTAssertLessThanOrEqual(L.keepsTouch!.maxY, L.controls[0].minY) }
+            for o in 0..<4 { XCTAssertFalse(L.onOff(o).intersects(L.toggle(o)), "on and off, and export, are two buttons") }
         } } }
         XCTAssertEqual(ReelPageMetrics.sendGap, 6); XCTAssertGreaterThan(ReelPageMetrics.keepGap, 4 * ReelPageMetrics.sendGap, "§4.5: choosing and exporting are one group")
     }
@@ -250,10 +251,10 @@ final class ReelLoopTests: XCTestCase {
         XCTAssertEqual(reelRulerEvery(bars: 8, width: 800), 1); XCTAssertEqual(reelRulerEvery(bars: 64, width: 800), 4); XCTAssertEqual(reelRulerEvery(bars: 1, width: 10), 1)
         for bars in [1, 2, 3, 5, 8, 11, 32, 64] { for start in [0, 1, 7, 40] { for width in [CGFloat(300), 700, 1100] {
             let marks = reelRuler(ReelLoop(startBar: start, bars: bars), barBeats: 4, width: width), v = ReelView(span: Double(bars) * 4).loop(width)
-            XCTAssertEqual(marks.first, ReelRulerMark(number: 1, x: v.x), "the window's own first bar is 1, wherever it is"); XCTAssertTrue(marks.allSatisfy { $0.number <= bars && $0.x >= v.x - 1e-6 && $0.x < v.x + v.w }, "none outside it")
-            for (a, b) in zip(marks, marks.dropFirst()) { XCTAssertGreaterThanOrEqual(b.x - a.x, 30, "\(bars) bars from \(start) in \(width)") }
+            XCTAssertEqual(marks.first, ReelRulerMark(number: start + 1, x: v.x), "the window's first bar, as the tape counts it"); XCTAssertTrue(marks.allSatisfy { $0.number > start && $0.number <= start + bars && $0.x >= v.x - 1e-6 && $0.x < v.x + v.w }, "none outside it")
+            for (a, b) in zip(marks, marks.dropFirst()) { XCTAssertEqual(Double(b.x - a.x), Double(b.number - a.number) * Double(v.w) / Double(bars), accuracy: 1e-6); XCTAssertGreaterThanOrEqual(b.x - a.x, 30, "\(bars) bars from \(start) in \(width)") }
         } } }
-        XCTAssertEqual(reelRuler(ReelLoop(startBar: 368, bars: 8), barBeats: 4, width: 1200).map { $0.number }, Array(1...8)); XCTAssertEqual(reelStartLabel(ReelLoop(startBar: 368, bars: 8)), "BAR 369")
+        XCTAssertEqual(reelRuler(ReelLoop(startBar: 368, bars: 8), barBeats: 4, width: 1200).map { $0.number }, Array(369...376), "Paul 2027-01-02: where it is on the tape, not how long it is"); XCTAssertEqual(reelStartLabel(ReelLoop(startBar: 368, bars: 8)), "BAR 369")
     }
 
     // MARK: §5 the export choice
@@ -271,6 +272,13 @@ final class ReelLoopTests: XCTestCase {
         XCTAssertEqual(ReelExportChoice(master: false).files(sounding: ac), [])
         XCTAssertEqual(ReelExportChoice(master: true, outputs: [true, true, true, true]).files(sounding: [false, false, false, false]), [], "an empty loop makes nothing")
         XCTAssertEqual(ReelExportChoice(master: true, outputs: [true, true, true, true]).files(sounding: [true, true, true, true]).map { $0.label }, ["Master", "A", "B", "C", "D"])
+    }
+
+    func testAnOutputSwitchedOffIsLeftOutOfTheMasterAndRememberedAndKeepsItsOwnToggle() {       // Paul 2027-01-02
+        var c = ReelExportChoice(master: true, outputs: [true, false, false, false]); XCTAssertEqual(c.heardMask, 0x0F)
+        c.heard[0] = false; XCTAssertEqual(c.files(sounding: [true, true, false, false]), [.master, .output(0)]); XCTAssertEqual(c.files(sounding: [true, false, false, false]), [.output(0)], "nothing of the master is heard")
+        for m in 0..<16 { c.heard = (0..<4).map { m >> $0 & 1 == 1 }; let r = ReelPageModel().remembered(c); XCTAssertEqual(ReelExportChoice(r), c); XCTAssertEqual(r.silent, m == 15 ? nil : UInt8(15 - m)); XCTAssertEqual(ReelExportChoice(try! JSONDecoder().decode(ReelRemembered.self, from: JSONEncoder().encode(r))), c) }
+        XCTAssertEqual(ReelExportChoice(try! JSONDecoder().decode(ReelRemembered.self, from: Data("{\"outputs\":5,\"silent\":\"x\"}".utf8))).heardMask, 0x0F, "a session from before, or a bad field: everything is heard")
     }
 
     // MARK: the words
@@ -291,7 +299,7 @@ final class ReelLoopTests: XCTestCase {
         XCTAssertEqual(reelRollSpoken(output: 0, notes: 12), "Output A, 12 notes"); XCTAssertEqual(reelRollSpoken(output: 3, notes: 0), "Output D, nothing in this window")
         XCTAssertEqual(reelExportButtonLabel(3), "EXPORT 3"); XCTAssertEqual(reelExportButtonLabel(0), "EXPORT 0")
         XCTAssertEqual([0, 1, 2].map(reelExportSpoken), ["Export, 0 files", "Export, 1 file", "Export, 2 files"])
-        XCTAssertEqual([ReelExportFile.master, .output(0), .output(3)].map(reelToggleSpoken), ["Export master", "Export output A", "Export output D"])
+        XCTAssertEqual([ReelExportFile.master, .output(0), .output(3)].map(reelToggleSpoken), ["Export master", "Export output A", "Export output D"]); XCTAssertEqual([0, 3].map(reelOutputSpoken), ["Reel output A", "Reel output D"])
         let (m, _) = opened(after: 70); XCTAssertEqual(reelPhaseSpoken(.counting, m), "Reel in 6"); XCTAssertEqual(reelPhaseSpoken(.looping, m), "Playing reel, bars 1 to 8"); XCTAssertNil(reelPhaseSpoken(.stopped, m))
     }
 

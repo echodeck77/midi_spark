@@ -264,6 +264,16 @@ final class ReelLoopContentTests: XCTestCase {
         let t = tape(all + note(0, 960, o: 0, channel: 0).filter { $0.cable != 0 } + note(0, 960, o: 1, channel: 0).filter { $0.cable != 0 })
         XCTAssertEqual(decoded(t.loopFiles(from: 0, to: bar, choice: ReelExportChoice()).first!.data).notes.filter { $0.on }.count, 1)
     }
+    func testTheMasterHoldsOnlyTheOutputsThatAreOn() {                          // Paul 2027-01-02: what you hear is what you export
+        let t = tape(note(0, 960, 60, o: 0) + note(0, 480, 60, o: 1) + note(960, 1200, 64, o: 2, channel: 1) + cc(100, 9, o: 0) + cc(100, 7, o: 1))
+        func master(_ on: [Bool]) -> [[Int]] { 
+            let c = ReelExportChoice(heard: on), ev = reelMaster(t.loopContent(from: 0, to: bar).events, heard: c.heardMask).filter { $0.b0 & 0xF0 != 0xB0 }, file = t.loopFiles(from: 0, to: bar, choice: c).first
+            XCTAssertEqual(file.map { decoded($0.data).notes.count } ?? 0, ev.count, "the file holds just that"); return ev.map { [Int(($0.beat * 960).rounded()), Int($0.b0 & 15), Int($0.b1), $0.b0 & 0xF0 == 0x90 ? 1 : 0] } }
+        func has(_ on: [Bool], _ o: [Int]) { XCTAssertEqual(Set(master(on)), Set(o.flatMap { [[[0, 0, 60, 1], [960, 0, 60, 0]], [[0, 1, 60, 1], [480, 1, 60, 0]], [[960, 1, 64, 1], [1200, 1, 64, 0]]][$0] }), "\(on)"); XCTAssertEqual(master(on).count, 2 * o.count) }
+        has([true, true, true, true], [0, 1, 2]); has([false, true, true, true], [1, 2]); has([true, false, true, true], [0, 2]); has([true, true, false, true], [0, 1]); has([false, false, true, false], [2]); has([false, false, false, true], [])
+        let ev = t.loopContent(from: 0, to: bar).events; XCTAssertEqual(reelMaster(ev, heard: 0x0F), ev.filter { $0.cable == 0 }); XCTAssertEqual(Set(reelMaster(ev, heard: 0b0110).filter { $0.b0 & 0xF0 == 0xB0 }.map { $0.b0 & 15 }), [1], "nor the controllers of a channel nothing is heard on")
+        XCTAssertEqual(ev.filter { $0.cable == 0 && $0.b0 & 0xF0 == 0x90 }.map { $0.outputs }, [1, 2, 4], "two outputs on one channel are told apart by when they struck")
+    }
     func testExportsNumberIsTheNumberOfFilesWritten() {                        // REEL PAGE §4.3, test 8: every choice of toggles, whichever outputs have notes in the window
         for playing in 0..<16 {
             func bits(_ n: Int) -> [Bool] { (0..<4).map { (n >> $0) & 1 == 1 } }

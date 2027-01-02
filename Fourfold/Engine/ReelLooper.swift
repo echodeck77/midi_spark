@@ -91,6 +91,19 @@ final class ReelWire: MIDIEmitter {
         }
     }
     private func letGo(_ k: Int, _ s: Int64) { if s != renderSampleImmediate { heldAt[k] = max(heldAt[k], s) }; out.emit(sampleTime: s, cable: cable(k), status(0x80, k), UInt8(k & 0x7F), 0) }
+    /// Outputs switched off in the reel (`off`, bit 0 = A): let go of what they have down, and on ALL of the same keys, unless one that is still on (`on`) has the same key down there.
+    func release(outputs off: UInt8, on: UInt8, atSample s: Int64) {
+        let n = ReelWire.words / FourfoldPorts.cableCount                // words a cable
+        for i in 0..<n {
+            var gone: UInt64 = 0, stays: UInt64 = 0
+            for o in 0..<FourfoldPorts.outputCount {
+                let w = FourfoldPorts.cable(output: o) * n + i, bit = UInt8(1) << UInt8(o)
+                if off & bit != 0 { let set = held[w]; gone |= set; held[w] = 0; eachKey(set, word: w) { k in letGo(k, s) } } else if on & bit != 0 { stays |= held[w] }
+            }
+            let w = FourfoldPorts.all * n + i, set = held[w] & gone & ~stays
+            if set != 0 { handedOver = true; held[w] &= ~set; eachKey(set, word: w) { k in letGo(k, s) } }
+        }
+    }
     /// LOOP ↔ FOLLOW: `keep` marks the keys that go on sounding, `releaseUnkept` lets go of the rest of what the host has down.
     func keep(_ cable: UInt8, _ b0: UInt8, _ b1: UInt8) { let k = index(cable, b0, b1); kept[k >> 6] |= 1 << UInt64(k & 63) }
     func releaseUnkept(atSample s: Int64) {
@@ -136,8 +149,16 @@ final class ReelWire: MIDIEmitter {
 @inline(__always) func stampedBefore(_ stamp: Int64, _ last: Int64) -> Bool { stamp < last && last &- stamp < 1 << 15 }
 
 final class ReelLooper {
-    /// A message of the loop; `beat` counts from the loop's start. `length` (note-ons): how long the note lasts.
-    struct Ev: Equatable { var beat = 0.0; var cable: UInt8 = 0, b0: UInt8 = 0, b1: UInt8 = 0, b2: UInt8 = 0; var length: Float = 0 }
+    /// A message of the loop; `beat` counts from the loop's start. `length` (note-ons): how long the note lasts. `outputs` (note-ons on ALL): the outputs it was sent to, bit 0 = A (`reelTagOutputs`); 0: nobody knows.
+    struct Ev: Equatable {
+        var beat = 0.0; var cable: UInt8 = 0, b0: UInt8 = 0, b1: UInt8 = 0, b2: UInt8 = 0; var length: Float = 0; var outputs: UInt8 = 0
+        /// Is it heard with these outputs on? Only a strike can be silent: an end does no harm, and the controllers go on, so they stand where they should when the output comes back.
+        func heard(_ on: UInt8) -> Bool {
+            guard b0 & 0xF0 == 0x90 else { return true }
+            let of = cable == FourfoldPorts.all ? outputs : UInt8(1) << (cable &- 1)
+            return of == 0 || of & on != 0
+        }
+    }
 
     /// One render window as the Kernel sees it.
     struct Window {
@@ -186,6 +207,10 @@ final class ReelLooper {
         return true
     }
 
+    /// MAIN THREAD. The outputs the reel is heard on, bit 0 = A. The live engine is not touched by it.
+    func setHeard(_ outputs: UInt8) { heardWord.store(Int(outputs), ordering: .relaxed) }
+    private let heardWord = ManagedAtomic<Int>(0x0F)
+
     // MARK: what the page may read (any thread)
 
     struct Report: Equatable { var looping = false, counting = false, start = 0.0, end = 0.0, at = 0.0, startsIn = 0.0, page: Double?, waiting = false }
@@ -203,6 +228,7 @@ final class ReelLooper {
 
     // MARK: the render thread
 
+    private var heard: UInt8 = 0x0F                     // `heardWord`, as of this window
     private enum State: Int { case live = 0, counting, looping }
     private var state = State.live
     private var anchor = 0.0                            // the host beat a turn of the loop starts on
@@ -249,6 +275,11 @@ final class ReelLooper {
 
     /// Once a window, before the live engine runs: take what was asked for, follow the transport, and say how much of the live engine is heard.
     func begin(_ w: Window, wire: ReelWire) {
+        let on = UInt8(truncatingIfNeeded: heardWord.load(ordering: .relaxed))
+        if on != heard {                                                                                 // one switched off ends at once; one switched on comes in with its next strike
+            if state == .looping, heard & ~on != 0 { wire.release(outputs: heard & ~on, on: on, atSample: renderSampleImmediate) }
+            heard = on
+        }
         let fromTheTop = take(w, wire)
         if state == .counting, !w.playing { state = .looping; laidOn = countBar; start(at: now.top + intoBar(w), w, wire) }  // STOP during the count: the loop is what PLAY starts
         wire.hearing = state == .looping ? ReelHearing(before: .min) : ReelHearing()
@@ -308,7 +339,7 @@ final class ReelLooper {
         let here = firstEvent(from: into - ReelLooper.hair)
         control(upTo: here, at: into, wire)
         if entered { enter(at: into, w, wire) }                                                          // (what began before the window is there: the range's own events of that stretch are not to be struck as well)
-        for i in (entered ? min(here, firstEvent(from: now.top - 1e-4)) : 0)..<here where ev[i].b0 & 0xF0 == 0x90 && ev[i].beat + Double(ev[i].length) >= into + w.barBeats {
+        for i in (entered ? min(here, firstEvent(from: now.top - 1e-4)) : 0)..<here where ev[i].b0 & 0xF0 == 0x90 && ev[i].heard(heard) && ev[i].beat + Double(ev[i].length) >= into + w.barBeats {
             wire.loop(sampleTime: renderSampleImmediate, cable: ev[i].cable, ev[i].b0, ev[i].b1, ev[i].b2)
         }
     }
@@ -329,13 +360,13 @@ final class ReelLooper {
         guard let ev = now.ev else { return }
         for i in now.count..<(now.count + now.entries) {
             let e = ev[i]
-            if e.b0 & 0xF0 == 0x90, at < now.top + 1e-3 || now.top + Double(e.length) >= at + w.barBeats { wire.loop(sampleTime: s, cable: e.cable, e.b0, e.b1, e.b2) }
+            if e.b0 & 0xF0 == 0x90, e.heard(heard), at < now.top + 1e-3 || now.top + Double(e.length) >= at + w.barBeats { wire.loop(sampleTime: s, cable: e.cable, e.b0, e.b1, e.b2) }
         }
     }
     /// What sounds goes on sounding if the range has it sounding at `line` too; what does not is let go; nothing is struck.
     private func letGoOfTheRest(at line: Double, _ wire: ReelWire) {
         guard let ev = now.ev else { wire.releaseAll(atSample: renderSampleImmediate); return }
-        func rings(_ e: Ev, from: Double) { if e.b0 & 0xF0 == 0x90, from < line, from + Double(e.length) > line - 1e-4 { wire.keep(e.cable, e.b0, e.b1) } }
+        func rings(_ e: Ev, from: Double) { if e.b0 & 0xF0 == 0x90, e.heard(heard), from < line, from + Double(e.length) > line - 1e-4 { wire.keep(e.cable, e.b0, e.b1) } }
         for i in 0..<firstEvent(from: line) { rings(ev[i], from: ev[i].beat) }
         for i in now.count..<(now.count + now.entries) { rings(ev[i], from: now.top - 1e-3) }
         wire.releaseUnkept(atSample: renderSampleImmediate)
@@ -461,7 +492,7 @@ final class ReelLooper {
             if turn >= seams { wire.releaseAll(atSample: sample(turn)) }                                  // the seam: nothing rings across it, and the note-offs go out before the first notes of the new turn
             var i = firstEvent(from: from - turn - ReelLooper.hair)
             while i < now.count, let e = now.ev?[i], turn + e.beat < to {
-                if turn + e.beat >= from { wire.loop(sampleTime: sample(turn + e.beat), cable: e.cable, e.b0, e.b1, e.b2) }
+                if turn + e.beat >= from, e.heard(heard) { wire.loop(sampleTime: sample(turn + e.beat), cable: e.cable, e.b0, e.b1, e.b2) }
                 i += 1
             }
             k += 1

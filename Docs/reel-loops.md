@@ -171,14 +171,14 @@ export. What the rolls show on either side of the loop is the same function over
 ## §5 Export
 
 - Five independent toggles: A, B, C, D and MASTER. MASTER on and the outputs off by default. Each one that is on
-  makes one file; all are exactly the loop's length. MASTER is always the full mix, whichever outputs are on.
-- Every toggle wears one mark, a ring, with a tick when it is on; only EXPORT has an arrow. Each output's whole column is its toggle, at least
-  44 × 44. MASTER sits beside EXPORT.
+  makes one file; all are exactly the loop's length. MASTER is the full mix of the outputs that are heard (§6, the letters), whichever export toggles are on.
+- Every toggle wears the upload icon, lit when it is on (Paul, 2027-01-02: "Previously it showed as upload icons. I want these back (for both the
+  emitters and master)"; it replaces the ring with a tick of 2026-12-24). An output's is beside its letter, at least 44 × 44. MASTER sits beside EXPORT.
 - MASTER is written from the ALL output's own recording (every output on its own channel, one clean stream), not
   from the four outputs merged.
 - An output with nothing in the loop makes no file: its toggle is dimmed and not counted. A loop with nothing in it at all makes none, MASTER
   included. EXPORT shows the number of files a tap writes; at 0 it is at 42 % and does nothing.
-- The toggles choose files. They do not mute anything.
+- The export toggles choose files. They do not mute anything; the letters do (§6).
 - Files: `Fourfold <date time> bars 9–16 Master.mid` / `… A.mid`, 960 ticks a beat (the tape's own, so nothing is
   rounded), the tempo its first note was played at (read an eighth after it: a change on a bar line is filed a buffer late), a
   time signature unless it is 4/4.
@@ -192,7 +192,8 @@ keeps · the **controls**. Labels and values only: no sentences on it.
 - **Outputs are neutral, lanes have colours.** A–D are the emitter token, live with notes in the window, else unused. Every note wears the
   colour of the lane that sent it, riff and stack alike; one the tape names no lane for is `#AAB0BA`.
 - **The strip's window** is drawn at its true width, never under 10 pt, and can be taken hold of within 22 pt of its middle on either side.
-- **Numbers over the rolls** count the window's own bars from 1. Where the window is on the tape stands between −1 and +1: `BAR 369`.
+- **Numbers over the rolls** are the bars' places on the tape, as between −1 and +1: `369 370 371 …` under `BAR 369` (Paul, 2027-01-02; they had
+  counted the window's own bars from 1).
 - **Kept sections** of the session shown carry a 2 pt line along the strip's top edge, and KEEP's star is filled while the window is one of them.
   A keep knows its tape (`ReelKeep.tape`); one that came back with a session whose tape is gone marks nothing.
 - **The controls wrap, they never shrink** (`reelControlRows`): one row from 1000 pt of window, two from 548, three from 410, four below. A
@@ -202,7 +203,12 @@ keeps · the **controls**. Labels and values only: no sentences on it.
   its length. Before the session's first bar, and after its last, there is nothing.
 - **During the count** the rolls wait behind a veil: what is heard is not yet what they show. The number is on the status tile and runs on the
   page's own clock between two reports of the engine (`reelNow`), so it changes on the beat. The page turns by the same clock.
-- A roll has its own pitch range. Left of it: the output's letter and its export toggle.
+- A roll has its own pitch range. Left of it, side by side: the output's letter and its export toggle.
+- **A letter switches its output on and off in the reel** (Paul, 2027-01-02). Off: the token is dashed, its roll dim, and it is silent on its own
+  cable and on ALL: what it holds ends at once, and it comes back with its next strike. Its controllers go on, so they stand right then. It is the
+  reel's own switch: the live engine, the count and OUT's M are not touched, and it is remembered with the page (`ReelRemembered.silent`). The ALL
+  cable does not say which output a note came from, so `reelTagOutputs` tells by its twin on the output's own cable when a range is read. The one
+  rule of what is heard is `ReelLooper.Ev.heard`.
 - An output that has played nothing all session is a thin row, so the others get the space. Judged on the session,
   not the loop: the layout must not jump while you scrub.
 - Controls: ‹ › · ÷2 `8 BARS` ×2 · −1 `BAR 9` +1 · LOOP | FOLLOW · KEEP · MASTER EXPORT n · ×.

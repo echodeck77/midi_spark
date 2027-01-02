@@ -27,7 +27,7 @@ final class FourfoldScreenshotTests: XCTestCase {
             app.buttons["Export output A"].tap(); app.buttons["Export output D"].tap()
             app.buttons["Next loop"].tap(); app.buttons["Nudge the loop on one bar"].tap()
             app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Keep bars")).element(boundBy: 0).tap()
-            app.buttons["Follow"].tap(); Thread.sleep(forTimeInterval: 1)
+            app.buttons["Reel output B"].tap(); app.buttons["Follow"].tap(); Thread.sleep(forTimeInterval: 1)
             attach("reel-\(tag)-3-follow")
             XCUIDevice.shared.orientation = .landscapeLeft; Thread.sleep(forTimeInterval: 1.5)
             attach("reel-\(tag)-4-wide")

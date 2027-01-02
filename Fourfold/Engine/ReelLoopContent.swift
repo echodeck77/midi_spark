@@ -38,6 +38,32 @@ struct ReelFollowContent: Equatable {
     var stream: [ReelLooper.Ev] = []
 }
 
+/// Which outputs each strike on the ALL cable was sent to: the Router sends every note to its output and to ALL, on the output's channel, at one instant, and the tape does not say more. A strike with no twin (two outputs on one channel can
+/// hold one key at different times) is put down to every output that plays on its channel.
+func reelTagOutputs(_ lists: inout [[ReelLooper.Ev]]) {
+    struct Strike: Hashable { var tick: Int, key: Int }
+    func strike(_ e: ReelLooper.Ev) -> Strike { Strike(tick: Int((e.beat * Double(SessionTape.ppq)).rounded()), key: Int(e.b0 & 0x0F) << 7 | Int(e.b1)) }
+    var twins: [Strike: UInt8] = [:], channels = [UInt8](repeating: 0, count: 16)
+    for l in lists { for e in l where e.b0 & 0xF0 == 0x90 && e.cable != FourfoldPorts.all { let bit = UInt8(1) << (e.cable - 1); twins[strike(e), default: 0] |= bit; channels[Int(e.b0 & 0x0F)] |= bit } }
+    for l in lists.indices { for i in lists[l].indices where lists[l][i].b0 & 0xF0 == 0x90 && lists[l][i].cable == FourfoldPorts.all { let e = lists[l][i]; lists[l][i].outputs = twins[strike(e)] ?? channels[Int(e.b0 & 0x0F)] } }
+}
+
+/// The ALL cable's events with only the outputs in `on`: a strike that is not heard goes, and its end with it, and so do the controllers of a channel on which nothing is heard.
+func reelMaster(_ events: [ReelLooper.Ev], heard on: UInt8) -> [ReelLooper.Ev] {
+    let all = events.filter { $0.cable == FourfoldPorts.all }
+    guard on & 0x0F != 0x0F else { return all }
+    var down = Set<Int>(), plays = Set<UInt8>()
+    for e in all where e.b0 & 0xF0 == 0x90 && e.heard(on) { plays.insert(e.b0 & 0x0F) }
+    return all.filter { e in
+        let key = Int(e.b0 & 0x0F) << 7 | Int(e.b1)
+        switch e.b0 & 0xF0 {
+        case 0x90: if e.heard(on) { down.insert(key); return true }; return false
+        case 0x80: return down.remove(key) != nil
+        default: return plays.contains(e.b0 & 0x0F)
+        }
+    }
+}
+
 /// The walk that turns records into notes, as a value: `loopContent` runs it over the stretch before the loop (what is still sounding, where the controllers stand) and on through the loop.
 struct ReelScan {
     struct Open { var tick: Int, order: Int, late = 0; var vel: UInt8; var early = false; var lane: Int? }  // `late`: how far an early hit was moved on, to sit on its bar line
@@ -137,7 +163,7 @@ extension SessionTape {
             items.append(Item(tick: lo, rank: 1, order: key, ev: ReelLooper.Ev(beat: 0, cable: UInt8(key >> 11), b0: 0xB0 | UInt8((key >> 7) & 0x0F), b1: UInt8(key & 0x7F), b2: value)))
         }
         items.sort { ($0.tick, $0.rank, $0.order) < ($1.tick, $1.rank, $1.order) }
-        out.events = items.map { $0.ev }
+        var tagged = [items.map { $0.ev }]; reelTagOutputs(&tagged); out.events = tagged[0]
         return out
     }
 
@@ -187,7 +213,7 @@ extension SessionTape {
         out.entry = before.standing.filter { voices.contains($0.key >> 7) && !before.setAtStart.contains($0.key) }.sorted { $0.key < $1.key }
             .map { ReelLooper.Ev(beat: beat(page), cable: UInt8($0.key >> 11), b0: 0xB0 | UInt8(($0.key >> 7) & 0x0F), b1: UInt8($0.key & 0x7F), b2: $0.value) } + out.entry
         items.sort { ($0.tick, $0.rank, $0.order) < ($1.tick, $1.rank, $1.order) }
-        out.stream = items.map { $0.ev }
+        var tagged = [out.entry, items.map { $0.ev }]; reelTagOutputs(&tagged); out.entry = tagged[0]; out.stream = tagged[1]
         return out
     }
 
@@ -200,14 +226,14 @@ extension SessionTape {
         }
     }
 
-    /// §5: one MIDI file per choice, each exactly the loop's length. The master is the ALL output as it was sent — every output on its own channel, one clean stream — not the four outputs merged by hand.
+    /// §5: one MIDI file per choice, each exactly the loop's length. The master is the ALL output as it was sent — every output on its own channel, one clean stream — not the four outputs merged by hand, and without those that are switched off.
     /// 960 ticks a beat, the tape's own, so nothing is rounded. The tempo is the one the first note was played at: a run that began in mid-bar files its own only there, and before it the tape has the last run's.
     func loopFiles(from lo: Int, to hi: Int, until end: Int = .max, barBeats: Double = 4, choice: ReelExportChoice) -> [(label: String, data: Data)] {
         let c = loopContent(from: lo, to: hi, until: end), first = c.events.first { $0.b0 & 0xF0 == 0x90 }?.beat ?? 0, tempo = bpm(at: lo + Int((first * Double(SessionTape.ppq)).rounded()) + ReelLoopRules.tempoTicks)
         return choice.files(sounding: c.sounding).map { file in
             let cable: UInt8
             switch file { case .master: cable = UInt8(FourfoldPorts.all); case .output(let o): cable = UInt8(FourfoldPorts.cable(output: o)) }
-            let events = c.events.filter { $0.cable == cable }.map { (beat: $0.beat, b0: $0.b0, b1: $0.b1, b2: $0.b2) }
+            let events = (file == .master ? reelMaster(c.events, heard: choice.heardMask) : c.events.filter { $0.cable == cable }).map { (beat: $0.beat, b0: $0.b0, b1: $0.b1, b2: $0.b2) }
             return (file.label, MidiFile.encode(events: events, bpm: tempo, ppq: SessionTape.ppq, loopBeats: c.span, signature: MidiFile.signature(barBeats: barBeats)))
         }
     }
