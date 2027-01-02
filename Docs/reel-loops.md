@@ -200,6 +200,14 @@ keeps · the **controls**. Labels and values only: no sentences on it.
 - **The strip's window** is drawn at its true width, never under 10 pt, and can be taken hold of within 22 pt of its middle on either side.
 - **Numbers over the rolls** are the bars' places on the tape, as between −1 and +1: `369 370 371 …` under `BAR 369` (Paul, 2027-01-02; they had
   counted the window's own bars from 1).
+- **A session longer than 256 bars has its strip in two** (Paul, 2027-01-02: pick B of `Docs/reel-split-strip/`; `ReelSplitMetrics`, `reelStretch`), 18 pt taller, which the rolls give up. Above, 14 pt: the
+  **whole session** and nothing past it, with the time played under it, whole minutes by the tempos on the tape (`reelMinutes`; from an hour on "1:30" is hours and minutes). Below, 42 pt: a **stretch** of 256 bars around
+  the window, or of four windows when that is more, with bar numbers. A frame above shows where the stretch is, a bar of light in it where the window is.
+  - A finger on either part does what it does on a short session's strip (§1.3: a drag moves by whole windows, a tap beside the window brings it there), at that part's own scale: on a wide iPad 4.6 pt a bar below.
+  - The stretch stands still while the window stays clear of its ends by an eighth of it, then has the window in its middle again. Dragged above, the window stays in the stretch's middle; dragged below, the stretch stands still and
+    the window stops at its ends. Which of them: `ReelStretchHold`.
+  - Below, one bar of colour is one bar of music (2, 4 … where that would be under 2.5 pt). Each output is drawn against its own busiest bar on show, as on the whole strip.
+  - Each part has a touch area of at least 44 pt. A window under 420 pt high gets 12 + 28 pt and no times.
 - **Kept sections** of the session shown carry a 2 pt line along the strip's top edge, and KEEP's star is filled while the window is one of them.
   A keep knows its tape (`ReelKeep.tape`); one that came back with a session whose tape is gone marks nothing.
 - **The controls wrap, they never shrink** (`reelControlRows`): one row from 1000 pt of window, two from 548, three from 410, four below. A
@@ -221,7 +229,7 @@ keeps · the **controls**. Labels and values only: no sentences on it.
   not the loop: the layout must not jump while you scrub.
 - Controls: ‹ › · ÷2 `8 BARS` ×2 · −1 `BAR 9` +1 · LOOP | FOLLOW · KEEP · MASTER EXPORT n · ×.
 - KEEP stores the exact loop; its chip brings back that exact loop.
-- VoiceOver: every control is labelled and the strip is one adjustable value ("bars 9 to 16, looping"), and so is the start bar, by one bar. The tile says "Live", "Reel in 2", "Playing reel". While the reel is
+- VoiceOver: every control is labelled and the strip is one adjustable value ("bars 9 to 16, looping"; a split one is two, and "Whole session", "bar 2158 of 5400", moves a quarter of the stretch at a time), and so is the start bar, by one bar. The tile says "Live", "Reel in 2", "Playing reel". While the reel is
   open the main page underneath is not drawn and is out of VoiceOver's reach (`FourfoldRootView.underTheReel`); the app's
   transport bar stays.
 - Pure layer: `ReelLoop.swift` (loop, moves, strip, layout, words) + `ReelPageModel` (what the page asks of the

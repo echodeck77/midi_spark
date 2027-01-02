@@ -515,6 +515,9 @@ final class SessionTape {
         if complete { filed.append(p) }
     }
 
+    /// Where each minute between two ticks begins, in beats from the first (the reel's strip).
+    func minutes(from: Int, to: Int) -> [Double] { drain(); return reelMinutes(tempos: tempoChanges, from: from, to: to) }
+
     /// The tempo in force at `tick`. Before the first one filed (a run that began part way through a bar leaves the head of that bar silent) it is that first one; an empty tape says 120.
     func bpm(at tick: Int) -> Double {
         drain()

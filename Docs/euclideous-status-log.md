@@ -16901,3 +16901,8 @@ Symbols: `midi_spark-outms/build/device-release`; build 26's in `build/symbols-2
 ### 2027-01-02 — BUILD 1.2.0 (32), archived
 - Main `c85d83b6` with the build number raised; Release archive, Link off. Checked on it: 1.2.0 (32) on the app and the plug-in, both signatures valid, iOS 15, both privacy files, one extension, `Frfd` alone, the new guide in both. Not uploaded, not installed.
 - Picture 01 with the OUT panel (`Design/AppStore/candidates`), pasted from a real page with the same lanes playing, for Paul to approve.
+
+### 2027-01-02 — THE REEL: the split strip for long sessions (`feature/reel-split-strip`)
+- **Asked (Paul):** of the two pictures in `Docs/reel-split-strip/`: "B please".
+- **Built:** `reel-loops.md` §6. In the strip's place for sessions over 256 bars; a shorter one's strip is drawn and dragged as before. One set of arithmetic for both (`ReelSpan` says what part of the session a strip shows); what is played on it is drawn again only when other bars come into view (`ReelSpanPicture`), the window and the numbers each time (`ReelSplitMarks`).
+- **Seen** on the iPad Pro 11 (M5) simulator with the made-up three-hour recording: 19 pt along the lower part moved a 4-bar window by one window, where on the whole session 19 pt are 87 bars; tap, drag to the end, ×2 to 1024, portrait, light.

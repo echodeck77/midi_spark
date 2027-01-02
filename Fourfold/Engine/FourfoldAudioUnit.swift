@@ -202,6 +202,8 @@ public class FourfoldAudioUnit: AUAudioUnit {
         let from = Int((Double(s.firstBar) * barBeats).rounded(.down)), n = Int((Double(s.bars) * barBeats).rounded(.up))
         return kernel.tape.activity.map { let a = Array($0.dropFirst(from).prefix(n)); return a.contains { $0 > 0 } ? a : [] }
     }
+    /// Where each minute of a session begins, in beats from its first bar: the times under a split strip.
+    func reelMinutes(_ s: ReelSession, barBeats: Double) -> [Double] { let from = Double(s.firstBar) * barBeats; return kernel.tape.minutes(from: reelTicks(from), to: reelTicks(from + Double(s.bars) * barBeats)) }
     /// §5: the MIDI files for a loop.
     func reelLoopFiles(start: Double, span: Double, barBeats: Double, choice: ReelExportChoice) -> [(label: String, data: Data)] {
         kernel.tape.loopFiles(from: reelTicks(start), to: reelTicks(start + span), until: reelSessionEnd(start, barBeats: barBeats), barBeats: barBeats, choice: choice)

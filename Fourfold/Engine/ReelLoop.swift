@@ -167,30 +167,35 @@ func reelStripGrabs(_ l: ReelLoop, atX x: CGFloat, stripBars: Int, width: CGFloa
     return abs(x - (w.x + w.w / 2)) <= max(w.w / 2, ReelStripMetrics.grab)
 }
 /// …and drags it by `dx`: whole loop lengths from where it was, so it keeps to the first loop's grid (Paul, 2026-12-23).
-func reelStripDragged(_ from: ReelLoop, by dx: CGFloat, width: CGFloat, lastBar: Int) -> ReelLoop {
+/// `on`: the stretch of the session it is dragged over (nil: the strip of a session that is not split). `within`: it stays inside that stretch.
+func reelStripDragged(_ from: ReelLoop, by dx: CGFloat, width: CGFloat, lastBar: Int, on s: ReelSpan? = nil, within: Bool = false) -> ReelLoop {
     guard width > 0 else { return from }
-    let bars = dx / width * CGFloat(reelStripBars(from, lastBar: lastBar))
-    return reelStep(from, by: Int((bars / CGFloat(max(1, from.bars))).rounded()), lastBar: lastBar)
+    let bars = dx / width * CGFloat(s?.bars ?? reelStripBars(from, lastBar: lastBar)), one = max(1, from.bars)
+    var n = Int((bars / CGFloat(one)).rounded())
+    if within, let s = s { n = min(max(0, floorDiv(s.end - from.endBar, one)), max(-max(0, floorDiv(from.startBar - s.from, one)), n)) }
+    return reelStep(from, by: n, lastBar: lastBar)
 }
 /// …and if not, it puts the window's middle where it is: on whole bars, and inside the recording. The grid goes with it.
-func reelStripCentred(_ l: ReelLoop, atX x: CGFloat, width: CGFloat, lastBar: Int) -> ReelLoop {
+func reelStripCentred(_ l: ReelLoop, atX x: CGFloat, width: CGFloat, lastBar: Int, on s: ReelSpan? = nil) -> ReelLoop {
     guard width > 0 else { return l }
-    let bar = Int((min(1, max(0, x / width)) * CGFloat(reelStripBars(l, lastBar: lastBar))).rounded(.down))
+    let bar = (s?.from ?? 0) + Int((min(1, max(0, x / width)) * CGFloat(s?.bars ?? reelStripBars(l, lastBar: lastBar))).rounded(.down))
     return ReelLoop(startBar: max(0, min(bar - l.bars / 2, lastBar + 1 - l.bars)), bars: l.bars)
 }
 /// A finger on the strip (REEL PAGE §6.5): it takes hold of the window, or brings it to where it is and has hold of it there.
 struct ReelGrip {
     private var from: CGPoint?, loop = ReelLoop(startBar: 0, bars: 1), moved = false
+    private var on: ReelSpan?, within = false           // the stretch as it was when the finger came down: it is what the finger is measured against
     /// The touch that came down at `start` is at `x`. A new one is told by where it came down: one that the system takes away never says that it is over.
-    mutating func touch(_ p: inout ReelPageModel, from start: CGPoint, to x: CGFloat, width: CGFloat) -> ReelCommand? {
+    mutating func touch(_ p: inout ReelPageModel, from start: CGPoint, to x: CGFloat, width: CGFloat, on s: ReelSpan? = nil, within inside: Bool = false) -> ReelCommand? {
         var ask: ReelCommand?
-        if from != start {
-            if !p.grabs(atX: start.x, width: width) { ask = p.centre(atX: start.x, width: width) }
+        if from != start || within != inside {
+            on = s; within = inside
+            if !p.grabs(atX: start.x, width: width, on: on) { ask = p.centre(atX: start.x, width: width, on: on) }
             from = start; loop = p.loop; moved = false
         }
-        if !moved, reelStripDragged(loop, by: x - start.x, width: width, lastBar: p.session.lastBar) == loop { return ask }      // (held still it leaves FOLLOW to turn the page)
+        if !moved, reelStripDragged(loop, by: x - start.x, width: width, lastBar: p.session.lastBar, on: on, within: within) == loop { return ask }      // (held still it leaves FOLLOW to turn the page)
         moved = true
-        return p.drag(from: loop, by: x - start.x, width: width) ?? ask
+        return p.drag(from: loop, by: x - start.x, width: width, on: on, within: within) ?? ask
     }
     mutating func letGo() { from = nil }
 }
@@ -204,12 +209,14 @@ func reelStripLines(_ l: ReelLoop, stripBars: Int, width: CGFloat) -> [CGFloat] 
 func reelStripBins(beats: Double, width: CGFloat) -> Int { max(1, min(Int(width / 3), Int(beats.rounded(.up)))) }
 /// Per output, per lane, per bin, 0…1: how much of that lane it played there. `counts` are the tape's note-ons per beat (`SessionTape.activity`: `lanes` lists for each output). An output's lanes are measured together, against its own
 /// busiest bin, so stacked they never pass 1 and a quiet output still reads.
-func reelStripActivity(counts: [[UInt16]], lanes: Int, beats: Double, bins: Int) -> [[[Double]]] {
+/// `from`: the beat the first bin begins on.
+func reelStripActivity(counts: [[UInt16]], lanes: Int, from: Double = 0, beats: Double, bins: Int) -> [[[Double]]] {
     guard lanes > 0 else { return [] }
+    let first = max(0, Int(from.rounded(.down)))
     return stride(from: 0, to: counts.count, by: lanes).map { o in
         guard bins > 0, beats > 0 else { return [[Double]](repeating: [], count: lanes) }
         var out = [[Double]](repeating: [Double](repeating: 0, count: bins), count: lanes)
-        for l in 0..<lanes { for (i, n) in counts[o + l].enumerated() where n > 0 { let b = Int(Double(i) * Double(bins) / beats + 1e-6); if b < bins { out[l][b] += Double(n) } } }      // (the hair: 28 / 88 × 88 is a shade under 28, and two beats would land in one bin)
+        for l in 0..<lanes { for (i, n) in counts[o + l].dropFirst(first).prefix(Int(beats.rounded(.up)) + 1).enumerated() where n > 0 { let b = Int((Double(first + i) - from) * Double(bins) / beats + 1e-6); if b < bins { out[l][max(0, b)] += Double(n) } } }      // (the hair: 28 / 88 × 88 is a shade under 28, and two beats would land in one bin)
         let peak = (0..<bins).map { b in out.reduce(0) { $0 + $1[b] } }.max() ?? 0
         return peak > 0 ? out.map { $0.map { $0 / peak } } : out
     }
@@ -217,11 +224,73 @@ func reelStripActivity(counts: [[UInt16]], lanes: Int, beats: Double, bins: Int)
 /// Which outputs have played nothing in the session.
 func reelSilent(_ counts: [[UInt16]], lanes: Int) -> [Bool] { stride(from: 0, to: counts.count, by: max(1, lanes)).map { o in counts[o..<min(counts.count, o + lanes)].allSatisfy { $0.isEmpty } } }
 
+// MARK: §6 the split strip (Paul, 2027-01-02: his pick B of `Docs/reel-split-strip/`)
+//
+// A session longer than 256 bars has a strip in two: the whole of it, thin, with the time; and below that a stretch of it around the window, with bar numbers, where a few bars are wide enough to take hold of.
+
+/// What a part of the strip shows: `bars` bars of the session, from its bar `from`.
+struct ReelSpan: Equatable { var from = 0, bars = 1; var end: Int { from + bars } }
+extension ReelLoop { func seen(from bar: Int) -> ReelLoop { ReelLoop(startBar: startBar - bar, bars: bars) } }
+
+enum ReelSplitMetrics {
+    static let over = 256                       // a session of more bars than this is split, and this is the least the stretch shows
+    static let windows = 4                      // …or as many windows, when that is more
+    static let timeGap: CGFloat = 120, barGap: CGFloat = 80, labelW: CGFloat = 40, binW: CGFloat = 2.5
+}
+func reelSplits(sessionBars: Int) -> Bool { sessionBars > ReelSplitMetrics.over }
+
+/// What the stretch does about a window that has moved. `near`: it stands still until the window comes near an end of it, then has it in its middle again. `centred`: the window is being dragged along the whole session, and stays in its middle.
+/// `still`: the window is being dragged along the stretch itself.
+enum ReelStretchHold { case near, centred, still }
+func reelStretch(_ l: ReelLoop, was: ReelSpan, sessionBars: Int, hold: ReelStretchHold) -> ReelSpan {
+    let all = max(1, max(sessionBars, l.endBar)), n = min(all, max(ReelSplitMetrics.over, ReelSplitMetrics.windows * l.bars)), middle = l.startBar + l.bars / 2
+    let centred = ReelSpan(from: max(0, min(all - n, middle - n / 2)), bars: n)
+    guard hold != .centred, was.bars == n, was.end <= all else { return centred }
+    let stays = hold == .still ? middle >= was.from && middle < was.end : l.startBar >= was.from + n / 8 && l.endBar <= was.end - n / 8
+    return stays ? was : centred
+}
+/// The stretch's bar numbers, each over its line: every 32 bars, or what leaves them room.
+func reelStretchMarks(_ s: ReelSpan, width: CGFloat) -> [ReelRulerMark] {
+    let per = width / CGFloat(max(1, s.bars)); var n = 1
+    while n < s.bars, CGFloat(n) * per < ReelSplitMetrics.barGap { n *= 2 }
+    return stride(from: -floorDiv(-s.from, n) * n, to: s.end, by: n).map { ReelRulerMark(number: $0 + 1, x: CGFloat($0 - s.from) * per) }.filter { $0.x <= width - ReelSplitMetrics.labelW }
+}
+/// How many bars wide the stretch's activity is drawn: one for each bar of the music, or for 2, 4 … of them where that would be too thin.
+func reelStretchBins(_ s: ReelSpan, width: CGFloat) -> Int {
+    var n = 1
+    while n < s.bars, width / CGFloat(s.bars) * CGFloat(n) < ReelSplitMetrics.binW { n *= 2 }
+    return max(1, (s.bars + n - 1) / n)
+}
+/// Where each minute of the session begins, in beats from its first bar line: by the tempos on the tape, so a change of tempo brings them closer or further apart. Time played: while the host stood still none went by.
+func reelMinutes(tempos: [(tick: Int, bpm: Double)], from: Int, to: Int) -> [Double] {
+    let ppq = Double(SessionTape.ppq); var out = [0.0], at = Double(from), left = 60.0, bpm = tempos.first?.bpm ?? 120
+    func go(until end: Double) {
+        let perSecond = max(1, bpm) / 60 * ppq
+        while at + left * perSecond <= end { at += left * perSecond; left = 60; out.append((at - Double(from)) / ppq) }
+        left -= max(0, end - at) / perSecond; at = max(at, end)
+    }
+    for t in tempos where t.tick < to { if t.tick > from { go(until: Double(t.tick)) }; bpm = t.bpm }
+    go(until: Double(to))
+    return out
+}
+struct ReelTimeMark: Equatable { let label: String, x: CGFloat }
+/// The times under the whole session: whole minutes, as many as have room. From an hour on they are hours and minutes.
+func reelTimeMarks(minutes: [Double], beats: Double, width: CGFloat) -> [ReelTimeMark] {
+    guard beats > 0, width > 0 else { return [] }
+    func marks(_ n: Int) -> [(Int, CGFloat)] { stride(from: 0, to: minutes.count, by: n).map { ($0, CGFloat(minutes[$0] / beats) * width) } }
+    let steps = [1, 2, 5, 10, 15, 30, 60, 120, 240, 480], every = steps.first { n in let m = marks(n); return zip(m, m.dropFirst()).allSatisfy { $1.1 - $0.1 >= ReelSplitMetrics.timeGap } } ?? 960
+    return marks(every).filter { $0.1 <= width - ReelSplitMetrics.labelW }.map { ReelTimeMark(label: $0.0 == 0 || minutes.count <= 60 ? "\($0.0) MIN" : "\($0.0 / 60):" + ($0.0 % 60 < 10 ? "0" : "") + "\($0.0 % 60)", x: $0.1) }
+}
+/// The whole session, for VoiceOver.
+func reelOverviewSpoken(_ l: ReelLoop, sessionBars: Int) -> String { "bar \(l.startBar + 1) of \(sessionBars)" }
+
 // MARK: - §6 the page's frames
 
 enum ReelPageMetrics {                            // GEOMETRY IS DEVICE-OWED: named so a device pass can retune without touching logic
     static let margin: CGFloat = 16, gap: CGFloat = 8, laneGap: CGFloat = 4
     static let stripH: CGFloat = 48, stripSmallH: CGFloat = 36, smallHeight: CGFloat = 420     // a short plug-in window gets a shorter strip
+    static let wholeH: CGFloat = 14, timesH: CGFloat = 10, stretchH: CGFloat = 42, numbersH: CGFloat = 11       // the split strip: the whole session, its times, and the stretch with its bar numbers
+    static let wholeSmallH: CGFloat = 12, timesSmallH: CGFloat = 4, stretchSmallH: CGFloat = 28                 // …in a short window: no times
     static let rulerH: CGFloat = 24                 // the bar numbers, and level with them the status tile (REEL PAGE §5.2)
     static let headerW: CGFloat = 98                // left of each roll: the output's letter, which switches it on and off, and its export toggle beside it, 44 each (Paul 2027-01-02)
     static let quietH: CGFloat = 40                 // an output that has played nothing all session
@@ -265,6 +334,7 @@ func reelControlRows(width: CGFloat) -> [[ReelControl]] {
 
 struct ReelPageLayout: Equatable {
     var strip: CGRect
+    var split: Bool                                 // a long session: the strip is two, `whole` over `stretch`
     var ruler: CGRect                               // over the rolls' plot, not over the headers
     var lanes: [CGRect]                             // A…D, header included
     var quiet: [Bool]                               // the thin ones
@@ -274,6 +344,13 @@ struct ReelPageLayout: Equatable {
     var height: CGFloat                             // the page's own: the window's, or more when that is too short for everything at its size. Then it scrolls (REEL PAGE §6.7: nothing shrinks, nothing overlaps)
     /// The status tile: in the column of the letters, level with the bar numbers.
     var status: CGRect { CGRect(x: strip.minX, y: ruler.minY, width: ReelPageMetrics.headerW - 6, height: ruler.height) }
+    private var small: Bool { strip.height < ReelPageMetrics.wholeH + ReelPageMetrics.timesH + ReelPageMetrics.stretchH }
+    var whole: CGRect { CGRect(x: strip.minX, y: strip.minY, width: strip.width, height: small ? ReelPageMetrics.wholeSmallH : ReelPageMetrics.wholeH) }
+    var times: CGRect? { small ? nil : CGRect(x: strip.minX, y: whole.maxY, width: strip.width, height: ReelPageMetrics.timesH) }
+    var stretch: CGRect { let h = small ? ReelPageMetrics.stretchSmallH : ReelPageMetrics.stretchH; return CGRect(x: strip.minX, y: strip.maxY - h, width: strip.width, height: h) }
+    /// Where a finger finds each: the whole session from the page's top edge down, the stretch from there to the bar numbers.
+    var wholeTouch: CGRect { CGRect(x: strip.minX, y: 0, width: strip.width, height: stretch.minY + 4) }
+    var stretchTouch: CGRect { CGRect(x: strip.minX, y: wholeTouch.maxY, width: strip.width, height: ruler.minY - wholeTouch.maxY) }
     var plotX: CGFloat { ruler.minX }
     var plotW: CGFloat { ruler.width }
     /// Where a finger finds output `o`'s letter (on and off), and beside it its export toggle: all of the row's height, and never less than 44 × 44.
@@ -284,14 +361,15 @@ struct ReelPageLayout: Equatable {
 }
 
 /// `silent[o]`: output o has played nothing all session. When all four have, none is thin (a page of four thin rows and a hole would say nothing).
-func reelPageLayout(size: CGSize, silent: [Bool], hasKeeps: Bool) -> ReelPageLayout {
+func reelPageLayout(size: CGSize, silent: [Bool], hasKeeps: Bool, split: Bool = false) -> ReelPageLayout {
     typealias M = ReelPageMetrics
     let x = M.margin, w = max(1, size.width - 2 * M.margin)
     let outputs = FourfoldPorts.outputCount
     var quiet = (0..<outputs).map { $0 < silent.count && silent[$0] }
     if quiet.allSatisfy({ $0 }) { quiet = [Bool](repeating: false, count: outputs) }
     let thin = CGFloat(quiet.filter { $0 }.count), tall = CGFloat(outputs) - thin
-    let strip = CGRect(x: x, y: M.margin, width: w, height: size.height < M.smallHeight ? M.stripSmallH : M.stripH)
+    let small = size.height < M.smallHeight, splitH = small ? M.wholeSmallH + M.timesSmallH + M.stretchSmallH : M.wholeH + M.timesH + M.stretchH
+    let strip = CGRect(x: x, y: M.margin, width: w, height: split ? splitH : small ? M.stripSmallH : M.stripH)
     let rows = reelControlRows(width: w)
     let controlsH = CGFloat(rows.count) * M.controlH + CGFloat(rows.count - 1) * M.gap
     let ruler = CGRect(x: x + M.headerW, y: strip.maxY + M.gap, width: max(1, w - M.headerW), height: M.rulerH)
@@ -308,7 +386,7 @@ func reelPageLayout(size: CGSize, silent: [Bool], hasKeeps: Bool) -> ReelPageLay
         lanes.append(CGRect(x: x, y: y, width: w, height: h))
         y += h + M.laneGap
     }
-    return ReelPageLayout(strip: strip, ruler: ruler, lanes: lanes, quiet: quiet, keeps: keeps, controls: controls, rows: rows, height: height)
+    return ReelPageLayout(strip: strip, split: split, ruler: ruler, lanes: lanes, quiet: quiet, keeps: keeps, controls: controls, rows: rows, height: height)
 }
 
 /// The pitches a roll spans: whole octaves round what it holds, so a C sits at the top and the bottom. Nothing to show ⇒ C2–C4's octaves.
@@ -669,9 +747,9 @@ struct ReelPageModel: Equatable {
     // §1.3 the moves. Each returns what to ask for; nil: nothing changed. In FOLLOW every one of them is the same request: from the new window's first bar, on the next bar line.
     mutating func step(_ n: Int) -> ReelCommand? { go(to: reelStep(loop, by: n, lastBar: session.lastBar), .show) }
     /// §6.5 the strip: a drag, from the window as it was taken hold of; a tap beside it.
-    mutating func drag(from l: ReelLoop, by dx: CGFloat, width: CGFloat) -> ReelCommand? { go(to: reelStripDragged(l, by: dx, width: width, lastBar: session.lastBar), .show) }
-    mutating func centre(atX x: CGFloat, width: CGFloat) -> ReelCommand? { go(to: reelStripCentred(loop, atX: x, width: width, lastBar: session.lastBar), .show) }
-    func grabs(atX x: CGFloat, width: CGFloat) -> Bool { reelStripGrabs(loop, atX: x, stripBars: reelStripBars(loop, lastBar: session.lastBar), width: width) }
+    mutating func drag(from l: ReelLoop, by dx: CGFloat, width: CGFloat, on s: ReelSpan? = nil, within: Bool = false) -> ReelCommand? { go(to: reelStripDragged(l, by: dx, width: width, lastBar: session.lastBar, on: s, within: within), .show) }
+    mutating func centre(atX x: CGFloat, width: CGFloat, on s: ReelSpan? = nil) -> ReelCommand? { go(to: reelStripCentred(loop, atX: x, width: width, lastBar: session.lastBar, on: s), .show) }
+    func grabs(atX x: CGFloat, width: CGFloat, on s: ReelSpan? = nil) -> Bool { s.map { reelStripGrabs(loop.seen(from: $0.from), atX: x, stripBars: $0.bars, width: width) } ?? reelStripGrabs(loop, atX: x, stripBars: reelStripBars(loop, lastBar: session.lastBar), width: width) }
     mutating func nudge(_ n: Int) -> ReelCommand? { go(to: reelNudge(loop, by: n, lastBar: session.lastBar), .slide) }
     mutating func halve() -> ReelCommand? { go(to: reelHalved(loop), .slide) }
     mutating func double() -> ReelCommand? { canDouble ? go(to: reelDoubled(loop), .slide) : nil }
