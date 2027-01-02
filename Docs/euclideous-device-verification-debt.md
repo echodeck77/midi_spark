@@ -1747,6 +1747,7 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - Two Fourfolds on two synths, one emitter cued out and one in for the same bar: they swap on the line with no gap; the same on one synth and one channel: nothing cut short after it, nothing hanging.
 - A long chord cued out stops at the bar; a drum kit on A comes in on one tap; a scene change moves no toggle.
 - Controller removed: no sound appears; the grey output's M lets it in and stays unlit. And the Fourfold that a Controller showed, removed from AUM, really goes.
-- Saved, AUM force-quit and reopened: the same emitters are out, with no blip from them at the start.
+- Saved, AUM force-quit and reopened: the same emitters are out, with no blip from them at the start. The same session opened again WITHOUT quitting AUM: the same emitters are out, and still after saving and opening once more.
+- A Fourfold with a CC on an output, its toggle brought in on a bar: the filter moves from the first hit. A reel loop playing while an output goes out and comes in: no downbeat too many, none missing.
 - The table: TIME, and BUSY with the lights on and off, SCENES and LANES, with AUM's DSP figure.
 - The row by eye and by finger on the iPad: the letters read at arm's length, the lights follow the sound, a cued toggle is plainly waiting, light mode.
