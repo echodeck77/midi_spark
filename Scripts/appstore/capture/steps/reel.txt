@@ -1,0 +1,7 @@
+# the REEL over a recorded session: about 24 bars, then the loop playing
+launch --autoplay
+wait 48
+tap label BEGINSWITH 'Reel'
+wait 7
+tree reel
+burst reel 10 0.3

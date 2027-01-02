@@ -1,0 +1,7 @@
+# the OUT grid: STACK tab, STACK grid, OUT panel
+launch --autoplay
+tap label BEGINSWITH 'Stack, '
+tap label == 'Stack'
+tap label == 'Out'
+wait 6
+burst outputs 14 0.15

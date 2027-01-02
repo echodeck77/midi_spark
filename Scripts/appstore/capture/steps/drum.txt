@@ -1,5 +1,6 @@
-# 08: a DRUM session, KIT tab, KIT grid, MUTE panel
+# 08: a DRUM session, KIT tab, KIT grid, OUT panel
 launch --autoplay
 tap label BEGINSWITH 'Kit, '
+tap label == 'Out'
 wait 6
 burst drum 14 0.12

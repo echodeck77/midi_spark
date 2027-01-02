@@ -128,5 +128,8 @@ def like_lanes():
     for l, hits in zip(L, (7, 5, 3, 0)): l.update(pulses=hits, riffOn=True, notesOn=False)
     return d
 
+def reel(): return like_outputs()                  # a full tape: melody, chords, bass and a fast line, one to an output
+def outputs(): return harmony()                     # the OUT grid with every part routed
+
 def gestures(): return copy.deepcopy(BASE)          # a new session as it opens, for steps/gestures.txt
-for f in (gestures, harmony, drum, euclid, velocity, like_overview, like_riff, like_lanes, like_chords, like_drums, like_outputs): json.dump(f(), open('%s/%s.json' % (sys.argv[2], f.__name__), 'w'))
+for f in (gestures, reel, outputs, harmony, drum, euclid, velocity, like_overview, like_riff, like_lanes, like_chords, like_drums, like_outputs): json.dump(f(), open('%s/%s.json' % (sys.argv[2], f.__name__), 'w'))

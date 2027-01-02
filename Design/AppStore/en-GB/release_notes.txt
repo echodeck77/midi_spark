@@ -1,6 +1,10 @@
-• SCENES: hold one of sixteen slots to capture what's playing, then tap it to bring it back, at once or on the next bar.
-• With REVERT on, your edits snap back to the scene every 1, 2, 4 or 8 bars.
-• GATE: set note lengths in real time (ABS, 1 ms to 5 s) or as a share of the gap to the next note (REL, 5% to 400%), so notes can ring over the ones that follow.
-• OFF: drag SHORT or the velocity MIN to the bottom and notes on the bottom row don't play.
-• FILL: each lane has a second fill, with its own bars and settings.
-• Fixed: HOLD keeps the whole chord when your fingers lift at slightly different times, and sessions restored by your host play before you open the plug-in window. Also hanging notes, a crash during host count-ins, and sliders that stuck at their ends.
+• THE REEL: Fourfold records what it plays. Tap the tape button in the header, pick a loop of 1 to 64 bars, hear it, and export MIDI files: one for the full mix and one for each output. Tap A, B, C or D to leave an output out.
+• FOURFOLD CONTROLLER: a second plug-in in your host's MIDI list. It shows two Fourfolds from the same host side by side, with their scenes, lanes, grids and outputs.
+• OUT replaces MUTE. See and change where every part goes on one grid, drag to set several buttons at once, and watch the notes leave. Each output has M and S, and each part has PLAY and S: tap to keep it, hold for as long as your finger is down. Mutes you saved still play.
+• Scenes remember mutes and solos, and their pictures show the four lanes.
+• RATCH in drum mode: each lane has a ratchet for its drum and one for its kit.
+• CC: a slot can follow either part of a lane, and take its value from that part's velocity or gate.
+• Hold, drag or pinch a lane and its hits and steps show large below it, such as "8 of 16".
+• One tap on PLAY starts any part, even an empty one.
+• Fourfold asks much less of your iPad while it plays, and eases its animations in Low Power Mode.
+• Fixed: lanes that lost hits or went silent during a fill, drums tapped after a stop that stayed silent, steps that could sound twice at some tempos, a squashed page after the keyboard had been up, and controls that jumped when another app came forward. Many smaller fixes too.

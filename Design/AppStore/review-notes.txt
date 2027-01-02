@@ -1,10 +1,10 @@
-NEW IN 1.1.0
-1. SCENES. In the panel with MUTE, RATCH and CC, tap SCENES. Press and hold slot 1 until it fills: it now holds what is playing. Change something, for example by dragging on a lane strip, then tap slot 1 to bring the scene back. NOW | BAR sets when a tapped scene takes over. RESTART | CARRY sets whether the lanes line up with the four-bar phrase or carry on from where they are. The button with the circular arrow is REVERT (off, 1, 2, 4 or 8 bars): it puts your changes back to the scene by itself.
-2. GATE tab. ABS | REL above the sliders sets note lengths in time, or as a share of the gap to the next note.
-3. OFF. With ABS or REL lit, drag SHORT to the bottom on the GATE tab, or drag MIN to the bottom on the VELOCITY tab. Notes on the lowest row of the VEL/GATE grid then don't play.
-4. FILL tab. Each lane has two fills. The top row of bars is fill 1 and the bottom row is fill 2.
-5. Settings (gear), CLOCK, TOUCH MARKS. Off by default. Shows a ring under each finger, for screen recordings.
-6. Fixes. Sessions restored by a host play before the plug-in window is opened. HOLD keeps a whole chord when the fingers lift at slightly different times. A chord grid set to follow a lane's riff no longer stays on one chord. Also hanging notes, a crash during a host's count-in, and sliders that stuck at their ends.
+NEW IN 1.2.0
+1. THE REEL. Fourfold records the MIDI it plays. Press Play, let it run for about 10 bars, then tap the tape button in the header. The reel opens on a loop from the session and plays it. Use the arrows to step through the session, and the ÷2 and ×2 buttons to change the loop's length (1 to 64 bars). Tap A, B, C or D to switch an output off or on. EXPORT makes standard MIDI files and opens the share sheet. Nothing is recorded as audio, and the microphone is never used.
+2. FOURFOLD CONTROLLER. A second Audio Unit in the same extension. In an AUv3 host, add "Fourfold" twice as a MIDI processor, then add "Fourfold Controller" as a MIDI processor too. It finds the two Fourfolds and shows them side by side. With no Fourfold loaded in the host it has nothing to show. It makes no MIDI of its own.
+3. OUT tab, bottom right, in place of MUTE. Rows are the outputs A to D and columns are the lanes. Tap a button to send a part to an output or take it away, or drag along a row or column to set several. M mutes an output and S solos it. Above each lane, PLAY starts or stops a part and S solos it.
+4. RATCH tab on the lanes in DRUM mode: one ratchet for the drum and one for the kit.
+5. CC tab, bottom right: open a slot, and FROM picks the lane and the part it follows.
+6. Hold, drag or pinch a lane strip: its hits and steps show large below it.
 
 No account or sign-in is needed, and there are no in-app purchases.
 
@@ -16,7 +16,7 @@ HOW TO TEST THE STANDALONE APP
 2. Tap Play in the transport bar. The lanes and the grid animate as notes are sent.
 3. To hear it, open any synth app that accepts Core MIDI input, and choose "Fourfold All" as its MIDI input. Return to Fourfold.
 4. Drag up or down on a lane strip to change the rhythm, or draw on the RIFF grid to change the melody.
-5. Tap ? in the header for the built-in guide. It doesn't cover the new features above yet.
+5. Tap ? in the header for the built-in guide. It doesn't cover the reel or Fourfold Controller yet, and its pages on OUT show an earlier layout.
 
 HOW TO TEST THE AUDIO UNIT EXTENSION
 In an AUv3 host that supports MIDI processors (for example AUM), add "Fourfold" as a MIDI processor, route its MIDI output to an instrument, and press play in the host.
