@@ -2014,6 +2014,7 @@ final class Router {
     private var euclideousOutputMuteCells = [UInt16](repeating: 0xFFFF, count: FourfoldPorts.outputCount)
     private var euclideousOutputMuteUnitBeats = [Double](repeating: 0, count: FourfoldPorts.outputCount)
     private var euclideousOutputMuteAny = false
+    private var gateSceneCells = SIMD4<UInt16>(repeating: 0xFFFF), gateSceneUnits = SIMD4<Double>(repeating: 1)   // EMITTER TOGGLES: the outputs' own cells, while a Controller has one out
     // MUTE TAB: the MUSICAL onset beat of the strike currently being emitted (adversarial review 2026-11-02) — the output-mute gate judges the cell on THIS, not the swing-warped sample beat, so it agrees with the drawn grid and the per-lane mute (both use the musical beat). Set per strike (`strikeChord` / the echo-tail drain, where `tau` is the absolute musical onset); only read when `euclideousOutputMuteAny`.
     private var euclideousStrikeMuteBeat: Double = 0
     // DRUM SWAP VISUAL (2026-11-30, §1): the current drum HIT's second-drum state (set once per swap-active hit around its emit, cleared after) + a per-DEFERRED-strike flag (set by the echo drain from `EchoTail.secondDrum`). `rollNoteStruck` marks the roll record from these.
@@ -2718,7 +2719,12 @@ final class Router {
                                onVoiceOpened: (Int) -> Void, euclideousLegato: Bool) -> Int {
         let euclideous = euclideousStrikeLane >= 0
         // EMITTER TOGGLES §2.2, §2.6: an output a Controller has put out starts nothing, a held pad's note and an audition included. The roll is told it was held back, as of one a mute held back.
-        if gateOn, !gateHears(o, beat: euclideousStrikeGateBeat, at: onSample, before: gateEndSample) { rollMutedOuts |= UInt8(1) << UInt8(o); return -1 }
+        if gateOn, !gateHears(o, beat: euclideousStrikeGateBeat, at: onSample, before: gateEndSample) {
+            // (§4.5: …and, in the upper half, whether the scene would have let it out, for the Controller's lights)
+            let own = gateSceneCells[o]; rollMutedOuts |= UInt8(1) << UInt8(o)
+            if own == 0xFFFF || euclideousLaneAudible(beat: euclideousStrikeMuteBeat, cells16: own, unitBeats: gateSceneUnits[o]) { rollMutedOuts |= UInt8(16) << UInt8(o) }
+            return -1
+        }
         // MUTE TAB (output mute, 2026-11-02): a note never STARTS on an output whose own 16-cell mute grid is CLEAR at this strike's MUSICAL onset beat (`euclideousStrikeMuteBeat`, set per strike in `strikeChord` / the echo-tail
         // drain — NOT the swing-warped sample beat, so it agrees with the drawn grid and the per-lane mute; adversarial review 2026-11-02). A deferred ratchet / echo-tail / hocket-passed strike is judged at ITS own musical onset
         // (they all funnel through here). Offs are never gated ⇒ no stuck note. `euclideousOutputMuteAny` false (the default) makes this a no-op, bit for bit.
@@ -3378,6 +3384,7 @@ final class Router {
             // EMITTER TOGGLES §2.1: what a Controller has put out is laid over the mutes HERE, the one place they are read (an output on its way out or in this window keeps its own cells: `gateHears` has the line)
             if emitterWord != 0 || gateOn { gateBegin(emitterWord, playing: playing, beatPos: beatPos, beatsPerSample: tempo / 60.0 / sampleRate, windowStart: Int64(timestampSample), frames: Int64(frameCount), sampleRate: sampleRate, out: out) }
             let shut = gateOn ? gateOut & gateTo : 0
+            if gateOn { let m = box.euclideousParams?.value.outputMutes ?? EuclideousOutputMutes(); for o in 0..<4 { gateSceneCells[o] = m[o].cells16; gateSceneUnits[o] = euclideousMuteUnitBeats(m[o].muteUnit, beatsPerBar: beatsPerBar) } }
             if let own = box.euclideousParams?.value.outputMutes, own.anyMuted || shut != 0 {
                 let om = outOutputsIn(own, out: shut)
                 euclideousOutputMuteAny = true

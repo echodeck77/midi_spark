@@ -12,7 +12,7 @@ final class GateRig {
     final class Rec: MIDIEmitter { var ev: [Msg] = []
         func emit(sampleTime: Int64, cable: UInt8, _ b0: UInt8, _ b1: UInt8, _ b2: UInt8) { ev.append(Msg(t: sampleTime, cable: cable, a: b0, b: b1, c: b2)) } }
     let router = Router(), pool = NotePool(), rec = Rec()
-    var box: SnapshotBox, diag = KernelDiag(), ts = 0.0, beat0 = 0.0, tempo: Double, word = FourfoldEmitterWord(), playing = true, pads: UInt64 = 0, tap: UInt32 = 0, test: UInt16 = 0
+    var box: SnapshotBox, diag = KernelDiag(), ts = 0.0, beat0 = 0.0, tempo: Double, word = FourfoldEmitterWord(), playing = true, pads: UInt64 = 0, tap: UInt32 = 0, test: UInt16 = 0, partSolo: UInt16 = 0
     /// (The Router holds a landed scene without owning it: `SnapshotStore` keeps it alive in the app, and this does here.)
     private var kept: [AnyObject] = []
     var staged: FourfoldStagedScene? { didSet { if let staged { kept.append(staged) } } }
@@ -25,7 +25,7 @@ final class GateRig {
     func sample(of b: Double) -> Int64 { Int64((anchor + (b - beat0) * 60 / tempo * Self.sr + 1e-4).rounded(.down)) }   // (asked for before a stop or a jump)
     func window(_ frames: Int) {
         router.processScenes(staged: staged.map { Unmanaged.passUnretained($0) }, sceneLive: 0, box: box, pool: pool, playing: playing, beatPos: beat, tempo: tempo, beatsPerBar: 4, sampleRate: Self.sr, timestampSample: ts, frameCount: UInt32(frames),
-                             euclideousTestLive: test, euclideousKitAudWord: tap, euclideousDrumHoldLive: pads, emitterWord: word.packed, out: rec, diag: &diag)
+                             euclideousPartSoloLive: partSolo, euclideousTestLive: test, euclideousKitAudWord: tap, euclideousDrumHoldLive: pads, emitterWord: word.packed, out: rec, diag: &diag)
         if !playing { jump(to: beat) }
         ts += Double(frames); if !playing { anchor = ts }
     }

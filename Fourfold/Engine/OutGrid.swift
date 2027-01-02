@@ -39,15 +39,20 @@ struct OutGridState: Equatable {
     // what sounds is `heard`.
     var outSolo: UInt8 = 0, soloedParts: UInt8 = 0
     var layout = OutGridFrames.Layout.headers
+    /// EMITTER TOGGLES ON THE CONTROLLER (2027-01-02) §5.1: the outputs a Controller has put out (bit 0 = A). Each looks as under its own mute, but its M isn't lit: the mute is the session's, and this is not.
+    var shut: UInt8 = 0
+    func isShut(_ o: Int) -> Bool { shut & (UInt8(1) << UInt8(o)) != 0 }
+    /// Grey: its own mute, or a Controller.
+    func isGrey(_ o: Int) -> Bool { mutes[o].isFullyMuted || isShut(o) }
     func used(output o: Int) -> Bool { routed.contains { $0 & (UInt8(1) << UInt8(o)) != 0 } }
     func painted(output o: Int) -> Bool { outIsPainted(mutes[o]) }
     /// §3.6 — the outputs heard: the stored mutes with every output a solo silences muted.
-    var heard: EuclideousOutputMutes { outSolo == 0 ? mutes : outOutputsHeard(mutes, solo: outSolo) }
+    var heard: EuclideousOutputMutes { outOutputsIn(outSolo == 0 ? mutes : outOutputsHeard(mutes, solo: outSolo), out: shut) }
     /// An output a solo silences, and its own mute doesn't. (Review of 2026-12-31: asked for every button of every frame; it is the same answer as `outOutputSoloSilenced`, which works out all four outputs twice,
     /// `OutKeysTests.testTheStatesOwnShortAnswersAreTheOneFunctions`.)
-    func outSoloSilenced(_ o: Int) -> Bool { outSolo != 0 && outSolo & (UInt8(1) << UInt8(o)) == 0 && !mutes[o].isFullyMuted }
-    /// Is an output not heard: its own mute, or another output's solo. `heard[o].isFullyMuted`, without building the four.
-    func notHeard(_ o: Int) -> Bool { mutes[o].isFullyMuted || outSolo != 0 && outSolo & (UInt8(1) << UInt8(o)) == 0 }
+    func outSoloSilenced(_ o: Int) -> Bool { outSolo != 0 && outSolo & (UInt8(1) << UInt8(o)) == 0 && !isGrey(o) }
+    /// Is an output not heard: its own mute, a Controller, or another output's solo. `heard[o].isFullyMuted`, without building the four.
+    func notHeard(_ o: Int) -> Bool { isGrey(o) || outSolo != 0 && outSolo & (UInt8(1) << UInt8(o)) == 0 }
     /// §3.1–§3.4 — is a key lit: a half's PLAY while the half plays, an output's M while it is muted, an S while its half or output is soloed.
     func isLit(_ k: OutKey) -> Bool {
         switch k {
@@ -82,9 +87,9 @@ func outHalfNotMuted(_ l: EuclidLine, second: Bool, masters: OutGridMasters) -> 
 func outLaneIsMuted(_ l: EuclidLine) -> Bool { !l.enabledResolved || !(euclideousPartPlayIsOn(l, second: false) || euclideousPartPlayIsOn(l, second: true)) }
 
 func outGridState(lines: [EuclidLine], masters: OutGridMasters, mutes: EuclideousOutputMutes, soloSilenced: (_ lane: Int, _ part: Int) -> Bool, ranks: (_ lane: Int, _ second: Bool) -> UInt8,
-                  outSolo: UInt8 = 0, soloedParts: UInt8 = 0, layout: OutGridFrames.Layout = .headers, riffEmpty: Bool = false) -> OutGridState {
+                  outSolo: UInt8 = 0, soloedParts: UInt8 = 0, layout: OutGridFrames.Layout = .headers, riffEmpty: Bool = false, shut: UInt8 = 0) -> OutGridState {
     var s = OutGridState()
-    s.mutes = mutes; s.outSolo = outSolo & 0x0F; s.soloedParts = soloedParts; s.layout = layout
+    s.shut = shut & 0x0F; s.mutes = mutes; s.outSolo = outSolo & 0x0F; s.soloedParts = soloedParts; s.layout = layout
     for lane in 0..<4 where lane < lines.count {
         let l = lines[lane]
         s.drum[lane] = l.laneModeResolved == .drum
@@ -550,7 +555,7 @@ enum OutButtonKind: Equatable { case notRouted, routed, cannotSound }
 func outButtonKind(_ s: OutGridState, part: Int, output: Int) -> OutButtonKind {
     guard s.routed[part] & (UInt8(1) << UInt8(output)) != 0 else { return .notRouted }
     // amendment 1 §2.9: in the keys' layout a mute makes a button grey (its output's own M) and a solo dims it (`dims`); in the headers' layout, which has no other look for it, an output a solo silences looks muted (§6.1)
-    return s.plays[part] && !(s.layout == .keys ? s.mutes[output].isFullyMuted : s.notHeard(output)) ? .routed : .cannotSound
+    return s.plays[part] && !(s.layout == .keys ? s.isGrey(output) : s.notHeard(output)) ? .routed : .cannotSound
 }
 
 /// §4.6 — is a note's bar drawn on its button. One the output held back shows where the part is routed. It never left, so nothing says when it ends: a NEXT part's stays open until the part strikes again, and no longer shows once the part has

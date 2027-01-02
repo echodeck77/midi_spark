@@ -26,6 +26,8 @@ struct NoteRollRecord: Equatable {
     /// OUT GRID §4.6 (2026-12-24): bits 0–3 — the outputs A–D this strike was routed to and an output's MUTE held it back from (all its cells, or the cell it started in). 0 on every other record. A record with no `outs` and this set
     /// left nowhere: only the OUT tab reads it. On an END record: the output whose painted cell ended the note before its plan, and only the OUT tab reads that one too. Sits in the padding (offset 18): stride stays 24.
     var mutedOuts: UInt8 = 0
+    /// EMITTER TOGGLES ON THE CONTROLLER (2027-01-02) §4.5: bits 4–7 of `mutedOuts` — of those outputs, the ones a CONTROLLER alone held it back from: the scene would have let it out. Only the Controller's row reads them.
+    var emitterOuts: UInt8 { isEnd ? 0 : mutedOuts >> 4 }
     /// STACK LIGHTS (Paul 2027-01-01): a RIFF note that is the STACK's note of this hit as well (the same pitch on the same outputs, so one note goes out, filed under the riff): the STACK's rank, 1…8; 0 = the riff alone. Not always
     /// `rank`: with RIFF and STACK at different octaves one pitch is two ranks. Sits in the padding (offset 19): stride stays 24.
     var stackRank: UInt8 = 0
@@ -71,15 +73,18 @@ final class NoteRollRing {
     }
 
     /// Main thread. Everything pushed since the last drain, oldest first — except what the producer overwrote, which is dropped and counted.
-    func drain() -> [NoteRollRecord] {
+    func drain() -> [NoteRollRecord] { var c = cursor; let r = read(from: &c); cursor = c; dropped &+= r.lost; return r.records }
+    /// EMITTER TOGGLES ON THE CONTROLLER (2027-01-02): a second reader on the main thread, with a place of its own, takes nothing from the page. It begins where the ring is now.
+    var now: UInt64 { written.load(ordering: .acquiring) }
+    func read(from cursor: inout UInt64) -> (records: [NoteRollRecord], lost: UInt64) {
         let cap = UInt64(NoteRollRing.capacity)
         let tail = written.load(ordering: .acquiring)
-        if tail <= cursor { return [] }
+        if tail <= cursor { return ([], 0) }
         // The producer starts writing record n into the slot of record n − cap BEFORE it publishes n + 1, so while `written == tail` the slot of record tail − cap may already be half-written: the consumer never trusts more than
         // cap − 1 records. A consumer that has fallen further behind than that skips to the newest cap − 1 (the oldest are dropped, never the newest).
         let safe = cap - 1
-        var start = cursor
-        if tail - start > safe { dropped &+= (tail - safe) - start; start = tail - safe }
+        var start = cursor, gone: UInt64 = 0
+        if tail - start > safe { gone = (tail - safe) - start; start = tail - safe }
         var out: [NoteRollRecord] = []
         out.reserveCapacity(Int(tail - start))
         var i = start
@@ -89,11 +94,11 @@ final class NoteRollRing {
         let tail2 = written.load(ordering: .acquiring)
         if tail2 >= cap, tail2 - cap + 1 > start {
             let lost = Int(min(tail, tail2 - cap + 1) - start)
-            dropped &+= UInt64(lost)
+            gone &+= UInt64(lost)
             out.removeFirst(min(lost, out.count))
         }
         cursor = tail
-        return out
+        return (out, gone)
     }
 }
 

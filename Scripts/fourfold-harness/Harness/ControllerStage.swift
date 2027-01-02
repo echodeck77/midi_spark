@@ -6,6 +6,7 @@
 //  Beside the line, how busy the main thread was in the last second. A tap on that tells the instance's page that it is away and leaves its view where it is (a host that hides its windows in its own process does that), or that it is back.
 //  And beside that, "free": a tap puts the FIRST instance into the state its page reports in random or lock mode ("mode"), in which a side that shows it is dimmed and takes no touch (§4.10); another tap takes it out again.
 //  `--drum`: both are DRUM sessions. `--tall` (with `--page`): the Controller 440 tall instead of 366, room for a lane's row over its tabs and its card. `--stack-probe`: the main thread's deepest stack so far, to the console.
+//  `--out AB,CD` (EMITTER TOGGLES, 2027-01-02): the emitters that are out on the left and on the right; `--cue A,-`: one that waits, cued again at each landing.
 //  `--time` (with `--page`, `--buffer N`): TIME (§5.2) on the second instance, by both roads; the table goes to the console.
 
 import SwiftUI
@@ -83,6 +84,9 @@ struct ControllerStage: View {
             if Self.has("--time") { DispatchQueue.main.asyncAfter(deadline: .now() + 4) { FourfoldTimes.shared.run(Self.units[1]) }; Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { t in if FourfoldTimes.shared.finished > 0 { t.invalidate(); fputs("TIMES \(FourfoldTimes.shared.lines.joined(separator: "\nTIMES "))\nTIMES DONE\n", stderr) } } }
             #endif
             if !Self.has("--stopped"), !Self.has("--alone") { Self.band.start(); Self.band.hold() }
+            let bits = { (a: String) -> [UInt8] in (Self.value(a) ?? "").split(separator: ",", omittingEmptySubsequences: false).map { w in "ABCD".enumerated().reduce(0) { w.contains($1.element) ? $0 | UInt8(1) << UInt8($1.offset) : $0 } } }
+            for (side, out) in zip(FourfoldControllerSide.allCases, bits("--out")) { if let u = state.emitters(side) { for o in 0..<4 where out & (UInt8(1) << UInt8(o)) != 0 { FourfoldEmitterDesk.shared.tap(u, o) } } }
+            if Self.has("--cue") { let cues = bits("--cue"); Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in for (side, c) in zip(FourfoldControllerSide.allCases, cues) { if let u = state.emitters(side), u.emitterClock.running, u.emitters.cued == 0 { for o in 0..<4 where c & (UInt8(1) << UInt8(o)) != 0 { state.tapEmitter(o, side) } } } } }
             if Self.has("--busy") {
                 let l = Self.units[0], r = Self.units[1]
                 l.sceneSetRevert(4); r.sceneSetSwitch(.now); r.sceneSetPlayheads(.carry); r.sceneTap(1)

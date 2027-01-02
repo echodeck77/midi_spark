@@ -226,13 +226,13 @@ final class FourfoldControllerTests: XCTestCase {
         // every body a side can give is whole, from the least on; and a little less is not, so that it asks for no more than it needs
         for w in stride(from: P.least.width, through: 700, by: 5) { for h in stride(from: P.least.height, through: P.maxH / 0.5, by: 3) { XCTAssertEqual(panelTabsNotWhole(CGSize(width: w, height: h)), [], "\(w) \u{00D7} \(h)") } }
         XCTAssertFalse(panelTabsNotWhole(CGSize(width: P.least.width - 14, height: P.least.height)).isEmpty); XCTAssertFalse(panelTabsNotWhole(CGSize(width: P.least.width, height: P.least.height - 14)).isEmpty)
-        // the window a host is asked for, 760 \u{00D7} 480: a twentieth smaller than on the page, and taller
-        let asked = P(size: FourfoldControllerLayout(size: CGSize(width: 760, height: 480)).panel(.left).size); XCTAssertEqual(asked.scale, 0.949, accuracy: 0.001); XCTAssertEqual(asked.bodySize.height, 326.7, accuracy: 0.1); XCTAssertEqual(asked.body.size, CGSize(width: 346, height: 310))
-        // 900 \u{00D7} 600: a seventh larger, and to the side's foot but for 31; a whole screen: a fifth larger, which is as far as the page itself goes
-        let mid = P(size: FourfoldControllerLayout(size: CGSize(width: 900, height: 600)).panel(.left).size); XCTAssertEqual(mid.scale, 1.141, accuracy: 0.001); XCTAssertEqual(mid.body.height, 399.3, accuracy: 0.1); XCTAssertEqual(mid.bodySize.height, 350)
+        // the window a host is asked for, 760 \u{00D7} 480: a thirteenth smaller than on the page (a twentieth, before the toggles' row took its 52 in 2027)
+        let asked = P(size: FourfoldControllerLayout(size: CGSize(width: 760, height: 480)).panel(.left).size); XCTAssertEqual(asked.scale, 0.925, accuracy: 0.001); XCTAssertEqual(asked.bodySize.height, 279, accuracy: 0.1); XCTAssertEqual(asked.body.size, CGSize(width: 346, height: 258))
+        // 900 \u{00D7} 600: a seventh larger, and to the side's foot; a whole screen: a fifth larger, which is as far as the page itself goes
+        let mid = P(size: FourfoldControllerLayout(size: CGSize(width: 900, height: 600)).panel(.left).size); XCTAssertEqual(mid.scale, 1.141, accuracy: 0.001); XCTAssertEqual(mid.body.height, 378, accuracy: 0.1); XCTAssertEqual(mid.bodySize.height, 331.4, accuracy: 0.1)
         let side = FourfoldControllerLayout(size: CGSize(width: 1190, height: 726)).panel(.left).size, full = P(size: side); XCTAssertEqual(full.scale, EuclideousScaleToFit.growMax); XCTAssertEqual(full.bodySize.width, 467.5, accuracy: 0.01); XCTAssertEqual(full.bodySize.height, 350); XCTAssertEqual(full.body.size, CGSize(width: 561, height: 420))
         // 640 wide: smaller, and as tall as its side
-        let narrow = P(size: FourfoldControllerLayout(size: CGSize(width: 640, height: 480)).panel(.left).size); XCTAssertEqual(narrow.scale, 0.784, accuracy: 0.001); XCTAssertEqual(narrow.body.size, CGSize(width: 286, height: 310)); XCTAssertEqual(narrow.bodySize.height, 395.3, accuracy: 0.1)
+        let narrow = P(size: FourfoldControllerLayout(size: CGSize(width: 640, height: 480)).panel(.left).size); XCTAssertEqual(narrow.scale, 0.784, accuracy: 0.001); XCTAssertEqual(narrow.body.size, CGSize(width: 286, height: 258)); XCTAssertEqual(narrow.bodySize.height, 329, accuracy: 0.1)
     }
 
     // MARK: the lanes by themselves (2026-12-26)
@@ -279,11 +279,11 @@ final class FourfoldControllerTests: XCTestCase {
             }
         } } }
         XCTAssertEqual(L(size: CGSize(width: 400, height: 700), lane: 9).lane, 3)
-        // the window a host is asked for, 760 \u{00D7} 480: a lane's row, its tabs in two lines, and EUCLID at its full size beside the numbers
-        let side = FourfoldControllerLayout(size: CGSize(width: 760, height: 480)).lanes(.left).size, one = L(size: side, lane: 2); XCTAssertFalse(one.both); XCTAssertEqual(one.scale, 1); XCTAssertNotNil(one.rows[2]); XCTAssertEqual(one.tabs!.height, 73); XCTAssertFalse(one.tight)
+        // the window a host is asked for, 760 \u{00D7} 480: its tabs in two lines, and EUCLID at its full size beside the numbers
+        let side = FourfoldControllerLayout(size: CGSize(width: 760, height: 480)).lanes(.left).size, one = L(size: side, lane: 2); XCTAssertFalse(one.both); XCTAssertEqual(one.scale, 1); XCTAssertNil(one.rows[2], "the toggles' row has its place (2027-01-02)"); XCTAssertEqual(one.tabs!.height, 73); XCTAssertFalse(one.tight)
         XCTAssertGreaterThan(L(size: side, lane: 2, tab: .notes).scale, 0.84); XCTAssertGreaterThan(L(size: side, lane: 2, tab: .resets).scale, 0.8)
         // a whole screen: all of it at once
-        let full = L(size: FourfoldControllerLayout(size: CGSize(width: 1190, height: 726)).lanes(.left).size, lane: nil, tab: .alt); XCTAssertTrue(full.both); XCTAssertEqual(full.scale, 1); XCTAssertEqual(full.rows[3]!.height, 68); XCTAssertEqual(full.tabs!.height, 35)
+        let full = L(size: FourfoldControllerLayout(size: CGSize(width: 1190, height: 726)).lanes(.left).size, lane: nil, tab: .alt); XCTAssertTrue(full.both); XCTAssertEqual(full.scale, 1); XCTAssertEqual(full.rows[3]!.height, 44); XCTAssertEqual(full.tabs!.height, 35)
     }
     /// The DRUM lane tabs that are not whole in a body of this size, asked of the cards' own frames; and the pop-ups their cards and MELODIC's open.
     private func drumLaneTabsNotWhole(_ b: CGSize) -> [String] {
@@ -366,7 +366,7 @@ final class FourfoldControllerTests: XCTestCase {
 
     /// Test 9, for one window: nothing leaves it or its card, nothing overlaps, and what is under 44 is flagged.
     private func proveFrames(_ size: CGSize, _ L: FourfoldControllerLayout, _ at: String) {
-        let window = CGRect(origin: .zero, size: size), arrows = FourfoldControllerSide.allCases.flatMap { [L.undo($0), L.redo($0)] }, all = L.selectors + L.cards + arrows
+        let window = CGRect(origin: .zero, size: size), arrows = FourfoldControllerSide.allCases.flatMap { [L.undo($0), L.redo($0)] }, all = L.selectors + L.cards + arrows + FourfoldControllerSide.allCases.map(L.emitters)
         XCTAssertTrue(all.allSatisfy { window.insetBy(dx: 11.99, dy: 11.99).contains($0) }, "\(at): inside, 12 from the edges")
         for i in all.indices { for j in all.indices where j > i { XCTAssertFalse(all[i].insetBy(dx: 0.01, dy: 0.01).intersects(all[j]), "\(at): \(i) and \(j) overlap") } }
         XCTAssertEqual(L.selectors[0].size, L.selectors[1].size); XCTAssertEqual(L.cards[0].size, L.cards[1].size); XCTAssertEqual(L.selectors[0].height, 44)
@@ -406,6 +406,8 @@ final class FourfoldControllerTests: XCTestCase {
         }
         for rows in [0, 1, 3, 40] { let m = L.menu(.right, rows: rows, in: size); XCTAssertTrue(window.contains(m), "\(at): the menu stays in the window"); XCTAssertGreaterThanOrEqual(m.height, 44); XCTAssertEqual(m.width, L.cards[1].width, "\(at): as wide as its side") }
     }
+    /// EMITTER TOGGLES (2027-01-02) §4.1: the cards are 52 lower than they were, and nothing is made smaller for it. So the low windows leave a lane's row out over its card, or draw the card smaller; reported, with pictures.
+    private static let flagged: [String: [FourfoldControllerLayout.Flag]] = ["760x480": [.lanes], "700x900": [.lanes], "600x900": [.lanes], "480x760": [.slot, .thumb, .lanes, .panel]]
     func testEveryFrameAtEveryHostSize() {
         // at every size a window can have: side by side where that has room, stacked where only that has, else whichever comes nearer
         for w in stride(from: 320, through: 1376, by: 8) { for h in stride(from: 320, through: 1376, by: 8) {
@@ -424,10 +426,10 @@ final class FourfoldControllerTests: XCTestCase {
         }
         print("CONTROLLER frames: \(said.joined(separator: " | "))")
         for (w, h, stacked) in [(1190, 726, false), (814, 1102, false), (760, 480, false), (1376, 1032, false), (700, 900, true), (600, 900, true), (480, 760, true)] as [(CGFloat, CGFloat, Bool)] {
-            let L = FourfoldControllerLayout(size: CGSize(width: w, height: h)); XCTAssertEqual(L.stacked, stacked, "\(w)×\(h)"); XCTAssertEqual(L.flags, h == 760 ? [.lanes, .panel] : [], "\(w)×\(h)")
+            let L = FourfoldControllerLayout(size: CGSize(width: w, height: h)); XCTAssertEqual(L.stacked, stacked, "\(w)×\(h)"); XCTAssertEqual(L.flags, Self.flagged["\(Int(w))x\(Int(h))"] ?? [], "\(w)×\(h)")
         }
-        XCTAssertEqual(EuclideousPanelAlone(size: FourfoldControllerLayout(size: CGSize(width: 480, height: 760)).panel(.left).size).scale, 0.774, accuracy: 0.001, "the low one: the body is as much smaller as it is lower")
-        let l = EuclideousLanesAlone(size: FourfoldControllerLayout(size: CGSize(width: 480, height: 760)).lanes(.left).size, lane: 0, tab: .fill); XCTAssertNil(l.rows[0], "the low one: the tabs and the card, without the lane's row"); XCTAssertEqual(l.scale, 0.788, accuracy: 0.001)
+        XCTAssertEqual(EuclideousPanelAlone(size: FourfoldControllerLayout(size: CGSize(width: 480, height: 760)).panel(.left).size).scale, 0.588, accuracy: 0.001, "the low one: the body is as much smaller as it is lower")
+        let l = EuclideousLanesAlone(size: FourfoldControllerLayout(size: CGSize(width: 480, height: 760)).lanes(.left).size, lane: 0, tab: .fill); XCTAssertNil(l.rows[0], "the low one: the tabs and the card, without the lane's row"); XCTAssertEqual(l.scale, 0.558, accuracy: 0.001)
         let low = FourfoldControllerLayout(size: CGSize(width: 640, height: 480)); XCTAssertFalse(low.stacked, "stacked, its slots would be 23 tall"); XCTAssertEqual(low.flags, [.setting, .tab, .lanes, .panel])
     }
 

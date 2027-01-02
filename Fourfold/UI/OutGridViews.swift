@@ -356,7 +356,7 @@ private struct OutGridLights {
     /// Amendment 1 §2.5 — an output's plain letter. While a note leaves there it goes to white with a soft glow, on the light its token followed (`outGlow`); it never takes a lane's colour. With no half routed there, or muted, it is
     /// grey and still; while another output is soloed and this one isn't, at 42 %. §5.3: and the painted cell its mute is on now.
     private func letter(_ o: Int, _ ctx: GraphicsContext) {
-        let off = !s.used(output: o) || s.mutes[o].isFullyMuted, light = lit && !off ? m.token(output: o, at: t).light : 0, r = f.letter(output: o, painted: s.painted(output: o)), at = CGPoint(x: r.midX, y: r.midY)
+        let off = !s.used(output: o) || s.isGrey(o), light = lit && !off ? m.token(output: o, at: t).light : 0, r = f.letter(output: o, painted: s.painted(output: o)), at = CGPoint(x: r.midX, y: r.midY)
         func text(_ tone: FourfoldTone) -> Text { Text(euclideousJackLetters[o]).font(.system(size: S.letterSize, weight: .heavy)).foregroundColor(Color(tone: tone)) }
         var c = ctx
         if s.outSoloSilenced(o) { c.opacity = EuclideousLaneDimStyle.opacity }

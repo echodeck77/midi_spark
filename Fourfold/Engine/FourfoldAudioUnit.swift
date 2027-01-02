@@ -445,6 +445,8 @@ public class FourfoldAudioUnit: AUAudioUnit {
     /// The ascending notes currently feeding the riff's own pool — same fast cadence as the riff positions
     /// above, so the riff panel's resolved-note display can never lag its own cursor dots.
     func pollEuclideousRiffLivePool() -> [UInt8] { kernel.euclideousRiffLivePool() }
+    var noteRollNow: UInt64 { kernel.noteRollNow }
+    func readNoteRoll(from place: inout UInt64) -> [NoteRollRecord] { kernel.readNoteRoll(from: &place) }      // EMITTER TOGGLES §4.7: for a Controller, beside the page's own
     func pollNoteRoll() -> [NoteRollRecord] { kernel.drainNoteRoll() }                   // CARD BACKS §5: each part's piano-roll feed, on the same 30 Hz poll
     func pollGridChanceEvents() -> [GridChanceEvent] { kernel.drainGridChanceEvents() }  // GRID CHANCE amd 2 §1: the % toggle's flash feed, on the same 30 Hz poll
     func pollEuclideousSourceStatus() -> Router.EuclideousSourceStatus { kernel.euclideousSourceStatus() }   // SOURCES STACK: rides the existing 30 Hz fastPoll
