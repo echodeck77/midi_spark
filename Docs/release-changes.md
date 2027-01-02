@@ -24,7 +24,9 @@ tests, docs or refactors.
 - The notes for App Review describe the version's new features (Apple's guideline 2.3.1(a)); a new version starts with a copy
   of the last one's. Edit `Design/AppStore/review-notes.txt`, show Paul, then `ruby Scripts/appstore/listing.rb notes <version> --yes`.
 
-## Not yet in a build (on main after 1.2.0 (30))
+## Not yet in a build (on main after 1.2.0 (31))
+
+## 1.2.0 (31) — 2027-01-02, cut from `main`; a Release build of Fourfold for Paul's iPad Pro 11 (EchoPad), installed from the iMac at 04:02 (Paul: "Yes" to my question whether to build and install). Ableton Link off. Not uploaded. The Minis are not in it: they have no reel.
 - (Fourfold only; Paul 2027-01-02.) Reel: the numbers over the piano rolls are now the bars' real places in the session (bar 10, 11, 12 …), not 1 to the loop's length. (device check owed)
 - (Fourfold only; Paul 2027-01-02.) Reel: tapping A, B, C or D now switches that output on or off in the reel. An output that is off goes silent at once, its letter dashed and its roll dim, and it is left out of the MASTER file. Which are off is remembered with the session. (device check owed)
 - (Fourfold only; Paul 2027-01-02.) Reel: the upload icons are back. Each output has its own beside its letter, and MASTER has one; lit means its file is made when you tap EXPORT.
