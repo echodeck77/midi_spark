@@ -185,7 +185,8 @@ public class FourfoldAudioUnit: AUAudioUnit {
     /// The page closed: back to the live engine, which has been running underneath. An open page asks again for what was not taken; there is none now, so this must not be lost.
     func reelLeave() { reelAsks += 1; leave(reelAsks) }
     private func leave(_ ask: Int) {
-        guard ask == reelAsks, !reelHand(.leave, ReelFollowContent(), ReelRange(start: 0, span: 4)) else { return }      // (a page opened since wants something else)
+        guard ask == reelAsks else { return }                                                            // (a page opened since wants something else)
+        if reelHand(.leave, ReelFollowContent(), ReelRange(start: 0, span: 4)) { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in if let self, ask == self.reelAsks { self.kernel.looper.tidy() } }; return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { [weak self] in self?.leave(ask) }
     }
     private var reelAsks = 0

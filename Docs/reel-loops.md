@@ -38,12 +38,12 @@ release build"); until then it was in Debug builds only. The Minis have none. Th
 
 ## §1 The loop
 
-1. A **loop** is `(startBar, bars)`: whole bars of the tape, 1…64 long. It is the one thing the reel shows,
+1. A **loop** is `(startBar, bars)`: whole bars of the tape, 1…1024 long (64 until 2027-01-02). It is the one thing the reel shows,
    plays and exports (`ReelLoop`).
 2. **Default length** (`reelDefaultLoopBars`): once round the chord grid the lanes are playing —
    steps × rate; a RESTART every n BARS cuts it to n bars unless n is a whole number of rounds. Rounded UP to
    whole bars. Both grids in use ⇒ the longer. A grid that moves or restarts on a lane's LOOPS or RIFFS has no
-   fixed length and is left out. Nothing left ⇒ 8 bars (the chord grid's own default: 8 steps, a bar each).
+   fixed length and is left out. Nothing left ⇒ 8 bars (the chord grid's own default: 8 steps, a bar each). Never more than 64 (`openBars`), however long the grid.
 3. **The grid is the loop.** There is no separate page grid: the loops you can step to are the shown loop
    moved by whole loop lengths. From the first loop (bars 1–8) the next is 9–16, and so on.
    - **Step** ‹ › and **scrub** (a drag of the window along the strip): whole loop lengths from where it was. Never before the
@@ -52,7 +52,9 @@ release build"); until then it was in Debug builds only. The Minis have none. Th
      it, as it does for a nudge.
    - **Nudge**: 1 bar. The grid moves with it: 2–9 steps to 10–17.
    - **÷2, ×2**: the START stays where it is. An odd length halves UPWARDS (5 → 3): always whole bars.
-     1 bar is the floor; ×2 stops at 64.
+     1 bar is the floor; ×2 stops at 1024, and at a window that holds the session's last bar already: more would only be silence.
+   - **Held** (Paul, 2027-01-02): ‹ › −1 +1 go on moving, after 0.4 s ten times a second, until the finger lifts or there is nowhere left to go. Each move waits for
+     the one before it (`ReelHeld`).
 4. **It opens on the session's first loop** the first time, from the first bar with a note in it (`ReelSession.lead`: a host can run for minutes before anything sounds), in §2.7's newest session, and after that where it was left (§1.6).
    - Fewer bars recorded than that ⇒ the length is halved until the recording fills it (`reelOpeningBars`): no
      silent tail. A bar that was begun counts, and so do the bars still to come during the count.
@@ -165,7 +167,11 @@ export. What the rolls show on either side of the loop is the same function over
    128 beats beyond it, round the session's end), again at every page turn, so a session of any length costs the same. What a start at the
    window must strike and state besides (held notes, its early downbeat, controllers) comes with it as `entry`, and is used only when it
    begins over there. A move stays in the spare buffer until its bar line.
-10. The page is level-triggered (`ReelPageModel.poll`): it compares what it wants with what the engine reports and asks
+10. **No walk back is longer than 4096 events** (Paul, 2027-01-02: windows of 1024 bars). A start, a nudge and a change between LOOP and FOLLOW look at what came before the place
+   they land on: what still rings, where each controller stands. That was every event from the loop's top, on the render thread: 0.5 ms at 1024 busy bars, more on a slow core.
+   Now the main thread marks every 4096th event with the earlier ones that still matter there (`ReelLooper.mark`, `back(from:to:)`): 4.5 µs, and the same messages
+   (`testTheMarksComeToWhatEveryEventBeforeItDoes`). The buffers of a long loop are given back a second after the page closes (`tidy`).
+11. The page is level-triggered (`ReelPageModel.poll`): it compares what it wants with what the engine reports and asks
    again when they differ on two polls running, stopped or not. Closing is asked for until it is taken: no page is left to ask again.
 
 ## §5 Export
@@ -198,6 +204,8 @@ keeps · the **controls**. Labels and values only: no sentences on it.
   A keep knows its tape (`ReelKeep.tape`); one that came back with a session whose tape is gone marks nothing.
 - **The controls wrap, they never shrink** (`reelControlRows`): one row from 1000 pt of window, two from 548, three from 410, four below. A
   window too short for everything at its own size scrolls.
+- **A window longer than 64 bars** is drawn from boxes, not notes (`reelRollInk`): notes of one lane and pitch that touch at a point's width are one box, as bright as the hardest. Its bar
+  lines are never closer than 6 pt (`reelBarLineEvery`). Up to 64 bars nothing changed. What sounds under the line is looked up, not searched for (`ReelRoll.sounding`).
 - **The loop sits in the middle of the rolls**, between two bright edges, with a quarter of its length on either side,
   dim (`ReelView`, `aroundShare`): 2 bars each side of an 8-bar loop. It keeps its place and size on the page whatever
   its length. Before the session's first bar, and after its last, there is nothing.

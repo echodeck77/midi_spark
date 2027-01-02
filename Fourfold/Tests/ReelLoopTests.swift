@@ -73,14 +73,39 @@ final class ReelLoopTests: XCTestCase {
         XCTAssertEqual(reelHalved(l), ReelLoop(startBar: 4, bars: 2))
         XCTAssertEqual(reelHalved(ReelLoop(startBar: 4, bars: 1)).bars, 1)
         XCTAssertEqual(reelHalved(ReelLoop(startBar: 0, bars: 5)).bars, 3, "always whole bars: an odd length rounds up")
-        XCTAssertEqual(reelDoubled(ReelLoop(startBar: 0, bars: 64)).bars, 64)
-        XCTAssertFalse(reelCanDouble(ReelLoop(startBar: 0, bars: 33)))
+        XCTAssertEqual(reelDoubled(ReelLoop(startBar: 0, bars: 64)).bars, 128); XCTAssertEqual(reelDoubled(ReelLoop(startBar: 0, bars: 1024)).bars, 1024, "Paul 2027-01-02, from 64")
+        XCTAssertFalse(reelCanDouble(ReelLoop(startBar: 0, bars: 513)))
+    }
+    func testALongerWindowIsNotOfferedPastTheEndOfTheSession() {                          // the limit was 64; at 1024 a few taps too many would have been half an hour of silence
+        var (m, e) = opened(after: 400); e.play(8); _ = poll(&m, &e)                        // 102 bars by the time it loops
+        var bars = [m.loop.bars]; while m.canDouble, bars.count < 20 { XCTAssertNotNil(m.double()); bars.append(m.loop.bars) }
+        XCTAssertEqual(bars.last, 128, "the first that holds the last bar: \(bars)"); XCTAssertNil(m.double()); XCTAssertEqual(m.loop.bars, 128); XCTAssertNotNil(m.halve()); XCTAssertTrue(m.canDouble)
+    }
+    func testALongWindowIsDrawnInFewBoxesAndHearsWhatItShows() {
+        XCTAssertEqual([1, 8, 64].map { reelBarLineEvery(bars: $0, width: 90) }, [1, 1, 1], "up to 64 as it was"); XCTAssertEqual([128, 256, 1024].map { reelBarLineEvery(bars: $0, width: 720) }, [2, 4, 16])
+        var rng = SeededRNG(seed: 0x1024)
+        for bars in [1, 64, 300, 1024] {
+            let span = Double(bars * 4), notes = (0..<(bars * 12)).map { i -> ReelNote in
+                let a = Double.random(in: 0..<span, using: &rng), long = i % 40 == 0
+                return ReelNote(output: 0, pitch: UInt8.random(in: 36...70, using: &rng), vel: UInt8.random(in: 1...127, using: &rng), start: a, end: min(span, a + (long ? Double.random(in: 4...300, using: &rng) : Double.random(in: 0.01...4, using: &rng))), lane: [nil, 0, 1, 2, 3][i % 5])
+            }
+            let r = ReelRoll(notes: notes)
+            for at in (0..<200).map({ _ in Double.random(in: 0..<span, using: &rng) }) + notes.prefix(40).flatMap({ [$0.start, $0.end] }) { XCTAssertEqual(r.sounding(at: at), notes.filter { $0.start <= at && $0.end > at }) }
+            let v = ReelView(span: span), size = CGSize(width: 1080, height: 120), ink = reelRollInk(notes, lo: r.lo, hi: r.hi, view: v, size: size)
+            XCTAssertLessThanOrEqual(ink.count, 5 * 8, "a few fills, however many notes")
+            for n in notes {                                                                // every note is under a box of its lane, at its pitch, struck at least as hard
+                let b = reelNoteBox(n, lo: r.lo, hi: r.hi, view: v, size: size), x = min(size.width - 0.5, b.minX.rounded(.down) + 0.5)
+                XCTAssertTrue(ink.contains { g in g.lane == n.lane && g.vel / 16 >= Int(n.vel) / 16 && g.boxes.contains { abs($0.minY - b.minY) < 0.01 && $0.minX <= x && $0.maxX >= x } })
+            }
+            let under = Set(notes.map { [$0.lane ?? -1, Int($0.pitch)] }).count; XCTAssertLessThanOrEqual(ink.reduce(0) { $0 + $1.boxes.count }, under * 1080)
+            if bars == 1024 { XCTAssertEqual(Set(ink.flatMap { $0.boxes.map { $0.height } }).count, 1) }
+        }
     }
     func testAnyWalkStaysInTheSession() {
         var rng = SystemRandomNumberGenerator()
         for _ in 0..<300 {
             let last = Int.random(in: 0...200, using: &rng)
-            var l = ReelLoop(startBar: 0, bars: Int.random(in: 1...64, using: &rng))
+            var l = ReelLoop(startBar: 0, bars: Int.random(in: 1...ReelLoopLimits.maxBars, using: &rng))
             for _ in 0..<60 {
                 switch Int.random(in: 0..<6, using: &rng) {
                 case 0: l = reelStep(l, by: Int.random(in: -5...5, using: &rng), lastBar: last)
@@ -91,7 +116,7 @@ final class ReelLoopTests: XCTestCase {
                 default: l = reelStripCentred(l, atX: CGFloat.random(in: -50...900, using: &rng), width: 800, lastBar: last)
                 }
                 XCTAssertGreaterThanOrEqual(l.startBar, 0); XCTAssertLessThanOrEqual(l.startBar, last, "a loop always starts on something recorded")
-                XCTAssertTrue((1...64).contains(l.bars))
+                XCTAssertTrue((1...ReelLoopLimits.maxBars).contains(l.bars))
             }
         }
     }
@@ -101,7 +126,7 @@ final class ReelLoopTests: XCTestCase {
     func testAShortSessionOpensOnALoopTheRecordingFills() {
         XCTAssertEqual(reelOpeningBars(8, recorded: 100), 8); XCTAssertEqual(reelOpeningBars(8, recorded: 8), 8)
         XCTAssertEqual([7, 5, 4, 3, 2, 1, 0].map { reelOpeningBars(8, recorded: $0) }, [4, 4, 4, 2, 2, 1, 1], "halved until there is no silent tail")
-        XCTAssertEqual(reelOpeningBars(11, recorded: 7), 6); XCTAssertEqual(reelOpeningBars(200, recorded: 999), 64); XCTAssertEqual(reelOpeningBars(0, recorded: 9), 1)
+        XCTAssertEqual(reelOpeningBars(11, recorded: 7), 6); XCTAssertEqual(reelOpeningBars(200, recorded: 999), 200); XCTAssertEqual(reelOpeningBars(5000, recorded: 9999), 1024); XCTAssertEqual(reelOpeningBars(0, recorded: 9), 1)
     }
     func testALoopTakesOverOnABarLineAWholeBarAway() {
         XCTAssertEqual([0, 0.5, 0.51, 3.9, 4, 16.4, -2.2, -0.1].map { reelTakeover(after: $0, barBeats: 4) }, [4, 4, 8, 8, 8, 20, 4, 4])

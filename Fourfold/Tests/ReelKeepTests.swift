@@ -59,7 +59,7 @@ final class ReelKeepTests: XCTestCase {
             let json = String(decoding: try JSONEncoder().encode(PluginState.makeInit()), as: UTF8.self).dropLast() + ",\"reelKeeps\":[\(good),\(junk)]}"
             let d = try XCTUnwrap(try? JSONDecoder().decode(PluginState.self, from: Data(json.utf8)), "the session opens: \(junk)")
             XCTAssertEqual(d.reelKeepsResolved.first, ReelKeep(startBeat: 16, endBeat: 32, name: "k", tape: 7)); XCTAssertLessThanOrEqual(d.reelKeepsResolved.count, 2)
-            for k in d.reelKeepsResolved { let l = reelKeepLoop(startBeat: k.startBeat, endBeat: k.endBeat, session: ReelSession(firstBar: 0, bars: 9), barBeats: 0.25); XCTAssertTrue((0...8).contains(l.startBar) && (1...64).contains(l.bars)); XCTAssertLessThan(k.endBeat * 960, 1e10) }
+            for k in d.reelKeepsResolved { let l = reelKeepLoop(startBeat: k.startBeat, endBeat: k.endBeat, session: ReelSession(firstBar: 0, bars: 9), barBeats: 0.25); XCTAssertTrue((0...8).contains(l.startBar) && (1...ReelLoopLimits.maxBars).contains(l.bars)); XCTAssertLessThan(k.endBeat * 960, 1e10) }
         }
     }
     func testAKeepIsOfTheTapeItWasMadeOn() throws {                            // REEL PAGE §6.6: in AUM the keeps come back with a session and their tape does not

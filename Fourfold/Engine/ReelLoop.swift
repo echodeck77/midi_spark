@@ -9,7 +9,8 @@ import CoreGraphics
 // MARK: - §1 the loop
 
 enum ReelLoopLimits {
-    static let minBars = 1, maxBars = 64
+    static let minBars = 1, maxBars = 1024   // (Paul 2027-01-02, from 64: 34 minutes at 120 BPM. What a longer one would cost is in `Docs/reel-loops.md` §4.10)
+    static let openBars = 64                 // §1.2: no chord grid, however long, opens the reel on more than this
     static let fallbackBars = 8              // §1.2: the chord grid's own default — 8 steps, a bar each
 }
 
@@ -49,7 +50,7 @@ func reelChordGridBeats(_ p: ChordsAdvanceConfig, barBeats: Double) -> Double? {
 /// The loop length the reel opens with, in whole bars (rounded up). `inUse[g]`: does a lane play chord grid g? Both ⇒ the longer.
 func reelDefaultLoopBars(grids: [ChordsAdvanceConfig], inUse: [Bool], barBeats: Double) -> Int {
     guard barBeats > 0, let longest = zip(grids, inUse).compactMap({ $1 ? reelChordGridBeats($0, barBeats: barBeats) : nil }).max() else { return ReelLoopLimits.fallbackBars }
-    return min(ReelLoopLimits.maxBars, max(ReelLoopLimits.minBars, Int((longest / barBeats - 1e-6).rounded(.up))))
+    return min(ReelLoopLimits.openBars, max(ReelLoopLimits.minBars, Int((longest / barBeats - 1e-6).rounded(.up))))
 }
 
 /// §1.4: the length to open with when only `recorded` bars are there: the default, halved until the recording fills it. A loop with a silent tail would sound broken.
@@ -230,6 +231,7 @@ enum ReelPageMetrics {                            // GEOMETRY IS DEVICE-OWED: na
     static let lengthW: CGFloat = 64, startW: CGFloat = 68, modeW: CGFloat = 126, keepW: CGFloat = 76, masterW: CGFloat = 100, exportW: CGFloat = 112
     static let sendGap: CGFloat = 6, keepGap: CGFloat = 28          // REEL PAGE §4.5: MASTER belongs to EXPORT, KEEP to neither
     static let minLaneH: CGFloat = 40               // no roll is lower than this: with the gap, room for its toggle's 44
+    static let holdDelay = 0.4, holdEvery = 0.1     // ‹ › −1 +1 held: how long before they repeat, and how long between two moves
     static let aroundShare = 0.25                   // how much of the session the rolls show before and after the loop, as a share of the loop's length
 }
 
@@ -331,10 +333,61 @@ func reelNoteBox(_ n: ReelNote, lo: Int, hi: Int, view: ReelView, size: CGSize) 
     let y = inset + (1 - CGFloat(Int(n.pitch) - lo) / rows) * (size.height - 2 * inset)
     return CGRect(x: x, y: y - thick / 2, width: max(2, end - x), height: thick)
 }
+/// One output's notes as its roll needs them: in the window, around it, the pitches they span, and quick to ask what sounds at a beat. The line asks that thirty times a second, and a window of 1024 bars can hold a hundred thousand notes.
+struct ReelRoll: Equatable {
+    let notes: [ReelNote], around: [ReelNote], lo: Int, hi: Int
+    private let long: [Int], short: [Int]            // notes of more than a bar, and the others by where they start
+    private static let most = 4.0                    // beats
+    init(notes: [ReelNote] = [], around: [ReelNote] = []) {
+        let span = reelRollPitches((notes + around).map { Int($0.pitch) })
+        self.notes = notes; self.around = around; lo = span.lo; hi = span.hi
+        long = notes.indices.filter { notes[$0].end - notes[$0].start > ReelRoll.most }
+        short = notes.indices.filter { notes[$0].end - notes[$0].start <= ReelRoll.most }.sorted { (notes[$0].start, $0) < (notes[$1].start, $1) }
+    }
+    static func == (a: ReelRoll, b: ReelRoll) -> Bool { a.notes == b.notes && a.around == b.around }
+    /// What sounds `at` beats into the window.
+    func sounding(at: Double) -> [ReelNote] {
+        var a = 0, b = short.count
+        while a < b { let mid = (a + b) / 2; if notes[short[mid]].start < at - ReelRoll.most { a = mid + 1 } else { b = mid } }
+        var out = long.filter { notes[$0].start <= at && notes[$0].end > at }
+        while a < short.count, notes[short[a]].start <= at { if notes[short[a]].end > at { out.append(short[a]) }; a += 1 }
+        return out.sorted().map { notes[$0] }
+    }
+}
+/// The notes of a long window, as boxes: a bar is a point or two wide there, so notes of one lane and pitch that touch are one box. Grouped by lane and by how hard they were struck (the hardest in each point of width, in steps of 16), so a
+/// whole roll is a few fills.
+struct ReelInkGroup: Equatable { let lane: Int?; let vel: Int; let boxes: [CGRect] }
+func reelRollInk(_ notes: [ReelNote], lo: Int, hi: Int, view: ReelView, size: CGSize) -> [ReelInkGroup] {
+    let columns = max(1, Int(size.width.rounded(.up)))
+    var rows: [Int: [UInt8]] = [:]                   // by lane and pitch: 0, nothing; else 1 + the velocity's step
+    for n in notes {
+        let box = reelNoteBox(n, lo: lo, hi: hi, view: view, size: size), a = min(columns - 1, max(0, Int(box.minX))), z = min(columns, max(a + 1, Int(box.maxX.rounded(.up)))), v = 1 + n.vel / 16
+        rows[(((n.lane ?? -1) + 1) << 7) | Int(n.pitch), default: [UInt8](repeating: 0, count: columns)].withUnsafeMutableBufferPointer { p in for c in a..<z where p[c] < v { p[c] = v } }
+    }
+    var out: [Int: [CGRect]] = [:]
+    for (key, row) in rows {
+        let y = reelNoteBox(ReelNote(output: 0, pitch: UInt8(key & 127), vel: 0, start: 0, end: 1), lo: lo, hi: hi, view: view, size: size)
+        var c = 0
+        while c < columns {
+            let v = row[c]; var z = c + 1
+            while z < columns, row[z] == v { z += 1 }
+            if v > 0 { out[(key >> 7) << 8 | Int(v), default: []].append(CGRect(x: CGFloat(c), y: y.minY, width: CGFloat(z - c), height: y.height)) }
+            c = z
+        }
+    }
+    return out.keys.sorted().map { k in ReelInkGroup(lane: k >> 8 == 0 ? nil : (k >> 8) - 1, vel: min(127, (k & 255) * 16 - 8), boxes: out[k]!.sorted { ($0.minY, $0.minX) < ($1.minY, $1.minX) }) }
+}
 /// Every how many bars the ruler prints a number, so two never touch. `width`: the loop's.
 func reelRulerEvery(bars: Int, width: CGFloat) -> Int {
     var n = 1
     while n < bars, width / CGFloat(max(1, bars)) * CGFloat(n) < 34 { n *= 2 }
+    return n
+}
+/// Every how many bars a roll draws a line. Up to 64 bars each has its own; in a longer window they would be a grey smear, so none are closer than `minLineGap`.
+func reelBarLineEvery(bars: Int, width: CGFloat) -> Int {
+    guard bars > ReelLoopLimits.openBars else { return 1 }
+    var n = 1
+    while n < bars, width / CGFloat(bars) * CGFloat(n) < ReelStripMetrics.minLineGap { n *= 2 }
     return n
 }
 struct ReelRulerMark: Equatable { var number: Int, x: CGFloat }
@@ -508,7 +561,8 @@ struct ReelPageModel: Equatable {
     var canNudgeBack: Bool { seated && loop.startBar > 0 }
     var canNudgeForward: Bool { seated && loop.startBar < session.lastBar }
     var canHalve: Bool { seated && loop.bars > ReelLoopLimits.minBars }
-    var canDouble: Bool { seated && reelCanDouble(loop) }
+    /// (Not past the end of what is recorded: a window that holds the last bar already would only gain silence.)
+    var canDouble: Bool { seated && reelCanDouble(loop) && loop.endBar < session.bars }
 
     /// The timer: take in a fresh report and say what to ask for, if anything (carrying a request out reads the loop, so the rolls follow). `defaultBars` is called only when the page picks its loop, `holding` (the session a beat of
     /// the tape lies in) only when it goes back to one it was left on.
@@ -620,7 +674,7 @@ struct ReelPageModel: Equatable {
     func grabs(atX x: CGFloat, width: CGFloat) -> Bool { reelStripGrabs(loop, atX: x, stripBars: reelStripBars(loop, lastBar: session.lastBar), width: width) }
     mutating func nudge(_ n: Int) -> ReelCommand? { go(to: reelNudge(loop, by: n, lastBar: session.lastBar), .slide) }
     mutating func halve() -> ReelCommand? { go(to: reelHalved(loop), .slide) }
-    mutating func double() -> ReelCommand? { go(to: reelDoubled(loop), .slide) }
+    mutating func double() -> ReelCommand? { canDouble ? go(to: reelDoubled(loop), .slide) : nil }
     /// A KEEP brings back its exact loop (as far as whole bars of the current time signature go), and with it the session it is in.
     mutating func load(startBeat: Double, endBeat: Double, session s: ReelSession) -> ReelCommand? {
         guard seated else { return nil }

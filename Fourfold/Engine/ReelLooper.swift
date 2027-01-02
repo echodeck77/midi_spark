@@ -174,14 +174,18 @@ final class ReelLooper {
     // MARK: the hand-over (main thread → render thread)
 
     /// `ev`: `count` events of the range, then `entries` that are struck only when it begins over at `top` (`ReelFollowContent.entry`).
-    private struct Range { var ev: UnsafeMutablePointer<Ev>?, capacity = 0, count = 0, entries = 0, start = 0.0, span = 4.0, top = 0.0, page = 0.0, ask = ReelCommand.leave }
+    /// `marks` (§4.10): for every `markEvery`th event, the earlier ones that still matter there: the strikes that ring on past it, and the last move of each controller. `marks[k]` is where mark k's list begins in it, and ends where mark k + 1's
+    /// does; each is in the order of the events. Made on the main thread, so that the render thread walks back over one stretch and one list, however long the range is.
+    private struct Range { var ev: UnsafeMutablePointer<Ev>?, capacity = 0, count = 0, entries = 0, marks: UnsafeMutablePointer<Int32>?, marksCapacity = 0, start = 0.0, span = 4.0, top = 0.0, page = 0.0, ask = ReelCommand.leave }
+    private let markEvery: Int
     private var now = Range()                           // the render thread's
     private var spare = Range()                         // whoever `gate` says
     private enum Gate { static let free = 0, ready = 1, taking = 2, writing = 3 }
     private let gate = ManagedAtomic<Int>(Gate.free)
 
-    init() {}
-    deinit { now.ev?.deallocate(); spare.ev?.deallocate() }
+    /// `markEvery`: another number is for the tests.
+    init(markEvery: Int = 4096) { self.markEvery = markEvery }
+    deinit { now.ev?.deallocate(); spare.ev?.deallocate(); now.marks?.deallocate(); spare.marks?.deallocate() }
 
     /// MAIN THREAD. Ask for `c` with a range of the tape: `events` in time order, beats from its start. The newest request wins; one that has not been taken yet is replaced, except that more of the same range (`fill`) keeps what
     /// was asked for with it. False: the render thread is taking the last one at this very moment — ask again. FOLLOW: `page` > 0, and `top`, `entry` as in `ReelRange` and `ReelFollowContent`.
@@ -189,7 +193,7 @@ final class ReelLooper {
         var untaken: ReelCommand?
         if gate.compareExchange(expected: Gate.ready, desired: Gate.writing, ordering: .acquiring).exchanged { untaken = spare.ask }
         else if !gate.compareExchange(expected: Gate.free, desired: Gate.writing, ordering: .acquiring).exchanged { return false }
-        if events.count + entry.count > spare.capacity {                                                  // the buffer is this thread's until `gate` says ready: growing it here is what keeps the render thread free of allocation, and a loop free of a size limit
+        if events.count + entry.count > spare.capacity || spare.capacity > ReelLooper.large && events.count + entry.count < spare.capacity / 8 {                                                  // the buffer is this thread's until `gate` says ready: growing it here is what keeps the render thread free of allocation, and a loop free of a size limit
             spare.ev?.deallocate()
             spare.capacity = max(4096, (events.count + entry.count) * 3 / 2)
             spare.ev = UnsafeMutablePointer<Ev>.allocate(capacity: spare.capacity)
@@ -197,6 +201,7 @@ final class ReelLooper {
         var n = 0
         for e in events where e.beat < span - 1e-9 { (spare.ev! + n).initialize(to: e); n += 1 }          // what falls ON the end is note-offs, and the seam lets everything go anyway (`play`)
         for (i, e) in entry.enumerated() { (spare.ev! + n + i).initialize(to: e) }
+        mark(&spare, n)
         spare.count = n; spare.entries = entry.count; spare.start = start; spare.span = max(1e-3, span); spare.top = top; spare.page = page
         switch (c, untaken) {
         case (.fill, let u?): spare.ask = u
@@ -206,6 +211,44 @@ final class ReelLooper {
         gate.store(Gate.ready, ordering: .releasing)
         return true
     }
+
+    private static let large = 1 << 16                  // events: a buffer bigger than this is not kept for a range that needs an eighth of it
+    private func mark(_ r: inout Range, _ n: Int) {
+        let every = markEvery
+        guard n > every, let ev = r.ev else { return }                                                   // (one stretch: nothing is before it)
+        let count = (n - 1) / every + 1
+        var at = [Int32](repeating: 0, count: count + 1), list: [Int32] = [], ringing: [Int32] = [], moved = [Int32](repeating: -1, count: (FourfoldPorts.outputCount + 1) << 11), keys: [Int] = []
+        for i in 0..<n {
+            if i % every == 0 {
+                let beat = ev[i].beat - 1e-3
+                ringing.removeAll { ev[Int($0)].beat + Double(ev[Int($0)].length) < beat }
+                at[i / every] = Int32(list.count); list += (ringing + keys.map { moved[$0] }).sorted()
+            }
+            switch ev[i].b0 & 0xF0 {
+            case 0x90: ringing.append(Int32(i))
+            case 0xB0: let k = Int(ev[i].cable) << 11 | Int(ev[i].b0 & 0x0F) << 7 | Int(ev[i].b1 & 0x7F); if moved.indices.contains(k) { if moved[k] < 0 { keys.append(k) }; moved[k] = Int32(i) }
+            default: break
+            }
+        }
+        at[count] = Int32(list.count)
+        let need = count + 1 + list.count
+        if need > r.marksCapacity || r.marksCapacity > ReelLooper.large && need < r.marksCapacity / 8 { r.marks?.deallocate(); r.marksCapacity = need * 3 / 2; r.marks = .allocate(capacity: r.marksCapacity) }
+        for (i, a) in at.enumerated() { (r.marks! + i).initialize(to: a + Int32(count + 1)) }
+        for (i, a) in list.enumerated() { (r.marks! + count + 1 + i).initialize(to: a) }
+    }
+    /// MAIN THREAD, once the page has closed: a long loop's buffers are not kept. (The render thread has the other one, which by then holds nothing.)
+    func tidy() {
+        guard spare.capacity > ReelLooper.large, gate.compareExchange(expected: Gate.free, desired: Gate.writing, ordering: .acquiring).exchanged else { return }
+        spare.ev?.deallocate(); spare.marks?.deallocate(); spare = Range()
+        gate.store(Gate.free, ordering: .releasing)
+    }
+    /// Where the walk back from event `hi` to event `from` stops, and the list that stands for what is before that. Every event left out is over by the event before `hi`, or moved a controller that has been moved since.
+    private func back(from hi: Int, to from: Int) -> (stop: Int, list: Marked) {
+        let k = hi > 0 ? (hi - 1) / markEvery : 0, stop = k * markEvery
+        guard k > 0, stop > from, let m = now.marks else { return (from, Marked(start: nil, count: 0)) }
+        return (stop, Marked(start: m + Int(m[k]), count: Int(m[k + 1] - m[k])))
+    }
+    private typealias Marked = UnsafeBufferPointer<Int32>
 
     /// MAIN THREAD. The outputs the reel is heard on, bit 0 = A. The live engine is not touched by it.
     func setHeard(_ outputs: UInt8) { heardWord.store(Int(outputs), ordering: .relaxed) }
@@ -339,9 +382,12 @@ final class ReelLooper {
         let here = firstEvent(from: into - ReelLooper.hair)
         control(upTo: here, at: into, wire)
         if entered { enter(at: into, w, wire) }                                                          // (what began before the window is there: the range's own events of that stretch are not to be struck as well)
-        for i in (entered ? min(here, firstEvent(from: now.top - 1e-4)) : 0)..<here where ev[i].b0 & 0xF0 == 0x90 && ev[i].heard(heard) && ev[i].beat + Double(ev[i].length) >= into + w.barBeats {
-            wire.loop(sampleTime: renderSampleImmediate, cable: ev[i].cable, ev[i].b0, ev[i].b1, ev[i].b2)
+        let from = entered ? min(here, firstEvent(from: now.top - 1e-4)) : 0, b = back(from: here, to: from)
+        func strike(_ i: Int) {
+            if ev[i].b0 & 0xF0 == 0x90, ev[i].heard(heard), ev[i].beat + Double(ev[i].length) >= into + w.barBeats { wire.loop(sampleTime: renderSampleImmediate, cable: ev[i].cable, ev[i].b0, ev[i].b1, ev[i].b2) }
         }
+        for i in b.list where i >= from { strike(Int(i)) }
+        for i in b.stop..<here { strike(i) }
     }
 
     /// Where the controllers stand `at` beats in, `here` being the first event from there on: each as the range last moved it before that. FOLLOW holds the session in part: from its window on it is what stood there and what has moved since;
@@ -351,7 +397,10 @@ final class ReelLooper {
         let inWindow = now.page > 0 && at > now.top - 1e-3, lead = Double(ReelLoopRules.leadTicks) / Double(SessionTape.ppq)
         let from = now.page == 0 ? 0 : inWindow ? firstEvent(from: now.top - 1e-4) : at > now.top - lead ? firstEvent(from: now.top - lead) : 0
         wire.beginStating()
-        for i in stride(from: here - 1, through: from, by: -1) where ev[i].b0 & 0xF0 == 0xB0 { wire.state(sampleTime: s, cable: ev[i].cable, ev[i].b0, ev[i].b1, ev[i].b2) }
+        let b = back(from: here, to: from)
+        func state(_ i: Int) { if ev[i].b0 & 0xF0 == 0xB0 { wire.state(sampleTime: s, cable: ev[i].cable, ev[i].b0, ev[i].b1, ev[i].b2) } }
+        for i in stride(from: here - 1, through: b.stop, by: -1) { state(i) }
+        for n in stride(from: b.list.count - 1, through: 0, by: -1) where b.list[n] >= from { state(Int(b.list[n])) }
         if inWindow { for i in now.count..<(now.count + now.entries) { wire.state(sampleTime: s, cable: ev[i].cable, ev[i].b0, ev[i].b1, ev[i].b2) } }
         owesControl = now.page > 0 && !inWindow
     }
@@ -367,7 +416,9 @@ final class ReelLooper {
     private func letGoOfTheRest(at line: Double, _ wire: ReelWire) {
         guard let ev = now.ev else { wire.releaseAll(atSample: renderSampleImmediate); return }
         func rings(_ e: Ev, from: Double) { if e.b0 & 0xF0 == 0x90, e.heard(heard), from < line, from + Double(e.length) > line - 1e-4 { wire.keep(e.cable, e.b0, e.b1) } }
-        for i in 0..<firstEvent(from: line) { rings(ev[i], from: ev[i].beat) }
+        let here = firstEvent(from: line), b = back(from: here, to: 0)
+        for i in b.list { rings(ev[Int(i)], from: ev[Int(i)].beat) }
+        for i in b.stop..<here { rings(ev[i], from: ev[i].beat) }
         for i in now.count..<(now.count + now.entries) { rings(ev[i], from: now.top - 1e-3) }
         wire.releaseUnkept(atSample: renderSampleImmediate)
     }

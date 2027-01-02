@@ -26,7 +26,8 @@ final class ReelLooperTests: XCTestCase {
 
     /// A looper, its wire and a host clock.
     private final class Rig {
-        let host = Host(), looper = ReelLooper()
+        let host = Host(), looper: ReelLooper
+        init(markEvery: Int = 4096) { looper = ReelLooper(markEvery: markEvery) }
         lazy var wire = ReelWire(host)
         var beat = 0.0, sample: Int64 = 0, frames = 512, bps = 120.0 / 60.0 / 48_000.0, playing = true, bar = 4.0
         var run = TapeRecorder.RunStart.started, free = false            // `free`: the live engine runs on its own clock while the host is stopped
@@ -97,6 +98,48 @@ final class ReelLooperTests: XCTestCase {
         r.play(to: 1); r.ask(.show, [], start: 32, span: 16); r.play(to: 30)
         XCTAssertEqual(struck(r, 70), [0, 1, 2, 3, 4, 5, 6, 7], "the live engine is not heard through a loop with nothing in it")
         XCTAssertTrue(r.looper.report().looping); XCTAssertEqual(r.looper.report().at, 32 + (r.beat - 8).truncatingRemainder(dividingBy: 16), accuracy: 0.03, "and the playhead moves")
+    }
+    /// §4.10. What a start, a move and a change of window look back over is the marks' stretch and list. It must come to what looking at every event from the top did: the same moves, one player that marks every few events and one that never
+    /// does, and every message the same.
+    func testTheMarksComeToWhatEveryEventBeforeItDoes() {
+        for seed in 0..<120 {
+            var rng = SeededRNG(seed: UInt64(seed + 1) &* 0xA3EC_647A_7C2B_91D7); let every = [1, 2, 3, 7, 16, 50].randomElement(using: &rng)!
+            let a = Rig(markEvery: every), b = Rig(markEvery: .max); let frames = [64, 512, 1024, 4096].randomElement(using: &rng)!; for r in [a, b] { r.frames = frames }
+            func content(_ span: Double) -> [Ev] {
+                var ev: [Ev] = []
+                for _ in 0..<Int.random(in: 0...120, using: &rng) {
+                    let at = Double(Int.random(in: 0..<Int(span * 8), using: &rng)) / 8, cable = UInt8.random(in: 0...4, using: &rng), key = UInt8.random(in: 50...60, using: &rng)
+                    if Int.random(in: 0..<3, using: &rng) == 0 { ev.append(Ev(beat: at, cable: cable, b0: 0xB0 | UInt8.random(in: 0...1, using: &rng), b1: [1, 7, 10, 74, 120, 123].randomElement(using: &rng)!, b2: UInt8.random(in: 0...127, using: &rng))) }
+                    else { let n = min(span - at, [0.1, 0.5, 2, 6, 20, 200].randomElement(using: &rng)!); var e = on(at, key, for: n, cable: cable); e.outputs = UInt8.random(in: 0...15, using: &rng); ev += [e, off(at + n, key, cable: cable)] }
+                }
+                return ev.sorted { ($0.beat, $0.b0 & 0xF0 == 0x80 ? 0 : 1) < ($1.beat, $1.b0 & 0xF0 == 0x80 ? 0 : 1) }
+            }
+            for _ in 0..<25 {
+                let span = Double([4, 16, 64, 128].randomElement(using: &rng)!), ev = content(span), start = Double(4 * Int.random(in: 0...10, using: &rng)), c: ReelCommand = [.show, .slide, .carry, .fill, .leave].randomElement(using: &rng)!
+                let follow = Bool.random(using: &rng), top = follow ? Double(4 * Int.random(in: 0..<Int(span / 4), using: &rng)) : 0, entry = follow ? [on(top, 61, for: 9), Ev(beat: top, cable: 1, b0: 0xB0, b1: 74, b2: 5)] : []
+                let heard = UInt8.random(in: 0...15, using: &rng), to = a.beat + Double.random(in: 0.1...30, using: &rng), stops = Int.random(in: 0..<6, using: &rng) == 0
+                for r in [a, b] { _ = r.looper.ask(c, ev, entry: entry, start: start, span: span, top: top, page: follow ? 4 : 0); r.looper.setHeard(heard); r.play(to: to); if stops { r.stop(); r.start(at: to) } }
+            }
+            XCTAssertEqual(a.host.out, b.host.out, "seed \(seed), a mark every \(every)"); XCTAssertEqual(a.looper.report(), b.looper.report())
+        }
+    }
+    /// …and for 1024 bars it costs about what it does for 64, wherever in the loop it is. Timed against each other, so a busy Mac slows both.
+    func testAMoveInAVeryLongLoopCostsTheAudioThreadNoMore() {
+        func cost(_ bars: Int, every: Int = 4096) -> Double {                                 // four bars far into the tape, then the whole of it from bar 1, slid under what is playing
+            let n = bars * 4 * 64, ev = (0..<n).flatMap { i -> [Ev] in let b = Double(i) / 64; return [on(b, UInt8(i % 100), for: 0.01), off(b + 0.01, UInt8(i % 100))] }, r = Rig(markEvery: every), span = Double(bars * 4)
+            r.ask(.show, [on(0, 120, for: 16), off(16, 120)], start: span - 16); r.play(to: 6); var best = Double.infinity
+            for _ in 0..<12 {
+                r.ask(.slide, ev, span: span); let t = DispatchTime.now().uptimeNanoseconds; r.window(); best = min(best, Double(DispatchTime.now().uptimeNanoseconds - t))
+                XCTAssertGreaterThan(r.looper.report().at, span - 16, "it is near the end of it"); r.ask(.slide, [on(0, 120, for: 16), off(16, 120)], start: span - 16); r.window()
+            }
+            return best / 1000
+        }
+        let short = cost(64), long = cost(1024), every = cost(1024, every: .max); print("REEL MARKS µs, 64 bars", short, "1024 bars", long, "1024 with no marks", every)
+        XCTAssertLessThan(long, 3 * short + 30); XCTAssertLessThan(long, every / 2, "what it is there for")
+    }
+    func testALongLoopsBuffersAreNotKept() {
+        let r = Rig(), ev = (0..<100_000).flatMap { [on(Double($0) / 32, 60, for: 0.01), off(Double($0) / 32 + 0.01)] }
+        r.ask(.show, ev, span: 3200); r.window(); r.ask(.leave); r.window(); r.looper.tidy(); r.ask(.show, [on(0), off(0.5)], span: 4); r.play(to: 30); XCTAssertEqual(r.host.faults, []); XCTAssertGreaterThan(struck(r, 60).count, 3)
     }
     func testAVeryDenseLongLoopIsNotCut() {                                                // review 4
         let r = Rig(); r.frames = 4096

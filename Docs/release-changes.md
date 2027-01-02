@@ -25,6 +25,9 @@ tests, docs or refactors.
   of the last one's. Edit `Design/AppStore/review-notes.txt`, show Paul, then `ruby Scripts/appstore/listing.rb notes <version> --yes`.
 
 ## Not yet in a build (on main after 1.2.0 (31))
+- (Fourfold only; Paul 2027-01-02.) Reel: a window can be up to 1024 bars long now, to loop, to follow by and to export; it was 64. That is 34 minutes at 120 BPM. ×2 stops when the window holds the end of the session. (device check owed)
+- (Fourfold only; Paul 2027-01-02.) Reel: hold ‹ › −1 or +1 and it goes on moving. (device check owed)
+- (Fourfold only.) Fixed: past bar 999 the numbers over the reel's rolls had a comma ("2,158") and the one between −1 and +1 had none.
 
 ## 1.2.0 (31) — 2027-01-02, cut from `main`; a Release build of Fourfold for Paul's iPad Pro 11 (EchoPad), installed from the iMac at 04:02 (Paul: "Yes" to my question whether to build and install). Ableton Link off. Uploaded 2027-01-02 (07:42; Paul: "Upload the latest main to TestFlight"), release branch `release/1.2.0-31`. The first upload since (28), so TestFlight gets (29) and (30) with it. The Minis are not in it: they have no reel.
 - (Fourfold only; Paul 2027-01-02.) Reel: the numbers over the piano rolls are now the bars' real places in the session (bar 10, 11, 12 …), not 1 to the loop's length. (device check owed)
