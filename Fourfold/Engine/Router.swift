@@ -303,6 +303,9 @@ final class Router {
     private var gateCutSample = Int64.max               // …or sooner, by the lead (§2.4)
     private var gateCutting: UInt8 = 0                  // the outputs going out whose notes end in this window
     private var gateSince = SIMD4<Double>(repeating: -.infinity)   // the line each output came in on: a strike of a beat before it, late through FEEL or a ratchet, is not its to play
+    /// The transport's run as the line sees it: as `sceneRun`, but a slip of the host's beat of up to two buffers (a clock that is corrected, a buffer left out) is no jump, and a cue waits on for its line.
+    private(set) var gateRun: UInt32 = 0
+    private var gateCleared: UInt8 = 0                  // the cue whose outputs coming in have had their CCs forgotten already, in the window before their line
     private var gateSinceRun: UInt32 = 0                // …in this run of the transport; a loop back to before it plays everything
     private var gateFrames: Int64 = 0                   // the last window's length
     private var euclideousStrikeGateBeat = 0.0          // the beat of the strike in flight
@@ -320,7 +323,7 @@ final class Router {
     }
     /// The top of a window: what has landed, what lands in it, and where.
     private func gateBegin(_ word: UInt64, playing: Bool, beatPos: Double, beatsPerSample: Double, windowStart: Int64, frames: Int64, sampleRate: Double, out: MIDIEmitter?) {
-        if gateSinceRun != sceneRun { gateSinceRun = sceneRun; gateSince = SIMD4(repeating: -.infinity) }
+        if gateSinceRun != gateRun { gateSinceRun = gateRun; gateSince = SIMD4(repeating: -.infinity) }
         gateLine = .infinity; gateLineSample = .max; gateEndSample = .max; gateCutSample = .max; gateCutting = 0
         let w = FourfoldEmitterWord(word), widest = max(frames, gateFrames)
         gateFrames = frames
@@ -332,8 +335,8 @@ final class Router {
             return
         }
         if gateOut != w.out { gateLand(w.out, since: -.infinity, at: windowStart, out: out) }
-        let away = (line - beatPos) / beatsPerSample, sameRun = UInt8(truncatingIfNeeded: sceneRun) == w.run
-        guard playing, sameRun, away > 1e-3 else {                                 // §3.3: a stop, a loop or a jump came first, or the line is here (or was missed)
+        let away = (line - beatPos) / beatsPerSample, sameRun = UInt8(truncatingIfNeeded: gateRun) == w.run
+        guard gateIsAhead(w, line, playing: playing, run: gateRun, beatPos: beatPos, beatsPerSample: beatsPerSample) else {      // §3.3: a stop, a loop or a jump came first, or the line is here (or was missed)
             gateSerial = w.serial
             gateLand(w.after, since: playing && sameRun ? line : -.infinity, at: windowStart, out: out)
             return
@@ -345,16 +348,30 @@ final class Router {
         gateCutSample = gateEndSample - min(Int64((w.lead / beatsPerSample).rounded(.up)), widest)
         let windowEnd = windowStart + frames
         if gateCutSample < windowEnd { gateCutting = gateTo & ~gateOut; gateCutSample = max(gateCutSample, windowStart); gateEndSample = max(gateEndSample, windowStart) }
-        if gateLineSample < windowEnd { for o in 0..<4 where gateOut & ~gateTo & (UInt8(1) << UInt8(o)) != 0 { gateComesIn(o) } }
+        // (`<=`: with the line on this window's very end, rounding can put its hit in here already, and the next window must not forget what that hit has set going)
+        if gateLineSample <= windowEnd, gateCleared != w.serial { gateCleared = w.serial; for o in 0..<4 where gateOut & ~gateTo & (UInt8(1) << UInt8(o)) != 0 { gateComesIn(o) } }
+    }
+    /// Is the cue's line still to come, in a window that starts at `beatPos`? If not it lands there.
+    @inline(__always) private func gateIsAhead(_ w: FourfoldEmitterWord, _ line: Double, playing: Bool, run: UInt32, beatPos: Double, beatsPerSample: Double) -> Bool {
+        playing && UInt8(truncatingIfNeeded: run) == w.run && (line - beatPos) / beatsPerSample > 1e-3
+    }
+    /// Does the run end before a window that starts at `beatPos`? (Asked once more by the reel, which goes first.)
+    @inline(__always) private func gateRunEnds(playing: Bool, beatPos: Double, windowBeats: Double) -> Bool { scenePrevValid && (!playing || abs(beatPos - scenePrevEnd) > max(1e-3, 2 * windowBeats)) }
+    /// The same word for a loop of the reel, which plays beside the Router: what is out in the window that starts at `beatPos`, and what from which beat on. Before the Router has this window.
+    func gateForReel(_ word: UInt64, playing: Bool, beatPos: Double, beatsPerSample: Double, frames: Int64, sampleRate: Double) -> ReelShut {
+        guard word != 0 else { return ReelShut() }
+        let w = FourfoldEmitterWord(word), run = gateRunEnds(playing: playing, beatPos: beatPos, windowBeats: Double(frames) * beatsPerSample) ? gateRun &+ 1 : gateRun
+        guard beatsPerSample > 0, let line = w.line, w.serial != gateSerial, gateIsAhead(w, line, playing: playing, run: run, beatPos: beatPos, beatsPerSample: beatsPerSample) else { return ReelShut(out: w.after, after: w.after) }
+        return ReelShut(out: w.out, after: w.after, line: line, end: line - max(1, sampleRate * EmitterGateTiming.beforeLine) * beatsPerSample)
     }
     /// The outputs in `to` are out from now on, and no others.
     private func gateLand(_ to: UInt8, since: Double, at t: Int64, out: MIDIEmitter?) {
         for o in 0..<4 {
             let bit = UInt8(1) << UInt8(o)
-            if gateOut & bit != 0, to & bit == 0 { gateSince[o] = since; gateComesIn(o) }
+            if gateOut & bit != 0, to & bit == 0 { gateSince[o] = since; if gateCleared == 0 { gateComesIn(o) } }
             if to & bit != 0, gateOut & bit == 0 { for i in voices.indices where voices[i].active && voices[i].gateOut == Int8(o) { closeVoice(i, atSample: max(t, voices[i].onSample), out: out) } }
         }
-        gateOut = to; gateTo = to
+        gateOut = to; gateTo = to; gateCleared = 0
     }
     /// §2.5: an output that comes in has no CC standing that it knows of (another deck may have moved it): its next hit sets it, as after a mute.
     private func gateComesIn(_ o: Int) {
@@ -392,7 +409,7 @@ final class Router {
         if gateCutting != 0 { gateSweep(upTo: windowEnd - 1, out: out); gateCutting = 0 }
         guard gateLineSample < windowEnd else { return }
         for o in 0..<4 where gateOut & ~gateTo & (UInt8(1) << UInt8(o)) != 0 { gateSince[o] = gateLine }
-        gateOut = gateTo; gateSerial = gateWaiting
+        gateOut = gateTo; gateSerial = gateWaiting; gateCleared = 0
         gateLine = .infinity; gateLineSample = .max; gateEndSample = .max; gateCutSample = .max
         gateSeen = FourfoldEmitterSeen(out: gateOut, serial: gateSerial).packed
     }
@@ -403,6 +420,8 @@ final class Router {
     }
     @inline(__always) private func gateCCFrom(_ o: Int, _ windowStart: Int64) -> Int64 { gateOn && gateOut & (UInt8(1) << UInt8(o)) != 0 && gateLineSample != .max ? max(windowStart, gateLineSample) : windowStart }
     @inline(__always) private func gateCCTo(_ o: Int, _ windowEnd: Int64) -> Int64 { gateOn && gateTo & ~gateOut & (UInt8(1) << UInt8(o)) != 0 ? min(windowEnd, gateLineSample) : windowEnd }
+    /// Would a message at `t` come from an output going out, on the line or after it? (A scene that lands on the line splits the buffer at the sample before it, and then the line is a fraction of a sample ahead still.)
+    @inline(__always) private func gateIsPast(_ o: Int, _ t: Int64) -> Bool { gateOn && gateTo & ~gateOut & (UInt8(1) << UInt8(o)) != 0 && t >= gateLineSample }
 
     // ANSWER ferry (2026-11-02): per-lane CYCLE phase and TRADE. ENGINE state (spec 9.5) — never saved, never an undo step; the latches reset at a transport edge (a run starts at unit 0, phase A). `answerEngaged` false (no lane
     // has a cycle or a TRADE — the whole of today's documents) means nothing below is read and the lane loop is the old one, byte for byte.
@@ -1066,8 +1085,9 @@ final class Router {
                 guard gateSendsCC(o, windowEnd: windowEnd) else { kept |= UInt16(1) << UInt16(k); continue }   // EMITTER TOGGLES §2.5: an output that is out sends none; this one waits until it is in
                 // CC RESTORE (Paul 2026-11-25): restore the LAST value we forwarded IN for this cc on this output — how it sounded before the slot drove it — else the slot's LOW (amendment 1: LOW is the CC's resting value) when no incoming value was ever seen.
                 let w = (cc >= 0 && cc < 128) ? ccWitnessed[o * 128 + cc] : -1
-                let restore = w >= 0 ? Int(w) : emitterCCs[k].low
-                ccSend(k, output: o, cc: cc, value: restore, atSample: max(gateCCFrom(o, windowStart), ccLastSentSample[k]), out: out)
+                let restore = w >= 0 ? Int(w) : emitterCCs[k].low, at = max(gateCCFrom(o, windowStart), ccLastSentSample[k])
+                if gateIsPast(o, at) { kept |= UInt16(1) << UInt16(k); continue }
+                ccSend(k, output: o, cc: cc, value: restore, atSample: at, out: out)
                 let bit = UInt16(1) << UInt16(k); ccArmedMask &= ~bit; ccRecValid &= ~bit; ccMuteSentMask &= ~bit
             }
             ccPendingReset = kept
@@ -1078,7 +1098,8 @@ final class Router {
             let cfg = emitterCCs[k], o = k / Self.ccSlotsPer, bit = UInt16(1) << UInt16(k)
             guard gateSendsCC(o, windowEnd: windowEnd) else { continue }   // EMITTER TOGGLES §2.5: nothing at all from an output that is out, LOW included
             if ccOutputFullyMuted(o) {   // amendment 1: a full output mute parks each ON slot at its LOW once (its resting value — inverted LOW>HIGH still sends LOW), then nothing
-                if ccMuteSentMask & bit == 0 { ccSend(k, output: o, cc: cfg.ccNumber, value: cfg.low, atSample: max(gateCCFrom(o, windowStart), ccLastSentSample[k]), out: out); ccMuteSentMask |= bit }
+                let at = max(gateCCFrom(o, windowStart), ccLastSentSample[k])
+                if ccMuteSentMask & bit == 0, !gateIsPast(o, at) { ccSend(k, output: o, cc: cfg.ccNumber, value: cfg.low, atSample: at, out: out); ccMuteSentMask |= bit }
                 continue
             }
             if ccMuteSentMask & bit != 0 { ccMuteSentMask &= ~bit; ccArmedMask &= ~bit }   // just un-muted: wait for the next hit (§3.6 "on unmute, resume at its next hit")
@@ -3356,6 +3377,7 @@ final class Router {
         defer { for i in 0..<8 where laneClocks[i].chains.schedule != nil { laneClocks[i].chains.schedule = nil } }
         // SCENES §2.6: the start point dies the moment the transport stops, loops or seeks (the box may still carry it until the page has heard).
         let sceneWindowBeats = sampleRate > 0 ? Double(frameCount) * tempo / 60.0 / sampleRate : 0
+        if gateRunEnds(playing: playing, beatPos: beatPos, windowBeats: sceneWindowBeats) { gateRun &+= 1 }
         if !playing || (scenePrevValid && abs(beatPos - scenePrevEnd) > 1e-3) {
             sceneStartDeadToken = max(sceneStartDeadToken, box.sceneStartToken)
             if scenePrevValid { sceneRun &+= 1 }
@@ -7958,7 +7980,8 @@ final class Router {
                 var onMask: UInt16 = 0
                 for k in 0..<Self.ccSlots where emitterCCs[k].on { onMask |= UInt16(1) << UInt16(k) }
                 let turnedOn = onMask & ~ccPrevOnMask
-                if turnedOn != 0 { ccArmedMask &= ~turnedOn; ccRecValid &= ~turnedOn; for k in 0..<Self.ccSlots where turnedOn & (UInt16(1) << UInt16(k)) != 0 { ccLastSentVal[k] = -1 } }
+                if turnedOn != 0 { ccPendingReset &= ~turnedOn;      // (one that waits for its output to come in, EMITTER TOGGLES: on again, the slot sets its CC itself)
+                    ccArmedMask &= ~turnedOn; ccRecValid &= ~turnedOn; for k in 0..<Self.ccSlots where turnedOn & (UInt16(1) << UInt16(k)) != 0 { ccLastSentVal[k] = -1 } }
                 // A slot switched OFF with a value standing on the wire would leave the synth stuck at the last CC. Park it at its LOW once (ccRampPass sends it, even with no slot left on — amendment 1).
                 let turnedOff = ccPrevOnMask & ~onMask
                 for k in 0..<Self.ccSlots where turnedOff & (UInt16(1) << UInt16(k)) != 0 && ccLastSentVal[k] >= 0 { ccPendingReset |= UInt16(1) << UInt16(k) }

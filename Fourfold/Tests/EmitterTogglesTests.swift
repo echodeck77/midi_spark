@@ -14,7 +14,8 @@ final class EmitterTogglesTests: XCTestCase {
             for i in 0..<4 { l[i].enabled = true; l[i].riffOn = true; l[i].notesOn = false; l[i].pulses = 4; l[i].steps = 4; l[i].rate = .r1_16; l[i].riffOutMask = UInt8(1) << UInt8(i) }
             s.euclideousLines = l; s.busChannels = [1, 2, 3, 4]; rig = GateRig(s, tempo: tempo)
         }
-        var emitterClock: FourfoldEmitterClock { .init(running: rig.playing && rig.ts > 0, beat: rig.beat, tempo: rig.tempo, barBeats: 4, buffer: Double(frames) / GateRig.sr, run: rig.router.sceneRun) }
+        init(doc: PluginState) { rig = GateRig(doc) }
+        var emitterClock: FourfoldEmitterClock { .init(running: rig.playing && rig.ts > 0, beat: rig.beat, tempo: rig.tempo, barBeats: 4, buffer: Double(frames) / GateRig.sr, run: rig.router.gateRun) }
         var emitterSeen: FourfoldEmitterSeen { FourfoldEmitterSeen(rig.router.gateSeen) }
         func sendEmitters(_ w: FourfoldEmitterWord) { rig.word = w; words.append(w) }
         /// The beats output `o` plays from `a` to `b`, by the host's clock (only while nothing jumps).
@@ -68,7 +69,7 @@ final class EmitterTogglesTests: XCTestCase {
         let a = Deck("a", drum: true), b = Deck("b", drum: true), s = Stage([a, b]); b.emitterEarly = 0.125; a.emitterEarly = 0.05
         s.desk.hold(a, by: s); s.desk.hold(b, by: s, bringing: 0b0011); s.play(to: 5); s.desk.tap(b, 0); s.desk.tap(a, 0); s.desk.tap(b, 2)
         XCTAssertEqual(a.emitters.cue, .init(after: 1, line: 8)); XCTAssertEqual(b.emitters.cue, .init(after: 0b0110, line: 8))
-        XCTAssertEqual(a.rig.word.line, b.rig.word.line); XCTAssertEqual(a.rig.word.lead, 0.125, "a lets go as early as b's notes can come"); XCTAssertEqual(b.rig.word.lead, 0, "a brings nothing in")
+        XCTAssertEqual(a.rig.word.line, b.rig.word.line); XCTAssertEqual(a.rig.word.lead, 0.125, "a lets go as early as b's notes can come"); XCTAssertEqual(b.rig.word.lead, 0.125, "…and so does b, whose own two can go to one synth")
         b.emitterEarly = 0.15; s.play(to: 6); XCTAssertEqual(a.rig.word.lead, 0.15, "FEEL moved while it waits")
         s.play(to: 12); XCTAssertEqual([a.emitters.out, b.emitters.out], [1, 0b0110]); XCTAssertEqual([a.heard(0, 4, 8), a.heard(0, 8, 12), b.heard(0, 4, 8), b.heard(0, 8, 12)], [16, 0, 0, 16])
     }
@@ -177,5 +178,59 @@ final class EmitterTogglesTests: XCTestCase {
     /// §3.7: no window anywhere: the instance's own clock finds the landing, and who watches is told.
     func testWithNoWindowACueStillLandsAndIsTold() {
         let a = Deck("a"), s = Stage([a]), c = s.controller(); var told = 0; c.changed = { told += 1 }; s.play(to: 5); c.tapEmitter(0, .left); XCTAssertEqual(told, 0, "a cue isn't saved"); XCTAssertNil(c.choice.saved["leftOut"]); s.play(to: 8.2); XCTAssertEqual(told, 1); XCTAssertEqual(c.choice.saved["leftOut"] as? Int, 1)
+    }
+
+    // MARK: the review of 2027-01-02
+
+    /// §3.5 in a host that opens the session again with the old one still there, or puts another instance in one's place for a while: what is out goes with the ID, and is never saved as nothing.
+    func testWhatIsOutGoesWithTheIDToTheInstanceThatTakesItOver() {
+        for controllerFirst in [true, false] {
+            var old: Deck! = Deck("old"); let s = Stage([old]); old.rig.playing = false; s.window(); var c0: FourfoldControllerState? = s.controller(); c0!.tapEmitter(0, .left); c0!.tapEmitter(2, .left); let kept = c0!.choice.saved, id = old.instanceID!; XCTAssertEqual(kept["leftOut"] as? Int, 5)
+            let new = Deck("new"); new.rig.playing = false; s.decks.append(new); var c: FourfoldControllerState!
+            if controllerFirst { c = s.controller(); c.restore(kept) }
+            s.list.given(new, id); s.list.join(new); s.window(); XCTAssertNotEqual(new.instanceID, id, "the old one has it still")
+            if !controllerFirst { c = s.controller(); c.restore(kept) }
+            XCTAssertEqual(c.choice.saved["leftOut"] as? Int, 5); c0 = nil; s.decks.removeFirst(); weak var was = old; old = nil; XCTAssertNil(was, "(let go by its host, and by every Controller)"); s.list.sweep(); for _ in 0..<40 { s.window() }
+            XCTAssertEqual(new.instanceID, id); XCTAssertEqual(new.emitters.out, 5, "Controller \(controllerFirst ? "first" : "last")"); XCTAssertEqual(c.choice.saved["leftOut"] as? Int, 5); XCTAssertTrue(new.emitters.isHeld)
+        }
+        // chosen by hand it is another matter: an instance keeps what it has
+        let a = Deck("a"), b = Deck("b"), x = Deck("x"), s = Stage([a, b, x]), c = s.controller(); for d in s.decks { d.rig.playing = false }; s.window(); c.tapEmitter(0, .left); c.choose(x.instanceID!, .left); XCTAssertEqual(x.emitters.out, 0); c.choose(a.instanceID!, .left); XCTAssertEqual(a.emitters.out, 0, "stopped, it was let in as it was let go")
+    }
+    /// One that has landed by a loop is not cued again by a tap on the other side before its own clock has looked.
+    func testALandingIsNotTakenBackByATapOnTheOtherSide() {
+        let a = Deck("a"), b = Deck("b"), s = Stage([a, b]); s.play(to: 5); s.desk.tap(a, 0); s.desk.tap(b, 0); for d in s.decks { d.rig.jump(to: 4.5); d.rig.window(48) }; XCTAssertEqual([a.rig.out, b.rig.out], [1, 1])
+        s.desk.tap(a, 1); for d in s.decks { d.rig.window(48) }; XCTAssertEqual([a.rig.out, b.rig.out], [1, 1]); XCTAssertEqual(b.emitters.out, 1); XCTAssertNil(b.emitters.cue); s.play(to: 9); XCTAssertEqual([a.emitters.out, b.emitters.out], [3, 1])
+    }
+    /// §2.4 within one instance: its two outputs can go to one synth.
+    func testASwapWithinOneInstanceHasTheLeadToo() {
+        let a = Deck("a", drum: true), s = Stage([a]); a.emitterEarly = 0.1; s.desk.hold(a, by: s, bringing: 2); s.play(to: 5); s.desk.tap(a, 0); XCTAssertEqual(a.rig.word.lead, 0, "nothing comes in"); s.desk.tap(a, 1); XCTAssertGreaterThanOrEqual(FourfoldEmitterWord(a.rig.word.packed).lead, 0.1)
+    }
+    /// Test 1 with a Controller there: it has the instance on a side, and every emitter is in, before and after a cue that was taken back.
+    func testWithAControllerAndEveryEmitterInNothingChanges() {
+        for (i, x) in EmitterToggleDocs.all.enumerated() where i % 2 == 0 {
+            let d = Deck(doc: x.doc), plain = GateRig(x.doc), s = Stage([d]), c = s.controller(); d.frames = [64, 256, 1024][i % 3]; XCTAssertEqual(c.connected(.left)?.id, d.instanceID)
+            func to(_ b: Double) { s.play(to: b); while plain.beat < d.rig.beat - 1e-9 { plain.window(d.frames) } }
+            to(3); c.tapEmitter(i % 4, .left); to(3.5); c.tapEmitter(i % 4, .left); to(9); XCTAssertEqual(d.rig.rec.ev, plain.rec.ev, x.name); XCTAssertEqual(d.emitters.out, 0)
+        }
+    }
+    private func tapped(_ h: SessionHost, bar: Double, to end: Double, frames: Int = 256, _ at: Double, _ tap: () -> Void) { h.clock.bpb = bar; h.clock.locate(0); h.hold([48, 52, 55]); var done = false
+        h.play(to: end, frames: frames) { if !done, h.clock.beat >= at { done = true; tap() }; FourfoldEmitterDesk.shared.tick(h.au) } }
+    /// The real audio unit's own clock: a tap while it plays lands on the next BAR line of the host's metre, 60 ms or two buffers ahead.
+    func testOnTheRealAudioUnitATapLandsOnTheHostsNextBarLine() {
+        for (bar, frames, at, line) in [(4.0, 256, 5.3, 8.0), (3, 256, 4.2, 6), (3, 256, 5.95, 9), (4, 4096, 7.75, 12), (3.5, 1024, 3.6, 7)] {
+            let h = SessionHost(); document(h); SessionHost.turn(); let c = FourfoldControllerState(); while c.connected(.left)?.id != h.au.instanceID { c.choose(h.au.instanceID!, .left) }
+            var cued: FourfoldEmitters.Cue?; h.events = []; let start = h.clock.sample; tapped(h, bar: bar, to: line + 4, frames: frames, at) { c.tapEmitter(0, .left); cued = h.au.emitters.cue }
+            let n = "\(bar) beats, \(frames), tapped at \(at)", ons = h.events.filter { $0.cable == 1 && $0.b0 & 0xF0 == 0x90 && $0.b2 > 0 }.map { (Double($0.sample) - start) / 24_000 }
+            XCTAssertEqual(cued, .init(after: 1, line: line), n); XCTAssertEqual(h.au.emitters.out, 1); XCTAssertEqual(ons.max() ?? 0, line - 0.25, accuracy: 0.001, "\(n): it plays to the line and no further"); h.stop(256); FourfoldInstanceList.shared.leave(h.au); SessionHost.turn()
+        }
+    }
+    /// §2.4: how early its notes can sound is what its engine does.
+    func testHowEarlyItSaysItIsIsHowEarlyItPlays() {
+        for (feel, nudge, tempo) in [(-3, 0, 120.0), (0, -20, 120), (-3, -20, 120), (-1, -20, 97), (-2, 20, 133), (3, 0, 120), (0, 0, 120)] {
+            let h = SessionHost(); h.clock.tempo = tempo; h.au.editDocument { s in var l = s.euclideousLinesResolved; for i in 0..<4 { l[i].laneMode = .drum; l[i].drumNote = 36; l[i].enabled = i == 0; l[i].riffOn = true; l[i].notesOn = false; l[i].pulses = 8; l[i].steps = 8; l[i].rate = .r1_8; l[i].drumPadXParam = .feel; l[i].drumPadXValue = feel + 3; l[i].riffNudge = nudge; l[i].stackNudge = nudge }; s.euclideousLines = l }
+            SessionHost.turn(); h.events = []; let start = h.clock.sample; h.clock.locate(0); h.play(to: 16, frames: 8192)      // (buffers longer than any shift: a note sounds no earlier than the buffer it is found in)
+            let on = h.events.filter { $0.cable == 0 && $0.b0 & 0xF0 == 0x90 && $0.b2 > 0 }.map { (Double($0.sample) - start) / 48_000 * tempo / 60 }, measured = on.map { ($0 * 2).rounded() / 2 - $0 }.max() ?? -1
+            XCTAssertGreaterThan(on.count, 20); XCTAssertEqual(h.au.emitterEarly, max(0, measured), accuracy: 0.002, "FEEL \(feel) NUDGE \(nudge) at \(tempo)"); h.stop(256); FourfoldInstanceList.shared.leave(h.au); SessionHost.turn()
+        }
     }
 }

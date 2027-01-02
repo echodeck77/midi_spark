@@ -284,7 +284,7 @@ final class SessionLoadStateTests: XCTestCase {
     /// What an engine may remember of an older document, and why it cannot be heard. Everything else must be as in an engine that never had one.
     private static let mayDiffer: [String: String] = [
         "serial numbers, counts and what they are compared with":
-            "Kernel.sceneLive Kernel.euclideousSoloLive Kernel.euclideousPartSoloLive Kernel.framesHeard Kernel.windowFirstFrame Router.soloLiveWord Router.partSoloLiveWord Router.curBox Router.documentLoadNow Router.emitterCounter Router.emitterWindowSerial Router.floodDropped Router.overrideGen Router.poolBuildCount Router.sceneRun",
+            "Kernel.sceneLive Kernel.euclideousSoloLive Kernel.euclideousPartSoloLive Kernel.framesHeard Kernel.windowFirstFrame Router.soloLiveWord Router.partSoloLiveWord Router.curBox Router.documentLoadNow Router.emitterCounter Router.emitterWindowSerial Router.floodDropped Router.overrideGen Router.poolBuildCount Router.sceneRun Router.gateRun",
         "for the display, the tape and the log only":
             "Kernel.diag Kernel.reel Kernel.liveEmitter Router.euclideousFillNNow Router.euclideousLastSoundedBus Router.euclideousLastSoundedGates Router.euclideousLastSoundedNotes Router.euclideousLastSoundedRanks Router.euclideousLastSoundedVels Router.liveStrikeSeq Router.nvDestScratch Router.nvScratch Router.nvVelScratch Router.rollEndDeferred Router.rollMutedOuts Router.rollStruckOuts",
         "written before it is read: by the window, the lane, the tick or the hit that reads it, or beside a flag, count or bar number that forgetRun resets":

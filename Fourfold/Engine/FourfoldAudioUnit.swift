@@ -2057,7 +2057,7 @@ public class FourfoldAudioUnit: AUAudioUnit {
 extension FourfoldAudioUnit: FourfoldEmitterUnit {
     var emitterClock: FourfoldEmitterClock {
         let nd = kernelDiagnostics()
-        return .init(running: nd.playing, beat: nd.beat, tempo: nd.tempo, barBeats: nd.beatsPerBar > 0 ? nd.beatsPerBar : 4, buffer: emitterBuffer, run: sceneRun)
+        return .init(running: nd.playing, beat: nd.beat, tempo: nd.tempo, barBeats: nd.beatsPerBar > 0 ? nd.beatsPerBar : 4, buffer: emitterBuffer, run: kernel.emitterRun())
     }
     var emitterSeen: FourfoldEmitterSeen { kernel.emitterSeen() }
     func sendEmitters(_ w: FourfoldEmitterWord) { kernel.setEmitterWord(w) }
