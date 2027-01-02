@@ -25,12 +25,14 @@ tests, docs or refactors.
 - The notes for App Review describe the version's new features (Apple's guideline 2.3.1(a)); a new version starts with a copy
   of the last one's. Edit `Design/AppStore/review-notes.txt`, show Paul, then `ruby Scripts/appstore/listing.rb notes <version> --yes`.
 
-## Not yet in a build (on main after 1.2.0 (32))
+## Not yet in a build (on main after 1.2.0 (33))
+
+## 1.2.0 (33) — 2027-01-02, cut from `main` `82edf303`, in place of (32) for the App Store (Paul: "Yes, please" to my question whether to build it). Ableton Link and Fourfold Controller off. Archived on the iMac; NOT uploaded and on no device yet: both wait for Paul's word. The Minis are not in it. Everything under (32) is in it too.
 - OUT: a fast drag, or one that isn't quite straight, sets its row or column every time (one in four fast ones did nothing, or went the other way). Loading another session or preset under a finger that is dragging ends the drag. The narrow gaps between the buttons answer too. (device check owed)
 - (Fourfold only.) Reel: an output that comes into the window with ×2, +1, −1 or FOLLOW plays with its recorded CC values from its first note; the last notes before the reel takes over are no longer cut short now and then; picking a bar in FOLLOW while stopped and then going to LOOP starts with the right pads and CC values. (device check owed)
 - (Fourfold only; Paul 2027-01-02.) Reel: in a session longer than 256 bars the strip at the top is in two: the whole session with its times, and below it the bars around the window with their numbers, wide enough to pick out a few bars. The guide says so too. (device check owed)
 
-## 1.2.0 (32) — 2027-01-02, cut from `main` `c85d83b6`; the first without Fourfold Controller (Paul: "Fourfold controller should be removed from this release"). Ableton Link off. Archived on the iMac; NOT uploaded and on no device yet: both wait for Paul's word. The Minis are not in it.
+## 1.2.0 (32) — 2027-01-02, cut from `main` `c85d83b6`; the first without Fourfold Controller (Paul: "Fourfold controller should be removed from this release"). Ableton Link off. Archived on the iMac; never uploaded, and not to be: (33) takes its place. The Minis are not in it.
 - (Fourfold only; Paul 2027-01-02.) Reel: a window can be up to 1024 bars long now, to loop, to follow by and to export; it was 64. That is 34 minutes at 120 BPM. ×2 stops when the window holds the end of the session. (device check owed)
 - (Fourfold only; Paul 2027-01-02.) Reel: hold ‹ › −1 or +1 and it goes on moving. (device check owed)
 - (Fourfold only.) Fixed: past bar 999 the numbers over the reel's rolls had a comma ("2,158") and the one between −1 and +1 had none.

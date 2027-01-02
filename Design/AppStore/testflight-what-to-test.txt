@@ -1,7 +1,7 @@
-1.2.0 (32). Thank you for testing. The most useful things to try:
+1.2.0 (33). Thank you for testing. The most useful things to try:
 
-1. THE REEL (tape button in the header). Play for a while, open it, step through the session, change the loop's length, tap A to D to leave outputs out, and export. Do the MIDI files open correctly in your DAW?
-2. OUT (bottom right, in place of MUTE). Route parts, drag along a row or column, and try M, S and PLAY. Tap to keep it, hold for as long as your finger is down.
+1. THE REEL (tape button in the header). Play for a while, open it, step through the session, change the loop's length, tap A to D to leave outputs out, and export. Do the MIDI files open correctly in your DAW? In a long session (over 256 bars) the strip at the top is in two: is it easy to pick out a few bars?
+2. OUT (bottom right, in place of MUTE). Route parts, drag along a row or column, slowly and fast, and try M, S and PLAY. Tap to keep it, hold for as long as your finger is down.
 3. Your 1.1.0 sessions. They should open and sound as before, apart from the fixes. Please tell us about any that don't.
 4. Drum mode: the RATCH tab on each lane. CC: pick a lane's part under FROM.
 5. Hold, drag or pinch a lane: its hits and steps show large below it. Does it come at the right moment?
