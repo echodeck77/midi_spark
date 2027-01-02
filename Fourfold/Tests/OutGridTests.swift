@@ -547,7 +547,7 @@ final class OutGridTests: XCTestCase {
             XCTAssertEqual(page[from.upperBound..<to.lowerBound].components(separatedBy: "meters.out.tookUp(document: au.documentsReplaced)").count, 2, f)
         }
         XCTAssertTrue(page.contains("masters: OutGridMasters(riff: riffMaster, stack: stackMaster, drum: drumMaster, kit: swapMaster)"), "which parts can still play: a grey bar goes with its part")
-        XCTAssertTrue(view.contains("if v.owner?.onScreen == true, !onScreen { v.letGo() }")); XCTAssertTrue(view.contains(".onChange(of: onScreen) { on in if !on { down = [:] } }"))
+        XCTAssertTrue(view.contains("if v.owner?.onScreen == true, !onScreen { v.letGo() }")); XCTAssertTrue(view.contains(".onChange(of: onScreen && !covered) { on in if !on { down = [:]; endKeys() } }")); XCTAssertTrue(view.contains(".onChange(of: epoch) { _ in keysDown = []; down = [:] }"))
     }
     func testComingBackToThePageFlashesNothing() {
         let r = Rig(one(drum: false) { $0.riffOutMask = 1; $0.notesOn = false })
@@ -684,6 +684,7 @@ final class OutGridTests: XCTestCase {
         private func record(_ s: EuclideousUndoSnapshot) { history.record(s); recorded += 1 }
         func edit(_ lane: Int, _ f: (inout EuclidLine) -> Void) { var l = lines; f(&l[lane]); if l != lines { record(snapshot()); lines = l }; poll() }
         func edit(_ f: (inout EuclideousOutputMutes) -> Void) { var m = mutes; f(&m); if m != mutes { record(snapshot()); mutes = m }; poll() }
+        func sweep(_ w: [OutGridWant]) { var l = lines; live.sweep(&l, w); if l != lines { record(snapshot()); lines = l }; poll() }
         func want(_ t: OutGridTarget) -> OutGridWant? { live.want(t, lines: lines, mutes: mutes, masters: OutGridMasters()) }
         func tap(_ t: OutGridTarget, shown: OutGridWant? = nil) {
             switch t {
@@ -819,11 +820,20 @@ final class OutGridTests: XCTestCase {
     }
     /// Up to five fingers anywhere, some of them lost without a word: a button that isn't lit always answers the next finger, a tap is always the lift of a lit button, and nothing is left lit.
     func testAnyFingersLeaveNothingLitAndNoButtonDeaf() {
-        var rng = GateModesAsSavedTests.SplitMix(0xF1), taps = 0, lost = 0
+        var rng = GateModesAsSavedTests.SplitMix(0xF1), taps = 0, sweeps = 0, lost = 0
         func spot() -> CGPoint { CGPoint(x: Double(rng.next() % 400), y: Double(rng.next() % 120)) }
-        for _ in 0..<400 {
+        for _ in 0..<800 {      // (400 until the sweep: a third of the taps are sweeps now)
             var f = OutGridFingers<Int>(), glass: [Int: CGPoint] = [:], lit = Set<OutGridTarget>(), next = 0
-            func hear(_ says: [OutGridFingers<Int>.Says]) { for s in says { switch s { case let .press(t, on): if on { XCTAssertTrue(lit.insert(t).inserted) } else { lit.remove(t) }; case let .tap(t): taps += 1; XCTAssertTrue(lit.contains(t), "what was tapped was lit") } } }
+            func hear(_ says: [OutGridFingers<Int>.Says]) {
+                for s in says {
+                    switch s {
+                    case let .press(t, on): if on { XCTAssertTrue(lit.insert(t).inserted) } else { lit.remove(t) }
+                    case let .tap(t): taps += 1; XCTAssertTrue(lit.contains(t), "what was tapped was lit")
+                    case let .take(t, from): XCTAssertTrue(lit.contains(from)); XCTAssertTrue(lit.insert(t).inserted, "a button is one finger's")
+                    case let .swept(all): sweeps += 1; XCTAssertGreaterThan(all.count, 1); XCTAssertEqual(Set(all).count, all.count); XCTAssertTrue(lit.isSuperset(of: all), "what was swept was lit")
+                    }
+                }
+            }
             for _ in 0..<80 {
                 let held = glass.keys.sorted(), k = held.isEmpty ? nil : held[Int(rng.next() % UInt64(held.count))]
                 switch rng.next() % 8 {
@@ -839,7 +849,80 @@ final class OutGridTests: XCTestCase {
             for (k, p) in glass { hear(f.lifted(k, at: p, taps: rng.next() % 2 == 0)) }
             hear(f.began(-1, at: CGPoint(x: -50, y: -50), on: Self.pads, touching: [-1])); XCTAssertEqual(lit, []); XCTAssertTrue(f.isEmpty)
         }
-        XCTAssertGreaterThan(taps, 500); XCTAssertGreaterThan(lost, 1000)
+        XCTAssertGreaterThan(taps, 500); XCTAssertGreaterThan(sweeps, 500); XCTAssertGreaterThan(lost, 1000)
+    }
+
+    // MARK: the sweep (Paul 2027-01-02)
+
+    /// The grid's own 32 buttons, in both layouts' frames.
+    private static func grid(_ f: OutGridFrames) -> [(target: OutGridTarget, frame: CGRect)] { (0..<4).flatMap { o in (0..<8).map { (.button(part: $0, output: o), f.button(output: o, lane: $0 / 2, second: $0 % 2 == 1)) } } }
+    private static let sweepFrames = [outKeyFrames(panel: CGSize(width: 420, height: 320)), outGridFrames(panel: CGSize(width: 420, height: 320))]
+    private static func b(_ p: Int, _ o: Int) -> OutGridTarget { .button(part: p, output: o) }
+
+    /// From every button to every other: along its row or its column all the buttons between come along, nearest first, by a slow finger and by one that jumps; anywhere else nothing does, and the lift is no tap.
+    func testASweepTakesItsRowOrItsColumnAndNothingElse() {
+        for f in Self.sweepFrames { let pads = Self.grid(f); func mid(_ t: OutGridTarget) -> CGPoint { let r = pads.first { $0.target == t }!.frame; return CGPoint(x: r.midX, y: r.midY) }
+            for p0 in 0..<8 { for o0 in 0..<4 { for p1 in 0..<8 { for o1 in 0..<4 where (p0, o0) != (p1, o1) { for steps in [1, 40] {
+                let from = Self.b(p0, o0), a = mid(from), z = mid(Self.b(p1, o1)); var g = OutGridFingers<Int>(), says = g.began(1, at: a, on: pads, touching: [1])
+                guard steps == 1 || p0 == p1 || o0 == o1 else { continue }      // (a slow slanting finger may pass a neighbour on its way: `testASweepKeepsToItsLine`)
+                for i in 1...steps { let k = CGFloat(i) / CGFloat(steps); says += g.moved(1, to: CGPoint(x: a.x + (z.x - a.x) * k, y: a.y + (z.y - a.y) * k)) }
+                says += g.lifted(1, at: z, taps: true)
+                let others = o0 == o1 ? stride(from: p0, through: p1, by: p1 > p0 ? 1 : -1).dropFirst().map { Self.b($0, o0) } : p0 == p1 ? stride(from: o0, through: o1, by: o1 > o0 ? 1 : -1).dropFirst().map { Self.b(p0, $0) } : []
+                let all = [from] + others, off = all.map { OutGridFingers<Int>.Says.press($0, false) }
+                if others.isEmpty { XCTAssertEqual(says, [.press(from, true), .press(from, false), .press(from, false)], "\(from) to \(p1), \(o1)") }
+                else { XCTAssertEqual(says, [.press(from, true)] + others.map { .take($0, from: from) } + [.swept(all)] + off, "\(from) to \(p1), \(o1), \(steps)") }
+                XCTAssertTrue(g.isEmpty)
+            } } } } }
+        }
+    }
+    /// The first button reached chooses the line; after that the finger may wander, turn back and go past the other side. What it passed stays. Off the grid it still holds; taken by the system it writes nothing.
+    func testASweepKeepsToItsLine() {
+        let pads = Self.grid(Self.sweepFrames[0]); func mid(_ p: Int, _ o: Int) -> CGPoint { let r = pads.first { $0.target == Self.b(p, o) }!.frame; return CGPoint(x: r.midX, y: r.midY) }
+        typealias B = OutGridFingers<Int>.Says
+        var g = OutGridFingers<Int>(); let a = Self.b(3, 1)
+        _ = g.began(1, at: mid(3, 1), on: pads, touching: [1])
+        XCTAssertEqual(g.moved(1, to: mid(4, 1)), [.take(Self.b(4, 1), from: a)])
+        XCTAssertEqual(g.moved(1, to: mid(4, 3)), [], "down the other way: the row has it"); XCTAssertEqual(g.moved(1, to: mid(5, 3)), [.take(Self.b(5, 1), from: a)], "…and goes on under a finger that wandered")
+        XCTAssertEqual(g.moved(1, to: mid(3, 1)), [], "back: what it passed stays"); XCTAssertEqual(g.moved(1, to: mid(2, 1)), [.take(Self.b(2, 1), from: a)], "and out on the other side")
+        let all = [a, Self.b(4, 1), Self.b(5, 1), Self.b(2, 1)]
+        XCTAssertEqual(g.lifted(1, at: CGPoint(x: mid(2, 1).x, y: -500), taps: true), [.swept(all)] + all.map { B.press($0, false) })
+        // the system takes it: everything goes back, nothing is written
+        _ = g.began(1, at: mid(0, 0), on: pads, touching: [1]); _ = g.moved(1, to: mid(0, 2))
+        XCTAssertEqual(g.lifted(1, at: mid(0, 3), taps: false), [.press(Self.b(0, 0), false), .press(Self.b(0, 1), false), .press(Self.b(0, 2), false)]); XCTAssertTrue(g.isEmpty)
+        // a little roll is still a tap; off the top of the grid is nothing; slid off at a slant and back onto the row, it sweeps
+        let r = pads.first { $0.target == Self.b(1, 0) }!.frame
+        _ = g.began(1, at: mid(1, 0), on: pads, touching: [1]); XCTAssertEqual(g.moved(1, to: CGPoint(x: r.maxX + 9, y: r.midY)), []); XCTAssertEqual(g.lifted(1, at: CGPoint(x: r.maxX + 9, y: r.midY), taps: true), [.tap(Self.b(1, 0)), .press(Self.b(1, 0), false)])
+        _ = g.began(1, at: mid(1, 0), on: pads, touching: [1]); XCTAssertEqual(g.moved(1, to: CGPoint(x: r.midX, y: r.minY - 60)), [.press(Self.b(1, 0), false)]); XCTAssertEqual(g.lifted(1, at: CGPoint(x: r.midX, y: r.minY - 60), taps: true), [.press(Self.b(1, 0), false)])
+        _ = g.began(1, at: mid(1, 0), on: pads, touching: [1]); XCTAssertEqual(g.moved(1, to: mid(3, 2)), [.press(Self.b(1, 0), false)])
+        XCTAssertEqual(g.moved(1, to: mid(2, 0)), [.press(Self.b(1, 0), true), .take(Self.b(2, 0), from: Self.b(1, 0))])
+        g.letGo(); XCTAssertEqual(g.lifted(1, at: mid(2, 0), taps: true), [], "the page was hidden under it")
+    }
+    /// Two fingers at once: neither takes a button the other holds, a finger that lands on a swept button does nothing, and one whose lift was lost gives all of its buttons back.
+    func testASweepLeavesAnotherFingersButtonsAlone() {
+        let pads = Self.grid(Self.sweepFrames[0]); func mid(_ p: Int, _ o: Int) -> CGPoint { let r = pads.first { $0.target == Self.b(p, o) }!.frame; return CGPoint(x: r.midX, y: r.midY) }
+        var g = OutGridFingers<Int>(); let a = Self.b(0, 0), c = Self.b(2, 0)
+        _ = g.began(1, at: mid(0, 0), on: pads, touching: [1]); _ = g.began(2, at: mid(2, 0), on: pads, touching: [1, 2])
+        XCTAssertEqual(g.moved(1, to: mid(3, 0)), [.take(Self.b(1, 0), from: a), .take(Self.b(3, 0), from: a)], "past the button under the other finger")
+        XCTAssertEqual(g.began(3, at: mid(1, 0), on: pads, touching: [1, 2, 3]), []); XCTAssertEqual(g.lifted(3, at: mid(1, 0), taps: true), [])
+        XCTAssertEqual(g.moved(2, to: mid(2, 1)), [.take(Self.b(2, 1), from: c)], "the other sweeps its column at the same time")
+        XCTAssertEqual(g.lifted(2, at: mid(2, 1), taps: true), [.swept([c, Self.b(2, 1)]), .press(c, false), .press(Self.b(2, 1), false)])
+        XCTAssertEqual(g.began(4, at: mid(7, 3), on: pads, touching: [4]), [.press(a, false), .press(Self.b(1, 0), false), .press(Self.b(3, 0), false), .press(Self.b(7, 3), true)], "finger 1's lift was never reported")
+    }
+    /// What the grid shows under a sweep is what its lift writes: every button on, or off, as the first one went, whatever it was before; one undo step for all of it, and none of it touches another button.
+    func testASweepSetsEveryButtonToWhatTheFirstBecame() {
+        for d in Self.documents.map({ $0.1 }) { for line in 0..<12 {
+            let all: [OutGridTarget] = line < 4 ? (0..<8).map { Self.b($0, line) } : (0..<4).map { Self.b(line - 4, $0) }
+            for targets in [all, Array(all.reversed())] {
+                let p = Page(d), before = p.lines, steps = p.recorded
+                guard let first = p.want(targets[0]) else { XCTFail(); return }
+                let wants = targets.compactMap { $0 == targets[0] ? first : first.carried(to: $0) }; XCTAssertEqual(wants.count, targets.count)
+                p.sweep(wants); XCTAssertEqual(p.recorded, steps + 1, "one undo step")
+                for q in 0..<8 { for o in 0..<4 { XCTAssertEqual(outIsRouted(p.lines[q / 2], part: q, output: o), targets.contains(Self.b(q, o)) ? first.on : outIsRouted(before[q / 2], part: q, output: o), "\(line): \(q), \(o)") } }
+                let after = p.lines; p.sweep(wants); XCTAssertEqual(p.lines, after); XCTAssertEqual(p.recorded, steps + 1, "values, not toggles")
+                p.undo(); XCTAssertEqual(p.lines, before)
+            }
+        } }
+        XCTAssertNil(OutGridWant.route(part: 0, output: 0, on: true).carried(to: .tile(1))); XCTAssertNil(OutGridWant.soloClear.carried(to: Self.b(0, 0)))
     }
 
     // MARK: §5 — test 10: painted mutes (the tap itself and its undo are `FourfoldOutGridUITests`)

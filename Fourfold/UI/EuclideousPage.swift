@@ -14722,6 +14722,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
                                            else if shown != .soloClear { editStep(lane, true) { outLive.tapHeader(&$0, lane: lane, shown: shown) } }
                                        }
                                    },
+                                   sweep: { wants in onEditStep(true) { outLive.sweep(&$0, wants) } },      // along a row or a column: one undo step for all of it
                                    keyDown: { k, lit in outKeyDown(k, lit: lit) }, keyUp: { k, keeps in outKeyUp(k, keeps: keeps) }, keyTap: { k in outKeyUp(k, keeps: !outStored.isLit(k)) },
                                    epoch: outKeysEpoch, covered: settingsOpen || harmonyOpen || helpOpen || kitEditor != nil))
     }

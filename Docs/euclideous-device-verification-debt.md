@@ -1738,3 +1738,4 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 
 ### LANE HOLD COUNT (Paul 2027-01-02; `feature/lane-hold-label`; in no build)
 - Hold, drag and pinch a lane with a real finger (Fourfold in AUM, and a Mini on the iPhone): "8 of 16" comes after the lane has grown, feels neither late nor early, follows the fingers, goes with the last one; a tap on a step never flashes it. Is it seen past the hand?
+- (OUT, the sweep) A drag along a row or a column of OUT, in AUM: it starts easily, keeps to its line under a finger that wanders, and never begins by accident from a quick tap. On an iPhone, a drag down a column of a Mini does not move or close the host's window.

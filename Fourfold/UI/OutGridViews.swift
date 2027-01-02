@@ -29,6 +29,8 @@ struct OutGridView: View {
     /// What a tap would leave behind, and the tap, with what the grid has shown for it since the finger landed (nil: VoiceOver).
     let want: (OutGridTarget) -> OutGridWant?
     let tap: (OutGridTarget, OutGridWant?) -> Void
+    /// A finger that swept along a row or a column has lifted: what the grid has shown for every button it passed (`OutGridFingers`).
+    var sweep: ([OutGridWant]) -> Void = { _ in }
     // Amendment 1 §4 — the M and S keys (the keys' layout). `state` already shows the keys under fingers, in this window and any other. A finger lands: the key shows `lit` from then on. It lifts: `keeps` is what the key showed, for a
     // tap, which stores it; nil for a hold or a touch that was taken away, which stores nothing. `keyTap`: VoiceOver's double tap, a tap with no finger. `epoch` moves, and `covered` goes true, when every press must end (§4.5).
     var keyDown: (OutKey, Bool) -> Void = { _, _ in }
@@ -65,15 +67,15 @@ struct OutGridView: View {
             }
             .allowsHitTesting(false).accessibilityHidden(true)
             OutGridTouches(targets: targets, keys: f.layout == .keys ? OutKey.all.map { ($0, f.touch($0)) } : [], onScreen: onScreen && !covered, epoch: epoch, press: { t, on in down[t] = on ? want(t) : nil }, tap: { tap($0, down[$0]) },
+                           take: { t, from in down[t] = down[from]?.carried(to: t) }, swept: { sweep($0.compactMap { down[$0] }) },
                            isLit: { s.isLit($0) }, keyDown: { k, lit in keysDown.append(k); keyDown(k, lit) }, keyUp: { k, keeps in keysDown.removeAll { $0 == k }; keyUp(k, keeps) }).accessibilityHidden(true)
             OutGridSpoken(f: f, s: state, tap: { tap($0, nil) }, keyTap: keyTap).equatable()
         }
         .frame(width: f.size.width, height: f.size.height, alignment: .topLeading)
-        .onChange(of: onScreen) { on in if !on { down = [:] } }
         // amendment 1 §4.5: every press on a key ends, and nothing is stored, when the page is hidden or the app goes away, when a page opens over the panel, and when this tab gives way to another (the view goes); another session
         // or preset has let them go already (`epoch`)
-        .onChange(of: onScreen && !covered) { on in if !on { endKeys() } }
-        .onChange(of: epoch) { _ in keysDown = [] }
+        .onChange(of: onScreen && !covered) { on in if !on { down = [:]; endKeys() } }      // (`down`: what the buttons show goes with the fingers, here and below; until 2027-01-02 it stayed when a page opened over them or another session came)
+        .onChange(of: epoch) { _ in keysDown = []; down = [:] }
         .onDisappear { endKeys() }
         .accessibilityElement(children: .contain)
     }
@@ -100,6 +102,8 @@ private struct OutGridTouches: UIViewRepresentable {
     let onScreen: Bool, epoch: Int
     let press: (OutGridTarget, Bool) -> Void
     let tap: (OutGridTarget) -> Void
+    let take: (OutGridTarget, _ from: OutGridTarget) -> Void
+    let swept: ([OutGridTarget]) -> Void
     let isLit: (OutKey) -> Bool
     let keyDown: (OutKey, Bool) -> Void
     let keyUp: (OutKey, Bool?) -> Void
@@ -138,7 +142,7 @@ private struct OutGridTouches: UIViewRepresentable {
         /// The fingers are forgotten, and their late lifts are nothing. Nothing is said here (a view is being updated): the view itself lets the page know which keys it held (`endKeys`).
         func letGo() { fingers.letGo(); _ = keyFingers.endAll() }
         private func say(_ says: [OutGridFingers<ObjectIdentifier>.Says]) {
-            for s in says { switch s { case let .press(t, on): owner?.press(t, on); case let .tap(t): owner?.tap(t) } }
+            for s in says { switch s { case let .press(t, on): owner?.press(t, on); case let .tap(t): owner?.tap(t); case let .take(t, from): owner?.take(t, from); case let .swept(all): owner?.swept(all) } }
         }
         private func say(_ says: [OutKeyFingers<ObjectIdentifier>.Says]) {
             for s in says { switch s { case let .down(k, lit): owner?.keyDown(k, lit); case let .up(k, keeps): owner?.keyUp(k, keeps) } }

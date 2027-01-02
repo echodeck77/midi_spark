@@ -166,6 +166,13 @@ extension OutGridWant {
         switch self { case let .route(_, _, on): return on; case let .mute(_, m): return m.isFullyMuted; case let .lane(_, muted, _): return muted; case .soloClear: return false }
     }
 }
+extension OutGridWant {
+    /// What a sweep that began with this leaves of a button it passes: what it leaves of its first. (nil: not a button.)
+    func carried(to t: OutGridTarget) -> OutGridWant? {
+        guard case let .route(_, _, on) = self, case let .button(p, o) = t else { return nil }
+        return .route(part: p, output: o, on: on)
+    }
+}
 extension OutGridState {
     /// The grid as those taps will leave it. They are values, not toggles: once the document has them, showing them again changes nothing, so nothing flickers as a finger lifts.
     func showing<S: Sequence>(_ wants: S) -> OutGridState where S.Element == OutGridWant {
@@ -377,6 +384,10 @@ final class OutGridLive {
         var to = l; euclideousPartOutToggle(&to, lane: part / 2, notes: part % 2 == 1, output: output)
         if shown.map({ $0.on == outIsRouted(to, part: part, output: output) }) ?? true { l = to }
     }
+    /// A sweep's lift: every button it passed on or off as it was shown, by the one tap's own write. One edit of the lanes, so one undo step.
+    func sweep(_ lines: inout [EuclidLine], _ wants: [OutGridWant]) {
+        for w in wants { if case let .route(p, o, _) = w, p / 2 < lines.count { tapButton(&lines[p / 2], part: p, output: o, shown: w) } }
+    }
     func tapHeader(_ l: inout EuclidLine, lane: Int, shown: OutGridWant? = nil) {
         var to = l; let was = outHeaderTap(&to, remembered: taps.lanes[lane])
         guard shown.map({ $0.on == outLaneIsMuted(to) }) ?? true else { return }
@@ -406,38 +417,93 @@ final class OutGridLive {
 
 /// §4.1–§4.4 — the fingers on the grid: one tap, on release inside, however long it was held. Every finger is its own, and a target takes one at a time. A finger that slides off, or that the system takes, puts back what was there, and so does
 /// one whose lift is never reported: the host hid the page under it (`letGo`), or it is no longer on the glass when the next one lands. Plain values, so that `OutGridTests` can try them; the view hands them its touches.
+///
+/// THE SWEEP (Paul 2027-01-02: "I want dragging to be supported, but only horizontally or vertically along the same row or column. If it's being turned on, then the subsequent cells will be enabled, or vice versa"): a finger that goes from
+/// its button onto another of the same row or column takes every button between along, each to what the first one was going to be. The first button it reaches chooses row or column, and the sweep stays on that line wherever the finger goes.
+/// What it has passed stays taken if it turns back. The lift writes them all at once; a finger the system takes writes none. A button under another finger is left to that one. Tiles, headers and letters are not swept.
 struct OutGridFingers<ID: Hashable> {
-    enum Says: Equatable { case press(OutGridTarget, Bool), tap(OutGridTarget) }
-    private var down: [ID: (target: OutGridTarget, frame: CGRect, inside: Bool)] = [:]
+    enum Says: Equatable {
+        case press(OutGridTarget, Bool), tap(OutGridTarget)
+        /// The finger that holds `from` has taken `to` along.
+        case take(OutGridTarget, from: OutGridTarget)
+        /// Lifted: all it held, the first button first.
+        case swept([OutGridTarget])
+    }
+    typealias Pad = (target: OutGridTarget, frame: CGRect)
+    private struct Finger {
+        let target: OutGridTarget, frame: CGRect, row: [Pad], column: [Pad]      // `row`, `column`: the other buttons there
+        var inside = true, along: Axis?, taken: [OutGridTarget] = []
+        var all: [OutGridTarget] { [target] + taken }
+        var letsGo: [Says] { all.map { .press($0, false) } }
+    }
+    private enum Axis { case row, column }
+    private var down: [ID: Finger] = [:]
     var isEmpty: Bool { down.isEmpty }
 
     /// `touching`: every finger on the glass now, this one too (nil: not known).
-    mutating func began(_ id: ID, at p: CGPoint, on targets: [(target: OutGridTarget, frame: CGRect)], touching: Set<ID>?) -> [Says] {
+    mutating func began(_ id: ID, at p: CGPoint, on targets: [Pad], touching: Set<ID>?) -> [Says] {
         var says: [Says] = []
-        for (k, f) in down where k == id || !(touching?.contains(k) ?? true) { down[k] = nil; says.append(.press(f.target, false)) }
-        guard let hit = targets.first(where: { $0.frame.contains(p) }) else { return says }
-        for (k, f) in down where f.target == hit.target {
-            if f.inside { return says }
-            down[k] = nil      // it slid off, and is still on the glass: the button is this finger's now
+        for (k, f) in down where k == id || !(touching?.contains(k) ?? true) { down[k] = nil; says += f.letsGo }
+        guard let hit = targets.first(where: { $0.frame.contains(p) }), claim(hit.target, for: id) else { return says }
+        var row: [Pad] = [], column: [Pad] = []
+        if case let .button(part, output) = hit.target {
+            for t in targets { if case let .button(p, o) = t.target { if o == output, p != part { row.append(t) } else if p == part, o != output { column.append(t) } } }
         }
-        down[id] = (hit.target, hit.frame, true)
+        down[id] = Finger(target: hit.target, frame: hit.frame, row: row, column: column)
         return says + [.press(hit.target, true)]
     }
     mutating func moved(_ id: ID, to p: CGPoint) -> [Says] {
-        guard let f = down[id] else { return [] }
+        let says = sweep(id, to: p)
+        guard let f = down[id], f.along == nil else { return says }
         let inside = Self.isInside(p, f.frame)
-        guard inside != f.inside else { return [] }
+        guard inside != f.inside else { return says }
         down[id]?.inside = inside
-        return [.press(f.target, inside)]
+        return says + [.press(f.target, inside)]
     }
     /// `taps`: false when the system took the finger, or the page has gone.
     mutating func lifted(_ id: ID, at p: CGPoint, taps: Bool) -> [Says] {
-        guard let f = down.removeValue(forKey: id) else { return [] }
-        return (taps && Self.isInside(p, f.frame) ? [.tap(f.target)] : []) + [.press(f.target, false)]
+        let says = taps ? sweep(id, to: p) : []
+        guard let f = down.removeValue(forKey: id) else { return says }
+        let writes: [Says] = !taps ? [] : f.along != nil ? [.swept(f.all)] : Self.isInside(p, f.frame) ? [.tap(f.target)] : []
+        return says + writes + f.letsGo
     }
     mutating func letGo() { down = [:] }
     /// A finger that rolls a little as it lifts is still inside.
     static func isInside(_ p: CGPoint, _ frame: CGRect) -> Bool { frame.insetBy(dx: -10, dy: -10).contains(p) }
+
+    /// May this finger have a button: not while another holds it. One that slid off and is still on the glass gives it up.
+    private mutating func claim(_ t: OutGridTarget, for id: ID) -> Bool {
+        for (k, f) in down where k != id && f.all.contains(t) {
+            if f.inside || f.along != nil { return false }
+            down[k] = nil
+        }
+        return true
+    }
+    /// The buttons the finger has reached along its line, nearest first. It begins where a tap ends (`isInside`), and only on the button's own row or column: a slanting finger that is on neither sweeps nothing.
+    private mutating func sweep(_ id: ID, to p: CGPoint) -> [Says] {
+        guard let f = down[id] else { return [] }
+        let along: Axis
+        if let a = f.along { along = a } else {
+            guard !Self.isInside(p, f.frame) else { return [] }
+            let r = f.frame.insetBy(dx: -10, dy: -10)
+            if (r.minY..<r.maxY).contains(p.y) { along = .row } else if (r.minX..<r.maxX).contains(p.x) { along = .column } else { return [] }
+        }
+        let row = along == .row, at = row ? p.x : p.y
+        func span(_ r: CGRect) -> (lo: CGFloat, hi: CGFloat) { row ? (r.minX, r.maxX) : (r.minY, r.maxY) }
+        let own = span(f.frame)
+        let reached = (row ? f.row : f.column).filter { let s = span($0.frame); return s.lo >= own.hi ? at >= s.lo : at <= s.hi }
+            .sorted { abs(span($0.frame).lo - own.lo) < abs(span($1.frame).lo - own.lo) }
+        var took: [OutGridTarget] = []
+        for t in reached where !f.taken.contains(t.target) && claim(t.target, for: id) { took.append(t.target) }
+        guard !took.isEmpty else { return [] }      // (a sweep begins with a button it can have)
+        var says: [Says] = []
+        if f.along == nil {
+            down[id]?.along = along
+            if !f.inside { down[id]?.inside = true; says.append(.press(f.target, true)) }      // it had slid off, and its line has it back
+        }
+        down[id]?.taken += took
+        return says + took.map { .take($0, from: f.target) }
+    }
 }
 
 // MARK: - §8: what VoiceOver says

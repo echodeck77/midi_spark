@@ -302,6 +302,19 @@ final class FourfoldMiniUITests: XCTestCase {
         }
     }
 
+    /// THE SWEEP (Paul 2027-01-02): a drag along a row or a column of OUT leaves every button it passed as the first one went, with one undo step.
+    func testADragAlongARowOrAColumnOfOut() {
+        let app = open(); boxTab(app, "Out")
+        func grid() -> [String: Bool] { Dictionary(look(app).filter { $0.id.hasPrefix("out.part.") }.map { ($0.id, $0.value.hasPrefix("on")) }, uniquingKeysWith: { a, _ in a }) }
+        func id(_ p: Int, _ o: Int) -> String { "out.part.\(p + 1).\(o + 1)" }
+        for (a, z, passed) in [((0, 1), (7, 1), (0..<8).map { ($0, 1) }), ((3, 3), (3, 0), (0..<4).map { (3, $0) })] as [((Int, Int), (Int, Int), [(Int, Int)])] {
+            let before = grid(), undo = steps(app), from = node(app, id(a.0, a.1)) { $0.id == id(a.0, a.1) }, to = node(app, id(z.0, z.1)) { $0.id == id(z.0, z.1) }
+            var want = before; for c in passed { want[id(c.0, c.1)] = !(before[id(a.0, a.1)] ?? false) }; XCTAssertEqual(before.count, 32)
+            point(app, from.frame.midX, from.frame.midY).press(forDuration: 0.05, thenDragTo: point(app, to.frame.midX, to.frame.midY)); Thread.sleep(forTimeInterval: 0.5)
+            XCTAssertEqual(grid(), want); XCTAssertEqual(steps(app), undo + 1, "one undo step")
+        }
+    }
+
     /// MINI MELODIC 2 test 11: the key and the chords, under a finger. Each tap writes what it wrote on the built key panel and CHORDS, one undo step each; opening, closing and the pop-over are none. A touch where the lanes were never
     /// reaches a strip, and the header and the grid bar still work.
     func testChordsAndTheKey() throws {
