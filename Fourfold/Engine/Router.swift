@@ -7980,7 +7980,7 @@ final class Router {
                 var onMask: UInt16 = 0
                 for k in 0..<Self.ccSlots where emitterCCs[k].on { onMask |= UInt16(1) << UInt16(k) }
                 let turnedOn = onMask & ~ccPrevOnMask
-                if turnedOn != 0 { ccPendingReset &= ~turnedOn;      // (one that waits for its output to come in, EMITTER TOGGLES: on again, the slot sets its CC itself)
+                if turnedOn != 0 { if gateOn { ccPendingReset &= ~turnedOn }      // (one that waits for its output to come in, EMITTER TOGGLES: on again, the slot sets its CC itself)
                     ccArmedMask &= ~turnedOn; ccRecValid &= ~turnedOn; for k in 0..<Self.ccSlots where turnedOn & (UInt16(1) << UInt16(k)) != 0 { ccLastSentVal[k] = -1 } }
                 // A slot switched OFF with a value standing on the wire would leave the synth stuck at the last CC. Park it at its LOW once (ccRampPass sends it, even with no slot left on — amendment 1).
                 let turnedOff = ccPrevOnMask & ~onMask
