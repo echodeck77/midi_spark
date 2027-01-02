@@ -97,10 +97,13 @@ final class ReelPageState: ObservableObject {
     private var grip = ReelGrip()
     func strip(from start: CGPoint, to x: CGFloat, width: CGFloat) { act { grip.touch(&$0, from: start, to: x, width: width) } }
     /// …of a split one: on the whole session, which takes the stretch along, and on the stretch, which stands still under the finger.
-    func whole(from start: CGPoint, to x: CGFloat, width: CGFloat) { hold = .centred; act { grip.touch(&$0, from: start, to: x, width: width, on: ReelSpan(from: 0, bars: max(1, $0.session.bars))) } }
-    func stretch(from start: CGPoint, to x: CGFloat, width: CGFloat) { hold = .still; act { [stretch] in grip.touch(&$0, from: start, to: x, width: width, on: stretch, within: true) } }
-    func letGo() {
-        grip.letGo(); hold = .near
+    func whole(from start: CGPoint, to x: CGFloat, width: CGFloat) { guard grip.hears(from: start, within: false) else { return }; hold = .centred; act { grip.touch(&$0, from: start, to: x, width: width, on: ReelSpan(from: 0, bars: max(1, $0.session.bars))) } }
+    func stretch(from start: CGPoint, to x: CGFloat, width: CGFloat) { guard grip.hears(from: start, within: true) else { return }; hold = .still; act { [stretch] in grip.touch(&$0, from: start, to: x, width: width, on: stretch, within: true) } }
+    /// The finger on that part of a split strip was lifted: nothing, if the other one has the window by now.
+    func letGo(stretch part: Bool) { if grip.letGo(within: part) { lifted() } }
+    func letGo() { grip.letGo(); lifted() }
+    private func lifted() {
+        hold = .near
         let to = stretched(.near); if to != stretch { objectWillChange.send(); stretch = to }
     }
     private func stretched(_ h: ReelStretchHold) -> ReelSpan { reelStretch(page.loop, was: stretch, sessionBars: page.session.bars, hold: h) }
@@ -222,9 +225,9 @@ private struct ReelStripPicture: View {
 }
 
 /// What was played from beat `from` on: a row for each output that has played in the session, its lanes stacked.
-private func reelDrawActivity(_ ctx: GraphicsContext, _ size: CGSize, _ activity: [[UInt16]], from: Double, beats: Double, bins: Int, margin: CGFloat, gap: CGFloat) {
+private func reelDrawActivity(_ ctx: GraphicsContext, _ size: CGSize, _ activity: [[UInt16]], from: Double, beats: Double, bins: Int, margin: CGFloat, gap: CGFloat, shared: Bool = false) {
     let lanes = SessionTape.activityLanes, played = reelSilent(activity, lanes: lanes).enumerated().filter { !$0.element }.map { $0.offset }, rowH = (size.height - 2 * margin) / CGFloat(max(1, played.count))
-    let levels = reelStripActivity(counts: activity, lanes: lanes, from: from, beats: beats, bins: bins)
+    let levels = reelStripActivity(counts: activity, lanes: lanes, from: from, beats: beats, bins: bins, shared: shared)
     for (row, o) in played.enumerated() {
         var foot = [CGFloat](repeating: margin + CGFloat(row + 1) * rowH, count: bins)
         for l in 0..<lanes where !levels[o][l].isEmpty {
@@ -246,7 +249,7 @@ private struct ReelSpanPicture: View, Equatable {
         Canvas { ctx, size in
             ctx.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: margin < 2 ? 3 : 6), with: .color(ReelInk.panel))
             let beats = Double(span.bars) * barBeats
-            reelDrawActivity(ctx, size, activity, from: Double(span.from) * barBeats, beats: beats, bins: aBarEach ? reelStretchBins(span, width: size.width) : reelStripBins(beats: beats, width: size.width), margin: margin, gap: 1)
+            reelDrawActivity(ctx, size, activity, from: Double(span.from) * barBeats, beats: beats, bins: aBarEach ? reelStretchBins(span, width: size.width) : reelStripBins(beats: beats, width: size.width), margin: margin, gap: 1, shared: aBarEach)
         }
     }
 }
@@ -264,8 +267,8 @@ private struct ReelSplitMarks: View {
             let frame = Path(roundedRect: CGRect(x: a + 0.5, y: whole.minY, width: max(4, z - a - 1), height: whole.height), cornerRadius: 3)
             ctx.fill(frame, with: .color(ink.opacity(0.16))); ctx.stroke(frame, with: .color(ink.opacity(0.8)), lineWidth: 1)
             for k in kept { ctx.fill(Path(CGRect(x: CGFloat(k.startBar) * per, y: whole.minY, width: max(2, CGFloat(k.bars) * per), height: 2)), with: .color(ink)) }
-            let lw = max(2, CGFloat(loop.bars) * per), lx = min(w - lw, CGFloat(loop.startBar) * per)
-            ctx.fill(Path(CGRect(x: max(0, lx), y: whole.minY, width: min(w, lw), height: whole.height)), with: .color(ink.opacity(lw > 6 ? 0.45 : looping ? 1 : 0.6)))
+            let here = reelWholeWindow(loop, sessionBars: sessionBars, width: w)
+            ctx.fill(Path(CGRect(x: here.x, y: whole.minY, width: here.w, height: whole.height)), with: .color(ink.opacity(here.w > 6 ? 0.45 : looping ? 1 : 0.6)))
             if let t = layout.times { for m in times { ctx.draw(Text(verbatim: m.label).font(ReelInk.mono(9, .bold)).foregroundColor(ReelInk.key), at: CGPoint(x: m.x, y: t.midY - top), anchor: .leading) } }
             // the stretch: bar numbers, and the window to take hold of
             for m in reelStretchMarks(stretch, width: w) {
@@ -460,7 +463,7 @@ struct FourfoldReelBrowser: View {
     private func wholeTouch(_ L: ReelPageLayout) -> AnyView {
         let w = L.wholeTouch.width, far = max(1, s.stretch.bars / 4 / max(1, s.page.loop.bars))
         return placed(Color.clear.frame(width: w, height: L.wholeTouch.height).contentShape(Rectangle())
-            .modifier(EuclideousHoldDrag(onChanged: { g in s.whole(from: g.startLocation, to: g.location.x, width: w) }, onEnd: { _ in s.letGo() }))
+            .modifier(EuclideousHoldDrag(onChanged: { g in s.whole(from: g.startLocation, to: g.location.x, width: w) }, onEnd: { _ in s.letGo(stretch: false) }))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Whole session")
             .accessibilityValue(reelOverviewSpoken(s.page.loop, sessionBars: s.page.session.bars))
@@ -470,7 +473,7 @@ struct FourfoldReelBrowser: View {
     private func stretchTouch(_ L: ReelPageLayout) -> AnyView {
         let w = L.stretchTouch.width
         return placed(Color.clear.frame(width: w, height: L.stretchTouch.height).contentShape(Rectangle())
-            .modifier(EuclideousHoldDrag(onChanged: { g in s.stretch(from: g.startLocation, to: g.location.x, width: w) }, onEnd: { _ in s.letGo() }))
+            .modifier(EuclideousHoldDrag(onChanged: { g in s.stretch(from: g.startLocation, to: g.location.x, width: w) }, onEnd: { _ in s.letGo(stretch: true) }))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Loop position")
             .accessibilityValue(reelStripSpoken(s.page.loop, s.page.phase, follow: s.page.follow))

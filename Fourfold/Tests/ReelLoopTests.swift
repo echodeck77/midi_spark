@@ -360,7 +360,7 @@ final class ReelLoopTests: XCTestCase {
     func testItOpensOnTheFirstLoopOfTheSessionAndCountsIn() {
         var (m, e) = opened(after: 70)
         XCTAssertTrue(m.seated); XCTAssertEqual(m.loop, first, "however far the session has got"); XCTAssertEqual(m.phase, .counting); XCTAssertEqual(m.startsIn, 6, "bar 18 is half gone: bar 20")
-        e.play(6); XCTAssertNil(poll(&m, &e)); XCTAssertEqual(m.phase, .looping); XCTAssertNil(poll(&m, &e))
+        e.play(6); XCTAssertEqual(poll(&m, &e), .fill, "read once more, to the last note-off"); XCTAssertEqual(m.phase, .looping); XCTAssertNil(poll(&m, &e))
     }
     func testTheTimelineDoesNotGrowWhileTheReelIsOpen() {
         var (m, e) = opened(after: 70)
@@ -639,8 +639,8 @@ final class ReelLoopTests: XCTestCase {
             for _ in 0..<80 {
                 switch Int.random(in: 0..<4, using: &rng) { case 0: l = reelStep(l, by: Int.random(in: -3...3, using: &rng), lastBar: session - 1); case 1: l = reelNudge(l, by: Int.random(in: -40...40, using: &rng), lastBar: session - 1)
                     case 2: l = ReelLoop(startBar: l.startBar, bars: 1 << Int.random(in: 0...10, using: &rng)); default: l = reelStripCentred(l, atX: CGFloat.random(in: 0...1178, using: &rng), width: 1178, lastBar: session - 1, on: ReelSpan(from: 0, bars: session)) }
-                s = reelStretch(l, was: s, sessionBars: session, hold: [.near, .centred, .still].randomElement(using: &rng)!)
-                XCTAssertGreaterThanOrEqual(s.from, 0); XCTAssertLessThanOrEqual(s.end, max(session, l.endBar)); let m = l.startBar + l.bars / 2; XCTAssertTrue(m >= s.from && m < s.end || l.endBar > session, "the window is on it: \(l) \(s) of \(session)")
+                let hold: ReelStretchHold = [.near, .centred, .still].randomElement(using: &rng)!, before = s; s = reelStretch(l, was: s, sessionBars: session, hold: hold)
+                XCTAssertGreaterThanOrEqual(s.from, 0); if hold != .still || s != before { XCTAssertLessThanOrEqual(s.end, max(session, l.endBar)) }; let m = l.startBar + l.bars / 2; XCTAssertTrue(m >= s.from && m < s.end || l.endBar > session || hold == .still && l.startBar < s.end && l.endBar > s.from, "the window is on it: \(l) \(s) of \(session)")
                 let again = reelStretch(l, was: s, sessionBars: session, hold: .near); XCTAssertTrue(l.startBar >= again.from && l.endBar <= again.end, "all of it, once let go: \(l) \(again) of \(session)"); XCTAssertEqual(reelStretch(l, was: again, sessionBars: session, hold: .near), again, "and there it stays")
             }
         }
@@ -672,5 +672,64 @@ final class ReelLoopTests: XCTestCase {
         var rng = SeededRNG(seed: 5); let c = (0..<5).map { _ in (0..<2000).map { _ in UInt16.random(in: 0...3, using: &rng) } }, part = reelStripActivity(counts: c.map { Array($0[800..<1600]) }, lanes: 5, beats: 800, bins: 200)
         XCTAssertEqual(reelStripActivity(counts: c, lanes: 5, from: 800, beats: 800, bins: 200), part); XCTAssertEqual(reelStripActivity(counts: c, lanes: 5, from: 1990, beats: 800, bins: 200)[0][0].count, 200, "past the last beat there is nothing")
         XCTAssertEqual(reelOverviewSpoken(ReelLoop(startBar: 2157, bars: 4), sessionBars: 5400), "bar 2158 of 5400")
+    }
+
+    // MARK: the review of 2027-01-02
+
+    /// The last loop of a session often hangs past its end. Both parts of the strip show it where it is, and a finger finds it where it is shown. (The upper one moved it back inside: bar 257 of 300 was drawn at bar 237.)
+    func testAWindowPastTheSessionsEndIsShownWhereItIs() {
+        for (session, start, bars) in [(300, 256, 64), (300, 256, 128), (1100, 1024, 1024), (5400, 2156, 4), (5400, 5399, 1), (257, 256, 1)] { for width: CGFloat in [668, 1178] {
+            let l = ReelLoop(startBar: start, bars: bars), at = reelWholeWindow(l, sessionBars: session, width: width), per = width / CGFloat(session)
+            XCTAssertEqual(at.x, min(width - 2, CGFloat(start) * per), accuracy: 1e-6); XCTAssertEqual(at.x + at.w, min(width, max(at.x + 2, CGFloat(start + bars) * per)), accuracy: 1e-6, "cut off at the end, not moved"); XCTAssertGreaterThanOrEqual(at.w, 2)
+            XCTAssertTrue(reelStripGrabs(l, atX: at.x + 1, stripBars: session, width: width) || at.w > 44 && bars * 2 < session, "a finger on its left edge: \(l) of \(session)")
+        } }
+    }
+    /// …and dragged along the lower part, whatever it hung over before, that part stands still and the window keeps under the finger; the last loop can be dragged to as well as stepped to.
+    func testTheStretchStandsStillUnderAFingerAtTheSessionsEnd() {
+        var rng = SeededRNG(seed: 21); let w: CGFloat = 1178
+        for _ in 0..<400 {
+            let session = Int.random(in: 257...1500, using: &rng), bars = 1 << Int.random(in: 0...10, using: &rng), last = reelLastStart(ReelLoop(startBar: 0, bars: bars), lastBar: session - 1)
+            let from = ReelLoop(startBar: last, bars: bars), s = reelStretch(from, was: ReelSpan(), sessionBars: session, hold: .near); var l = from
+            for _ in 0..<12 {
+                let dx = CGFloat.random(in: -w...w, using: &rng); l = reelStripDragged(from, by: dx, width: w, lastBar: session - 1, on: s, within: true)
+                XCTAssertEqual(reelStretch(l, was: s, sessionBars: session, hold: .still), s, "\(from) dragged to \(l) of \(session)"); XCTAssertTrue(l.startBar >= s.from && l.startBar < s.end)
+            }
+            let first = reelStretch(ReelLoop(startBar: max(0, last - bars), bars: bars), was: s, sessionBars: session, hold: .near)
+            if first.end >= session, last >= bars { XCTAssertEqual(reelStripDragged(ReelLoop(startBar: last - bars, bars: bars), by: w, width: w, lastBar: session - 1, on: first, within: true).startBar, last, "the last loop, by a drag: \(bars) bars of \(session)") }
+            let after = reelStretch(l, was: s, sessionBars: session, hold: .near); XCTAssertTrue(after.from <= l.startBar && l.endBar <= after.end); XCTAssertLessThanOrEqual(after.end, max(session, l.endBar), "lifted, it is as it should be")
+        }
+    }
+    /// A finger on each part: the last one down has the window, and the other does nothing more until it is lifted.
+    func testOfTwoFingersOnTheSplitStripTheLastHasTheWindow() {
+        var (m, _) = opened(after: 5400 * 4); let all = ReelSpan(from: 0, bars: m.session.bars), w: CGFloat = 1178; _ = m.centre(atX: 589, width: w, on: all); let s = reelStretch(m.loop, was: ReelSpan(), sessionBars: m.session.bars, hold: .near)
+        var g = ReelGrip(); let a = CGPoint(x: 200, y: 20), b = CGPoint(x: 589, y: 30)
+        _ = g.touch(&m, from: a, to: 300, width: w, on: all); let first = m.loop; XCTAssertTrue(g.hears(from: a, within: false))
+        _ = g.touch(&m, from: b, to: 700, width: w, on: s, within: true); let second = m.loop; XCTAssertNotEqual(second, first)
+        XCTAssertFalse(g.hears(from: a, within: false)); XCTAssertNil(g.touch(&m, from: a, to: 320, width: w, on: all)); XCTAssertEqual(m.loop, second, "the first finger is still down and moves: nothing")
+        _ = g.touch(&m, from: b, to: 640, width: w, on: s, within: true); XCTAssertNotEqual(m.loop, second, "the second goes on"); let third = m.loop
+        XCTAssertFalse(g.letGo(within: false), "the first is lifted: the other still has it"); _ = g.touch(&m, from: b, to: 700, width: w, on: s, within: true); XCTAssertNotEqual(m.loop, third); XCTAssertTrue(g.letGo(within: true))
+        _ = g.touch(&m, from: a, to: 200, width: w, on: all); XCTAssertEqual(m.loop.startBar, Int(200 / w * CGFloat(all.bars)) - m.loop.bars / 2, "and a new finger at the same place is a new one")
+    }
+    /// A report can come when the tape has reached the bar line the reel takes over on, but the note-offs that fall on that line are not on it yet: they move its end no further. So it is read once more as the reel takes over.
+    func testTheTapeIsReadOnceMoreAsTheReelTakesOver() {
+        for follow in [false, true] {
+            var (m, e) = opened(after: 70); if follow { e.take(m.set(follow: true), m) }
+            while !e.s.looping { e.play(0.5); _ = poll(&m, &e) }
+            e.s.page = follow ? m.start : nil; var asked: [ReelCommand?] = []; for _ in 0..<5 { asked.append(poll(&m, &e)) }
+            XCTAssertLessThanOrEqual(asked.filter { $0 == .fill }.count, 1); XCTAssertNil(asked.last!, "and then it is left alone")
+            e.stop(); _ = poll(&m, &e); e.s.playing = true; XCTAssertNil(poll(&m, &e), "a stop and a start are not another takeover")
+        }
+        // the report that says so is the one it is read on
+        var (m, e) = opened(after: 70); e.play(6); XCTAssertTrue(e.s.looping); XCTAssertEqual(poll(&m, &e), .fill); XCTAssertNil(poll(&m, &e)); e.close(); e.s.counting = false
+        var (n, d) = opened(after: 70); d.play(5.999); _ = poll(&n, &d); let end = n.engine.endBeat; d.play(0.001); d.s.endBeat = end; XCTAssertTrue(d.s.looping); XCTAssertEqual(poll(&n, &d), .fill, "though the tape's end hasn't moved since the last report")
+    }
+    /// Bars that are not whole beats: the same music in each is the same height in each.
+    func testEveryBarOfSevenEightIsAsHighAsTheNext() {
+        for beatsABar in [3.5, 2.5, 1.5, 4.5, 4, 3] {
+            let bars = 256, beats = Double(bars) * beatsABar, eighths = Int(beats * 2); var c = [UInt16](repeating: 0, count: Int(beats.rounded(.up))); for i in 0..<eighths { c[i / 2] += 1 }
+            for from in [0, 1, 7] { let span = ReelSpan(from: from, bars: 200), a = reelStripActivity(counts: [c], lanes: 1, from: Double(from) * beatsABar, beats: 200 * beatsABar, bins: 200, shared: true)[0][0]
+                XCTAssertEqual(span.bars, a.count); for v in a { XCTAssertEqual(v, 1, accuracy: 1e-6, "\(beatsABar) beats, from bar \(from)") } }
+        }
+        let whole = (0..<800).map { UInt16($0 % 5) }; XCTAssertEqual(reelStripActivity(counts: [whole], lanes: 1, from: 80, beats: 400, bins: 100, shared: true), reelStripActivity(counts: [whole], lanes: 1, from: 80, beats: 400, bins: 100), "whole beats: nothing to share")
     }
 }

@@ -314,12 +314,14 @@ final class FourfoldOutGridUITests: XCTestCase {
     /// THE SWEEP (Paul 2027-01-02) — a drag along a row or a column leaves every button it passed on, or off, as the first one went, with one undo step, and the lane tab's tokens agree; one that ends on neither changes nothing. In both modes.
     func testADragAlongARowOrAColumnSetsEveryButtonItPasses() {
         for drum in [false, true] {
+            XCUIDevice.shared.orientation = drum ? .portrait : .landscapeLeft      // (set, so that it is the same whichever test ran before)
             let app = open(drum: drum)
             func grid() -> [String: Bool] { Dictionary(look(app).filter { $0.id.hasPrefix("out.part.") }.map { ($0.id, $0.value == "on") }, uniquingKeysWith: { a, _ in a }) }
             func id(_ p: Int, _ o: Int) -> String { "out.part.\(p + 1).\(o + 1)" }
-            func drag(_ a: (Int, Int), _ z: (Int, Int), _ passed: [(Int, Int)], _ what: String) {
+            func drag(_ a: (Int, Int), _ z: (Int, Int), _ passed: [(Int, Int)], _ what: String, lean: CGFloat = 0, fast: Bool = false) {
                 let before = grid(), steps = undo(app), to = !(before[id(a.0, a.1)] ?? false); XCTAssertEqual(before.count, 32)
-                at(app, out(app, id(a.0, a.1))).press(forDuration: 0.1, thenDragTo: at(app, out(app, id(z.0, z.1)))); Thread.sleep(forTimeInterval: 0.6)
+                let from = out(app, id(a.0, a.1)), on = out(app, id(z.0, z.1)), x = on.frame.midX - from.frame.midX, y = on.frame.midY - from.frame.midY, k = tan(lean * .pi / 180)      // (not `screenPoint`: that is turned when the app is on its side)
+                at(app, from).press(forDuration: 0.1, thenDragTo: at(app, on).withOffset(CGVector(dx: -y * k, dy: x * k)), withVelocity: fast ? 2500 : .default, thenHoldForDuration: 0); Thread.sleep(forTimeInterval: 0.6)
                 var want = before; for c in passed { want[id(c.0, c.1)] = to }
                 XCTAssertEqual(grid(), want, "\(drum ? "drum" : "melodic"): \(what)"); XCTAssertEqual(undo(app), steps + (passed.isEmpty ? 0 : 1), "\(what): one undo step")
                 guard !passed.isEmpty else { return }
@@ -329,6 +331,8 @@ final class FourfoldOutGridUITests: XCTestCase {
             drag((5, 1), (2, 1), (2...5).map { ($0, 1) }, "back along part of it, the other way: off or on as its first went")
             drag((3, 0), (3, 3), (0..<4).map { (3, $0) }, "down a column")
             drag((6, 3), (6, 1), (1...3).map { (6, $0) }, "up part of one")
+            drag((1, 2), (5, 2), (1...5).map { ($0, 2) }, "fast along a row, leaning", lean: -20, fast: true)
+            drag((2, 0), (2, 3), (0..<4).map { (2, $0) }, "fast down a column, leaning", lean: 20, fast: true)
             app.terminate()
         }
     }

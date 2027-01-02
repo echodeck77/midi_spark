@@ -238,8 +238,8 @@ final class ReelLooper {
     }
     /// MAIN THREAD, once the page has closed: a long loop's buffers are not kept. (The render thread has the other one, which by then holds nothing.)
     func tidy() {
-        guard spare.capacity > ReelLooper.large, gate.compareExchange(expected: Gate.free, desired: Gate.writing, ordering: .acquiring).exchanged else { return }
-        spare.ev?.deallocate(); spare.marks?.deallocate(); spare = Range()
+        guard gate.compareExchange(expected: Gate.free, desired: Gate.writing, ordering: .acquiring).exchanged else { return }
+        if spare.capacity > ReelLooper.large { spare.ev?.deallocate(); spare.marks?.deallocate(); spare = Range() }
         gate.store(Gate.free, ordering: .releasing)
     }
     /// Where the walk back from event `hi` to event `from` stops, and the list that stands for what is before that. Every event left out is over by the event before `hi`, or moved a controller that has been moved since.
@@ -287,7 +287,7 @@ final class ReelLooper {
     private var movesAt = Double.nan                    // `moveLine`, in the window it falls in
     private var quietFrom = Double.infinity             // the host beat this window strikes nothing from: a page or a move begins on a line at its very end, and a note ON that line is the next window's, however it was rounded
     private var owesStart = false                       // it was put somewhere while the transport was stopped: it begins there with PLAY, and what rings and stands there comes then
-    private var owesControl = false                     // FOLLOW was entered before the window it was handed, so where some controllers stand there was not in it. It is known once playback is inside one: that very one, or the one the page turns back to
+    private var owesControl = false                     // The range has more in it than it had (`fill`), perhaps an output whose controllers were never put where they stand; or FOLLOW was entered before the window it was handed, so where some controllers stand there was not in it. It is known once playback is inside one: that very one, or the one the page turns back to
     private var wasReset = false                        // the engine was reset: whatever plays on is begun again where it is
     private var stoppedAt = Double.nan                  // the host beat `anchor` was last good for: a stopped host can be moved about, and that is not playback
     private var placed = Double.nan                     // FOLLOW, stopped: where it was put in this window, in beats from the range's start
@@ -436,13 +436,18 @@ final class ReelLooper {
             return
         }
         anchor = here - at; pageAt = now.top; placed = at
-        if now.page == 0 { owesStart = false }
         // The line between two windows must fall on the same side of a note in both ranges, or it is struck twice or not at all. If one lies ON it, where that was in the old range says which side
         let tick = (at * Double(SessionTape.ppq)).rounded() / Double(SessionTape.ppq), onTape = now.start + tick - was.start
         if !playedTo.isNaN, abs(at - tick) < 1e-4 { playedTo = anchor + tick + (onTape < was.span - 1e-6 && turn + onTape < playedTo ? 2e-4 : -2e-4) }
         let put = onBars(at, w)
         if put != at { start(at: mod(put, now.span), w, wire); return }                                  // (a new time signature)
-        letGoOfTheRest(at: playedTo.isNaN ? at : playedTo - anchor, wire)                                // (everything before that has been played)
+        goOn(at: playedTo.isNaN ? at : playedTo - anchor, w, wire)                                       // (everything before that has been played)
+    }
+    /// The same place in another range: what rings there too rings on, and the controllers are put where they stand. (A range has only those of what plays in it: an output that comes into it brings its own. Until the review of 2027-01-02
+    /// they came with the next turn, in FOLLOW never, and its notes had the live engine's filter.)
+    private func goOn(at line: Double, _ w: Window, _ wire: ReelWire) {
+        letGoOfTheRest(at: line, wire)
+        if w.playing { control(upTo: firstEvent(from: line), at: line, wire) } else { owesControl = true }      // (stopped: nothing is sent until PLAY, as `start` has it)
     }
 
     /// Take what was asked for, if anything. True: the loop was started from its top, on the host's bar.
@@ -465,6 +470,7 @@ final class ReelLooper {
                 wire.restoreLive(heldSince: w.running && w.beatsPerSample > 0 ? w.sample - Int64((w.barBeats / w.beatsPerSample).rounded()) : nil)
             }
             state = .live; owesStart = false; owesControl = false; wasReset = false
+        case (.fill, .looping): owesControl = true
         case (.fill, _), (_, .counting): break                                                           // the same loop with more in it; or another one before the count is over: the count goes on
         case (_, .live) where w.playing && w.run != .started && w.run != .resumed: countIn(from: w)
         case (_, .live): state = .looping; laidOn = w.barBeats; start(at: now.top + intoBar(w), w, wire); return true         // picked while stopped, or in the very window PLAY starts: from its top
@@ -476,7 +482,7 @@ final class ReelLooper {
             let at = was.start + phase - now.start, put = onBars(at, w)                                  // the same place on the tape
             if put == at, at < now.span, at > ReelLooper.overhang || was.start == now.start && was.span == now.span {      // still in the new range, and past any overhang that range leaves out: what rings goes on ringing, if it does there
                 let turn = anchor + ((w.beat - anchor) / was.span).rounded(.down) * was.span + now.start - was.start, line = playedTo.isNaN ? at : at + playedTo - w.beat
-                anchor = w.beat - at; keepLine(at: line, was: turn, known: line + now.start - was.start > -1e-4 && line + now.start - was.start < was.span + 1e-4); letGoOfTheRest(at: playedTo.isNaN ? at : playedTo - anchor, wire)
+                anchor = w.beat - at; keepLine(at: line, was: turn, known: line + now.start - was.start > -1e-4 && line + now.start - was.start < was.span + 1e-4); goOn(at: playedTo.isNaN ? at : playedTo - anchor, w, wire)
             } else { start(at: mod(put, now.span), w, wire) }
         }
         return false
@@ -487,7 +493,8 @@ final class ReelLooper {
         if state == .looping, now.page > 0, !w.playing {                                                  // the window, and the line in it, stay where they are until PLAY or a move
             if !placed.isNaN { atWord.store((now.start + placed).bitPattern, ordering: .relaxed) }
         } else if state == .looping {
-            let at = !entersAt.isNaN ? now.top : anchor > w.beat ? 0 : mod(w.beat - anchor, now.span)
+            let early = anchor - w.beat                                                                   // LOOP: it comes round part way through this window. FOLLOW: by more than a hair, the host has moved to before the session's start, which is its end
+            let at = !entersAt.isNaN ? now.top : early > 0 && (now.page == 0 || early < 1e-3) ? 0 : mod(-early, now.span)
             if now.page > 0 {                                                                             // (as of this window's END: what is asked for next is taken there, and a page begun in this window has been heard to begin)
                 let edge = w.beat + w.beats - 2e-4, x = mod(entersAt.isNaN ? edge - anchor : max(edge - anchor, now.top), now.span)
                 pageAt = reelPageStart(from: pageAt, page: now.page, at: x)

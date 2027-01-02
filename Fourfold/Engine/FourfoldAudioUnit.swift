@@ -186,8 +186,15 @@ public class FourfoldAudioUnit: AUAudioUnit {
     func reelLeave() { reelAsks += 1; leave(reelAsks) }
     private func leave(_ ask: Int) {
         guard ask == reelAsks else { return }                                                            // (a page opened since wants something else)
-        if reelHand(.leave, ReelFollowContent(), ReelRange(start: 0, span: 4)) { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in if let self, ask == self.reelAsks { self.kernel.looper.tidy() } }; return }
+        if reelHand(.leave, ReelFollowContent(), ReelRange(start: 0, span: 4)) { tidyReel(ask, after: 1); return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { [weak self] in self?.leave(ask) }
+    }
+    /// What a long loop took is given back, once the player has let go of it: not before the engine has run again, if the host was stopped.
+    private func tidyReel(_ ask: Int, after: Double) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + after) { [weak self] in
+            guard let self, ask == self.reelAsks else { return }
+            if self.kernel.looper.report().waiting { self.tidyReel(ask, after: min(60, after * 2)) } else { self.kernel.looper.tidy() }
+        }
     }
     private var reelAsks = 0
     @inline(never) @discardableResult

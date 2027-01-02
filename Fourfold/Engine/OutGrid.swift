@@ -419,8 +419,9 @@ final class OutGridLive {
 /// one whose lift is never reported: the host hid the page under it (`letGo`), or it is no longer on the glass when the next one lands. Plain values, so that `OutGridTests` can try them; the view hands them its touches.
 ///
 /// THE SWEEP (Paul 2027-01-02: "I want dragging to be supported, but only horizontally or vertically along the same row or column. If it's being turned on, then the subsequent cells will be enabled, or vice versa"): a finger that goes from
-/// its button onto another of the same row or column takes every button between along, each to what the first one was going to be. The first button it reaches chooses row or column, and the sweep stays on that line wherever the finger goes.
-/// What it has passed stays taken if it turns back. The lift writes them all at once; a finger the system takes writes none. A button under another finger is left to that one. Tiles, headers and letters are not swept.
+/// its button onto another of the same row or column takes every button between along, each to what the first one was going to be. The way it has gone since it landed chooses row or column (`line`), and the sweep stays on that line wherever the
+/// finger goes.
+/// What it has passed stays taken if it turns back. The lift writes them all at once; a finger the system takes writes none. A button it passes while another finger has it is left to that one for good. Tiles, headers and letters are not swept.
 struct OutGridFingers<ID: Hashable> {
     enum Says: Equatable {
         case press(OutGridTarget, Bool), tap(OutGridTarget)
@@ -431,12 +432,12 @@ struct OutGridFingers<ID: Hashable> {
     }
     typealias Pad = (target: OutGridTarget, frame: CGRect)
     private struct Finger {
-        let target: OutGridTarget, frame: CGRect, row: [Pad], column: [Pad]      // `row`, `column`: the other buttons there
-        var inside = true, along: Axis?, taken: [OutGridTarget] = []
+        let target: OutGridTarget, frame: CGRect, landed: CGPoint, row: [Pad], column: [Pad]      // `row`, `column`: the other buttons there
+        var inside = true, along: Axis?, taken: [OutGridTarget] = [], left: [OutGridTarget] = []      // `left`: passed while another finger had them
         var all: [OutGridTarget] { [target] + taken }
         var letsGo: [Says] { all.map { .press($0, false) } }
     }
-    private enum Axis { case row, column }
+    enum Axis { case row, column }
     private var down: [ID: Finger] = [:]
     var isEmpty: Bool { down.isEmpty }
 
@@ -444,12 +445,12 @@ struct OutGridFingers<ID: Hashable> {
     mutating func began(_ id: ID, at p: CGPoint, on targets: [Pad], touching: Set<ID>?) -> [Says] {
         var says: [Says] = []
         for (k, f) in down where k == id || !(touching?.contains(k) ?? true) { down[k] = nil; says += f.letsGo }
-        guard let hit = targets.first(where: { $0.frame.contains(p) }), claim(hit.target, for: id) else { return says }
+        guard let hit = Self.hit(p, targets), claim(hit.target, for: id) else { return says }
         var row: [Pad] = [], column: [Pad] = []
         if case let .button(part, output) = hit.target {
             for t in targets { if case let .button(p, o) = t.target { if o == output, p != part { row.append(t) } else if p == part, o != output { column.append(t) } } }
         }
-        down[id] = Finger(target: hit.target, frame: hit.frame, row: row, column: column)
+        down[id] = Finger(target: hit.target, frame: hit.frame, landed: p, row: row, column: column)
         return says + [.press(hit.target, true)]
     }
     mutating func moved(_ id: ID, to p: CGPoint) -> [Says] {
@@ -468,6 +469,17 @@ struct OutGridFingers<ID: Hashable> {
         return says + writes + f.letsGo
     }
     mutating func letGo() { down = [:] }
+    /// What a finger that lands at `p` has. The narrow gaps between the buttons belong to them, as they do to the keys (amendment 1 §1.8): a drag that began in one would do nothing for all its length.
+    static func hit(_ p: CGPoint, _ targets: [Pad]) -> Pad? {
+        targets.first { $0.frame.contains(p) } ?? targets.first { t in if case .button = t.target { return t.frame.insetBy(dx: -halfGap, dy: -halfGap).contains(p) }; return false }
+    }
+    private static var halfGap: CGFloat { 2 }
+    /// Row or column: the way a finger has gone from where it landed, up to a third of a right angle off it. nil: between the two, so not yet known. (Until the review of 2027-01-02 it was where the first touch outside the button was reported:
+    /// of a fast or slanting finger that is past the button's corner as often as not, and the drag did nothing or went along the other line.)
+    static func line(from a: CGPoint, to p: CGPoint) -> Axis? {
+        let x = abs(p.x - a.x), y = abs(p.y - a.y), lean: CGFloat = 0.577      // tan 30°
+        return y <= x * lean ? .row : x <= y * lean ? .column : nil
+    }
     /// A finger that rolls a little as it lifts is still inside.
     static func isInside(_ p: CGPoint, _ frame: CGRect) -> Bool { frame.insetBy(dx: -10, dy: -10).contains(p) }
 
@@ -479,14 +491,13 @@ struct OutGridFingers<ID: Hashable> {
         }
         return true
     }
-    /// The buttons the finger has reached along its line, nearest first. It begins where a tap ends (`isInside`), and only on the button's own row or column: a slanting finger that is on neither sweeps nothing.
+    /// The buttons the finger has reached along its line, nearest first. It begins where a tap ends (`isInside`), once its line is known.
     private mutating func sweep(_ id: ID, to p: CGPoint) -> [Says] {
         guard let f = down[id] else { return [] }
         let along: Axis
         if let a = f.along { along = a } else {
-            guard !Self.isInside(p, f.frame) else { return [] }
-            let r = f.frame.insetBy(dx: -10, dy: -10)
-            if (r.minY..<r.maxY).contains(p.y) { along = .row } else if (r.minX..<r.maxX).contains(p.x) { along = .column } else { return [] }
+            guard !Self.isInside(p, f.frame), let a = Self.line(from: f.landed, to: p) else { return [] }
+            along = a
         }
         let row = along == .row, at = row ? p.x : p.y
         func span(_ r: CGRect) -> (lo: CGFloat, hi: CGFloat) { row ? (r.minX, r.maxX) : (r.minY, r.maxY) }
@@ -494,7 +505,7 @@ struct OutGridFingers<ID: Hashable> {
         let reached = (row ? f.row : f.column).filter { let s = span($0.frame); return s.lo >= own.hi ? at >= s.lo : at <= s.hi }
             .sorted { abs(span($0.frame).lo - own.lo) < abs(span($1.frame).lo - own.lo) }
         var took: [OutGridTarget] = []
-        for t in reached where !f.taken.contains(t.target) && claim(t.target, for: id) { took.append(t.target) }
+        for t in reached where !f.taken.contains(t.target) && !f.left.contains(t.target) { if claim(t.target, for: id) { took.append(t.target) } else { down[id]?.left.append(t.target) } }
         guard !took.isEmpty else { return [] }      // (a sweep begins with a button it can have)
         var says: [Says] = []
         if f.along == nil {

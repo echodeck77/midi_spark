@@ -989,7 +989,9 @@ struct FourfoldRootView: View {
     }
     private func tellOutKeys(after was: OutKeysDoc) { applyLandedScene(); au?.setOutKeysHeld(m.outKeysHeld); publishSoloLive(after: was); publish() }
     /// §4.5 — another session or preset has been loaded: every press ends, in every window, and nothing is stored. (The audio unit let go of them as it took the document up.)
-    func outKeysLetGo() {
+    /// `another`: it is another document, so the fingers on the routing buttons are let go too (`epoch`): the lift of a drag wrote the buttons of the session before into the new one (review of 2027-01-02).
+    func outKeysLetGo(another: Bool = false) {
+        if another, m.outKeysHeld.isEmpty { m.outKeysEpoch &+= 1 }
         guard !m.outKeysHeld.isEmpty else { return }                  // (review of 2026-12-31: with nothing held the epoch still moved, and the whole page was worked out again at every opening of the presets or the reel)
         m.holds.letGoOutKeys(); m.outKeysEpoch &+= 1
         let was = outKeysMasks.showing(m.outKeysHeld)
@@ -1132,7 +1134,7 @@ struct FourfoldRootView: View {
         euclideousGridChance = au.uiEuclideousGridChance()     // GRID CHANCE (2026-11-22)
         euclideousRiffsSeq = au.uiEuclideousRiffsSeq()
         euclideousOutputSoloMask = au.uiEuclideousOutputSoloMask()   // OUTPUT SOLO (OUT GRID amendment 1 §3.4)
-        if meters.out.tookUp(document: au.documentsReplaced) { outKeysLetGo() }      // OUT GRID: a session the host loaded while the page was away is another document too
+        if meters.out.tookUp(document: au.documentsReplaced) { outKeysLetGo(another: true) }      // OUT GRID: a session the host loaded while the page was away is another document too
         tellOut()
     }
 
@@ -2057,7 +2059,7 @@ struct FourfoldRootView: View {
         let eom = au.uiEuclideousOutputMutes(); if eom != euclideousOutputMutes { euclideousOutputMutes = eom; euclideousResynced = true }   // MUTE TAB (2026-11-02)
         let eos = au.uiEuclideousOutputSoloMask(); if eos != euclideousOutputSoloMask { euclideousOutputSoloMask = eos; euclideousResynced = true }   // OUTPUT SOLO (OUT GRID amendment 1): a preset load / session restore replaces it
         let egc = au.uiEuclideousGridChance(); if egc != euclideousGridChance { euclideousGridChance = egc; euclideousResynced = true }   // GRID CHANCE (2026-11-22)
-        if meters.out.tookUp(document: au.documentsReplaced) { outKeysLetGo() }   // OUT GRID: another document blanks its labels; a host parameter, which also lands here, doesn't. Amendment 1 §4.5: and it ends every press
+        if meters.out.tookUp(document: au.documentsReplaced) { outKeysLetGo(another: true) }   // OUT GRID: another document blanks its labels; a host parameter, which also lands here, doesn't. Amendment 1 §4.5: and it ends every press
         tellOut()
         if euclideousResynced { m.probeResyncs &+= 1; historyMoved(clearStack: true); m.loadEpoch &+= 1; FourfoldDemoRandom.shared.reseed(); publish() }   // UNDO-3: every funnel writes the page AND the document, so a difference here means the document was replaced behind the page's back (host preset menu, project load): the history described a document that is gone   // (`probeResyncs`: UNDO AUDIT — how often the page found itself out of step with the document)
         let nd = au.kernelDiagnostics().withPageTempo()   // the engine reports no tempo until it has run

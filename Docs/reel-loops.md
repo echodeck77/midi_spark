@@ -205,8 +205,9 @@ keeps · the **controls**. Labels and values only: no sentences on it.
   the window, or of four windows when that is more, with bar numbers. A frame above shows where the stretch is, a bar of light in it where the window is.
   - A finger on either part does what it does on a short session's strip (§1.3: a drag moves by whole windows, a tap beside the window brings it there), at that part's own scale: on a wide iPad 4.6 pt a bar below.
   - The stretch stands still while the window stays clear of its ends by an eighth of it, then has the window in its middle again. Dragged above, the window stays in the stretch's middle; dragged below, the stretch stands still and
-    the window stops at its ends. Which of them: `ReelStretchHold`.
-  - Below, one bar of colour is one bar of music (2, 4 … where that would be under 2.5 pt). Each output is drawn against its own busiest bar on show, as on the whole strip.
+    the window stops at its ends (at the session's, as far as its last loop, which may hang past it: 2027-01-02). Which of them: `ReelStretchHold`. A window past the session's end is cut off there above, not moved (`reelWholeWindow`).
+  - Of two fingers, one on each part, the last one down has the window; the other does nothing more until it is lifted (`ReelGrip`).
+  - Below, one bar of colour is one bar of music (2, 4 … where that would be under 2.5 pt); a beat that lies in two bars counts in both, for its share. Each output is drawn against its own busiest bar on show, as on the whole strip.
   - Each part has a touch area of at least 44 pt. A window under 420 pt high gets 12 + 28 pt and no times.
 - **Kept sections** of the session shown carry a 2 pt line along the strip's top edge, and KEEP's star is filled while the window is one of them.
   A keep knows its tape (`ReelKeep.tape`); one that came back with a session whose tape is gone marks nothing.
@@ -284,3 +285,15 @@ tick of the stretch FOLLOW is handed had no end there (four beats behind the pag
 
 **Not fixed, on purpose or for later** (`Docs/pending-tasks.md`): the main page is still painted under the reel · the page's own state and the audio unit's reel calls have no unit tests of their own · in FOLLOW the window's early downbeat ends when it did, not that much
 later as in LOOP and the file (20 ms at the most) · opened while the host is stopped and KEEP PLAYING runs the engine, the reel silences it.
+
+## §10 The review of the switches, the long windows and the split strip (2027-01-02, after they landed)
+
+Asked for by Paul. Three independent reviewers of this day's work (the third had OUT's drag: `Docs/euclideous-status-log.md`); each finding was shown to happen by their programs or by a test that failed before the fix.
+
+**The player.** An output that came into the window by ×2, +1, FOLLOW or more of the same played with the live engine's controllers, for a turn of the loop, in FOLLOW until somebody moved them: a range has only the controllers of what plays in it, and only a start put them where they stand. Now every change of range does
+(`goOn`, `owesControl`), when the host plays; nothing is sent that the host has already · put somewhere in FOLLOW while stopped, then LOOP, then PLAY in place: the pads and the filter of the new place did not come · moved by part of a bar to before the session's first bar, FOLLOW said 0 for where it was · closed while nothing renders, one of a long
+loop's two buffers was kept (`tidyReel` asks again).
+**The page.** The last notes before the takeover could stay cut off, in the loop and on the rolls: a report can come between the last beat and the note-offs that fall on the bar line, which move the tape's end no further. The tape is read once more as the reel takes over (`complete`) · the split strip drew a window that hangs past the session's end too far
+left, and dragged along the lower part such a window moved the picture under the finger · a finger on each part pulled the window back and forth · bars that are not whole beats (7/8) were drawn in two heights.
+
+**Known, not fixed** (`Docs/pending-tasks.md`): two outputs on ONE MIDI channel that play the same key, one of them switched off: on ALL and in MASTER the other's note can be cut short or ring on. The tape has one stream for ALL, and there the two are one note · a window of 1024 bars is read whole four times a second while the count runs, 10 to 29 ms on the iMac.

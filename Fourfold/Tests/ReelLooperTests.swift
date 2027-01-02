@@ -539,6 +539,38 @@ final class ReelLooperTests: XCTestCase {
             if bar == top { wait = 0 } else { wait += 1; if wait > late { top = bar; ask(.fill) } }
         }
     }
+    // MARK: the review of 2027-01-02
+
+    /// A range has the controllers of what plays in it and no others. So an output that comes into it (×2, +1, FOLLOW, or more of the same) brings its own, and they are put where they stand at once, not when the loop comes round: its notes were heard with the live engine's filter until then, in FOLLOW for as long as nobody moved it.
+    func testAnOutputThatComesIntoTheRangeBringsItsControllers() {
+        func two(_ beat: Double, _ value: UInt8) -> Ev { Ev(beat: beat, cable: 2, b0: 0xB0, b1: 74, b2: value) }
+        func filter(_ r: Rig) -> UInt8? { r.host.out.last { $0.cable == 2 && $0.b0 == 0xB0 && $0.b1 == 74 }?.b2 }
+        for c in [ReelCommand.slide, .fill] {
+            let r = Rig(); r.ask(.show, [on(0), off(0.5)], start: 8, span: c == .fill ? 16 : 8); r.play(to: 4.5); XCTAssertNil(filter(r)); let more = [two(0, 30), on(0), off(0.5), two(6, 31), on(8, 50, cable: 2), off(9, 50, cable: 2)]
+            r.ask(c, more, start: 8, span: 16); r.window(); XCTAssertEqual(filter(r), 30, "\(c): at once"); let n = r.host.out.count; r.ask(c, more, start: 8, span: 16); r.window(); XCTAssertEqual(r.host.out.count, n, "\(c): what the host has is not sent again")
+            r.play(to: 30); XCTAssertEqual(filter(r), 31); XCTAssertEqual(r.host.faults, [])
+        }
+        let p = Rig(); p.ask(.show, [on(0), off(0.5)], start: 8, span: 8); p.play(to: 4.5); p.stop(); let n = p.host.out.count; p.ask(.slide, [two(0, 30), on(0), off(0.5), on(8, 50, cable: 2), off(9, 50, cable: 2)], start: 8, span: 16); p.window(); p.window()
+        XCTAssertEqual(p.host.out.count, n, "stopped: nothing is sent…"); p.playing = true; p.run = .resumed; p.window(); XCTAssertEqual(filter(p), 30, "…until PLAY")
+        func event(_ beat: Double, _ status: UInt8, _ d1: UInt8, _ d2: UInt8) -> TapeEvent { TapeEvent.message(tick: UInt32((beat * 960).rounded()), status: status, d1: d1, d2: d2, cable: 2, lane: nil)! }
+        let tape = session(bars: 22, [event(1, 0xB0, 74, 30), event(40, 0x90, 120, 90), event(41, 0x80, 120, 0), event(75, 0xB0, 74, 99)])      // output B first plays in bar 11
+        for carried in [false, true] {
+            let r = Rig(), f = Follower(r, tape, bars: 22, top: 4, window: 2); if carried { f.loop(.show); r.play(to: 14); f.ask(.carry) } else { f.ask(.show) }; r.play(to: 60)
+            let at = r.host.out.firstIndex { $0.cable == 2 && $0.b0 == 0x90 }; XCTAssertNotNil(at); XCTAssertEqual(r.host.out[..<(at ?? 0)].last { $0.cable == 2 && $0.b0 == 0xB0 }?.b2, 30, carried ? "LOOP, then FOLLOW" : "FOLLOW: it was not in what the player was handed first"); r.ask(.leave); r.window(); XCTAssertEqual(r.host.faults, [])
+        }
+    }
+    /// Put somewhere in FOLLOW while the host is stopped, then LOOP, then PLAY in place: what was owed from the move is still owed. (A plug-in's case: the app's own engine doesn't run while it is stopped.)
+    func testAPickInFollowWhileStoppedIsNotForgottenByLoop() {
+        let r = Rig(), f = Follower(r, session(bars: 22, [cc(1, 20), cc(10, 55), note(17, 110, on: true), note(60, 110, on: false)]), bars: 22, top: 0, window: 2)
+        f.ask(.show); r.play(to: 5); XCTAssertEqual(stands(r), 20); r.stop(); f.top = 5; f.ask(.show); r.window(); f.loop(); r.window(); r.playing = true; r.run = .resumed; r.window()
+        XCTAssertEqual(stands(r), 55); XCTAssertEqual(struck(r, 110).count, 1, "the pad that rings there"); r.play(to: 30); r.ask(.leave); r.window(); XCTAssertEqual(r.host.faults, [])
+    }
+    /// The host moves by part of a bar while FOLLOW is in the session's first: the nearest place on its bars is before it, at the session's end. That is where it says it is, and that is where its controllers are.
+    func testMovedBackOverTheSessionsStartFollowSaysWhereItIs() {
+        let r = Rig(), f = Follower(r, session(bars: 22, [cc(0, 20), cc(70, 55)]), bars: 22, top: 0, window: 2); f.ask(.show); r.play(to: 0.5); XCTAssertEqual(stands(r), 20); XCTAssertLessThan(r.looper.report().at, 1)
+        r.beat = 3; r.run = .jumped; r.window(); XCTAssertEqual(r.looper.report().at, 87, accuracy: 0.05, "a beat before the end"); XCTAssertEqual(r.looper.report().page, 80); r.window(); r.window(); XCTAssertEqual(stands(r), 55)
+        r.play(to: 6); XCTAssertEqual(line(r, 3, 6), [[3, 87], [4, 0], [5, 1]]); XCTAssertEqual(r.host.faults.filter { !$0.hasPrefix("left") }, [])
+    }
     /// What was heard, as [host beat, key], from host beat `a` to `b`.
     private func line(_ r: Rig, _ a: Double, _ b: Double) -> [[Int]] { r.heardAt.filter { $0.key < 100 && $0.beat > a - 0.01 && $0.beat < b - 0.01 }.map { [Int($0.beat.rounded()), Int($0.key)] } }
 

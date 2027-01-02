@@ -119,7 +119,7 @@ private struct OutGridTouches: UIViewRepresentable {
         var owner: OutGridTouches?
         private var fingers = OutGridFingers<ObjectIdentifier>()
         private var keyFingers = OutKeyFingers<ObjectIdentifier>()
-        override func point(inside p: CGPoint, with event: UIEvent?) -> Bool { owner.map { o in o.keys.contains { $0.frame.contains(p) } || o.targets.contains { $0.frame.contains(p) } } ?? false }
+        override func point(inside p: CGPoint, with event: UIEvent?) -> Bool { owner.map { o in o.keys.contains { $0.frame.contains(p) } || OutGridFingers<ObjectIdentifier>.hit(p, o.targets) != nil } ?? false }
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
             let touching = event?.allTouches.map { Set($0.map { ObjectIdentifier($0) }) }
             for t in touches {
