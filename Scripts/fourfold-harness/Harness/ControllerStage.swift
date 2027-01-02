@@ -5,7 +5,8 @@
 //  `--page` (for `controller-ui.sh`): the second instance's own page under the Controller, and between them one line that says what both hold. A tap on the line closes that instance's window, as a host does, and opens it again.
 //  Beside the line, how busy the main thread was in the last second. A tap on that tells the instance's page that it is away and leaves its view where it is (a host that hides its windows in its own process does that), or that it is back.
 //  And beside that, "free": a tap puts the FIRST instance into the state its page reports in random or lock mode ("mode"), in which a side that shows it is dimmed and takes no touch (§4.10); another tap takes it out again.
-//  `--drum`: both are DRUM sessions. `--tall` (with `--page`): the Controller 440 tall instead of 366, room for a lane's row over its tabs and its card. `--stack-probe`: the main thread's deepest stack so far, to the console.
+//  `--drum`: both are DRUM sessions. `--tall` (with `--page`): the Controller 492 tall instead of 418 (each 52 more since the toggles' row), room for a lane's row over its tabs and its card. `--stack-probe`: the main thread's deepest stack so far, to the console.
+//  `--three` (with `--page`): one more Fourfold, for a side to choose instead.
 //  `--out AB,CD` (EMITTER TOGGLES, 2027-01-02): the emitters that are out on the left and on the right; `--cue A,-`: one that waits, cued again at each landing.
 //  `--time` (with `--page`, `--buffer N`): TIME (§5.2) on the second instance, by both roads; the table goes to the console.
 
@@ -40,7 +41,7 @@ struct InstanceWindow: UIViewControllerRepresentable {
 struct ControllerStage: View {
     private static func has(_ a: String) -> Bool { CommandLine.arguments.contains(a) }
     private static func value(_ a: String) -> String? { CommandLine.arguments.firstIndex(of: a).flatMap { CommandLine.arguments.count > $0 + 1 ? CommandLine.arguments[$0 + 1] : nil } }
-    private static let units: [FourfoldAudioUnit] = has("--alone") ? [] : has("--page") ? [Band.unit("m1:1", scenes: 6, drum: has("--drum")), Band.unit("m5:1", scenes: 6, drum: has("--drum"))]
+    private static let units: [FourfoldAudioUnit] = has("--alone") ? [] : has("--page") ? [Band.unit("m1:1", scenes: 6, drum: has("--drum")), Band.unit("m5:1", scenes: 6, drum: has("--drum"))] + (has("--three") ? [Band.unit("m9:1")] : [])
         : [Band.unit("m1:1", scenes: 7), Band.unit("m5:1", scenes: 5, drum: true), Band.unit(nil), Band.unit("m1:1")]
     private static let band = Band(units, byHand: false)
     static let size: CGSize = { let n = (value("--controller") ?? "").split(separator: "x").compactMap { Double($0) }; return n.count == 2 ? CGSize(width: n[0], height: n[1]) : CGSize(width: 1190, height: 726) }()
@@ -56,7 +57,7 @@ struct ControllerStage: View {
         GeometryReader { geo in
             if Self.has("--page") {
                 VStack(spacing: 0) {
-                    controller.frame(height: Self.has("--tall") ? 440 : 366)
+                    controller.frame(height: Self.has("--tall") ? 492 : 418)
                     HStack(spacing: 0) {
                         Text(line).font(.system(size: 11, design: .monospaced)).frame(maxWidth: .infinity).frame(height: 24).background(Color.gray).contentShape(Rectangle()).onTapGesture { pageOpen.toggle() }.accessibilityIdentifier("stage.line").accessibilityLabel(line)
                         Text(busy).font(.system(size: 11, design: .monospaced)).frame(width: 90, height: 24).background(pageAway ? Color.orange : Color.gray).contentShape(Rectangle()).onTapGesture { pageAway.toggle() }.accessibilityIdentifier("stage.busy").accessibilityLabel(busy)
@@ -112,7 +113,7 @@ struct ControllerStage: View {
     }
     /// What the two hold, for a test that can only read the screen.
     private static func says() -> String {
-        let t = units.map { u -> String in let s = u.uiSceneTab(); return "doc \(print(u)) active \(s.active.map { "\($0 + 1)" } ?? "none")\(s.edited ? " edited" : "") waiting \(u.sceneQueued.map { "\($0 + 1)" } ?? "none") \(s.sw.rawValue) \(s.playheads.rawValue) revert \(s.revert)" }
+        let t = units.map { u -> String in let s = u.uiSceneTab(); return "doc \(print(u)) active \(s.active.map { "\($0 + 1)" } ?? "none")\(s.edited ? " edited" : "") waiting \(u.sceneQueued.map { "\($0 + 1)" } ?? "none") \(s.sw.rawValue) \(s.playheads.rawValue) revert \(s.revert)\(u.emitters.out == 0 ? "" : " out \(u.emitters.out)")" }
         return "left \(t[0]) | right \(t[1]) | \(units[0].uiSceneDocument() == units[1].uiSceneDocument() ? "same" : "different") | \(units[1].uiSceneClock.running ? "playing" : "stopped")"
     }
 }

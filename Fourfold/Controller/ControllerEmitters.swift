@@ -42,7 +42,8 @@ struct FourfoldControllerEmitters: View {
         let u = scenes.unit, look = Self.look(u), running = u?.uiSceneClock.running ?? false, moves = running && (lit || look.cued != 0), f = FourfoldEmitterRowFrames(width: size.width)
         return ZStack(alignment: .topLeading) {
             TimelineView(.animation(minimumInterval: euclideousAnimInterval(1.0 / 30.0, reduceMotion: reduceMotion), paused: !moves || !appeared)) { tl in
-                let beat = eye.look(at: u, tl.date), other = running && !reduceMotion && look.cued != 0 && fourfoldEmitterBlinks(beat: beat)
+                // (`scenes.unit`, which is weak, and never `u`: SwiftUI keeps this closure, and with it an instance its host has removed. Found by `--grids`, 2027-01-02.)
+                let beat = eye.look(at: scenes.unit, tl.date), other = running && !reduceMotion && look.cued != 0 && fourfoldEmitterBlinks(beat: beat)
                 let shown = other ? look.turned : look
                 ZStack(alignment: .topLeading) {
                     Ground(look: shown, size: size).equatable()

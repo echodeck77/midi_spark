@@ -386,4 +386,31 @@ final class FourfoldControllerUITests: XCTestCase {
         right.tap(); need(app.el("m1:1, melodic"), "the menu again"); app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.3)).tap(); gone(app.el("Instances"), "the menu (a tap beside it closes it)")
         XCTAssertTrue(says(1).contains("active 3 "), "…and does nothing else")
     }
+
+    // MARK: EMITTER TOGGLES (ferry 2027-01-02)
+
+    private func toggle(_ side: String, _ n: Int) -> XCUIElement { need(app.descendants(matching: .any).matching(identifier: "controller.emitter.\(side).\(n)").firstMatch, "the \(side) side's toggle \(n)") }
+    /// §4, §3.3, §3.4, §3.8, §5: stopped, a tap lands at once, with nothing written into the session; the instance's own OUT follows, its M unlit; the M is the ordinary mute; random and lock mode, which dim the side, leave the toggles alone; and they go with their
+    /// instance when the sides swap.
+    func testTheEmitterToggles() {
+        open("--stopped")
+        for side in ["left", "right"] { for n in 1...4 { let t = toggle(side, n); XCTAssertEqual(t.label, "\(side.capitalized) output \(["A", "B", "C", "D"][n - 1])"); XCTAssertEqual(value(t), "in"); XCTAssertEqual(t.frame.height, 44, accuracy: 0.5); XCTAssertGreaterThanOrEqual(t.frame.width, 44) } }
+        let was = says(1), first = says(0)
+        toggle("right", 2).tap(); until("out at once") { self.value(self.toggle("right", 2)) == "out" }; XCTAssertEqual(says(1), was + " out 2", "the session is what it was"); XCTAssertEqual(says(0), first, "the other side's is its own"); XCTAssertEqual(value(toggle("right", 1)), "in")
+        panelTab(.page, "out").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap(); until("its own OUT") { self.panelTab(.page, "out").isSelected }; shot("toggle-out-b")
+        let m = at(.page, "out.out.m.2"); XCTAssertEqual(value(m), "off", "its M isn't lit"); tap(m); until("with a Controller, M is the ordinary mute") { self.value(self.at(.page, "out.out.m.2")) == "on" }; XCTAssertTrue(says(1).hasSuffix(" out 2")); XCTAssertNotEqual(says(1), was + " out 2")
+        tap(at(.page, "out.out.m.2")); until("…and its mute off") { self.value(self.at(.page, "out.out.m.2")) == "off" }
+        toggle("right", 2).tap(); until("in again") { self.value(self.toggle("right", 2)) == "in" }; until("the session it was") { self.says(1) == was }
+        let mode = need(app.descendants(matching: .any).matching(identifier: "stage.mode").firstMatch, "the stage's mode"); mode.tap(); until("in the mode") { mode.label == "mode" }
+        toggle("left", 4).tap(); until("a dimmed side's toggle") { self.value(self.toggle("left", 4)) == "out" }; shot("toggle-dimmed"); mode.tap()
+        let left = app.el("Left instance"); left.tap(); need(app.el("m5:1, melodic"), "the menu").tap(); until("swapped") { self.value(left) == "m5:1, melodic" }; until("the toggle goes with its instance") { self.value(self.toggle("right", 4)) == "out" && self.value(self.toggle("left", 4)) == "in" }
+    }
+    /// §3.1, §3.6, §5.3: playing, a tap waits for the bar; an instance its last Controller has let go keeps what is out, and its own M lets it in, and stays unlit.
+    func testACuedToggleLandsAndAnMLetsALeftOneIn() {
+        open("--three"); panelTab(.page, "out").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap(); until("its own OUT") { self.panelTab(.page, "out").isSelected }; let was = says(1)
+        toggle("right", 1).tap(); until("out on the bar") { self.value(self.toggle("right", 1)) == "out" }; XCTAssertEqual(says(1), was + " out 1"); XCTAssertEqual(value(at(.page, "out.out.m.1")), "off")
+        app.el("Right instance").tap(); need(app.el("m9:1, melodic"), "the menu").tap(); until("another instance") { self.value(self.app.el("Right instance")) == "m9:1, melodic" }; XCTAssertEqual(value(toggle("right", 1)), "in", "which has all four in")
+        Thread.sleep(forTimeInterval: 2.5); XCTAssertEqual(says(1), was + " out 1", "let go, and still out"); shot("toggle-left-out")
+        tap(at(.page, "out.out.m.1")); until("its M lets it in") { self.says(1) == was }; XCTAssertEqual(value(at(.page, "out.out.m.1")), "off"); tap(at(.page, "out.out.m.1")); until("and from there on M is the mute") { self.value(self.at(.page, "out.out.m.1")) == "on" }
+    }
 }

@@ -1742,3 +1742,11 @@ Step 2's check in AUM (ferry §6) passed on 25 December (Paul: "Testing successf
 - (OUT, the sweep) A drag along a row or a column of OUT, in AUM: it starts easily, keeps to its line under a finger that wanders, and never begins by accident from a quick tap. On an iPhone, a drag down a column of a Mini does not move or close the host's window.
 - **The reel's outputs (2027-01-02):** in AUM, play a busy session, open the reel. Tap A: it goes silent at once, on its own port and on All, no note hangs, the rest plays on; tap it again and it is back. The same with two outputs on one MIDI channel, in LOOP and in FOLLOW. Close the reel: the live sound has every output. Export with one off: MASTER is without it.
 - **Reel, long windows (2027-01-02):** with ten minutes or more recorded, ×2 up to 256 and on: the reel plays on with no click at each tap, also with −1 or +1 held near the end of the window, in AUM with a small buffer and in Low Power Mode; the rolls follow without a stutter; EXPORT of a long window opens in a DAW at its full length. Hold ‹ › −1 +1: they go on moving and stop with the finger.
+
+### EMITTER TOGGLES ON THE CONTROLLER (2027-01-02; branch `feature/controller-toggles`, in no build; steps in `Docs/ferry-controller-toggles-report.md`, 4a and 4b)
+- Two Fourfolds on two synths, one emitter cued out and one in for the same bar: they swap on the line with no gap; the same on one synth and one channel: nothing cut short after it, nothing hanging.
+- A long chord cued out stops at the bar; a drum kit on A comes in on one tap; a scene change moves no toggle.
+- Controller removed: no sound appears; the grey output's M lets it in and stays unlit. And the Fourfold that a Controller showed, removed from AUM, really goes.
+- Saved, AUM force-quit and reopened: the same emitters are out, with no blip from them at the start.
+- The table: TIME, and BUSY with the lights on and off, SCENES and LANES, with AUM's DSP figure.
+- The row by eye and by finger on the iPad: the letters read at arm's length, the lights follow the sound, a cued toggle is plainly waiting, light mode.
