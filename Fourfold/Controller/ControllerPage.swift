@@ -1,5 +1,5 @@
 //  ControllerPage.swift
-//  FOURFOLD CONTROLLER (ferry 2026-12-24) — the Controller's window: two sides, each a selector (§3), with its instance's ↶ and ↷ beside it (2026-12-26), over a card with the chosen instance's scenes (§4) or, on its other tabs, a part of its page: the lanes
+//  FOURFOLD CONTROLLER (ferry 2026-12-24) — the Controller's window: two sides, each a selector (§3), with its instance's ↶ and ↷ beside it (2026-12-26) and its four EMITTER TOGGLES under it (2027-01-02, `ControllerEmitters.swift`), over a card with the chosen instance's scenes (§4) or, on its other tabs, a part of its page: the lanes
 //  (LANES, 2026-12-26: with all their tabs, POOL to ALT), the grids, RIFF, STACK (KIT in a DRUM session) and VEL/GATE, and the rest of the lower-right panel (OUT, 2026-12-26: OUT, RATCH and CC). Frames, names, tabs and choices come from `ControllerModel.swift`; what a
 //  side's scenes show and do from `ControllerScenes.swift`; a part of the page IS the instance's own page (`FourfoldRootView`, `alone`). This paints and passes on touches.
 
@@ -25,7 +25,7 @@ struct FourfoldControllerPage: View {
             ZStack(alignment: .topLeading) {
                 Color.fourfoldThemed(red: 0.066, green: 0.075, blue: 0.094).ignoresSafeArea()
                 ForEach(FourfoldControllerSide.allCases, id: \.rawValue) { s in card(s, L) }
-                ForEach(FourfoldControllerSide.allCases, id: \.rawValue) { s in selector(s, L); arrow(s, redo: false, L); arrow(s, redo: true, L) }
+                ForEach(FourfoldControllerSide.allCases, id: \.rawValue) { s in selector(s, L); emitters(s, L); arrow(s, redo: false, L); arrow(s, redo: true, L) }
                 if let s = open {
                     Color.fourfoldShade(0.001).frame(width: geo.size.width, height: geo.size.height).onTapGesture { open = nil }.accessibilityHidden(true)      // a tap anywhere else closes the menu
                     menu(s, L, geo.size)
@@ -38,6 +38,8 @@ struct FourfoldControllerPage: View {
         .background(FourfoldAppearanceAnchor(raw: appearance).frame(width: 0, height: 0))      // the window's dark or light, as Fourfold's own page sets it: with no page of Fourfold's in this window nothing else does
     }
 
+    /// EMITTER TOGGLES §4.12: VoiceOver goes down one side and then the other: its name, its toggles, its arrows, its card. (The open menu before all of it.)
+    private static func order(_ s: FourfoldControllerSide, _ n: Double) -> Double { (s == .left ? 10 : 0) + n }
     private func placed<V: View>(_ v: V, _ r: CGRect) -> AnyView { AnyView(v.frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY)) }
 
     // MARK: §3 the selectors
@@ -50,7 +52,12 @@ struct FourfoldControllerPage: View {
                 .onTapGesture { open = open == s || !Self.opens(state.list.count) ? nil : s }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(s == .left ? "Left instance" : "Right instance").accessibilityValue(name.map { "\($0), \(i!.mode.lowercased())" } ?? "none")
-                .accessibilityHint("Opens a list").accessibilityAddTraits(.isButton), L.selectors[s.rawValue])
+                .accessibilityHint("Opens a list").accessibilityAddTraits(.isButton).accessibilitySortPriority(Self.order(s, 9)), L.selectors[s.rawValue])
+    }
+    /// EMITTER TOGGLES (2027-01-02) §4: A to D of the side's instance, straight under its name.
+    private func emitters(_ s: FourfoldControllerSide, _ L: FourfoldControllerLayout) -> AnyView {
+        let r = L.emitters(s)
+        return placed(FourfoldControllerEmitters(scenes: s == .left ? left : right, side: s, size: r.size, onTap: { state.tapEmitter($0, s) }).accessibilityElement(children: .contain).accessibilitySortPriority(Self.order(s, 8)), r)
     }
     /// ↶ and ↷ of the side's instance (2026-12-26): the ones its own page has, for whatever was done to it, here or there.
     private func arrow(_ s: FourfoldControllerSide, redo: Bool, _ L: FourfoldControllerLayout) -> AnyView {
@@ -59,7 +66,7 @@ struct FourfoldControllerPage: View {
             FourfoldUndoArrow(redo: redo, on: on).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
                 .onTapGesture { if redo { scenes.redo() } else { scenes.undo() } }
                 .accessibilityElement(children: .ignore).accessibilityLabel("\(redo ? "Redo" : "Undo"), \(s == .left ? "left" : "right") instance").accessibilityAddTraits(.isButton)
-                .disabled(!on), redo ? L.redo(s) : L.undo(s))
+                .disabled(!on).accessibilitySortPriority(Self.order(s, redo ? 6 : 7)), redo ? L.redo(s) : L.undo(s))
     }
     /// With no Fourfold in the host there is nothing to choose, and nothing opens (a dev build still shows its readout).
     private static func opens(_ instances: Int) -> Bool {
@@ -90,7 +97,7 @@ struct FourfoldControllerPage: View {
                 FourfoldTimesRows { left.unit }                                                       // §5.2
                 #endif
             }
-            .accessibilityElement(children: .contain).accessibilityLabel("Instances"), L.menu(s, rows: state.list.count, extra: Self.readoutH(state.list.count), in: size))
+            .accessibilityElement(children: .contain).accessibilityLabel("Instances").accessibilitySortPriority(20), L.menu(s, rows: state.list.count, extra: Self.readoutH(state.list.count), in: size))
     }
 
     // MARK: §4 the scenes, and the grids
@@ -103,7 +110,7 @@ struct FourfoldControllerPage: View {
                 : p == .panel ? (EuclideousPageAlone(part: p, panel: state.panelTab(s)), inCard(L.panel(s))) : (EuclideousPageAlone(part: p, above: g.above), inCard(g.frame))
         }
         return placed(FourfoldControllerCard(scenes: s == .left ? left : right, window: visibility, name: called(i) ?? "", drum: i?.drum ?? false, tab: tab, tabs: inCard(L.tabs(s)), body: inCard(L.body(s)), part: part,
-                                             onTab: { state.show($0, s) }, onLane: { state.show(lane: $0, s) }, onLaneTab: { state.show(laneTab: $0, s) }, onPanelTab: { state.show(panelTab: $0, s) }), c)
+                                             onTab: { state.show($0, s) }, onLane: { state.show(lane: $0, s) }, onLaneTab: { state.show(laneTab: $0, s) }, onPanelTab: { state.show(panelTab: $0, s) }).accessibilitySortPriority(Self.order(s, 5)), c)
     }
 }
 

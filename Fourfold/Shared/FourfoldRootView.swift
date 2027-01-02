@@ -411,7 +411,8 @@ struct FourfoldRootView: View {
                                                soloMask: euclideousSoloMask, soloHeld: euclideousSoloHeld,
                                                partSoloMask: euclideousPartSoloMask, partSoloHeld: euclideousPartSoloHeld,
                                                outSolo: euclideousOutputSoloMask, outKeys: m.outKeysHeld, outKeysEpoch: m.outKeysEpoch,   // OUT GRID amendment 1
-                                               outSeen: OutKeysSeen(mutes: euclideousOutputMutes, laneSolo: euclideousSoloMask, partSolo: euclideousPartSoloMask, outSolo: euclideousOutputSoloMask, held: m.outKeysHeld),
+                                               outSeen: OutKeysSeen(mutes: euclideousOutputMutes, laneSolo: euclideousSoloMask, partSolo: euclideousPartSoloMask, outSolo: euclideousOutputSoloMask, held: m.outKeysHeld, shut: m.emittersSeen.out),
+                                               emittersSeen: m.emittersSeen, onEmitterIn: { o in if let au { FourfoldEmitterDesk.shared.letIn(au, o); lookAtEmitters() } },   // EMITTER TOGGLES §5
                                                testLane: euclideousTestLane,
                                                onTestDown: { lane in   // INPUTS TEST: MOMENTARY (2026-11-11) — the pool auditions only while the headphones button is held. Ephemeral (no undo, no document) — just the kernel's live word.
                                                    euclideousTestLane = hold { h in h.test = lane }.test
@@ -1597,6 +1598,7 @@ struct FourfoldRootView: View {
         let start = au.uiSceneStartBeat(); if start != m.sceneStartBeat { m.sceneStartBeat = start }
         let chords = au.uiSceneChords(); if chords != m.sceneChords { m.sceneChords = chords }
         _ = sceneHoldNow()
+        lookAtEmitters()
         let q = au.sceneQueued; if m.sceneTab.queued != q { m.sceneTab.queued = q }
         let s = au.uiSeqTab(); if s != m.seqTab { m.seqTab = s }                    // SEQ ferry 2: the playing box and a waiting jump move with the host, not with the document
         // v2 §3.2: the picker is open exactly while a row is selected in the editor (and the page is on screen). The page says it is still here each tick; a picker the audio unit closed on its own
@@ -1677,6 +1679,8 @@ struct FourfoldRootView: View {
         // Review 2026-12-21: a FROM is chosen for a FILLED row whose scene's slot is filled, outside a take. Anything that ends that (an undo, a redo, a session, a take) ends the choosing with it.
         if m.seqEditor.choosingFrom != nil, !(m.seqEditor.row.map { s.boxes[$0].filled && s.boxes[$0].slotFilled } ?? false) || s.rec != nil { m.seqEditor.choosingFrom = nil }
     }
+    /// EMITTER TOGGLES ON THE CONTROLLER §5.1: what a Controller has put out, as of now.
+    private func lookAtEmitters() { if let au { let e = FourfoldEmittersSeen(au.emitters); if e != m.emittersSeen { m.emittersSeen = e } } }
     func sceneTap(_ slot: Int) {
         guard fourfoldScenesEnabled, let au, !m.scenePaused, au.uiScene(slot) != nil else { return }   // §2.2: an empty slot does nothing
         applyLandedScene()
@@ -2249,6 +2253,7 @@ final class FourfoldModel: ObservableObject {
     @Published var euclideousPartSoloHeld: UInt8 = 0   // … and held (UI only)
     @Published var euclideousOutputSoloMask: UInt8 = 0  // OUTPUT SOLO (OUT GRID amendment 1 §3.4): latched (saved), bit 0 = A
     @Published var outKeysHeld = OutKeysHeld.none        // …and OUT's M and S keys under fingers, in every window of this page (§4.3: view state, never saved)
+    @Published var emittersSeen = FourfoldEmittersSeen()  // EMITTER TOGGLES §5: the outputs a Controller has put out (never saved)
     @Published var outKeysEpoch = 0                      // §4.5: moves when every press must end and store nothing (another session or preset)
     @Published var euclideousTestLane: Int? = nil      // INPUTS TEST (2026-11-08): the lane auditioning its pool (UI only, never saved) → a live word to the kernel
     var euclideousCCPreviewSeq: Int = 0                 // CC PARTS §5: the stopped HIGH / LOW preview's seq (plain counter, as the kit audition's)

@@ -49,6 +49,14 @@ final class FourfoldEmitters {
     fileprivate func next() -> UInt8 { serial = serial == 255 ? 1 : serial + 1; return serial }
 }
 
+/// What the instance's own page shows of them (§5): the outputs that are out, and of those the ones no Controller has any more.
+struct FourfoldEmittersSeen: Equatable {
+    var out: UInt8 = 0, left: UInt8 = 0
+    init() {}
+    init(_ e: FourfoldEmitters) { out = e.out; left = e.isLeftOut ? e.out : 0 }
+    func isLeft(_ o: Int) -> Bool { left & (UInt8(1) << UInt8(o)) != 0 }
+}
+
 /// The one place the toggles change.
 final class FourfoldEmitterDesk {
     /// The process's own. (The tests make theirs.)

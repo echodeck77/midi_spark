@@ -76,22 +76,49 @@ final class FourfoldTimes: ObservableObject {
         unit?.timeHeard = nil; unit?.editFromOutside { $0 = old }
         lines = ["buffer \(d?.beatRefFrames ?? 0)   instances \(all.count)   pages open \(all.filter { $0.pageShown }.count)" + (lost > 0 ? "   lost \(lost)" : ""), "ms: median, worst"] + table.lines
         says = unit == nil ? "INSTANCE GONE" : "DONE"
-        let text = "\(ISO8601DateFormatter().string(from: Date()))\n" + lines.joined(separator: "\n") + "\n\n"; print(text)
-        if let f = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?.appendingPathComponent("controller-times.txt") { try? (((try? String(contentsOf: f, encoding: .utf8)) ?? "") + text).write(to: f, atomically: true, encoding: .utf8) }
+        Self.note(lines.joined(separator: "\n"))
         finished += 1
+    }
+    /// To the console, and to the end of the file.
+    static func note(_ lines: String) {
+        let text = "\(ISO8601DateFormatter().string(from: Date()))\n" + lines + "\n\n"; print(text)
+        if let f = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?.appendingPathComponent("controller-times.txt") { try? (((try? String(contentsOf: f, encoding: .utf8)) ?? "") + text).write(to: f, atomically: true, encoding: .utf8) }
+    }
+}
+
+/// EMITTER TOGGLES (2027-01-02) §8.2: how busy the interface thread is, in the plug-ins' process. A tap waits three seconds (close the menu, show what is to be measured), then looks at the ten after them. And LIGHTS, off and on: what the row's
+/// lights cost is the difference.
+final class FourfoldBusy: ObservableObject {
+    static let shared = FourfoldBusy()
+    @Published private(set) var says = ""
+    @Published var lights = true
+    private static func cpu() -> Double { var t = timespec(); clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t); return Double(t.tv_sec) + Double(t.tv_nsec) / 1e9 }
+    func run() {
+        guard !says.hasPrefix("\u{2026}") else { return }
+        says = "\u{2026}"; DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.second(10, Self.cpu(), CACurrentMediaTime(), []) }
+    }
+    private func second(_ left: Int, _ cpu: Double, _ at: Double, _ seen: [Double]) {
+        guard left > 0 else {
+            let s = seen.sorted(); says = "\(Int(s[s.count / 2].rounded())) % \(Int(s.last!.rounded())) %"
+            FourfoldTimes.note("BUSY median, worst second: \(says)   lights \(lights ? "on" : "off")   instances \(FourfoldInstanceList.shared.count)"); return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { let c = Self.cpu(), t = CACurrentMediaTime(); self.second(left - 1, c, t, seen + [100 * (c - cpu) / (t - at)]) }
     }
 }
 
 struct FourfoldTimesRows: View {
     @ObservedObject private var times = FourfoldTimes.shared
+    @ObservedObject private var busy = FourfoldBusy.shared
     let unit: () -> FourfoldAudioUnit?
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
+            FourfoldDropDownRow(name: "LIGHTS", lit: false, dot: .clear, detail: busy.lights ? "ON" : "OFF", height: FourfoldControllerLayout.listRowH) { busy.lights.toggle() }
+            FourfoldDropDownRow(name: "BUSY", lit: false, dot: .clear, detail: busy.says, height: FourfoldControllerLayout.listRowH) { busy.run() }
             FourfoldDropDownRow(name: "TIME", lit: false, dot: .clear, detail: times.says, height: FourfoldControllerLayout.listRowH) { times.run(unit()) }
             ForEach(Array(times.lines.enumerated()), id: \.offset) { _, l in Text(l).font(.system(size: 11, weight: .bold, design: .monospaced)).foregroundColor(Color(hex: FourfoldStyle.value)).lineLimit(1).fixedSize().frame(height: 18).padding(.leading, 10) }
         }
     }
-    /// As tall as it can be: the row, two headings, three lines, and where the time of four of them went.
-    static let height: CGFloat = 46 + 9 * 20
+    /// As tall as it can be: the three rows, two headings, three lines, and where the time of four of them went.
+    static let height: CGFloat = 3 * 46 + 9 * 20
 }
 #endif

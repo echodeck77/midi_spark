@@ -320,10 +320,11 @@ struct OutKeysSeen: Equatable {
     var heard = EuclideousOutputMutes()
     var laneSolo: UInt8 = 0, partSolo: UInt8 = 0
     init() {}
-    init(mutes: EuclideousOutputMutes, laneSolo: UInt8, partSolo: UInt8, outSolo: UInt8, held: OutKeysHeld) {
+    /// `shut`: the outputs a Controller has put out (EMITTER TOGGLES §2.1).
+    init(mutes: EuclideousOutputMutes, laneSolo: UInt8, partSolo: UInt8, outSolo: UInt8, held: OutKeysHeld, shut: UInt8 = 0) {
         var d = OutKeysDoc(lines: [], mutes: mutes, laneSolo: laneSolo, partSolo: partSolo, outSolo: outSolo)       // no lanes: nothing here depends on one
         if !held.isEmpty { d = d.showing(held) }
-        heard = d.soloedOutputs == 0 ? d.mutes : outOutputsHeard(d.mutes, solo: d.soloedOutputs); self.laneSolo = d.laneSolo; self.partSolo = d.partSolo
+        heard = outOutputsIn(d.soloedOutputs == 0 ? d.mutes : outOutputsHeard(d.mutes, solo: d.soloedOutputs), out: shut); self.laneSolo = d.laneSolo; self.partSolo = d.partSolo
     }
 }
 

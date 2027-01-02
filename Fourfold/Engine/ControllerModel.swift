@@ -366,6 +366,9 @@ struct FourfoldControllerLayout: Equatable {
     func undo(_ s: FourfoldControllerSide) -> CGRect { arrow(s, 2) }
     func redo(_ s: FourfoldControllerSide) -> CGRect { arrow(s, 1) }
     private func arrow(_ s: FourfoldControllerSide, _ fromTheEnd: CGFloat) -> CGRect { CGRect(x: cards[s.rawValue].maxX - fromTheEnd * Self.floor, y: selectors[s.rawValue].minY, width: Self.floor, height: Self.selectorH) }
+    /// EMITTER TOGGLES (2027-01-02) §4.1: a side's row of four, under its selector and as wide as the side.
+    static let emittersH: CGFloat = 44
+    func emitters(_ s: FourfoldControllerSide) -> CGRect { let c = cards[s.rawValue]; return CGRect(x: c.minX, y: selectors[s.rawValue].maxY + Self.selectorGap, width: c.width, height: Self.emittersH) }
     /// A side's tabs stand where the page's grid panel has its RIFF | STACK row: beside the axis, the same distance from the panel's edge and from the grid. They are taller than that row (20 there), and to a finger 44: up over the gap under the selector.
     static let tabsH: CGFloat = 30, tabsUp: CGFloat = 13, tabsDown: CGFloat = 1, tabsGap: CGFloat = 8
     func tabs(_ s: FourfoldControllerSide) -> CGRect {
@@ -397,12 +400,12 @@ struct FourfoldControllerLayout: Equatable {
     }
     /// The panel's space inside a card (OUT, 2026-12-26): the lanes' own.
     func panel(_ s: FourfoldControllerSide) -> CGRect { lanes(s) }
-    /// What is under its size all the same (§4.12: reported, never shrunk): a slot or a setting under 44, a word wider than its part, a thumbnail that reaches its slot's number, a tab under 44; LANES: a lane's number under 44, a chosen lane's row left out, a
+    /// What is under its size all the same (§4.12: reported, never shrunk): a toggle or a slot or a setting under 44, a word wider than its part, a thumbnail that reaches its slot's number, a tab under 44; LANES: a lane's number under 44, a chosen lane's row left out, a
     /// tab's name wider than its part, or a card under four fifths of what it asks for; OUT: its body under four fifths of what it asks for, or a tab's name wider than its part.
-    enum Flag: String { case slot, setting, word, thumb, tab, lanes, panel }
+    enum Flag: String { case toggle, slot, setting, word, thumb, tab, lanes, panel }
     var flags: [Flag] {
         let f = scenes.floors, one = EuclideousLanesAlone(size: lanes(.left).size, lane: 0, tab: .notes), out = EuclideousPanelAlone(size: panel(.left).size)
-        return (slot < Self.floor ? [.slot] : []) + (setting < Self.floor ? [.setting] : []) + (f.contains(.settingsText) ? [.word] : []) + (f.contains(.thumbOverNumber) ? [.thumb] : [])
+        return (FourfoldEmitterRowFrames(width: cards[0].width).toggles[0].width < Self.floor ? [.toggle] : []) + (slot < Self.floor ? [.slot] : []) + (setting < Self.floor ? [.setting] : []) + (f.contains(.settingsText) ? [.word] : []) + (f.contains(.thumbOverNumber) ? [.thumb] : [])
             + (FourfoldControllerTabRow(width: tabs(.left).width, drum: false).tight ? [.tab] : []) + (one.scale < 0.8 || one.rows[0] == nil || one.tight || one.numbers[0].height < Self.floor ? [.lanes] : [])
             + (out.scale < 0.8 || out.tight ? [.panel] : [])
     }
@@ -418,7 +421,8 @@ struct FourfoldControllerLayout: Equatable {
         let origins = [CGPoint(x: L.edge, y: L.edge), stacked ? CGPoint(x: L.edge, y: L.edge + side.height + L.apart) : CGPoint(x: L.edge + side.width + L.apart, y: L.edge)]
         self.stacked = stacked
         selectors = origins.map { CGRect(origin: $0, size: CGSize(width: max(1, side.width - 2 * L.floor - L.arrowsGap), height: L.selectorH)) }
-        cards = origins.map { CGRect(x: $0.x, y: $0.y + L.selectorH + L.selectorGap, width: side.width, height: max(1, side.height - L.selectorH - L.selectorGap)) }
+        let top = L.selectorH + L.selectorGap + L.emittersH + L.selectorGap
+        cards = origins.map { CGRect(x: $0.x, y: $0.y + top, width: side.width, height: max(1, side.height - top)) }
     }
     /// The open menu hangs under its selector, as wide as its side: as tall as its rows (and, in a dev build, the readout under them), and no further than the window's edge (it scrolls).
     func menu(_ s: FourfoldControllerSide, rows: Int, extra: CGFloat = 0, in size: CGSize) -> CGRect {
