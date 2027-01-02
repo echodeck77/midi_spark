@@ -75,7 +75,7 @@ If "on" costs clearly more than "off", the lights go. If table A is bad, step 2 
 - **The word names what is OUT**, where 2.1 says "open". The same information; empty then means "nothing out", which is the state with no Controller.
 - **`claude/ferry-controller-step-1.md` isn't in the repo.** Its 5.2 and 5.3 are `Docs/ferry-controller.md` §5.2 and §5.3; I used those.
 - **1.2 against 3.6.** "An instance put on a side starts with all four in" and "emitters that are out stay out until the transport stops" meet when an instance is chosen again while still out: it keeps what is out, so that nothing jumps.
-- **3.6, stopped.** If the transport is already stopped when the last Controller lets go, what is out comes in at once.
+- **3.6, changed by Paul (2 January 2027: "Don't keep the output rule. I want to prepare two fourfolds").** When a side chooses another instance, what is out on the first stays out, playing or stopped and over every stop, while that Controller is loaded. A tap on its M, or choosing it again, brings it in. When the Controller itself goes 3.6 stands: at the next stop, or at once if stopped.
 - **A stop with the Controller still there** leaves what is out, out.
 - **3.5** saves what has landed, not what waits. A session opened again in the same host while the old one is still loaded gets a new ID for a moment: the Controller keeps what was out and brings it over when the instance has its ID back. Until then all its outputs are in.
 - **A jump (3.3)** is a move of more than two buffers. A clock put right by less, or a buffer left out, isn't one: the cue waits for its line.
