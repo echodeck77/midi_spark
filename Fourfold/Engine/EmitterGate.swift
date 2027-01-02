@@ -13,7 +13,7 @@ struct FourfoldEmitterWord: Equatable {
     var line: Double? = nil
     /// Which cue this is (1…255): one that has landed never comes back (§3.3).
     var serial: UInt8 = 0
-    /// The transport's run it was made in (`Router.sceneRun`): a stop, a loop or a jump since then lands it where that happened (§3.3).
+    /// The transport's run it was made in (`Router.gateRun`): a stop, a loop or a jump since then lands it where that happened (§3.3).
     var run: UInt8 = 0
     /// §2.4 — how early, in beats, a note of the emitters coming in on this line can sound (FEEL, NUDGE): this instance ends its own notes that much sooner, a buffer at the most.
     var lead: Double = 0
@@ -35,6 +35,9 @@ struct FourfoldEmitterWord: Equatable {
         return UInt64(out) | UInt64(after) << 4 | UInt64(serial) << 8 | UInt64(run) << 16 | UInt64(min(63, max(0, (lead * Self.leadGrid - 1e-6).rounded(.up)))) << 24 | l << 32
     }
 }
+
+/// The word as a loop of the reel needs it for one window (`Router.gateForReel`): the outputs that are out, and from host beat `line` on those that are out then. An output going out is let go, and strikes nothing more, from `end` on (§2.3).
+struct ReelShut { var out: UInt8 = 0, after: UInt8 = 0, line = Double.infinity, end = Double.infinity }
 
 /// What the render thread says back, as one word: the outputs that are out now, and the last cue that landed.
 struct FourfoldEmitterSeen: Equatable {

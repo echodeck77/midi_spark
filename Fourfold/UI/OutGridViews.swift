@@ -205,7 +205,7 @@ private struct OutGridSpoken: View, Equatable {
     /// §7.3 — the letter.
     @ViewBuilder private func letter(_ o: Int, order: Int) -> some View {
         let r = f.letterColumn(output: o), painted = s.painted(output: o)
-        let e = Color.clear.frame(width: r.width, height: r.height).allowsHitTesting(false).accessibilityElement().accessibilityLabel(OutGridAX.letter(o, painted: painted)).accessibilityIdentifier("out.output.\(o + 1)")
+        let e = Color.clear.frame(width: r.width, height: r.height).allowsHitTesting(false).accessibilityElement().accessibilityLabel(OutGridAX.letter(o, painted: painted)).accessibilityValue(s.isShut(o) ? OutGridAX.shut : "").accessibilityIdentifier("out.output.\(o + 1)")
             .accessibilitySortPriority(Double(1000 - order))
         if painted { e.accessibilityAddTraits(.isButton).accessibilityAction { tap(.cells(o)) }.offset(x: r.minX, y: r.minY) } else { e.accessibilityAddTraits(.isStaticText).offset(x: r.minX, y: r.minY) }
     }

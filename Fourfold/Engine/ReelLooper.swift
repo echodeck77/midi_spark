@@ -272,6 +272,20 @@ final class ReelLooper {
     // MARK: the render thread
 
     private var heard: UInt8 = 0x0F                     // `heardWord`, as of this window
+    /// EMITTER TOGGLES (2027-01-02): a Controller's cue waits for a bar line: the outputs heard from it on, the line, and where an output that goes out is let go, just before it. An event belongs to the side of the line its own beat is on.
+    private var heardAfter: UInt8 = 0x0F, heardLine = Double.infinity, heardEnd = Double.infinity, letGoDone = false
+    /// (The tape rounds to a tick: a strike on the line can stand one before it.)
+    private static let lineSlack = 1.5 / Double(SessionTape.ppq)
+    private func heard(at beat: Double) -> UInt8 {
+        guard heardLine < .infinity, beat >= min(heardEnd, heardLine - ReelLooper.lineSlack) else { return heard }
+        return beat >= heardLine - ReelLooper.lineSlack ? heardAfter : heard & heardAfter
+    }
+    /// Before anything at `beat` is played: what goes out on the cue's line lets go of its notes.
+    private func letGoForLine(before beat: Double, _ w: Window, _ wire: ReelWire) {
+        guard !letGoDone, beat >= heardEnd else { return }
+        letGoDone = true
+        if heard & ~heardAfter != 0 { wire.release(outputs: heard & ~heardAfter, on: heard & heardAfter, atSample: sample(heardEnd, w)) }
+    }
     private enum State: Int { case live = 0, counting, looping }
     private var state = State.live
     private var anchor = 0.0                            // the host beat a turn of the loop starts on
@@ -317,9 +331,10 @@ final class ReelLooper {
     }
 
     /// Once a window, before the live engine runs: take what was asked for, follow the transport, and say how much of the live engine is heard.
-    /// `shut`: the outputs a Controller has put out (EMITTER TOGGLES, 2027-01-02): a loop is not heard on them either.
-    func begin(_ w: Window, wire: ReelWire, shut: UInt8 = 0) {
-        let on = UInt8(truncatingIfNeeded: heardWord.load(ordering: .relaxed)) & ~shut
+    /// `shut`: the outputs a Controller has put out (EMITTER TOGGLES, 2027-01-02), and those it will have from a bar line on: a loop is not heard on them either.
+    func begin(_ w: Window, wire: ReelWire, shut: ReelShut = ReelShut()) {
+        let all = UInt8(truncatingIfNeeded: heardWord.load(ordering: .relaxed)), on = all & ~shut.out
+        heardAfter = all & ~shut.after; heardLine = shut.line; heardEnd = shut.end; letGoDone = false
         if on != heard {                                                                                 // one switched off ends at once; one switched on comes in with its next strike
             if state == .looping, heard & ~on != 0 { wire.release(outputs: heard & ~on, on: on, atSample: renderSampleImmediate) }
             heard = on
@@ -382,10 +397,10 @@ final class ReelLooper {
         let entered = now.page > 0 && abs(pageAt - now.top) < 1e-6 && into > now.top - 1e-3
         let here = firstEvent(from: into - ReelLooper.hair)
         control(upTo: here, at: into, wire)
-        if entered { enter(at: into, w, wire) }                                                          // (what began before the window is there: the range's own events of that stretch are not to be struck as well)
+        if entered { enter(at: into, on: heard(at: w.beat), w, wire) }                                                          // (what began before the window is there: the range's own events of that stretch are not to be struck as well)
         let from = entered ? min(here, firstEvent(from: now.top - 1e-4)) : 0, b = back(from: here, to: from)
         func strike(_ i: Int) {
-            if ev[i].b0 & 0xF0 == 0x90, ev[i].heard(heard), ev[i].beat + Double(ev[i].length) >= into + w.barBeats { wire.loop(sampleTime: renderSampleImmediate, cable: ev[i].cable, ev[i].b0, ev[i].b1, ev[i].b2) }
+            if ev[i].b0 & 0xF0 == 0x90, ev[i].heard(heard(at: w.beat)), ev[i].beat + Double(ev[i].length) >= into + w.barBeats { wire.loop(sampleTime: renderSampleImmediate, cable: ev[i].cable, ev[i].b0, ev[i].b1, ev[i].b2) }
         }
         for i in b.list where i >= from { strike(Int(i)) }
         for i in b.stop..<here { strike(i) }
@@ -406,11 +421,11 @@ final class ReelLooper {
         owesControl = now.page > 0 && !inWindow
     }
     /// FOLLOW begins `at` beats into the session, at its window or a little way in: the notes that ring at the window's first bar and began before it. On that bar line all of them; past it those with a bar or more to run, as `start` does.
-    private func enter(at: Double, sample s: Int64 = renderSampleImmediate, _ w: Window, _ wire: ReelWire) {
+    private func enter(at: Double, sample s: Int64 = renderSampleImmediate, on: UInt8, _ w: Window, _ wire: ReelWire) {
         guard let ev = now.ev else { return }
         for i in now.count..<(now.count + now.entries) {
             let e = ev[i]
-            if e.b0 & 0xF0 == 0x90, e.heard(heard), at < now.top + 1e-3 || now.top + Double(e.length) >= at + w.barBeats { wire.loop(sampleTime: s, cable: e.cable, e.b0, e.b1, e.b2) }
+            if e.b0 & 0xF0 == 0x90, e.heard(on), at < now.top + 1e-3 || now.top + Double(e.length) >= at + w.barBeats { wire.loop(sampleTime: s, cable: e.cable, e.b0, e.b1, e.b2) }
         }
     }
     /// What sounds goes on sounding if the range has it sounding at `line` too; what does not is let go; nothing is struck.
@@ -516,6 +531,7 @@ final class ReelLooper {
     func play(_ w: Window, wire: ReelWire) {
         guard state == .looping, w.playing, w.beatsPerSample > 0 else { return }
         let to = w.beat + w.beats
+        defer { if heardLine <= to { heard = heardAfter; heardLine = .infinity; heardEnd = .infinity } }      // the cue's line is behind: what was heard after it is what is heard
         var from = playedTo.isNaN ? w.beat - ReelLooper.hair : playedTo
         if now.page == 0 { from = max(from, anchor > w.beat ? anchor : -.infinity) }                      // `anchor` is ahead only when the loop comes round part way through this window
         if entersAt.isNaN {
@@ -532,7 +548,7 @@ final class ReelLooper {
     private func beginOver(on line: Double, to: Double, _ w: Window, _ wire: ReelWire) {
         anchor = line - now.top; pageAt = now.top; owesStart = false
         let s = sample(line, w)
-        wire.releaseAll(atSample: s); control(upTo: firstEvent(from: now.top - 1e-4), at: now.top, sample: s, wire); enter(at: now.top, sample: s, w, wire)
+        wire.releaseAll(atSample: s); control(upTo: firstEvent(from: now.top - 1e-4), at: now.top, sample: s, wire); enter(at: now.top, sample: s, on: heard(at: line), w, wire)
         run(from: line - ReelLooper.hair, to: to, seams: line + ReelLooper.hair, w, wire)
     }
     /// The range's events in [`from`, `to`), and the seam of every turn from `seams` on.
@@ -541,14 +557,16 @@ final class ReelLooper {
         var k = ((from - anchor) / now.span).rounded(.down)
         while anchor + k * now.span < to {
             let turn = anchor + k * now.span
-            if turn >= seams { wire.releaseAll(atSample: sample(turn)) }                                  // the seam: nothing rings across it, and the note-offs go out before the first notes of the new turn
+            if turn >= seams { letGoForLine(before: turn, w, wire); wire.releaseAll(atSample: sample(turn)) }                                  // the seam: nothing rings across it, and the note-offs go out before the first notes of the new turn
             var i = firstEvent(from: from - turn - ReelLooper.hair)
             while i < now.count, let e = now.ev?[i], turn + e.beat < to {
-                if turn + e.beat >= from, e.heard(heard) { wire.loop(sampleTime: sample(turn + e.beat), cable: e.cable, e.b0, e.b1, e.b2) }
+                if turn + e.beat >= from { letGoForLine(before: turn + e.beat, w, wire) }
+                if turn + e.beat >= from, e.heard(heard(at: turn + e.beat)) { wire.loop(sampleTime: sample(turn + e.beat), cable: e.cable, e.b0, e.b1, e.b2) }
                 i += 1
             }
             k += 1
         }
+        letGoForLine(before: to, w, wire)
     }
 
     /// The engine was reset: the host lets go of everything. That is not about who has the output, and some hosts do it at every PLAY: a loop goes on from where it is (its pads struck again), a count goes on counting. (Until 2026-12-24 it

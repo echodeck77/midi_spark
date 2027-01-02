@@ -41,6 +41,8 @@ struct OutGridState: Equatable {
     var layout = OutGridFrames.Layout.headers
     /// EMITTER TOGGLES ON THE CONTROLLER (2027-01-02) §5.1: the outputs a Controller has put out (bit 0 = A). Each looks as under its own mute, but its M isn't lit: the mute is the session's, and this is not.
     var shut: UInt8 = 0
+    /// …and of those, the ones no Controller has any more: a tap on the M lets one in (§5.3). It changes what a tap means and nothing that is drawn; it is here so that VoiceOver's copy of the keys is made again with it.
+    var left: UInt8 = 0
     func isShut(_ o: Int) -> Bool { shut & (UInt8(1) << UInt8(o)) != 0 }
     /// Grey: its own mute, or a Controller.
     func isGrey(_ o: Int) -> Bool { mutes[o].isFullyMuted || isShut(o) }
@@ -87,9 +89,9 @@ func outHalfNotMuted(_ l: EuclidLine, second: Bool, masters: OutGridMasters) -> 
 func outLaneIsMuted(_ l: EuclidLine) -> Bool { !l.enabledResolved || !(euclideousPartPlayIsOn(l, second: false) || euclideousPartPlayIsOn(l, second: true)) }
 
 func outGridState(lines: [EuclidLine], masters: OutGridMasters, mutes: EuclideousOutputMutes, soloSilenced: (_ lane: Int, _ part: Int) -> Bool, ranks: (_ lane: Int, _ second: Bool) -> UInt8,
-                  outSolo: UInt8 = 0, soloedParts: UInt8 = 0, layout: OutGridFrames.Layout = .headers, riffEmpty: Bool = false, shut: UInt8 = 0) -> OutGridState {
+                  outSolo: UInt8 = 0, soloedParts: UInt8 = 0, layout: OutGridFrames.Layout = .headers, riffEmpty: Bool = false, shut: UInt8 = 0, left: UInt8 = 0) -> OutGridState {
     var s = OutGridState()
-    s.shut = shut & 0x0F; s.mutes = mutes; s.outSolo = outSolo & 0x0F; s.soloedParts = soloedParts; s.layout = layout
+    s.shut = shut & 0x0F; s.left = left & s.shut; s.mutes = mutes; s.outSolo = outSolo & 0x0F; s.soloedParts = soloedParts; s.layout = layout
     for lane in 0..<4 where lane < lines.count {
         let l = lines[lane]
         s.drum[lane] = l.laneModeResolved == .drum
@@ -521,6 +523,8 @@ enum OutGridAX {
     /// A key's value: a half's PLAY says what its lane's button says.
     static func value(_ k: OutKey, _ s: OutGridState) -> String { if case let .halfPlay(p) = k { return s.shows[p].spoken }; return on(s.isLit(k)) }
     static func muted(_ muted: Bool) -> String { muted ? "muted" : "not muted" }
+    /// EMITTER TOGGLES §5.1: the letter of an output a Controller has put out. (Its M says "off": the mute is the session's.)
+    static let shut = "out, by the Controller"
     /// §8.2 — the tile's second action, while its output has painted cells to clear.
     static let clear = "Clear painted mutes"
     // amendment 1 §7

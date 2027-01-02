@@ -34,7 +34,7 @@ final class GateRig {
     private var serial: UInt8 = 0
     func put(_ after: UInt8, at line: Double? = nil, lead: Double = 0) {
         serial = serial == 255 ? 1 : serial + 1
-        word = FourfoldEmitterWord(out: FourfoldEmitterSeen(router.gateSeen).out, after: after, line: line, serial: serial, run: UInt8(truncatingIfNeeded: router.sceneRun), lead: lead)
+        word = FourfoldEmitterWord(out: FourfoldEmitterSeen(router.gateSeen).out, after: after, line: line, serial: serial, run: UInt8(truncatingIfNeeded: router.gateRun), lead: lead)
     }
     var out: UInt8 { FourfoldEmitterSeen(router.gateSeen).out }
 
@@ -381,5 +381,104 @@ final class EmitterGateTests: XCTestCase {
             XCTAssertGreaterThan(all[1], 0, n); XCTAssertEqual(all[0], all[1] + all[2], n)
             XCTAssertEqual(one, [all[2], 0, all[2], 0, 0], n); XCTAssertEqual(both, [0, 0, 0, 0, 0], n)
         }
+    }
+
+    // MARK: the review of 2027-01-02: what it found, and what these tests could not see
+
+    /// §2.2, with hits close enough for one from before the line to be due after it: it is nobody's. And nothing else may be missing: a note is excused by its own beat, never by when it sounds.
+    func testALateNoteOfTheFirstsIsNobodysAndNothingElseIsMissing() {
+        var crossed = 0
+        for fast in [true, false] { let name = fast ? "1/32" : "1/8"; for feel in [-3, 2, 3] { for nudge in [-20, 0, 20] {
+            let doc = deck(drum: true) { l, _ in l.pulses = 8; l.steps = 8; l.rate = fast ? .r1_32 : .r1_8; l.drumPadXParam = .feel; l.drumPadXValue = feel + 3; l.riffNudge = nudge; l.stackNudge = nudge }
+            for f in [64, 256, 1024] { for tempo in [120.0, 133] { for line in [8.0, 12] {
+                let n = "\(name) FEEL \(feel) NUDGE \(nudge), \(f) at \(tempo)", shift = Double(nudge) / 1000 * tempo / 60 + Double(feel) / 24, perBeat = 48_000 * 60 / tempo
+                let a = Rig(doc, tempo: tempo), b = Rig(doc, tempo: tempo), whole = Rig(doc, tempo: tempo); b.put(1)
+                for r in [a, b, whole] { r.run(to: line - 1.7, frames: f) }; a.put(1, at: line, lead: max(0, -shift)); b.put(0, at: line); let at = a.sample(of: line)
+                for r in [a, b, whole] { r.run(to: line + 4, frames: f); r.stop() }
+                let first = Rig.notes(a.rec.ev, cable: 1), second = Rig.notes(b.rec.ev, cable: 1), all = Rig.notes(whole.rec.ev, cable: 1)
+                func isAfter(_ t: Int64) -> Bool { Double(t - at) >= max(0, shift) * perBeat - 2 }
+                func has(_ n: [Rig.Note], _ x: Rig.Note) -> Bool { for y in n where y.key == x.key && abs(y.on - x.on) <= 1 { return true }; return false }
+                let missing: [Int64] = all.filter { isAfter($0.on) && !has(second, $0) }.map(\.on), tooLate: [Int64] = first.filter { $0.on >= at }.map(\.on), notIts: [Int64] = second.filter { $0.on >= at && !isAfter($0.on) }.map(\.on)
+                XCTAssertEqual(missing, [], "\(n): missing, the line at \(at)"); XCTAssertEqual(tooLate, [], "\(n): the first's, after the line at \(at)"); XCTAssertEqual(notIts, [], "\(n): the first's late note, by the second, the line at \(at)")
+                if all.contains(where: { $0.on >= at && !isAfter($0.on) }) { crossed += 1 }
+            } } }
+        } } }
+        XCTAssertGreaterThan(crossed, 20, "late notes do cross the line here")
+    }
+    /// Test 2 on the documents themselves, fills, ALT and ratchets among them: one copy hands over to another.
+    func testDocumentsHandOverWhole() {
+        let docs = EmitterToggleDocs.all.enumerated().filter { i, x in i % 3 == 0 || x.doc.euclideousLinesResolved.contains { $0.fillOn == true } }.map(\.element), lock = NSLock(); var sounding = 0, filled = 0
+        fail(each(docs.count) { i in
+            var d = docs[i].doc; d.busChannels = [1, 1, 1, 1]; var l = d.euclideousLinesResolved; for k in 0..<4 { l[k].riffOutMask = l[k].riffOutMaskResolved(lane: k) == 0 ? 0 : 1; l[k].notesOutMask = l[k].notesOutMaskResolved(lane: k) == 0 ? 0 : 1 }; d.euclideousLines = l
+            let box = HardeningCorpus.box(for: d), f = [64, 256, 1024][i % 3]; guard !Self.shifted(box) else { return [] }
+            let a = Rig(box: box), b = Rig(box: box), whole = Rig(box: box); b.put(1)
+            for r in [a, b, whole] { r.run(to: 6.3, frames: f) }; a.put(1, at: 8); b.put(0, at: 8); let at = a.sample(of: 8); for r in [a, b, whole] { r.run(to: 12, frames: f); r.stop() }
+            func k(_ n: [Rig.Note]) -> [String] { n.map { "\($0.key) \($0.on)" }.sorted() }
+            let all = Rig.notes(whole.rec.ev, cable: 1), got = k(Rig.notes(a.rec.ev, cable: 1) + Rig.notes(b.rec.ev, cable: 1)), want = k(all.filter { $0.on < at - 48 || $0.on >= at - 1 })
+            if all.contains(where: { $0.on < at }), all.contains(where: { $0.on >= at }) { lock.lock(); sounding += 1; if d.euclideousLinesResolved.contains(where: { $0.fillOn == true }) { filled += 1 }; lock.unlock() }
+            return got == want ? [] : ["\(docs[i].name) \(f): \(got.count) for \(want.count)"]
+        }, "documents handed over")
+        XCTAssertGreaterThan(sounding, 120); XCTAssertGreaterThan(filled, 10)
+    }
+    private func ccDeck(_ c: EmitterCC?, mute: Bool = false) -> PluginState {
+        deck({ s in s.busChannels = [1, 2, 3, 4]; var set = EmitterCCSet(); if let c { set[0] = c }; s.euclideousEmitterCCs = set; if mute { var m = EuclideousOutputMutes(); m[0].cells16 = 0; s.euclideousOutputMutes = m } }) { l, _ in l.pulses = 4; l.steps = 4; l.rate = .r1_4 }
+    }
+    private func ccs(_ r: Rig, from: Int64, to: Int64) -> [Rig.Msg] { Rig.sorted(r.rec.ev).filter { $0.cable == 1 && $0.a & 0xF0 == 0xB0 && $0.t >= from && $0.t < to } }
+    /// §2.5: the first hit after the line sends its whole shape, wherever the line is in the buffer: on its very edge the hit was forgotten, and the CC stood at HIGH for a beat.
+    func testTheFirstHitAfterComingInSendsItsWholeShape() {
+        for f in [64, 128, 256, 512, 1024] { for tempo in [100.0, 120, 125, 133] {
+            let doc = ccDeck(EmitterCC(on: true, ccNumber: 20)), whole = Rig(doc, tempo: tempo), r = Rig(doc, tempo: tempo); for x in [whole, r] { x.run(to: 2, frames: f) }; r.put(1, at: 4); for x in [whole, r] { x.run(to: 6, frames: f) }
+            for bar in 2..<12 {
+                let line = Double(bar * 4); r.put(bar % 2 == 0 ? 0 : 1, at: line); for x in [whole, r] { x.run(to: line + 2, frames: f) }; guard bar % 2 == 0 else { continue }
+                let a = r.sample(of: line) - 2, b = r.sample(of: line + 1) - 2, got = ccs(r, from: a, to: b), want = ccs(whole, from: a, to: b)
+                XCTAssertGreaterThan(want.count, 5); XCTAssertEqual(got.map(\.c), want.map(\.c), "\(f) at \(tempo), bar \(bar)")
+            }
+        } }
+    }
+    /// …and a value it has sent before is sent again: another deck may have moved the controller meanwhile.
+    func testTheFirstHitAfterComingInSendsTheSameValueAgain() {
+        for f in [64, 256, 1024] { let r = Rig(ccDeck(EmitterCC(on: true, ccNumber: 20, high: 100, low: 5, hold: 100, ramp: 0))); r.run(to: 2.5, frames: f); r.put(1, at: 4); r.run(to: 9, frames: f); r.put(0, at: 12); r.run(to: 15, frames: f)
+            XCTAssertEqual(ccs(r, from: 0, to: 48_000).map(\.c), [100]); XCTAssertEqual(ccs(r, from: r.sample(of: 4) - 1, to: .max).map { [Int64($0.c), ($0.t - r.sample(of: 12)).magnitude <= 1 ? 0 : $0.t] }, [[100, 0]], "\(f)") }
+    }
+    /// A slot switched off and on again under an emitter that is out owes nothing any more: its next hit sets the CC, and no LOW comes after it.
+    func testASlotSwitchedOffAndOnWhileOutSendsItsHitOnly() {
+        let on = EmitterCC(on: true, ccNumber: 20, high: 100, low: 5, hold: 100, ramp: 0); var off = on; off.on = false
+        for f in [64, 256, 1024] { for back in [true, false] {
+            let r = Rig(ccDeck(on)); r.run(to: 2.5, frames: f); r.put(1, at: 4); r.run(to: 5, frames: f); r.box = HardeningCorpus.box(for: ccDeck(off)); r.run(to: 7, frames: f); if back { r.box = HardeningCorpus.box(for: ccDeck(on)) }
+            r.run(to: 9, frames: f); r.put(0, at: 12); r.run(to: 15, frames: f); XCTAssertEqual(ccs(r, from: r.sample(of: 4) - 1, to: .max).map(\.c), back ? [100] : [5], "\(f)")
+        } }
+    }
+    /// §2.5, "LOW included, at the landing": a scene on the very line that mutes the output, or switches its slot off, makes an emitter going out send nothing there.
+    func testASceneOnTheLineMakesAnEmitterGoingOutSendNothing() {
+        let on = EmitterCC(on: true, ccNumber: 20, high: 100, low: 5, hold: 100, ramp: 0); var off = on; off.on = false
+        for next in [ccDeck(on, mute: true), ccDeck(off)] { for tempo in [97.3, 120, 127, 133] { for f in [64, 256, 1024] {
+            let r = Rig(ccDeck(on), tempo: tempo); r.staged = FourfoldStagedScene(token: 1, box: HardeningCorpus.box(for: next, sceneToken: 1), landingBeat: 8, lateOK: true, conditional: false, rev: 0, freshLanes: 0x0F)
+            r.run(to: 6, frames: f); r.put(1, at: 8); r.run(to: 12, frames: f); XCTAssertEqual(ccs(r, from: r.sample(of: 8) - 1, to: .max), [], "\(f) at \(tempo)")
+        } } }
+    }
+    /// §3.3: a jump lands a cue, but a clock put right by a hair, or a buffer left out, is no jump: it waits for its line.
+    func testASlipOfTheBeatIsNoJump() {
+        let doc = deck({ $0.busChannels = [1, 2, 3, 4] }) { l, _ in l.pulses = 4; l.steps = 4; l.rate = .r1_16 }
+        for f in [64, 256, 1024] { let buffer = Double(f) / 24_000
+            for slip in [0.002, -0.002, buffer, -buffer, 1.9 * buffer] { let r = Rig(doc); r.run(to: 5, frames: f); r.put(1, at: 8); r.run(to: 6.1, frames: f); r.jump(to: r.beat + slip); r.run(to: 7.9, frames: f); XCTAssertEqual(r.out, 0, "\(f), \(slip)"); r.run(to: 8.1, frames: f); XCTAssertEqual(r.out, 1)
+                XCTAssertEqual(r.rec.ev.filter { $0.cable == 1 && $0.isOn && $0.t >= r.sample(of: 8) - 1 }.count, 0) }
+            for jump in [1.0, -1, -4] { let r = Rig(doc); r.run(to: 5, frames: f); r.put(1, at: 8); r.run(to: 6.1, frames: f); r.jump(to: r.beat + jump); r.window(f); XCTAssertEqual(r.out, 1, "\(f), \(jump): it lands there") } }
+    }
+    /// A loop of the reel keeps to the same line: the downbeat of one going out is not struck, the downbeat of one coming in is, wherever the line is in the buffer; what rings ends before it.
+    func testALoopOfTheReelChangesSideOnTheLine() {
+        for f in [64, 256, 1024, 1000] { for going in [true, false] {
+            let d = deck({ $0.busChannels = [1, 2, 3, 4] }) { l, i in l.enabled = i < 2; l.riffOutMask = UInt8(1) << UInt8(i); l.notesOutMask = l.riffOutMask; l.pulses = 4; l.steps = 4; l.rate = .r1_4; Self.next(&l) }
+            let h = KernelHostTests.KernelHarness(HardeningCorpus.box(for: d)); h.render(512, midi: [60, 64, 67].map { (0, UInt8(0), [0x90, $0, 100]) })
+            func beat() -> Double { (h.sampleTime - h.baseSample) * h.tempo / 60 / h.sr }
+            func play(_ b: Double) { while beat() < b - 1e-9 { h.render(f) } }
+            func put(_ out: UInt8, _ after: UInt8, _ line: Double?, _ serial: UInt8) { h.kernel.setEmitterWord(.init(out: out, after: after, line: line, serial: serial, run: UInt8(truncatingIfNeeded: h.kernel.emitterRun()))) }
+            play(18); let c = h.kernel.tape.loopContent(from: 4 * 960, to: 8 * 960, until: 16 * 960); XCTAssertTrue(h.kernel.looper.ask(.show, c.events, start: 4, span: 4)); play(30); XCTAssertTrue(h.kernel.looper.report().looping)
+            if !going { put(1, 1, nil, 1) }; play(33); h.events = []; put(going ? 0 : 1, going ? 1 : 0, 36, 2); play(42)
+            let at = Int64(h.baseSample + 36 * 24_000), n = "\(f), \(going ? "going out" : "coming in")"
+            func ons(_ cable: UInt8) -> [Int] { h.events.filter { $0.cable == cable && $0.b0 & 0xF0 == 0x90 && $0.b2 > 0 }.map { Int((Double($0.sample - at) / 24_000).rounded()) }.filter { (-2...5).contains($0) } }
+            XCTAssertEqual(Set(ons(1)), going ? [-2, -1] : [0, 1, 2, 3, 4, 5], n); XCTAssertEqual(Set(ons(2)), Set(-2...5), "\(n): B plays on")
+            let own = h.events.filter { $0.cable == 1 && $0.b0 & 0xE0 == 0x80 }, ends = own.filter { $0.b0 & 0xF0 == 0x80 || $0.b2 == 0 }
+            if going { XCTAssertEqual(ends.map(\.sample).max(), at - Self.early, "\(n): what rings ends a millisecond before the line"); XCTAssertEqual(ends.count, own.count - ends.count + (own.first.map { $0.b0 & 0xF0 == 0x80 } ?? false ? Set(ends.filter { $0.sample <= own.first!.sample }.map(\.b1)).count : 0), "\(n): none left down") }
+        } }
     }
 }

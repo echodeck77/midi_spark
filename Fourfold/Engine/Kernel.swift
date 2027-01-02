@@ -169,6 +169,7 @@ final class Kernel {
     func setEmitterWord(_ w: FourfoldEmitterWord) { emitterWord = w.packed }
     private(set) var lastFrames = 0      // the last buffer's length: how far ahead a line must be to be cued for (§3.1)
     func emitterSeen() -> FourfoldEmitterSeen { FourfoldEmitterSeen(router.gateSeen) }
+    func emitterRun() -> UInt32 { router.gateRun }
     func sceneLandedBeat() -> Double { router.sceneLandedBeat }
     func sceneRun() -> UInt32 { router.sceneRun }
     func sceneStartDeadToken() -> UInt64 { router.sceneStartDeadToken }
@@ -572,7 +573,7 @@ final class Kernel {
         let reelWinBeats = Double(frameCount) * reelBps
         let run = tapeRecorder.follow(playing: playing, beatPos: beatPos, windowBeats: reelWinBeats, barBeats: beatsPerBar)
         let loopWindow = ReelLooper.Window(playing: playing, beat: beatPos, beats: reelWinBeats, barBeats: beatsPerBar, sample: reelWinStart, frames: Int64(frameCount), beatsPerSample: reelBps, run: run, running: playing || freeRunActive)
-        looper.begin(loopWindow, wire: wire, shut: emitterSeen().out)
+        looper.begin(loopWindow, wire: wire, shut: router.gateForReel(emitterWord, playing: playing, beatPos: beatPos, beatsPerSample: reelBps, frames: Int64(frameCount), sampleRate: sampleRate))
         tapeRecorder.beginWindow(run, playing: playing, beatPos: beatPos, windowBeats: reelWinBeats, tempo: tempo, cycleBeats: reelCycleBeats, sampleStart: reelWinStart, beatsPerSample: reelBps, barBeats: beatsPerBar, hearing: wire.hearing)
         if tapeRecorder.resumed { wire.eachStanding { tapeRecorder.stand(cable: $0, $1, $2, $3) } }      // the tape picks up after a loop: what the live engine holds, and where it has its controllers
         if looper.isLooping, panicRequested || euclideousAllNotesOffRequested {      // the Router's own PANIC and ALL NOTES OFF are not heard while a loop has the output: the host must get them all the same

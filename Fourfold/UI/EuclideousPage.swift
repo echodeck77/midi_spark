@@ -14707,14 +14707,15 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     private func outTab(panel: CGSize, tabRow: Bool, keys: Bool) -> AnyView {
         let masters = OutGridMasters(riff: riffMaster, stack: stackMaster, drum: drumMaster, kit: swapMaster), shown = outKeys.isEmpty ? outStored : outShown
         let state = outGridState(lines: shown.lines, masters: shown.masters, mutes: shown.mutes, soloSilenced: { partSoloSilenced($0, part: $1) }, ranks: { outRanks($0, second: $1) },
-                                 outSolo: shown.soloedOutputs, soloedParts: shown.soloedParts, layout: keys ? .keys : .headers, riffEmpty: shown.riffEmpty, shut: emittersSeen.out)
+                                 outSolo: shown.soloedOutputs, soloedParts: shown.soloedParts, layout: keys ? .keys : .headers, riffEmpty: shown.riffEmpty, shut: emittersSeen.out, left: emittersSeen.left)
         return AnyView(OutGridView(frames: keys ? outKeyFrames(panel: panel, tabRow: tabRow) : outGridFrames(panel: panel, tabRow: tabRow), state: state, live: outLive, names: outNames, accents: laneAccents.map { lane100($0) }, isLive: pulseLive,
                                    cellAt: { o, date in clock.playing ? euclideousLaneMuteCell(beat: lanesMusicalBeat(real: walkTagBeat(at: date)), unitBeats: euclideousMuteUnitBeats(outputMutes[o].muteUnit, beatsPerBar: clock.beatsPerBar)) : nil },
                                    want: { if case let .tile(o) = $0, emittersSeen.isLeft(o) { return nil }; return outLive.want($0, lines: lines, mutes: outputMutes, masters: masters, outSolo: outSolo, soloedParts: outStored.soloedParts) },
                                    tap: { target, shown in
                                        switch target {
                                        case let .button(p, o): editStep(p / 2, true) { outLive.tapButton(&$0, part: p, output: o, shown: shown) }
-                                       case let .tile(o) where emittersSeen.isLeft(o): onEmitterIn(o)      // EMITTER TOGGLES §5.3: Compact's, as the M of the other layout
+                                       case let .tile(o) where emittersSeen.isLeft(o):      // EMITTER TOGGLES §5.3: Compact's, as the M of the other layout
+                                           onEmitterIn(o); if outputMutes[o].isFullyMuted { onEditOutputMute(true) { outLive.tapTile(&$0[o], output: o, shown: nil) } }
                                        case let .tile(o):
                                            // amendment 1 §6.2 (revised 2026-12-30): this layout has no S, so a tap on an output that a solo is silencing clears every solo instead of muting it (no undo step, as any solo)
                                            if outSolo != 0, outOutputSoloSilenced(o, mutes: outputMutes, solo: outSolo) { if shown ?? .soloClear == .soloClear { onOutSolosClear() } }
@@ -14732,6 +14733,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     }
     /// §4.1 — a finger has landed on a key, which shows `lit` from now on. An output's M that shows unlit plays the cells its tap would put back (a painted pattern OUT remembers, or all sixteen).
     /// EMITTER TOGGLES §5.3: the M of an output that a Controller put out, and that no Controller has any more, lets it in at once. It is no mute, and stays unlit under the finger and after it.
+    /// One that is muted as well has its M lit: the same tap takes its mute off too, or the first tap would seem to do nothing (review 2027-01-02).
     private func outLetsIn(_ k: OutKey) -> Int? { if case let .outMute(o) = k, emittersSeen.isLeft(o) { return o }; return nil }
     private func outKeyDown(_ k: OutKey, lit: Bool) {
         if outLetsIn(k) != nil { return }
@@ -14743,7 +14745,7 @@ if !sessionDrum {   // DRUM KIT TAB §4.2: in DRUM mode the harmony status butto
     /// touch that was taken away, and nothing is stored. An S latches in the page's own funnel with no undo step, and one that lights puts out the other edge's (§3.5); a half's PLAY is its lane's own PLAY button (ONE PLAY, `cardBackToggle`); an M on an output is the
     /// output mute's own write, one undo step (§3.3). The key is let go and the write made in one turn, so one snapshot carries both and nothing changes in the sound.
     private func outKeyUp(_ k: OutKey, keeps: Bool?) {
-        if let o = outLetsIn(k), !outKeys.keys.contains(where: { $0.key == k }) { if keeps != nil { onEmitterIn(o) }; return }
+        if let o = outLetsIn(k), !outKeys.keys.contains(where: { $0.key == k }) { if keeps != nil { onEmitterIn(o) }; guard keeps != nil, outStored.isLit(k) else { return } }
         let writes = keeps.map { $0 != outStored.isLit(k) } ?? false
         onOutKeyUp(k, writes && k.isSolo ? keeps : nil)
         guard writes else { return }

@@ -75,6 +75,7 @@ final class FourfoldEmitterDesk {
     func tap(_ u: FourfoldEmitterUnit, _ o: Int) {
         dispatchPrecondition(condition: .onQueue(.main))
         guard (0..<4).contains(o) else { return }
+        for x in units.compactMap(\.unit) where x !== u { look(x) }                                  // (one that has landed since its own clock last asked is not cued again with the others)
         look(u)
         let e = u.emitters, c = u.emitterClock, bit = UInt8(1) << UInt8(o)
         if !c.running { settle(u, out: (e.cue?.after ?? e.out) ^ e.held ^ bit) }                     // §3.3: stopped, at once
@@ -100,11 +101,11 @@ final class FourfoldEmitterDesk {
         }
     }
     private func cuedFor(_ line: Double) -> [FourfoldEmitterUnit] { units.compactMap(\.unit).filter { $0.emitters.cue?.line == line && $0.emitterClock.isAhead(line) } }
-    /// How much earlier than the line an instance that takes something out lets go: as early as a note can sound of those that bring something in.
+    /// How much earlier than the line an instance that takes something out lets go: as early as a note can sound of those that bring something in, itself among them (its two outputs can go to one synth).
     private func lead(_ x: FourfoldEmitterUnit, _ all: [FourfoldEmitterUnit]) -> Double {
         func brings(_ u: FourfoldEmitterUnit) -> Bool { u.emitters.cue.map { q in u.emitters.out & ~q.after != 0 } ?? false }
         guard let q = x.emitters.cue, q.after & ~x.emitters.out != 0 else { return 0 }
-        return all.filter { $0 !== x && brings($0) }.map(\.emitterEarly).max() ?? 0
+        return all.filter(brings).map(\.emitterEarly).max() ?? 0
     }
     /// These are out from now on, and nothing waits.
     private func settle(_ u: FourfoldEmitterUnit, out: UInt8) {

@@ -412,5 +412,10 @@ final class FourfoldControllerUITests: XCTestCase {
         app.el("Right instance").tap(); need(app.el("m9:1, melodic"), "the menu").tap(); until("another instance") { self.value(self.app.el("Right instance")) == "m9:1, melodic" }; XCTAssertEqual(value(toggle("right", 1)), "in", "which has all four in")
         Thread.sleep(forTimeInterval: 2.5); XCTAssertEqual(says(1), was + " out 1", "let go, and still out"); shot("toggle-left-out")
         tap(at(.page, "out.out.m.1")); until("its M lets it in") { self.says(1) == was }; XCTAssertEqual(value(at(.page, "out.out.m.1")), "off"); tap(at(.page, "out.out.m.1")); until("and from there on M is the mute") { self.value(self.at(.page, "out.out.m.1")) == "on" }
+        // left out AND muted: one tap undoes both, and the letter says that it was out
+        app.el("Right instance").tap(); need(app.el("m5:1, melodic"), "the menu").tap(); until("the page's own again") { self.value(self.app.el("Right instance")) == "m5:1, melodic" }; let muted = says(1)
+        toggle("right", 1).tap(); until("out on the bar") { self.value(self.toggle("right", 1)) == "out" }; XCTAssertEqual(says(1), muted + " out 1"); XCTAssertEqual(value(at(.page, "out.out.m.1")), "on", "the mute is the session's")
+        app.el("Right instance").tap(); need(app.el("m9:1, melodic"), "the menu").tap(); until("another instance") { self.value(self.app.el("Right instance")) == "m9:1, melodic" }; Thread.sleep(forTimeInterval: 2.5)
+        tap(at(.page, "out.out.m.1")); until("one tap: in, and not muted") { self.says(1) == was && self.value(self.at(.page, "out.out.m.1")) == "off" }
     }
 }

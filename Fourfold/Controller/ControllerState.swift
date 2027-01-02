@@ -45,6 +45,10 @@ final class FourfoldControllerState: ObservableObject {
 
     private struct Held { weak var unit: FourfoldEmitterUnit? }
     private var held: [Held] = []
+    /// Who had each side's ID when this Controller last had a hand on it. A host can open a session again with the old one still there, or put another instance in one's place for a while: the ID then goes to another object, which knows nothing of what
+    /// was out. (Review 2027-01-02: it came up with every emitter in, and that was saved.)
+    private var last: [String: Held] = [:]
+    private func isNew(_ u: FourfoldEmitterUnit, _ id: String) -> Bool { last[id].map { $0.unit !== u } ?? false }
     /// The instances on the two sides are this Controller's to put emitters out on; one that has left both is let go (§3.6). One that its host has only stopped is still waited for, and kept.
     private func holdThem(_ c: inout FourfoldControllerChoice) {
         for h in held { if let u = h.unit, !c.ids.contains(u.instanceID) { desk.letGo(u, by: self) } }
@@ -52,16 +56,18 @@ final class FourfoldControllerState: ObservableObject {
         for s in FourfoldControllerSide.allCases {
             guard let u = c.id(s).flatMap({ live.unit(withID: $0) }) as? FourfoldEmitterUnit else { continue }
             if !held.contains(where: { $0.unit === u }) { held.append(Held(unit: u)) }
-            let brings = c.brings[s.rawValue]
-            if brings, let id = c.id(s) { FourfoldEmitterStore.shared.put(id, 0) }                       // (said here, once: a copy its host makes of it later starts with all four in)
+            guard let id = c.id(s) else { continue }
+            let brings = c.brings[s.rawValue] || isNew(u, id); last[id] = Held(unit: u)
+            if brings { FourfoldEmitterStore.shared.put(id, 0) }                       // (said here, once: a copy its host makes of it later starts with all four in)
             desk.hold(u, by: self, bringing: brings ? c.outs[s.rawValue] : nil)
             c.has(u.emitters.out, s)
         }
+        last = last.filter { c.ids.contains($0.key) }
     }
     /// A toggle has changed or waits, here or under another Controller: what is saved follows, and the window draws it.
     private func emittersChanged() {
         var c = choice
-        for s in FourfoldControllerSide.allCases { if let u = emitters(s), !c.brings[s.rawValue] { c.has(u.emitters.out, s) } }
+        for s in FourfoldControllerSide.allCases { if let u = emitters(s), let id = c.id(s), !c.brings[s.rawValue], !isNew(u, id) { c.has(u.emitters.out, s) } }
         if c != choice { choice = c; changed() } else { objectWillChange.send() }
     }
     func emitters(_ s: FourfoldControllerSide) -> FourfoldEmitterUnit? { unit(s) as? FourfoldEmitterUnit }
