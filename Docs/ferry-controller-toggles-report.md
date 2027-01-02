@@ -1,6 +1,6 @@
 # REPORT: EMITTER TOGGLES ON THE CONTROLLER (four decks, step 1)
 
-On `Docs/ferry-controller-toggles.md`, 2027-01-02. Branch `feature/controller-toggles`, from main `19eadd5e` (Build 1.2.0 (31)). Pushed, not merged, not shipped. No released or submitted build was touched.
+On `Docs/ferry-controller-toggles.md`, 2027-01-02. Branch `feature/controller-toggles`, from main `19eadd5e` (Build 1.2.0 (31)). Merged into main the same day on Paul's word, with one rule changed (3.6: what a side leaves out stays out); the Controller is switched off there, so nothing is shipped. The checks of the merge are in the status log. No released or submitted build was touched.
 
 ## 1. Test 1, the line and FEEL
 
